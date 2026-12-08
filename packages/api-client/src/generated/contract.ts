@@ -95,6 +95,7 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PerpetualTicker = Schemas["PerpetualTicker"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
 export type PlatformPerson = Schemas["PlatformPerson"];
 export type PlatformRole = Schemas["PlatformRole"];
@@ -204,7 +205,9 @@ export const API_ENUMS = {
   "AlertMetric": [
     "price",
     "change_24h",
-    "volume_24h"
+    "volume_24h",
+    "funding_rate",
+    "open_interest"
   ],
   "AlertSide": [
     "above",
@@ -305,6 +308,7 @@ export const API_ENUMS = {
     "invalid_avatar",
     "unknown_avatar",
     "invalid_alert_level",
+    "unsupported_alert_metric",
     "invalid_alert_expiry",
     "invalid_alert_message",
     "alert_limit_reached",
@@ -512,10 +516,7 @@ export const PASSWORDS_ENABLED: boolean = false;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
-  "alert_change_max": 10000,
-  "alert_change_min": -100,
   "alert_expiry_days": 365,
-  "alert_level_max": 1000000000000,
   "alert_message_chars": 200,
   "alert_refire_seconds": 60,
   "alerts": 100,
@@ -527,6 +528,7 @@ export const API_LIMITS = {
   "body_bytes": 4096,
   "candles": 1000,
   "default_candles": 300,
+  "funding_interval_seconds": 3600,
   "news_default_page": 30,
   "news_markets": [
     "BTC-PERP",
@@ -630,6 +632,57 @@ export const API_LIMITS = {
   "watchlist_name_chars": 40,
   "watchlists": 10
 } as const;
+
+/** Where each alert metric can be watched, and the levels it takes: at least `min` (above it
+ *  when `exclusive_min`) and at most `max`. */
+export const API_ALERT_METRICS = {
+  "change_24h": {
+    "exclusive_min": false,
+    "markets": [
+      "spot",
+      "perpetual"
+    ],
+    "max": 10000,
+    "min": -100
+  },
+  "funding_rate": {
+    "exclusive_min": false,
+    "markets": [
+      "perpetual"
+    ],
+    "max": 10,
+    "min": -10
+  },
+  "open_interest": {
+    "exclusive_min": true,
+    "markets": [
+      "perpetual"
+    ],
+    "max": 1000000000000,
+    "min": 0
+  },
+  "price": {
+    "exclusive_min": true,
+    "markets": [
+      "spot",
+      "perpetual"
+    ],
+    "max": 1000000000000,
+    "min": 0
+  },
+  "volume_24h": {
+    "exclusive_min": true,
+    "markets": [
+      "spot",
+      "perpetual"
+    ],
+    "max": 1000000000000,
+    "min": 0
+  }
+} as const satisfies Record<
+  Schemas["AlertMetric"],
+  { markets: readonly Schemas["InstrumentKind"][]; min: number; exclusive_min: boolean; max: number }
+>;
 
 /** Every rate limit by name: what its refusal says and the allowances that all need room. */
 export const API_RATE_LIMITS = {

@@ -45,13 +45,16 @@ import {
   expiryBounds,
   FREQUENCY_OPTIONS,
   isLapsed,
-  LEVEL_LABELS,
   levelField,
+  levelLabel,
   levelProblem,
+  levelReading,
   levelText,
-  METRIC_OPTIONS,
+  metricOptionsFor,
   metricValue,
   parseLevel,
+  useCurrentLabel,
+  watches,
 } from "./format";
 
 /** What the form opens with: a new alert, an alert to edit, or one to copy. */
@@ -91,6 +94,7 @@ const FIELD_OF_DRAFT = {
 /** Which field a refusal from the API concerns; anything else shows above the buttons. */
 const FIELD_OF: Partial<Record<ErrorCode, Field>> = {
   invalid_alert_level: "level",
+  unsupported_alert_metric: "instrument",
   invalid_alert_expiry: "expiry",
   invalid_alert_message: "message",
   unknown_instrument: "instrument",
@@ -257,16 +261,8 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   };
 
   const currentLevel = current === null ? undefined : levelText(draft.metric, current, decimals);
-  const useCurrent =
-    draft.metric === "price" && currentLevel !== undefined ? (
-      <button
-        type="button"
-        className={styles.inlineAction}
-        onClick={() => change({ level: currentLevel })}
-      >
-        Use current price
-      </button>
-    ) : null;
+  const typed = parseLevel(draft.level);
+  const reading = errors.level ? null : levelReading(draft.metric, typed, instrument);
   const stopped = form.kind === "edit" && form.alert.status !== "active";
 
   return (
@@ -295,10 +291,14 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
             onSelect={(id) => {
               setSearching(false);
               if (id === draft.instrument) return;
-              // A price or volume level belongs to the market it was set on.
+              const picked = instruments.find((item) => item.id === id);
+              // A spot market has no funding or open interest: watch its price instead.
+              const metric = watches(draft.metric, picked) ? draft.metric : "price";
+              // A level other than a change belongs to the market it was set on.
               change({
                 instrument: id,
-                ...(draft.metric === "change_24h" ? {} : { level: "" }),
+                metric,
+                level: metric === "change_24h" ? draft.level : "",
               });
             }}
           />
@@ -317,7 +317,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
           // A price level means nothing as a percentage, so a new value starts empty.
           change({ metric, level: metric === draft.metric ? draft.level : "" });
         }}
-        options={METRIC_OPTIONS}
+        options={metricOptionsFor(instrument)}
       />
       <div className={styles.pair}>
         <Select
@@ -329,17 +329,29 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
           options={CONDITION_OPTIONS}
         />
         <Input
-          label={LEVEL_LABELS[draft.metric]}
+          label={levelLabel(draft.metric)}
           value={draft.level}
           onChange={(event) => change({ level: event.target.value })}
           inputMode="decimal"
           autoComplete="off"
           placeholder={currentLevel}
           error={errors.level}
+          {...(reading ? { description: reading } : {})}
           autoFocus={form.kind === "create"}
         />
       </div>
-      <div className={styles.levelActions}>{useCurrent}</div>
+      {/* The placeholder shows the market's value; this starts the level from it. */}
+      <div className={styles.levelActions}>
+        {currentLevel !== undefined && (
+          <button
+            type="button"
+            className={styles.inlineAction}
+            onClick={() => change({ level: currentLevel })}
+          >
+            {useCurrentLabel(draft.metric)}
+          </button>
+        )}
+      </div>
       <div className={styles.field}>
         <span className={styles.fieldLabel}>Trigger</span>
         <SegmentedControl

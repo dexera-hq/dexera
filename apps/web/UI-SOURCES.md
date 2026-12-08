@@ -842,3 +842,16 @@ a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), th
 it and a line at now. Nine topics are too many for categorical hues, so color carries magnitude
 only and the names label the rows.
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
+
+## Market statistics (2026-12-07)
+
+The terminal header's statistics (`features/terminal/market-header.tsx`) are Dexera's own CSS on
+Arc tokens, composed with Arc's `tooltip` (`openOnPress`, so a tap explains a label on phones) and
+Skullet's `LoadingValue`. Arc's `countdown` was considered for the time to the next funding
+payment and left out: it is a launch timer with rolling digits, too large for a statistic beside
+its rate, and digits rolling every second would pull the eye. The clock is a 12px ring drawn in
+SVG that empties over the hour, with a linear one second step only without reduced motion. The 24
+hour range is a 3.5rem track with a mark at the price's place, in the foreground color: position,
+not a gain or loss. Narrow columns keep the statistics on one row and hide the least read ones by
+priority (`data-hide` on each, at 48rem, 40rem and 32rem container widths) instead of a grid,
+which split related statistics across rows.

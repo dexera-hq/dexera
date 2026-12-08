@@ -1192,7 +1192,7 @@ export interface components {
          * @description The value an alert watches, read from the instrument's ticker.
          * @enum {string}
          */
-        AlertMetric: "price" | "change_24h" | "volume_24h";
+        AlertMetric: "price" | "change_24h" | "volume_24h" | "funding_rate" | "open_interest";
         /** @description An alert triggered. */
         AlertNotification: {
             alert?: components["schemas"]["AlertId"] | null;
@@ -1476,7 +1476,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1750,6 +1750,37 @@ export interface components {
             /** @description The account's username or email address. */
             login: string;
             password: components["schemas"]["AccountPassword"];
+        };
+        /** @description A perpetual's contract statistics at the ticker's `time_ms`. */
+        PerpetualTicker: {
+            /**
+             * Format: double
+             * @description Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a
+             *     ratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs.
+             */
+            funding_rate: number;
+            /**
+             * Format: double
+             * @description Mark price, which margin and liquidations use.
+             */
+            mark: number;
+            /**
+             * Format: int32
+             * @description The most leverage the venue allows, such as `40` for 40x; absent when it does not say.
+             */
+            max_leverage?: number | null;
+            /** @description When the next funding settles. */
+            next_funding_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description Open interest in USD, valued at the mark price.
+             */
+            open_interest: number;
+            /**
+             * Format: double
+             * @description The venue's index price, from spot markets.
+             */
+            oracle: number;
         };
         /** @description What to do to someone, with what it takes. */
         PlatformActionRequest: {
@@ -2319,6 +2350,7 @@ export interface components {
              * @description Price 24 hours before `time_ms`.
              */
             open_24h: number;
+            perpetual?: components["schemas"]["PerpetualTicker"] | null;
             time_ms: components["schemas"]["Timestamp"];
             /** Format: double */
             volume_24h: number;

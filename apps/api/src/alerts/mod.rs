@@ -1,7 +1,8 @@
 //! Alerts on market values, and the notifications they leave when they trigger.
 //!
-//! An alert watches one value of an instrument (its price, 24 hour change or 24 hour volume)
-//! and fires when the value crosses a level, crosses it in one direction, or is greater or less
+//! An alert watches one value of an instrument (its price, 24 hour change or 24 hour volume, and
+//! on a perpetual its funding rate or open interest; `AlertMetric::rule` holds which markets and
+//! levels each takes, and the contract exports it) and fires when the value crosses a level, crosses it in one direction, or is greater or less
 //! than it. It fires once and stops, or every time at most once a minute, until an optional
 //! expiration. Each trigger stores a notification (`notifications`) that copies the alert's
 //! definition and the value that triggered it.
@@ -27,7 +28,6 @@ pub mod store;
 
 use std::{
     collections::{HashMap, HashSet},
-    ops::RangeInclusive,
     sync::Arc,
     time::Duration,
 };
@@ -49,7 +49,7 @@ use crate::{
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::Action,
     market::{
-        InstrumentId, MarketData, Ticker,
+        InstrumentId, InstrumentKind, MarketData, Ticker,
         history::{CATALOG_QUERIES, Delisting},
     },
     notifications::{Notification, store::NotificationRecord},
@@ -67,10 +67,26 @@ pub const MAX_MESSAGE_CHARS: usize = 200;
 pub const MAX_EXPIRY: Duration = days(365);
 /// An alert that fires every time fires at most this often.
 pub const REFIRE_INTERVAL: Duration = Duration::from_secs(60);
-/// Price and volume levels stay below this.
-pub const MAX_LEVEL: f64 = 1e12;
+/// Price, volume and open interest levels: above zero and at most a trillion.
+pub const AMOUNT_LEVELS: LevelRange = LevelRange {
+    min: 0.0,
+    exclusive_min: true,
+    max: 1e12,
+};
 /// 24 hour change levels, in percent.
-pub const CHANGE_LEVELS: RangeInclusive<f64> = -100.0..=10_000.0;
+pub const CHANGE_LEVELS: LevelRange = LevelRange {
+    min: -100.0,
+    exclusive_min: false,
+    max: 10_000.0,
+};
+/// Funding rate levels, in percent of one funding interval.
+pub const FUNDING_LEVELS: LevelRange = LevelRange {
+    min: -10.0,
+    exclusive_min: false,
+    max: 10.0,
+};
+/// Every market kind, for metrics any market has.
+const ANY_MARKET: &[InstrumentKind] = &[InstrumentKind::Spot, InstrumentKind::Perpetual];
 /// Notifications sent from one read at most; the next read continues after them.
 pub const STREAM_BATCH: u32 = 50;
 
@@ -114,6 +130,10 @@ wire_enum!(
         Change24h = "change_24h",
         /// Volume over the last 24 hours, in the base asset.
         Volume24h = "volume_24h",
+        /// A perpetual's funding rate, in percent of one funding interval (an hour).
+        FundingRate = "funding_rate",
+        /// A perpetual's open interest, in USD at the mark price.
+        OpenInterest = "open_interest",
     }
 );
 
@@ -161,24 +181,90 @@ wire_enum!(
     }
 );
 
+/// The levels a metric can be compared with, whole numbers so the contract states them exactly.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelRange {
+    pub min: f64,
+    /// Whether `min` itself is refused: a price of zero means nothing.
+    pub exclusive_min: bool,
+    pub max: f64,
+}
+
+impl LevelRange {
+    pub fn contains(self, level: f64) -> bool {
+        let above_min = if self.exclusive_min {
+            level > self.min
+        } else {
+            level >= self.min
+        };
+        level.is_finite() && above_min && level <= self.max
+    }
+}
+
+/// Where a metric can be watched and the levels it takes: the one table the API checks requests
+/// against and exports to clients (`client_rules`).
+#[derive(Debug, Clone, Copy)]
+pub struct MetricRule {
+    pub markets: &'static [InstrumentKind],
+    pub levels: LevelRange,
+}
+
 impl AlertMetric {
-    /// The metric's value in a ticker, when it is a finite number.
+    pub const fn rule(self) -> MetricRule {
+        match self {
+            Self::Price | Self::Volume24h => MetricRule {
+                markets: ANY_MARKET,
+                levels: AMOUNT_LEVELS,
+            },
+            Self::Change24h => MetricRule {
+                markets: ANY_MARKET,
+                levels: CHANGE_LEVELS,
+            },
+            Self::FundingRate => MetricRule {
+                markets: &[InstrumentKind::Perpetual],
+                levels: FUNDING_LEVELS,
+            },
+            Self::OpenInterest => MetricRule {
+                markets: &[InstrumentKind::Perpetual],
+                levels: AMOUNT_LEVELS,
+            },
+        }
+    }
+
+    /// Whether the metric can be watched on `instrument`'s kind of market.
+    pub fn watches(self, instrument: &InstrumentId) -> bool {
+        self.rule().markets.contains(&instrument.kind())
+    }
+
+    /// The metric's value in a ticker, when the market reports it and it is finite.
     pub fn value(self, ticker: &Ticker) -> Option<f64> {
         let value = match self {
-            Self::Price => ticker.last,
-            Self::Change24h => ticker.change_24h() * 100.0,
-            Self::Volume24h => ticker.volume_24h,
-        };
+            Self::Price => Some(ticker.last),
+            Self::Change24h => Some(ticker.change_24h() * 100.0),
+            Self::Volume24h => Some(ticker.volume_24h),
+            Self::FundingRate => ticker.perpetual.map(|perp| perp.funding_rate * 100.0),
+            Self::OpenInterest => ticker.perpetual.map(|perp| perp.open_interest),
+        }?;
         value.is_finite().then_some(value)
     }
 
-    /// Whether `level` is one the metric can be compared with.
-    fn accepts(self, level: f64) -> bool {
-        level.is_finite()
-            && match self {
-                Self::Price | Self::Volume24h => level > 0.0 && level <= MAX_LEVEL,
-                Self::Change24h => CHANGE_LEVELS.contains(&level),
-            }
+    /// Every metric's rule, by wire name, as the contract's `x-dexera.alert_metrics`.
+    pub fn client_rules() -> serde_json::Value {
+        Self::ALL
+            .iter()
+            .map(|metric| {
+                let MetricRule { markets, levels } = metric.rule();
+                let rule = serde_json::json!({
+                    "markets": markets.iter().map(|kind| kind.as_str()).collect::<Vec<_>>(),
+                    // Whole numbers, exported as integers so the document reads back the same.
+                    "min": levels.min as i64,
+                    "exclusive_min": levels.exclusive_min,
+                    "max": levels.max as i64,
+                });
+                (metric.as_str().to_owned(), rule)
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into()
     }
 }
 
@@ -412,10 +498,13 @@ fn alert_message(message: Option<&str>) -> Result<Option<String>, ApiError> {
     Ok(Some(text.to_owned()))
 }
 
-/// The request's definition, checked: a level the metric accepts, an expiration in the future
+/// The request's definition, checked: a metric the market has, a level the metric accepts, an expiration in the future
 /// and within a year, a valid message.
 fn definition(request: AlertRequest, now: Timestamp) -> Result<AlertDefinition, ApiError> {
-    if !request.metric.accepts(request.level) {
+    if !request.metric.watches(&request.instrument) {
+        return Err(ApiError::UnsupportedAlertMetric);
+    }
+    if !request.metric.rule().levels.contains(request.level) {
         return Err(ApiError::InvalidAlertLevel);
     }
     if request
@@ -1087,7 +1176,7 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        let (low, high) = (*CHANGE_LEVELS.start(), *CHANGE_LEVELS.end() as u64);
+        let (low, high) = (CHANGE_LEVELS.min, CHANGE_LEVELS.max as u64);
         let level = message(ApiError::InvalidAlertLevel);
         assert!(level.contains(&format!("from {low}% to ")), "{level}");
         assert!(
@@ -1225,8 +1314,20 @@ mod tests {
         assert_eq!(evaluate(&alert, Some(50.0), NOW), None);
     }
 
+    fn accepts(metric: AlertMetric, level: f64) -> bool {
+        metric.rule().levels.contains(level)
+    }
+
     #[test]
     fn metrics_read_the_ticker_and_bound_their_levels() {
+        let perpetual = crate::market::PerpetualTicker {
+            mark: 110.2,
+            oracle: 110.0,
+            funding_rate: 0.000125,
+            next_funding_ms: NOW + Duration::from_secs(1800),
+            open_interest: 2_500_000_000.0,
+            max_leverage: Some(40),
+        };
         let ticker = Ticker {
             time_ms: NOW,
             last: 110.0,
@@ -1234,17 +1335,54 @@ mod tests {
             high_24h: 120.0,
             low_24h: 90.0,
             volume_24h: 5.0,
+            perpetual: Some(perpetual),
         };
         assert_eq!(AlertMetric::Price.value(&ticker), Some(110.0));
         let change = AlertMetric::Change24h.value(&ticker).unwrap();
         assert!((change - 10.0).abs() < 1e-9);
         assert_eq!(AlertMetric::Volume24h.value(&ticker), Some(5.0));
-        assert!(AlertMetric::Change24h.accepts(-5.0));
-        assert!(!AlertMetric::Price.accepts(-5.0));
-        assert!(!AlertMetric::Price.accepts(0.0));
-        assert!(!AlertMetric::Price.accepts(f64::NAN));
-        assert!(!AlertMetric::Change24h.accepts(-100.5));
-        assert!(!AlertMetric::Volume24h.accepts(MAX_LEVEL * 2.0));
+        let funding = AlertMetric::FundingRate.value(&ticker).unwrap();
+        assert!((funding - 0.0125).abs() < 1e-9);
+        assert_eq!(
+            AlertMetric::OpenInterest.value(&ticker),
+            Some(2_500_000_000.0)
+        );
+        let spot = Ticker {
+            perpetual: None,
+            ..ticker
+        };
+        assert_eq!(AlertMetric::FundingRate.value(&spot), None);
+        assert_eq!(AlertMetric::OpenInterest.value(&spot), None);
+        let (perp, spot) = (
+            InstrumentId::parse("BTC-PERP").unwrap(),
+            InstrumentId::parse("BTC-USDC").unwrap(),
+        );
+        for metric in AlertMetric::ALL {
+            assert!(metric.watches(&perp), "{metric:?}");
+            let perpetual_only =
+                matches!(metric, AlertMetric::FundingRate | AlertMetric::OpenInterest);
+            assert_eq!(metric.watches(&spot), !perpetual_only, "{metric:?}");
+            // The contract states each bound as the integer the API compares with.
+            let levels = metric.rule().levels;
+            assert!(
+                levels.min.fract() == 0.0 && levels.max.fract() == 0.0,
+                "{metric:?}"
+            );
+        }
+        assert!(accepts(AlertMetric::Change24h, -5.0));
+        assert!(accepts(AlertMetric::FundingRate, 0.0));
+        assert!(accepts(AlertMetric::FundingRate, -0.05));
+        assert!(accepts(AlertMetric::FundingRate, 10.0));
+        assert!(!accepts(AlertMetric::FundingRate, 10.1));
+        assert!(!accepts(AlertMetric::FundingRate, -10.1));
+        assert!(accepts(AlertMetric::OpenInterest, 500_000_000.0));
+        assert!(!accepts(AlertMetric::OpenInterest, 0.0));
+        assert!(!accepts(AlertMetric::OpenInterest, -1.0));
+        assert!(!accepts(AlertMetric::Price, -5.0));
+        assert!(!accepts(AlertMetric::Price, 0.0));
+        assert!(!accepts(AlertMetric::Price, f64::NAN));
+        assert!(!accepts(AlertMetric::Change24h, -100.5));
+        assert!(!accepts(AlertMetric::Volume24h, AMOUNT_LEVELS.max * 2.0));
     }
 
     #[test]
