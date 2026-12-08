@@ -48,14 +48,14 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   tab: "feed",
   categories: [],
   markets: [],
-  rows: "read",
+  rows: "scan",
   cards: [],
   hideQuiet: false,
   futures: "bitcoin",
   seasonal: NEWS_MARKETS[0]!,
 };
 
-const VERSION = "6";
+const VERSION = "7";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */

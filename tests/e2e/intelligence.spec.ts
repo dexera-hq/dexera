@@ -93,9 +93,10 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(marketFilter).toBeVisible();
   await expect(story.locator("li").filter({ hasText: symbol }).first()).toBeVisible();
 
-  // Headlines only, a line each.
-  await page.getByRole("button", { name: "Headlines only" }).click();
+  // Headlines only, a line each, by default; topics and markets on asking.
   await expect(rows.first()).toHaveAttribute("data-rows", "scan");
+  await page.getByRole("button", { name: "Show topics and markets" }).click();
+  await expect(rows.first()).toHaveAttribute("data-rows", "read");
 
   // The tab, the filter and the rows survive a reload, read from the cookie on the server.
   await page.getByRole("tab", { name: "Topics" }).click();
@@ -105,7 +106,7 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(page.getByRole("tab", { name: "Topics" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Feed" }).click();
   await expect(marketFilter).toBeVisible();
-  await expect(rows.first()).toHaveAttribute("data-rows", "scan");
+  await expect(rows.first()).toHaveAttribute("data-rows", "read");
   await page.getByRole("button", { name: "Show all markets" }).click();
   await expect(page.getByRole("button", { name: "Market: all markets" })).toBeVisible();
 

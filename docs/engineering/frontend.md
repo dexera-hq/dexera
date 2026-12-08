@@ -379,7 +379,7 @@ headline a line), Markets (a card per tracked market, busiest first, with how it
 a column per hour that reads out under the pointer. Quiet markets get the same card, inert. A
 Markets menu narrows the cards, a switch hides quiet ones, and only the rows near the view are
 drawn) and Topics (four stat tiles, then a topic by hour heatmap in one hue with the hour totals
-under it and a line at now. The cell under the pointer reads out). A card or row filters the feed. The tab, topics, markets, row style, cards and quiet switch live in
+under it and a line at now. The cell under the pointer reads out). A card or row filters the feed. Feed rows start as headlines only, a line each. The tab, topics, markets, row style, cards and quiet switch live in
 the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the server so the first
 render matches. The day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text. The only
 link out is the story's checked URL, on its headline. Impact is labelled as Dexera's reading, and

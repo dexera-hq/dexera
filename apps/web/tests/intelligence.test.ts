@@ -32,7 +32,7 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
     tab: "positioning",
     categories: ["central_banks", "macro"],
     markets: ["PAXG-PERP", "BTC-PERP"],
-    rows: "scan",
+    rows: "read",
     cards: ["SOL-PERP"],
     hideQuiet: true,
     futures: "gold",
@@ -47,23 +47,18 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [
-    undefined,
-    "",
-    "5~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP~30",
-    "garbage",
-  ])
+  for (const value of [undefined, "", "6~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("6~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP"),
+    parseIntelligenceView("7~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("6~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("7~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("6~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("7~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
 });
