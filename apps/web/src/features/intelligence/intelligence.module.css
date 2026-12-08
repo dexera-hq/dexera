@@ -208,9 +208,43 @@
   min-width: 0;
 }
 
-/* The tab list's shell keeps its own width. */
-.tabs > :first-child {
+/* The tab list keeps its own width and scrolls sideways when the page is narrower. The padding
+   leaves room for the keyboard focus ring inside the scroller. */
+.viewNav {
   justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.viewNav::-webkit-scrollbar {
+  display: none;
+}
+
+.viewNav > [data-slot="gooey-nav"] {
+  max-width: none;
+}
+
+.viewNav[data-left] {
+  mask-image: linear-gradient(to right, transparent, black 32px);
+}
+
+.viewNav[data-right] {
+  mask-image: linear-gradient(to left, transparent, black 32px);
+}
+
+.viewNav[data-left][data-right] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 32px,
+    black calc(100% - 32px),
+    transparent
+  );
 }
 
 /* While a tab's height eases from the last one's, its rows keep their size at the top. */

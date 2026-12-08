@@ -600,12 +600,12 @@ in the product is allowed; selling or redistributing the components themselves i
 keeps the copyright header, and a visible link to rareui.com must stay where people can find it
 (the README credits it).
 
-| Item               | SHA-256 (first 16) | Used for                              |
-| ------------------ | ------------------ | ------------------------------------- |
-| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded) |
-| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range  |
-| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter   |
-| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message       |
+| Item               | SHA-256 (first 16) | Used for                                                |
+| ------------------ | ------------------ | ------------------------------------------------------- |
+| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded)                   |
+| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
+| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
+| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message                         |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
 `hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
@@ -842,6 +842,13 @@ a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), th
 it and a line at now. Nine topics are too many for categorical hues, so color carries magnitude
 only and the names label the rows.
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
+
+The tab list is Rare UI's `gooey-nav` (2026-12-08), with Arc's `Tabs` and `TabsContent` still
+drawing the panels. Two small changes make them meet: Arc's `tabs` exposes `useTabsSelect()`, which
+selects a tab as a trigger would (so panels slide the right way and morph from the last height),
+and each `gooey-nav` tab carries `data-value`, from which Arc's `tabs` reads the tab order. The
+panels take `gooeyPanelId` and `gooeyTabId` as `id` and `aria-labelledby`. The list is `md`, `sm`
+below 900px, inside a sideways scroller with edge fades that keeps the chosen tab in view.
 
 ## Intelligence market context (2026-12-08)
 

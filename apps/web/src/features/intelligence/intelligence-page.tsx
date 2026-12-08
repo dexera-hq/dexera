@@ -1,11 +1,12 @@
 "use client";
 
 import { API_LIMITS, isOneOf, type NewsOverview, type OutlookOverview } from "@dexera/api-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
 import { Switch } from "@/components/arc/switch/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
+import { Tabs, TabsContent, useTabsSelect } from "@/components/arc/tabs/tabs";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import { GooeyNav, gooeyPanelId, gooeyTabId } from "@/components/rare/gooey-nav/gooey-nav";
 import {
   INTELLIGENCE_TABS,
   type IntelligenceTab,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
 import { type Fetched, useFetched } from "@/lib/use-fetched";
+import { matchesMedia, PHONE_LAYOUT, REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import { fetchOutlook, fetchOverview } from "./api";
 import { CalendarPanel, CalendarWaiting } from "./calendar";
 import { dayHeading, firstDay, lastDay, spanOf, TODAY } from "./day";
@@ -36,6 +38,8 @@ const TABS: Record<IntelligenceTab, string> = {
   seasonality: "Seasonality",
   calendar: "Calendar",
 };
+
+const NAV_ITEMS = INTELLIGENCE_TABS.map((id) => ({ id, label: TABS[id] }));
 
 /** How often today's stories and counts are read again. */
 const REFRESH_MS = 5 * 60_000;
@@ -235,6 +239,13 @@ function Panels({
   const clearFilters = () => change({ categories: [], markets: [] });
   const counts = overview.kind === "ready" ? overview.data : null;
   const outlook = data.outlook.kind === "ready" ? data.outlook.data : null;
+  const prefix = useId();
+  const panel = (tab: IntelligenceTab) => ({
+    value: tab,
+    id: gooeyPanelId(prefix, tab),
+    "aria-labelledby": gooeyTabId(prefix, tab),
+    className: styles.panel,
+  });
 
   return (
     <Tabs
@@ -244,15 +255,9 @@ function Panels({
       }}
       className={styles.tabs}
     >
-      <TabsList aria-label="Intelligence views">
-        {INTELLIGENCE_TABS.map((tab) => (
-          <TabsTrigger key={tab} value={tab}>
-            {TABS[tab]}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <ViewNav value={view.tab} prefix={prefix} />
 
-      <TabsContent value="feed" className={styles.panel}>
+      <TabsContent {...panel("feed")}>
         <Feed
           state={news}
           heading={heading}
@@ -280,7 +285,7 @@ function Panels({
         />
       </TabsContent>
 
-      <TabsContent value="markets" className={styles.panel}>
+      <TabsContent {...panel("markets")}>
         <div className={styles.panelBar}>
           <div className={styles.feedTools}>
             <MarketFilter
@@ -328,7 +333,7 @@ function Panels({
         </FetchedView>
       </TabsContent>
 
-      <TabsContent value="topics" className={styles.panel}>
+      <TabsContent {...panel("topics")}>
         <p className={styles.panelLede}>What the news was about, and when.</p>
         <FetchedView
           state={overview}
@@ -347,7 +352,7 @@ function Panels({
         </FetchedView>
       </TabsContent>
 
-      <TabsContent value="positioning" className={styles.panel}>
+      <TabsContent {...panel("positioning")}>
         {days ? (
           <PositioningPanel
             asOf={days.asOf}
@@ -359,7 +364,7 @@ function Panels({
         )}
       </TabsContent>
 
-      <TabsContent value="seasonality" className={styles.panel}>
+      <TabsContent {...panel("seasonality")}>
         {days ? (
           <SeasonalityPanel
             day={days.day}
@@ -372,7 +377,7 @@ function Panels({
         )}
       </TabsContent>
 
-      <TabsContent value="calendar" className={styles.panel}>
+      <TabsContent {...panel("calendar")}>
         {days ? (
           <CalendarPanel
             day={days.calendarDay}
@@ -386,5 +391,76 @@ function Panels({
         )}
       </TabsContent>
     </Tabs>
+  );
+}
+
+/** The tab list: Gooey on Arc's panels. On a phone it scrolls sideways, fading at the edges it
+ *  can scroll toward, and keeps the chosen tab in view. */
+function ViewNav({ value, prefix }: { value: IntelligenceTab; prefix: string }) {
+  const select = useTabsSelect();
+  const phone = useMedia(PHONE_LAYOUT, false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const update = () => {
+      const max = node.scrollWidth - node.clientWidth;
+      const left = node.scrollLeft > 1;
+      const right = node.scrollLeft < max - 1;
+      setEdges((was) => (was.left === left && was.right === right ? was : { left, right }));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    node.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  // The chosen tab scrolls into view, past the fade, once its gaps have opened.
+  useEffect(() => {
+    const node = scroller.current;
+    const tab = node?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (!node || !tab) return;
+    const timer = window.setTimeout(() => {
+      const frame = node.getBoundingClientRect();
+      const item = tab.getBoundingClientRect();
+      const fade = 32;
+      const delta =
+        item.left < frame.left + fade
+          ? item.left - frame.left - fade
+          : item.right > frame.right - fade
+            ? item.right - frame.right + fade
+            : 0;
+      if (delta)
+        node.scrollBy({
+          left: delta,
+          behavior: matchesMedia(REDUCED_MOTION) ? "instant" : "smooth",
+        });
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+
+  return (
+    <div
+      ref={scroller}
+      className={styles.viewNav}
+      data-left={edges.left || undefined}
+      data-right={edges.right || undefined}
+    >
+      <GooeyNav
+        label="Intelligence views"
+        idPrefix={prefix}
+        items={NAV_ITEMS}
+        value={value}
+        onValueChange={select}
+        size={phone ? "sm" : "md"}
+      />
+    </div>
   );
 }

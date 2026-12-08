@@ -372,7 +372,9 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 The page shows one day in the reader's time zone, picked with one control (arrows step a day,
 the day's name opens a calendar of the 90 days kept with Today, Yesterday and A week ago above it,
 and Back to today appears on any other day). It opens on today and refreshes today every
-five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and market menus, each
+five minutes. Its views are Rare UI's `gooey-nav` tabs over Arc's tab panels, which slide toward the chosen
+tab and ease from the last one's height (`useTabsSelect`). Below 900px the tabs are the smaller size and scroll
+sideways, fading at the edge they can scroll toward and keeping the chosen tab in view. Feed (one card with the day's heading, topic and market menus, each
 picking any number, with the day's counts and shares, and the stories. The chosen one sits beside them or, below 960px, in a bottom sheet. `j`,
 `k` and the arrows move, `o` opens the story, and rows show their topics and markets or a
 headline a line), Markets (a card per tracked market, busiest first, with how its stories lean and
