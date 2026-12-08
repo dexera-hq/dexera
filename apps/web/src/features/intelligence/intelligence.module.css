@@ -213,8 +213,10 @@
   justify-self: start;
 }
 
+/* While a tab's height eases from the last one's, its rows keep their size at the top. */
 .panel {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -1504,4 +1506,22 @@ button.marketCard:focus-visible .cardGo {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
+}
+
+/* A story settles in beside the list as it is picked. */
+.detailPane > .detail {
+  animation: settle var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detailPane > .detail {
+    animation: none;
+  }
 }

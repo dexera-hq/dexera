@@ -22,13 +22,17 @@ const SPLIT = "(min-width: 960px)";
 /** Leans shown in a row; the story shows every one. */
 const ROW_LEANS = 4;
 
-/** Fixed filler for the skeleton: no real stories. Most rows name a market or two, as most
- *  stories do. */
-function FeedSample() {
+/** The stories a first page holds, the API's default. Most days fill it, so a skeleton this long
+ *  is as tall as what replaces it. */
+const PAGE = 30;
+
+/** Fixed filler for the skeleton: no real stories, a page of them in the reader's row style. Most
+ *  rows name a market or two, as most stories do. */
+function FeedSample({ rows }: { rows: RowStyle }) {
   return (
     <ul className={styles.rows}>
-      {Array.from({ length: 8 }, (_, index) => (
-        <li key={index} className={styles.row} data-rows="read">
+      {Array.from({ length: PAGE }, (_, index) => (
+        <li key={index} className={styles.row} data-rows={rows}>
           <span className={styles.rowTime}>Time</span>
           <span className={styles.rowBody}>
             <span className={styles.rowHeadline}>A headline of about this length here</span>
@@ -177,7 +181,7 @@ export function Feed({
               <RowStyleToggle value={rows} onChange={onRowsChange} />
             </div>
           </div>
-          <Loading loading={loading} label="Loading news" sample={<FeedSample />}>
+          <Loading loading={loading} label="Loading news" sample={<FeedSample rows={rows} />}>
             {() => {
               if (state.kind === "error")
                 return (
@@ -246,8 +250,9 @@ export function Feed({
           </Loading>
         </aside>
       ) : split && chosen ? (
-        <aside className={styles.detailPane} aria-label="Story">
-          <ArticleDetail key={chosen.id} article={chosen} />
+        // A story of its own opens at its top.
+        <aside key={chosen.id} className={styles.detailPane} aria-label="Story">
+          <ArticleDetail article={chosen} />
         </aside>
       ) : null}
       {!split && chosen ? (

@@ -399,13 +399,15 @@ the next one arrives (`useFetched` with a key), so the page does not jump. Seaso
 weeks on today, this year against the typical one with the day's week marked, bars by month,
 weekday and UTC hour, then volatility and the year's range. A market not computed yet says so.
 Calendar (`calendar.tsx`) counts down to the next three major events, lays the month out as a
-board of six weeks (events as chips in their kind's color, dots on a phone, arrow keys move the
-day) and shows the chosen day's events on a rail beside it, or the next event when the day is
+board of six weeks (events as chips in their kind's color, two at most with the last counting the
+rest so every day is one height, dots on a phone, arrow keys move the day) and shows the chosen day's events on a rail beside it, or the next event when the day is
 empty. On Markets, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
 (`market-detail.tsx`) led by the outlook's verdict and its confidence in pips, then a row per
 signal (news, positioning, the month, volatility) with a small picture, its word in the color it
 pulls and a way on to the feed, Positioning or Seasonality, and the next event as a ticket that
-opens its day in Calendar. A day without an outlook shows its news by hour instead. A failed outlook leaves the news cards as they are. The chosen
+opens its day in Calendar. Its parts settle in one after another as it opens, and what a pick
+swaps in place (the story beside the feed, the day's events, a futures market's name and figures)
+settles in the same way. A day without an outlook shows its news by hour instead. A failed outlook leaves the news cards as they are. The chosen
 futures market and season market live in the same cookie. Labels and formatting are in
 `context-labels.ts`, derived figures in `context-model.ts`. Stale positioning and statistics get a
 badge. The handlers' 503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts`
@@ -783,7 +785,9 @@ Every wait for content uses `components/loading`
 - `Loading` wraps content that has to load. `loading` is true only until the first content or
   its failure: a refetch, a poll, a live update or another page keeps what is shown. Return the
   error or empty state from its children, so neither looks like loading.
-- `sample` is markup with the content's own classes, so nothing moves when it arrives. Use fixed
+- `sample` is markup with the content's own classes, so nothing moves when it arrives: the same
+  cards, chart heights and a full page of rows in the reader's row style. Skullet's warning in the
+  browser console that the layout jumped means the sample is the wrong size. Use fixed
   filler words without digits. Never use account data, amounts, or a component that fetches,
   subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
 - `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`

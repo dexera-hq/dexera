@@ -189,7 +189,7 @@ function PositioningDetail({
   const name = FUTURES_LABELS[summary.market];
   return (
     <section className={styles.detail} aria-label={`${name} positioning`}>
-      <header className={styles.detailHead}>
+      <header key={`${summary.market}-head`} className={styles.detailHead}>
         <div className={styles.detailName}>
           {summary.instrument ? <MarketLogo market={summary.instrument} size={28} /> : null}
           <h2 className={styles.detailTitle}>{name}</h2>
@@ -207,7 +207,7 @@ function PositioningDetail({
           {summary.stale ? <Badge tone="danger">Out of date</Badge> : null}
         </div>
       </header>
-      <dl className={styles.stats}>
+      <dl key={`${summary.market}-stats`} className={styles.stats}>
         <Stat
           label="Speculators' net"
           value={contracts(summary.net)}
@@ -239,7 +239,7 @@ function PositioningDetail({
       <FetchedView
         state={history.state}
         label="Loading weeks"
-        sample={<div className={styles.chartSample} skullet-block="" />}
+        sample={<GroupChartSample />}
         onRetry={history.reload}
       >
         {(data) =>
@@ -335,27 +335,83 @@ function GroupChart({ history }: { history: PositioningHistory }) {
   );
 }
 
-/** Fixed filler with the board's layout. */
+/** The groups' names, as most markets report them, so the legend wraps as the real one does. */
+const SAMPLE_GROUPS: LineChartSeries[] = (
+  ["leveraged_funds", "dealers", "asset_managers", "other_reportables", "small_traders"] as const
+).map((group, index) => ({
+  key: group,
+  label: GROUP_LABELS[group],
+  color: GROUP_COLORS[index] ?? GROUP_COLORS[4]!,
+}));
+
+/** The weeks' chart without its weeks: its title, legend and plot, at the real chart's size. */
+function GroupChartSample() {
+  return (
+    <div className={styles.chart}>
+      <span className={styles.chartTitle}>Net contracts by group</span>
+      <LineChart
+        data={[]}
+        series={SAMPLE_GROUPS}
+        label="Net contracts by group"
+        height={260}
+        emptyLabel=""
+      />
+    </div>
+  );
+}
+
+/** Fixed filler with the board's layout: every followed market in its group, and one market's
+ *  figures, scale and weeks. */
 function PositioningSample() {
   return (
     <div className={styles.split}>
       <div className={styles.list}>
-        <ul className={styles.rows}>
-          {Array.from({ length: 8 }, (_, row) => (
-            <li key={row} className={styles.row}>
-              <span className={styles.rowName}>
-                <SampleCircle size={20} />
-                <span className={styles.rowLabel}>Market name</span>
-              </span>
-              <span className={styles.rowTrack} skullet-block="" />
-              <span className={styles.rowFigure}>Leaning</span>
-            </li>
-          ))}
-        </ul>
+        {FUTURES_GROUPS.map((group) => (
+          <div key={group.title} className={styles.listGroup}>
+            <span className={styles.listTitle}>Group</span>
+            <ul className={styles.rows}>
+              {group.markets.map((market) => (
+                <li key={market} className={styles.row}>
+                  <span className={styles.rowName}>
+                    <SampleCircle size={20} />
+                    <span className={styles.rowLabel}>Market name</span>
+                  </span>
+                  <span className={styles.rowTrack}>
+                    <span className={styles.track} skullet-block="" />
+                  </span>
+                  <span className={styles.rowFigure}>Leaning</span>
+                  <span className={styles.rowSpark} skullet-block="" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </div>
       <div className={styles.detail}>
-        <span className={styles.detailTitle}>Market</span>
-        <div className={styles.chartSample} skullet-block="" />
+        <div className={styles.detailHead}>
+          <div className={styles.detailName}>
+            <SampleCircle size={28} />
+            <span className={styles.detailTitle}>Market</span>
+            <Badge>Leaning</Badge>
+          </div>
+        </div>
+        <div className={styles.stats}>
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className={styles.stat}>
+              <span className={styles.statLabel}>Figure</span>
+              <span className={styles.statValue}>Value</span>
+              <span className={styles.statNote}>A short note</span>
+            </div>
+          ))}
+        </div>
+        <div className={styles.scale}>
+          <span className={styles.track} skullet-block="" />
+          <div className={styles.scaleLabels}>
+            <span>Most short</span>
+            <span>Most long</span>
+          </div>
+        </div>
+        <GroupChartSample />
       </div>
     </div>
   );

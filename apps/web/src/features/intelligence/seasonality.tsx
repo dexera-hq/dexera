@@ -406,6 +406,8 @@ function RangeCard({ stats }: { stats: MarketStats }) {
   );
 }
 
+/** Fixed filler for the skeleton, built from the charts' own classes so each card is as tall as
+ *  the one that replaces it. */
 function SeasonsSample() {
   return (
     <div className={styles.seasons}>
@@ -413,16 +415,76 @@ function SeasonsSample() {
         {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className={styles.stat}>
             <span className={styles.statLabel}>Figure</span>
-            <span className={styles.statValue}>+0.0%</span>
+            <span className={styles.statValue}>Value</span>
             <span className={styles.statNote}>Up in some years</span>
           </div>
         ))}
       </div>
-      <div className={styles.chartSample} skullet-block="" />
-      <div className={styles.grid2}>
-        <div className={styles.chartSample} skullet-block="" />
-        <div className={styles.chartSample} skullet-block="" />
+      <div className={styles.card}>
+        <div className={styles.cardHead}>
+          <span className={styles.chartTitle}>Typical year against this one</span>
+          <span className={styles.legend}>
+            <span className={styles.key}>Typical year</span>
+            <span className={styles.key}>This year</span>
+          </span>
+        </div>
+        <div className={styles.year}>
+          <div className={styles.yearPlot}>
+            <span className={styles.yearSvg} skullet-block="" />
+          </div>
+          <span className={styles.barReadout}>Week</span>
+        </div>
+        <span className={styles.months}>
+          {MONTH_NAMES.map((month) => (
+            <span key={month}>Mon</span>
+          ))}
+        </span>
       </div>
+      <div className={styles.grid2}>
+        <BarsSample title="By month" />
+        <BarsSample title="By weekday" />
+      </div>
+      <BarsSample title="By hour, UTC" dense />
+      <div className={styles.grid2}>
+        <FigureCardSample title="30 day volatility" bar={styles.track} />
+        <FigureCardSample title="Year's range" bar={styles.range} />
+      </div>
+    </div>
+  );
+}
+
+function BarsSample({ title, dense }: { title: string; dense?: boolean }) {
+  return (
+    <div className={styles.card}>
+      <span className={styles.chartTitle}>{title}</span>
+      <div className={styles.bars} data-dense={dense || undefined}>
+        <div className={styles.barItem}>
+          <span className={styles.barTrack} skullet-block="" />
+          <span className={styles.barLabel}>Label</span>
+        </div>
+        <span className={styles.barReadout}>Readout</span>
+      </div>
+    </div>
+  );
+}
+
+function FigureCardSample({ title, bar }: { title: string; bar: string | undefined }) {
+  return (
+    <div className={styles.card}>
+      <span className={styles.chartTitle}>{title}</span>
+      <p className={styles.cardValue}>Value</p>
+      <p className={styles.statNote}>A short note</p>
+      <span className={bar} skullet-block="" />
+      <dl className={styles.pairs}>
+        <div>
+          <dt>Label</dt>
+          <dd>Value</dd>
+        </div>
+        <div>
+          <dt>Label</dt>
+          <dd>Value</dd>
+        </div>
+      </dl>
     </div>
   );
 }

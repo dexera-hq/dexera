@@ -7,7 +7,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { Loading, SampleCircle } from "@/components/loading/loading";
+import { Loading } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { addDays, formatTime, MINUTE_MS, relativeTime, sameDay, startOfDay } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
@@ -32,7 +32,8 @@ const SHORT_LABELS: Record<EventKind, string> = {
 const COUNTDOWN = 3;
 /** How far ahead the countdown looks for them. */
 const COUNTDOWN_DAYS = 60;
-/** Chips a day on the board shows before it counts the rest. */
+/** Chips a day on the board has room for. With more events, the last one counts the rest, so
+ *  every day is as tall as the next and the board keeps its height whatever the month holds. */
 const CHIPS = 2;
 /** Markets an event in the day's sheet shows before it counts the rest. */
 const SHOWN_MARKETS = 5;
@@ -275,6 +276,7 @@ function MonthBoard({
           const own = days.get(cell.getTime()) ?? [];
           const chosen = sameDay(cell, day);
           const major = own.some((event) => event.importance === "high");
+          const chips = own.length > CHIPS ? CHIPS - 1 : CHIPS;
           return (
             <button
               key={cell.getTime()}
@@ -293,7 +295,7 @@ function MonthBoard({
               <span className={styles.date}>{cell.getDate()}</span>
               {own.length ? (
                 <span className={styles.chips} aria-hidden="true">
-                  {own.slice(0, CHIPS).map((event) => (
+                  {own.slice(0, chips).map((event) => (
                     <span
                       key={event.id}
                       className={styles.chip}
@@ -303,8 +305,8 @@ function MonthBoard({
                       {SHORT_LABELS[event.kind]}
                     </span>
                   ))}
-                  {own.length > CHIPS ? (
-                    <span className={styles.chipMore}>+{own.length - CHIPS}</span>
+                  {own.length > chips ? (
+                    <span className={styles.chipMore}>+{own.length - chips}</span>
                   ) : null}
                 </span>
               ) : null}
@@ -352,13 +354,13 @@ function DaySheet({
         </span>
       </header>
       {own.length ? (
-        <ol className={styles.rail}>
+        <ol key={start} className={styles.rail}>
           {own.map((event) => (
             <EventItem key={event.id} event={event} now={now} />
           ))}
         </ol>
       ) : (
-        <div className={styles.quiet}>
+        <div key={start} className={styles.quiet}>
           <p className={styles.quietTitle}>Nothing scheduled</p>
           {next ? (
             <button
@@ -423,28 +425,34 @@ function BoardSample() {
       <div className={styles.board}>
         <div className={styles.boardHead}>
           <span className={styles.boardTitle}>Some month</span>
+          <span className={styles.boardSteps}>
+            <span className={styles.step} skullet-block="" />
+            <span className={styles.step} skullet-block="" />
+          </span>
+        </div>
+        <div className={styles.weekdays}>
+          {Array.from({ length: 7 }, (_, index) => (
+            <span key={index}>Day</span>
+          ))}
         </div>
         <div className={styles.cells}>
           {Array.from({ length: BOARD_DAYS }, (_, index) => (
             <span key={index} className={styles.cell}>
-              <span className={styles.date}>{(index % 30) + 1}</span>
+              <span className={styles.date}>Day</span>
             </span>
           ))}
         </div>
       </div>
       <div className={styles.sheet}>
-        <span className={styles.sheetTitle}>Some day</span>
-        <ol className={styles.rail}>
-          {Array.from({ length: 2 }, (_, index) => (
-            <li key={index} className={styles.item}>
-              <span className={styles.itemTime}>00:00</span>
-              <SampleCircle size={10} />
-              <span className={styles.itemBody}>
-                <span className={styles.itemTitle}>A scheduled event</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+        <div className={styles.sheetHead}>
+          <span className={styles.sheetTitle}>Some day</span>
+          <span className={styles.sheetWhen}>When</span>
+        </div>
+        {/* Most days have nothing on them. */}
+        <div className={styles.quiet}>
+          <span className={styles.quietTitle}>Nothing scheduled</span>
+          <span className={styles.quietNext}>Next: a scheduled event</span>
+        </div>
       </div>
     </div>
   );

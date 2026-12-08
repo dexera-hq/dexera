@@ -705,3 +705,21 @@
 .pendable[data-pending] {
   opacity: 0.5;
 }
+
+/* A market's name and figures settle in as it is picked; its scale's mark slides instead. */
+section.detail > :is(.detailHead, .stats) {
+  animation: settle var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  section.detail > :is(.detailHead, .stats) {
+    animation: none;
+  }
+}
