@@ -846,21 +846,28 @@ Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0
 ## Intelligence market context (2026-12-08)
 
 Nothing was installed. Positioning, Seasonality and Calendar and the outlook on Markets reuse Arc's
-`tabs`, `select` (the season's market), `segmented-control` (how far ahead the calendar looks),
-`badge` (crowding, volatility, stale data, event notes), `empty-state` (`context-empty.tsx`, with
-the free Hugeicon `ChartLineData02Icon`) and `line-chart` (net contracts by trader group, colored
-`--series-1` onward, the speculators first and the smaller groups hidden until picked in its
-legend), with `components/loading`, `fetched-view` and `market-logo`. Dexera's own pieces, on Arc's
-tokens in `context.module.css` (`context-charts.tsx`): a percentile track (a rail with the three
-year range and a dot at this week, crowded ends tinted), a small net line around zero, signed bars
-(by month, weekday and UTC hour, each a focusable item that reads out under the bars) and the
-year chart, an SVG of the typical year's path as a tinted area with this year's line over it, a
-dashed line at this week and a readout under the pointer. Arc's `line-chart` was tried for the year
-and dropped: it draws a missing value as zero, so this year's line fell to zero after this week.
-The calendar's importance is three bars, and an event lists up to four market logos, then a count.
-The outlook strip on each market card (`outlook.tsx`) is a direction, a confidence word and bar,
-three facts and up to three reasons as outlined chips. Up and down, long and short use `--success`
-and `--danger` as gains and losses do (ADR 0004). Neutral readings stay on the text tokens.
+`tabs`, `dialog` (a market card's detail), `button`, `tooltip`, `badge` (crowding, volatility,
+stale data, event notes), `empty-state` (`context-empty.tsx`, with the free Hugeicon
+`ChartLineData02Icon`) and `line-chart` (net contracts by trader group, colored `--series-1`
+onward, the speculators first and the smaller groups hidden until picked in its legend), with
+`components/loading`, `fetched-view` and `market-logo`. The day control of the Feed serves every
+tab, and Seasonality picks its market with the Feed's market menu in single select, so no
+`select` or `segmented-control` is used. Dexera's own pieces, on Arc's tokens in
+`context.module.css` (`context-charts.tsx`): a percentile track (a rail with the three year range
+and a dot at this week, crowded ends tinted), a small net line around zero, signed bars (by month,
+weekday and UTC hour, each a focusable item that reads out under the bars) and the year chart, an
+SVG of the typical year's path as a tinted area with this year's line over it, a dashed line at
+the chosen week and a readout under the pointer. Arc's `line-chart` was tried for the year and
+dropped: it draws a missing value as zero, so this year's line fell to zero after this week. The
+calendar (`calendar.module.css`) is Dexera's own: countdown tiles for the next major events, a
+month board of buttons with roving focus, chips per event and dots on a phone, and a day rail
+where the mark's fill and halo carry importance. Each kind of event keeps one `--series-N` color
+on tiles, chips, dots, legend and rail. Arc's `calendar` stays in the day picker only, since its
+cells cannot carry events. Market cards are minimal (lean bar, hours, the outlook's direction) and
+open the detail in Arc's `dialog`, where the outlook lists every reason and the next event
+(`outlook.tsx`). The dialog portals outside the page, so it redefines the lean colors itself. Up
+and down, long and short use `--success` and `--danger` as gains and losses do (ADR 0004).
+Neutral readings stay on the text tokens.
 
 ## Market statistics (2026-12-07)
 

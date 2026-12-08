@@ -14,27 +14,53 @@ test.beforeAll(async () => {
   await ingestContext();
 });
 
-test("Positioning lists the futures and opens one market's weeks", async ({ page, baseURL }) => {
+test("Positioning lists the futures, opens one market's weeks and reads the day shown", async ({
+  page,
+  baseURL,
+}) => {
   await signUp(page.request, baseURL, "intelpos");
   await page.goto("/dashboard/intelligence");
   await hydrated(page);
   await page.getByRole("tab", { name: "Positioning" }).click();
-  // The day picker is for the news tabs only.
-  await expect(page.getByRole("group", { name: "Day" })).toHaveCount(0);
 
   const bitcoin = page.getByRole("button", { name: /^Bitcoin: / });
   await expect(bitcoin).toHaveAttribute("aria-pressed", "true");
   const detail = page.getByRole("region", { name: "Bitcoin positioning" });
   await expect(detail.getByRole("heading", { name: "Bitcoin", level: 2 })).toBeVisible();
-  await expect(detail.getByText("Leveraged funds as the speculators.")).toBeVisible();
   await expect(detail.getByRole("figure", { name: /net contracts by group/ })).toBeVisible();
   // The latest mock report is this week's, so nothing is out of date.
   await expect(detail.getByText("Out of date")).toHaveCount(0);
 
-  // Gold reads managed money, and the choice survives a reload.
+  // Switching market keeps the page where it is: nothing above or below it jumps.
+  const viewport = page.locator("[class*=contentViewport]");
+  // The chart sizes itself after its first frame, so the page settles before it is measured.
+  let settled = -1;
+  await expect
+    .poll(async () => {
+      const height = await viewport.evaluate((node) => node.scrollHeight);
+      const same = height === settled;
+      settled = height;
+      return same;
+    })
+    .toBe(true);
+  await viewport.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  const before = await viewport.evaluate((node) => [node.scrollTop, node.scrollHeight]);
   await page.getByRole("button", { name: /^Gold: / }).click();
   const gold = page.getByRole("region", { name: "Gold positioning" });
-  await expect(gold.getByText("Managed money as the speculators.")).toBeVisible();
+  await expect(gold.getByRole("figure", { name: /Gold net contracts by group/ })).toBeVisible();
+  expect(await viewport.evaluate((node) => [node.scrollTop, node.scrollHeight])).toEqual(before);
+
+  // The day picker serves every tab: a week back reads the reports out by then.
+  const asOf = page.waitForRequest(/\/api\/intelligence\/positioning\?as_of_ms=\d+/);
+  const day = page.getByRole("group", { name: "Day" });
+  for (let step = 0; step < 7; step += 1)
+    await day.getByRole("button", { name: "Previous day" }).click();
+  await asOf;
+  await expect(gold).toBeVisible();
+
+  // The market survives a reload; the day starts over on today.
   await page.reload();
   await expect(page.getByRole("tab", { name: "Positioning" })).toHaveAttribute(
     "aria-selected",
@@ -46,7 +72,7 @@ test("Positioning lists the futures and opens one market's weeks", async ({ page
   );
 });
 
-test("Seasonality shows a market's year, and says when one is not worked out yet", async ({
+test("Seasonality shows a market's year from the shared picker, and says when one is not worked out yet", async ({
   page,
   baseURL,
 }) => {
@@ -54,23 +80,35 @@ test("Seasonality shows a market's year, and says when one is not worked out yet
   await page.goto("/dashboard/intelligence");
   await hydrated(page);
   await page.getByRole("tab", { name: "Seasonality" }).click();
-  await expect(page.getByRole("heading", { name: "BTC", level: 2 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
   await expect(page.getByRole("list", { name: "BTC average return by month" })).toBeVisible();
   await expect(page.getByRole("listitem", { name: /^Jan: / })).toBeVisible();
   await expect(page.getByRole("img", { name: /typical year from \d+ years/ })).toBeVisible();
+  await expect(page.getByText("Next 4 weeks")).toBeVisible();
+  // No card about Bitcoin's correlation with itself.
+  await expect(page.getByText("With Bitcoin")).toHaveCount(0);
   // A bar reads out on focus as on hover.
   await page.getByRole("listitem", { name: /^Jan: / }).focus();
   await expect(page.getByRole("region", { name: "By month" }).locator("figcaption")).toContainText(
     "Jan",
   );
 
+  // Another day reads that day's season: its year so far instead of the weeks ahead.
+  await page
+    .getByRole("group", { name: "Day" })
+    .getByRole("button", { name: "Previous day" })
+    .click();
+  await expect(page.getByText(/^Year to /)).toBeVisible();
+  await expect(page.getByText("Next 4 weeks")).toHaveCount(0);
+
   // The statistics runs reach one market a run: a later one has none yet.
-  await page.getByRole("combobox", { name: "Market" }).click();
-  await page.getByRole("option", { name: "AAVE", exact: true }).click();
+  await page.getByRole("button", { name: "Market: BTC" }).click();
+  await page.getByRole("searchbox", { name: "Find a market" }).fill("AAVE");
+  await page.getByRole("button", { name: "AAVE", exact: true }).click();
   await expect(page.getByText("Not worked out yet")).toBeVisible();
 });
 
-test("Calendar lists what is scheduled and the Markets cards carry the outlook", async ({
+test("Calendar counts down, shows the month and the day picked, and the picker carries across tabs", async ({
   page,
   baseURL,
 }) => {
@@ -78,22 +116,65 @@ test("Calendar lists what is scheduled and the Markets cards carry the outlook",
   await page.goto("/dashboard/intelligence");
   await hydrated(page);
   await page.getByRole("tab", { name: "Calendar" }).click();
-  await page.getByRole("button", { name: "90 days" }).click();
-  await expect(page.getByText("Fed rate decision").first()).toBeVisible();
+
+  const upcoming = page.getByRole("list", { name: "Coming up" });
+  await expect(upcoming.getByRole("button").first()).toBeVisible();
+  const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
+  await expect(board).toBeVisible();
   await expect(page.getByText("Weekly futures positioning").first()).toBeVisible();
-  await expect(page.getByRole("region", { name: "Next major event" })).toBeVisible();
-  await page.getByRole("button", { name: "7 days" }).click();
-  await expect(page.getByRole("button", { name: "7 days" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+
+  // A countdown tile picks its day, here and in the day picker.
+  const first = upcoming.getByRole("button").first();
+  const label = (await first.getAttribute("aria-label")) ?? "";
+  const kind = label.split(",")[0]!;
+  await first.click();
+  const sheet = page.getByRole("region", { name: /^\w+day, \w+ \d+$/ });
+  await expect(sheet.getByText(kind).first()).toBeVisible();
+  await expect(board.getByRole("button", { pressed: true })).toHaveAttribute(
+    "aria-label",
+    new RegExp(kind),
   );
 
-  // Today's Markets cards add the outlook under the news: positioning, the season, volatility.
+  // The arrow keys move the day; the next month's arrow moves the board.
+  const picked = board.getByRole("button", { pressed: true });
+  const was = (await picked.getAttribute("aria-label")) ?? "";
+  await picked.press("ArrowRight");
+  await expect(board.getByRole("button", { pressed: true })).not.toHaveAttribute("aria-label", was);
+  await expect(board.getByRole("button", { pressed: true })).toBeFocused();
+  const title = await board.getByRole("heading", { level: 2 }).textContent();
+  await board.getByRole("button", { name: "Next month" }).click();
+  await expect(board.getByRole("heading", { level: 2 })).not.toHaveText(title ?? "");
+
+  // The news tabs cannot look ahead: a later day reads today there.
+  await page.getByRole("tab", { name: "Feed" }).click();
+  await expect(
+    page.getByRole("group", { name: "Day" }).getByRole("button", { name: /^Today, / }),
+  ).toBeVisible();
+});
+
+test("A Markets card stays brief and opens its market's detail with the outlook", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "intelcard");
+  await page.goto("/dashboard/intelligence");
+  await hydrated(page);
   await page.getByRole("tab", { name: "Markets" }).click();
-  const outlook = page.locator("[data-outlook]").first();
-  await expect(outlook).toBeVisible();
+  const card = page.getByRole("button", { name: /^BTC: .*Show details\.$/ });
+  await expect(card).toContainText("Outlook");
+  await expect(card).not.toContainText("Positioning");
+  await card.click();
+  const dialog = page.getByRole("dialog", { name: "BTC" });
+  const outlook = dialog.getByRole("region", { name: "Outlook" });
   await expect(outlook).toContainText("Positioning");
   await expect(outlook).toContainText("Volatility");
+  // On to the market's seasons.
+  await dialog.getByRole("button", { name: "Seasonality" }).click();
+  await expect(page.getByRole("tab", { name: "Seasonality" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
 });
 
 test("A positioning outage says so and recovers on retry", async ({ page, baseURL }) => {
@@ -130,7 +211,7 @@ test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
   for (const [tab, ready] of [
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
     ["Seasonality", page.getByRole("region", { name: "By month" })],
-    ["Calendar", page.getByRole("region", { name: /day|Today|Tomorrow/ }).first()],
+    ["Calendar", page.getByRole("region", { name: /^\w+ \d{4}$/ })],
   ] as const) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(ready).toBeVisible();

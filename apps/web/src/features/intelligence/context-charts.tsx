@@ -135,7 +135,7 @@ export function YearPath({
   typical: (number | undefined)[];
   /** This year so far, cumulative, from its first week. */
   year: number[];
-  /** This week, 0 first. */
+  /** The week marked, 0 first. */
   week: number;
   label: string;
   weekName: (week: number) => string;
@@ -206,7 +206,7 @@ export function YearPath({
         </span>
       </div>
       <figcaption className={styles.barReadout}>
-        <span>{active === null ? `This week, ${weekName(shown)}` : weekName(shown)}</span>
+        <span>{weekName(shown)}</span>
         <span className={styles.key} data-series="typical">
           Typical {typical[shown] === undefined ? "not read" : format(typical[shown]!)}
         </span>

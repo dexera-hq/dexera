@@ -19,7 +19,12 @@ import {
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
-import { calendarQuery, newsQuery, overviewQuery } from "../src/lib/server/intelligence";
+import {
+  calendarQuery,
+  newsQuery,
+  overviewQuery,
+  positioningQuery,
+} from "../src/lib/server/intelligence";
 import { HOUR_MS } from "../src/lib/time";
 
 test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
@@ -32,7 +37,6 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
     hideQuiet: true,
     futures: "gold",
     seasonal: "ETH-PERP",
-    ahead: "90",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -43,18 +47,23 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "4~feed~macro~BTC-PERP~read~_~show", "garbage"])
+  for (const value of [
+    undefined,
+    "",
+    "5~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP~30",
+    "garbage",
+  ])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("5~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~365"),
+    parseIntelligenceView("6~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("5~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("6~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("5~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("6~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
 });
@@ -67,6 +76,15 @@ test("calendar queries are checked for shape before they reach the API", () => {
   });
   for (const query of ["start_ms=1000", "start_ms=1&end_ms=x", "start_ms=1&end_ms=2&end_ms=3"])
     assert.equal(calendarQuery(url(query)), undefined);
+});
+
+test("positioning reads now, or as of a moment given in milliseconds", () => {
+  const url = (query: string) =>
+    new URL(`http://dexera.test/api/intelligence/positioning?${query}`);
+  assert.deepEqual(positioningQuery(url("")), { as_of_ms: undefined });
+  assert.deepEqual(positioningQuery(url("as_of_ms=1000")), { as_of_ms: 1000 });
+  for (const query of ["as_of_ms=soon", "as_of_ms=-1", "as_of_ms=1&as_of_ms=2", "market=gold"])
+    assert.equal(positioningQuery(url(query)), undefined);
 });
 
 test("news queries are checked for shape before they reach the API", () => {

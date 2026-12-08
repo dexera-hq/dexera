@@ -109,7 +109,9 @@ five. A 503 is `unavailable`.
 themselves and the calendar stores nothing.
 
 **Page.** Intelligence gains Positioning, Seasonality and Calendar tabs, and each card on Markets
-gains its outlook. The page never names a provider.
+opens a dialog with its outlook. The day picker applies to every tab: Positioning reads as of the
+day, Seasonality reads the day's month, weekday and week, and Calendar may look up to a year ahead.
+The page never names a provider.
 
 ## Budget on the free plan
 

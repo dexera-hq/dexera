@@ -387,19 +387,27 @@ each market links into the terminal. The `/api/intelligence/*` handlers check th
 the API's answers through, and a 503 reads `news_unavailable`.
 
 Three more tabs carry the market context of [ADR 0020](../decisions/0020-market-context-sources.md),
-without the day control, which applies to news only. Positioning (`positioning.tsx`) lists every
+and the day control applies to every tab. Only Calendar lets it look ahead, up to a year, and the
+other tabs hold today when a later day was picked there. Positioning (`positioning.tsx`) lists every
 futures market by group with a percentile track, its crowding and a net line, beside the chosen
 market's detail: the speculators' net, the week's change, its place in three years and open
-interest, then each trader group's net over three years. Seasonality (`seasonality.tsx`) picks a
-tracked market and shows this month's and the next four weeks' usual return, this year against
-the typical one, bars by month, weekday and UTC hour, and volatility, correlation with Bitcoin and
-the year's range. A market not computed yet says so. Calendar (`calendar.tsx`) lists the next 7,
-30 or 90 days by local day, with the next major event first. On Markets, today's cards add an
-outlook strip (`outlook.tsx`) refreshed every five minutes, and a failed outlook leaves the news
-cards with a note. The chosen futures market, season market and calendar span live in the same
-cookie. Labels and formatting are in `context-labels.ts`, derived figures in `context-model.ts`.
-Stale positioning and statistics get a badge. The handlers' 503 is `context_unavailable`, and
-`tests/e2e/intelligence-context.spec.ts` covers the tabs, an outage and phone widths.
+interest, then each trader group's net over three years. On a past day it reads the reports
+released by its end (`as_of_ms`). Switching market keeps the last detail on screen, dimmed, until
+the next one arrives (`useFetched` with a key), so the page does not jump. Seasonality
+(`seasonality.tsx`) picks a tracked market with the same market menu as the Feed, single select
+(`MarketPicker` in `filters.tsx`), and shows the day's month and weekday on average, the next four
+weeks on today, this year against the typical one with the day's week marked, bars by month,
+weekday and UTC hour, then volatility and the year's range. A market not computed yet says so.
+Calendar (`calendar.tsx`) counts down to the next three major events, lays the month out as a
+board of six weeks (events as chips in their kind's color, dots on a phone, arrow keys move the
+day) and shows the chosen day's events on a rail beside it, or the next event when the day is
+empty. On Markets, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
+with the stories, the hours to scrub, the outlook's reasons (`outlook.tsx`) and links to the feed,
+Positioning and Seasonality. A failed outlook leaves the news cards as they are. The chosen
+futures market and season market live in the same cookie. Labels and formatting are in
+`context-labels.ts`, derived figures in `context-model.ts`. Stale positioning and statistics get a
+badge. The handlers' 503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts`
+covers the tabs, an outage and phone widths.
 
 The tabs, their tools and the feed's heading render at once, before the reader's day is known.
 Only the stories wait, behind samples with each view's layout: the feed keeps the story's column
@@ -835,6 +843,12 @@ green/red at the owner’s request; P&L color follows its result independently. 
 always carry the meaning too. Animated
 counters accept `--counter-color`, defaulting to foreground for all other consumers.
 Product name and description come from `src/lib/site.ts`. Copy is sentence case with no eyebrow labels and no em dashes.
+
+No meta subtitles. A heading, lede or note never narrates how a figure is made or kept: no update
+cadence ("Updated weekly"), as-of or report dates ("Week to Dec 1"), method or sample ("From 5
+years of daily prices"), freshness ("Worked out 2 hours ago") or a restatement of what the control
+already shows. Default to no subtitle at all. A figure's own unit or comparison may sit under it
+("Typical ±4%"). Data that is late gets a Stale badge, and the method belongs in docs.
 
 ## Motion and media
 

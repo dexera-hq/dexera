@@ -10,29 +10,41 @@ export type Fetched<T> =
   | { kind: "error"; message: string };
 
 /**
- * What `load` answers, loaded when the component mounts and again on `reload`, which keeps what is
- * shown meanwhile. A failure replaces only a first load.
+ * What `load` answers, loaded when the component mounts, again on `reload`, and again whenever
+ * `key` changes. A reload or a new key keeps what is shown meanwhile, with `pending` true until
+ * the new answer arrives, so the page keeps its height. A failure replaces only what was loaded
+ * for another key, or nothing.
  */
-export function useFetched<T>(load: (signal: AbortSignal) => Promise<T>, fallback: string) {
+export function useFetched<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  fallback: string,
+  key = "",
+) {
   const [state, setState] = useState<Fetched<T>>({ kind: "loading" });
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const latest = useRef(load);
   latest.current = load;
+  const shown = useRef<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     latest
       .current(controller.signal)
-      .then((data) => setState({ kind: "ready", data }))
+      .then((data) => {
+        shown.current = key;
+        setLoadedKey(key);
+        setState({ kind: "ready", data });
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted || leaveIfSignedOut(error)) return;
         setState((current) =>
-          current.kind === "ready"
+          current.kind === "ready" && shown.current === key
             ? current
             : { kind: "error", message: failureMessage(error, fallback) },
         );
       });
     return () => controller.abort();
-  }, [attempt, fallback]);
+  }, [attempt, fallback, key]);
   const reload = useCallback(() => {
     setState((current) => (current.kind === "error" ? { kind: "loading" } : current));
     setAttempt((count) => count + 1);
@@ -44,5 +56,5 @@ export function useFetched<T>(load: (signal: AbortSignal) => Promise<T>, fallbac
       ),
     [],
   );
-  return { state, reload, replace };
+  return { state, reload, replace, pending: state.kind === "ready" && loadedKey !== key };
 }

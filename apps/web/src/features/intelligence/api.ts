@@ -11,6 +11,7 @@ import {
   isPositioningOverview,
   type NewsOverviewQuery,
   type NewsQuery,
+  type PositioningQuery,
 } from "@dexera/api-client";
 import { WEB_API } from "@/lib/web-api";
 import { errorCode, webJson, withQuery } from "@/lib/web-client";
@@ -28,11 +29,19 @@ const unlessMissing = <T>(load: Promise<T>): Promise<T | null> =>
     throw error;
   });
 
-export const fetchPositioning = (signal: AbortSignal) =>
-  webJson(WEB_API.positioning, isPositioningOverview, { signal });
+export const fetchPositioning = (query: PositioningQuery, signal: AbortSignal) =>
+  webJson(withQuery(WEB_API.positioning, query), isPositioningOverview, { signal });
 
-export const fetchPositioningHistory = (market: CotMarket, signal: AbortSignal) =>
-  unlessMissing(webJson(WEB_API.positioningHistory(market), isPositioningHistory, { signal }));
+export const fetchPositioningHistory = (
+  market: CotMarket,
+  query: PositioningQuery,
+  signal: AbortSignal,
+) =>
+  unlessMissing(
+    webJson(withQuery(WEB_API.positioningHistory(market), query), isPositioningHistory, {
+      signal,
+    }),
+  );
 
 export const fetchSeasonality = (instrument: InstrumentId, signal: AbortSignal) =>
   unlessMissing(webJson(WEB_API.seasonality(instrument), isMarketStats, { signal }));

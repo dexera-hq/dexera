@@ -13,6 +13,9 @@ export function spanOf(day: Date): DaySpan {
 /** The oldest day stories are kept for. */
 export const firstDay = (today: Date) => addDays(today, -API_LIMITS.news_retention_days + 1);
 
+/** The furthest day the calendar looks ahead to. */
+export const lastDay = (today: Date) => addDays(today, 365);
+
 export const TODAY = "Today";
 
 const short = new Intl.DateTimeFormat(undefined, {
@@ -28,10 +31,11 @@ const shortWithYear = new Intl.DateTimeFormat(undefined, {
 });
 const long = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-/** "Today", "Yesterday", or the date, with the year once it is not this one. */
+/** "Today", "Yesterday", "Tomorrow", or the date, with the year once it is not this one. */
 export function shortDayName(day: Date, today: Date) {
   if (sameDay(day, today)) return TODAY;
   if (sameDay(day, addDays(today, -1))) return "Yesterday";
+  if (sameDay(day, addDays(today, 1))) return "Tomorrow";
   return (day.getFullYear() === today.getFullYear() ? short : shortWithYear).format(day);
 }
 

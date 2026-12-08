@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { SampleCircle } from "@/components/loading/loading";
+import { Loading, SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPositioning, fetchPositioningHistory } from "./api";
@@ -52,45 +52,44 @@ const percentileText = (summary: PositioningSummary) =>
   `${ordinal(summary.percentile)} percentile of ${summary.weeks >= 150 ? "3 years" : `${summary.weeks} weeks`}`;
 
 /** Positioning: where large speculators stand in the futures markets Dexera follows, against
- *  their last three years, with one market's weeks beside the list. */
+ *  their last three years, as of the day shown, with one market's weeks beside the list. */
 export function PositioningPanel({
+  asOf,
   market,
   onMarket,
 }: {
+  /** The end of the day shown, or undefined for now. */
+  asOf: number | undefined;
   market: CotMarket;
   onMarket: (market: CotMarket) => void;
 }) {
-  const overview = useFetched(fetchPositioning, "We couldn't load positioning. Try again.");
+  const overview = useFetched(
+    (signal) => fetchPositioning({ as_of_ms: asOf }, signal),
+    "We couldn't load positioning. Try again.",
+    String(asOf),
+  );
   return (
-    <>
-      <div className={styles.toolbar}>
-        <p className={styles.lede}>
-          Where large speculators stand in futures, against their last three years. Updated weekly.
-        </p>
-        {overview.state.kind === "ready" && overview.state.data.markets[0] ? (
-          <p className={styles.asOf}>
-            Week to {fullDate.format(overview.state.data.markets[0].report_date_ms)}
-          </p>
-        ) : null}
-      </div>
-      <FetchedView
-        state={overview.state}
-        label="Loading positioning"
-        sample={<PositioningSample />}
-        onRetry={overview.reload}
-      >
-        {(data) => <PositioningBoard overview={data} market={market} onMarket={onMarket} />}
-      </FetchedView>
-    </>
+    <FetchedView
+      state={overview.state}
+      label="Loading positioning"
+      sample={<PositioningSample />}
+      onRetry={overview.reload}
+    >
+      {(data) => (
+        <PositioningBoard overview={data} asOf={asOf} market={market} onMarket={onMarket} />
+      )}
+    </FetchedView>
   );
 }
 
 function PositioningBoard({
   overview,
+  asOf,
   market,
   onMarket,
 }: {
   overview: PositioningOverview;
+  asOf: number | undefined;
   market: CotMarket;
   onMarket: (market: CotMarket) => void;
 }) {
@@ -99,7 +98,7 @@ function PositioningBoard({
     return (
       <ContextEmpty
         title="No positioning yet"
-        description="The first weekly report shows up here once it is read."
+        description="Where large speculators stand shows up here once the first report is in."
       />
     );
   const chosen = byMarket.get(market) ?? overview.markets[0]!;
@@ -127,7 +126,7 @@ function PositioningBoard({
           );
         })}
       </div>
-      <PositioningDetail key={chosen.market} summary={chosen} />
+      <PositioningDetail summary={chosen} asOf={asOf} />
     </div>
   );
 }
@@ -173,14 +172,21 @@ function PositioningRow({
   );
 }
 
-/** One market: its figures, then every group's net week by week. */
-function PositioningDetail({ summary }: { summary: PositioningSummary }) {
+/** One market: its figures, then every group's net week by week. Switching market keeps the last
+ *  one's chart, dimmed, until the next arrives, so nothing on the page jumps. */
+function PositioningDetail({
+  summary,
+  asOf,
+}: {
+  summary: PositioningSummary;
+  asOf: number | undefined;
+}) {
   const history = useFetched(
-    (signal) => fetchPositioningHistory(summary.market, signal),
+    (signal) => fetchPositioningHistory(summary.market, { as_of_ms: asOf }, signal),
     "We couldn't load this market's weeks. Try again.",
+    `${summary.market}:${asOf}`,
   );
   const name = FUTURES_LABELS[summary.market];
-  const speculators = GROUP_LABELS[summary.speculators];
   return (
     <section className={styles.detail} aria-label={`${name} positioning`}>
       <header className={styles.detailHead}>
@@ -200,9 +206,6 @@ function PositioningDetail({ summary }: { summary: PositioningSummary }) {
           </Badge>
           {summary.stale ? <Badge tone="danger">Out of date</Badge> : null}
         </div>
-        <p className={styles.detailNote}>
-          {speculators} as the speculators. Week to {fullDate.format(summary.report_date_ms)}.
-        </p>
       </header>
       <dl className={styles.stats}>
         <Stat
@@ -241,10 +244,10 @@ function PositioningDetail({ summary }: { summary: PositioningSummary }) {
       >
         {(data) =>
           data && data.weeks.length > 1 ? (
-            <GroupChart history={data} />
-          ) : (
-            <p className={styles.detailNote}>Weeks show up here as reports are read.</p>
-          )
+            <div className={styles.pendable} data-pending={history.pending || undefined}>
+              <GroupChart history={data} />
+            </div>
+          ) : null
         }
       </FetchedView>
     </section>
@@ -355,5 +358,14 @@ function PositioningSample() {
         <div className={styles.chartSample} skullet-block="" />
       </div>
     </div>
+  );
+}
+
+/** The tab before the reader's day is known. */
+export function PositioningWaiting() {
+  return (
+    <Loading loading label="Loading positioning" sample={<PositioningSample />} fill={false}>
+      {() => null}
+    </Loading>
   );
 }

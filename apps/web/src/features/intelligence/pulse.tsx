@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  CotMarket,
   InstrumentId,
   MarketOutlook,
   MarketPulse,
@@ -9,15 +10,18 @@ import type {
 } from "@dexera/api-client";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type CSSProperties, useState } from "react";
+import { Button } from "@/components/arc/button/button";
+import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Icon } from "@/components/icon/icon";
 import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { bucketAt, hourRange, isAhead } from "./day";
+import { Direction } from "./direction";
 import { NewsEmpty, noStories } from "./empty";
 import { HourAxis } from "./hour-axis";
 import styles from "./intelligence.module.css";
 import { DIRECTION_LABELS, leanOf, storyCount, symbolOf } from "./labels";
-import { OutlookStrip } from "./outlook";
+import { OutlookDetail } from "./outlook";
 import { byStories } from "./rank";
 import { VirtualGrid } from "./virtual-grid";
 
@@ -110,29 +114,26 @@ function hourLine(overview: NewsOverview, market: MarketPulse, hour: number, now
   return { time, text: `${storyCount(cell.articles)}${lean ? `, leaning ${lean}` : ""}`, lean };
 }
 
-/** One market's day. A market with stories is a button that shows them; one without looks the
- *  same and does nothing. Moving over the columns reads out each hour. */
+/** One market's day at a glance: its stories, which way they lean, their hours and today's
+ *  outlook in a word. Opening it shows the rest. A quiet market without an outlook has nothing
+ *  more to show and does nothing. */
 function MarketCard({
   market,
   overview,
   busiest,
   now,
   outlook,
-  maxConfidence,
-  onPick,
+  onOpen,
 }: {
   market: MarketPulse;
   overview: NewsOverview;
   busiest: number;
   now: number;
   outlook: MarketOutlook | undefined;
-  maxConfidence: number;
-  onPick: (market: InstrumentId) => void;
+  onOpen: (market: InstrumentId) => void;
 }) {
-  const [hour, setHour] = useState<number | null>(null);
   const symbol = symbolOf(market.instrument);
   const quiet = market.articles === 0;
-  const line = hour === null ? null : hourLine(overview, market, hour, now);
   const body = (
     <>
       <span className={styles.cardHead}>
@@ -141,36 +142,23 @@ function MarketCard({
         <span className={styles.cardCount}>
           {quiet ? "No stories" : storyCount(market.articles)}
         </span>
-        {quiet ? null : <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} />}
+        {quiet && !outlook ? null : (
+          <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} />
+        )}
       </span>
       <LeanBar market={market} />
+      <Hours buckets={market.buckets} busiest={busiest} start={overview.start_ms} now={now} />
       <span className={styles.cardLean}>
         <span data-direction={leanOf(market.net)}>{leanSummary(market)}</span>
-        <span className={styles.cardSplit}>
-          <span data-direction={market.up ? "up" : undefined}>{market.up} up</span>
-          <span data-direction={market.down ? "down" : undefined}>{market.down} down</span>
-        </span>
+        {outlook ? (
+          <span className={styles.cardOutlook}>
+            Outlook <Direction direction={outlook.lean} />
+          </span>
+        ) : null}
       </span>
-      <Hours
-        buckets={market.buckets}
-        busiest={busiest}
-        start={overview.start_ms}
-        now={now}
-        active={hour}
-        onActive={quiet ? undefined : setHour}
-      />
-      {line ? (
-        <span className={styles.readout} aria-hidden="true">
-          <span>{line.time}</span>
-          <span data-direction={line.lean}>{line.text}</span>
-        </span>
-      ) : (
-        <HourAxis start={overview.start_ms} />
-      )}
-      {outlook ? <OutlookStrip outlook={outlook} maxConfidence={maxConfidence} now={now} /> : null}
     </>
   );
-  if (quiet)
+  if (quiet && !outlook)
     return (
       <div className={styles.marketCard} data-quiet="">
         {body}
@@ -180,17 +168,99 @@ function MarketCard({
     <button
       type="button"
       className={styles.marketCard}
-      aria-label={`${symbol}: ${storyCount(market.articles)}, ${market.up} lean up, ${market.down} lean down. Show these stories.`}
-      onClick={() => onPick(market.instrument)}
+      data-quiet={quiet || undefined}
+      aria-label={`${symbol}: ${quiet ? "no stories" : storyCount(market.articles)}, ${leanSummary(market).toLowerCase()}${outlook ? `, outlook ${DIRECTION_LABELS[outlook.lean].toLowerCase()}` : ""}. Show details.`}
+      onClick={() => onOpen(market.instrument)}
     >
       {body}
     </button>
   );
 }
 
+/** Everything about one market's day: its stories hour by hour, today's outlook with what each
+ *  source says, and ways on to its stories, positioning and seasons. */
+function MarketDetail({
+  market,
+  overview,
+  busiest,
+  now,
+  outlook,
+  maxConfidence,
+  onPick,
+  onPositioning,
+  onSeasonality,
+}: {
+  market: MarketPulse;
+  overview: NewsOverview;
+  busiest: number;
+  now: number;
+  outlook: MarketOutlook | undefined;
+  maxConfidence: number;
+  onPick: (market: InstrumentId) => void;
+  onPositioning: (market: CotMarket) => void;
+  onSeasonality: (market: InstrumentId) => void;
+}) {
+  const [hour, setHour] = useState<number | null>(null);
+  const quiet = market.articles === 0;
+  const line = hour === null ? null : hourLine(overview, market, hour, now);
+  const futures = outlook?.positioning?.market;
+  return (
+    <div className={styles.marketDetail}>
+      <section className={styles.marketSection} aria-label="News">
+        <span className={styles.cardLean}>
+          <span data-direction={leanOf(market.net)}>
+            {quiet
+              ? "No stories"
+              : `${storyCount(market.articles)}, ${leanSummary(market).toLowerCase()}`}
+          </span>
+          <span className={styles.cardSplit}>
+            <span data-direction={market.up ? "up" : undefined}>{market.up} up</span>
+            <span data-direction={market.down ? "down" : undefined}>{market.down} down</span>
+          </span>
+        </span>
+        <LeanBar market={market} />
+        <Hours
+          buckets={market.buckets}
+          busiest={busiest}
+          start={overview.start_ms}
+          now={now}
+          active={hour}
+          onActive={quiet ? undefined : setHour}
+        />
+        {line ? (
+          <span className={styles.readout} aria-hidden="true">
+            <span>{line.time}</span>
+            <span data-direction={line.lean}>{line.text}</span>
+          </span>
+        ) : (
+          <HourAxis start={overview.start_ms} />
+        )}
+      </section>
+      {outlook ? <OutlookDetail outlook={outlook} maxConfidence={maxConfidence} now={now} /> : null}
+      <div className={styles.marketActions}>
+        {quiet ? null : (
+          <Button size="sm" onClick={() => onPick(market.instrument)}>
+            Read the stories
+          </Button>
+        )}
+        {futures ? (
+          <Button size="sm" variant="secondary" onClick={() => onPositioning(futures)}>
+            Positioning
+          </Button>
+        ) : null}
+        {outlook ? (
+          <Button size="sm" variant="secondary" onClick={() => onSeasonality(market.instrument)}>
+            Seasonality
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** A card per tracked market, or per chosen one: those the day's news touched first, busiest
  *  first, then the quiet ones in the same shape unless they are hidden. Only the cards near the
- *  view are drawn. */
+ *  view are drawn. A card opens its market's detail in a dialog. */
 export function MarketPulses({
   overview,
   now,
@@ -200,6 +270,8 @@ export function MarketPulses({
   outlooks,
   maxConfidence,
   onPick,
+  onPositioning,
+  onSeasonality,
   onShowAll,
 }: {
   overview: NewsOverview;
@@ -212,8 +284,13 @@ export function MarketPulses({
   shown: InstrumentId[];
   hideQuiet: boolean;
   onPick: (market: InstrumentId) => void;
+  onPositioning: (market: CotMarket) => void;
+  onSeasonality: (market: InstrumentId) => void;
   onShowAll: () => void;
 }) {
+  const [open, setOpen] = useState<InstrumentId | null>(null);
+  // The last market opened stays in the dialog while it closes.
+  const [last, setLast] = useState<InstrumentId | null>(null);
   const picked = overview.markets.filter(
     (market) => shown.length === 0 || shown.includes(market.instrument),
   );
@@ -236,25 +313,51 @@ export function MarketPulses({
     1,
     ...overview.markets.flatMap((market) => market.buckets.map((cell) => cell.articles)),
   );
+  const detail = overview.markets.find((market) => market.instrument === (open ?? last));
   return (
-    <VirtualGrid
-      className={styles.marketCards}
-      items={[...busy, ...quiet]}
-      keyOf={(market) => market.instrument}
-      min={280}
-      estimate={outlooks.size ? 330 : 190}
-      render={(market) => (
-        <MarketCard
-          market={market}
-          overview={overview}
-          busiest={busiest}
-          now={now}
-          outlook={outlooks.get(market.instrument)}
-          maxConfidence={maxConfidence}
-          onPick={onPick}
-        />
-      )}
-    />
+    <>
+      <VirtualGrid
+        className={styles.marketCards}
+        items={[...busy, ...quiet]}
+        keyOf={(market) => market.instrument}
+        min={280}
+        estimate={150}
+        render={(market) => (
+          <MarketCard
+            market={market}
+            overview={overview}
+            busiest={busiest}
+            now={now}
+            outlook={outlooks.get(market.instrument)}
+            onOpen={(instrument) => {
+              setOpen(instrument);
+              setLast(instrument);
+            }}
+          />
+        )}
+      />
+      <Dialog open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
+        {detail ? (
+          <DialogContent
+            title={symbolOf(detail.instrument)}
+            leading={<MarketLogo market={detail.instrument} size={28} />}
+            className={styles.marketDialog}
+          >
+            <MarketDetail
+              market={detail}
+              overview={overview}
+              busiest={busiest}
+              now={now}
+              outlook={outlooks.get(detail.instrument)}
+              maxConfidence={maxConfidence}
+              onPick={onPick}
+              onPositioning={onPositioning}
+              onSeasonality={onSeasonality}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
+    </>
   );
 }
 
@@ -270,15 +373,11 @@ export function MarketSample() {
             <span className={styles.cardCount}>Some stories</span>
           </span>
           <span className={styles.leanBar} />
+          <span className={styles.hours} skullet-block="" />
           <span className={styles.cardLean}>
             <span>Leans</span>
-            <span className={styles.cardSplit}>
-              <span>Some up</span>
-              <span>Some down</span>
-            </span>
+            <span>Outlook</span>
           </span>
-          <span className={styles.hours} skullet-block="" />
-          <HourAxis sample />
         </li>
       ))}
     </ul>

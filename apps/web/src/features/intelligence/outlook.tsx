@@ -1,7 +1,7 @@
 "use client";
 
 import type { MarketOutlook, OutlookOverview } from "@dexera/api-client";
-import { relativeTime } from "@/lib/time";
+import { formatTime, relativeTime } from "@/lib/time";
 import styles from "./context.module.css";
 import {
   CROWDING_LABELS,
@@ -20,12 +20,9 @@ import { Direction } from "./direction";
 const confidenceWord = (share: number) =>
   share >= 2 / 3 ? "Firm" : share >= 1 / 3 ? "Moderate" : share > 0 ? "Weak" : "None";
 
-/** How many factors a card lists. */
-const SHOWN_FACTORS = 3;
-
-/** A market's outlook under its news on a Markets card: which way the sources lean together,
- *  what each says and the next event. Spans only, since the card may be a button. */
-export function OutlookStrip({
+/** A market's outlook in its detail: which way the sources lean together and how surely, what
+ *  positioning, the season and volatility say, why, and the next event. */
+export function OutlookDetail({
   outlook,
   maxConfidence,
   now,
@@ -35,11 +32,9 @@ export function OutlookStrip({
   now: number;
 }) {
   const { positioning, seasonality, volatility } = outlook;
-  const factors = outlook.factors
-    .filter((factor) => factor.kind !== "news")
-    .slice(0, SHOWN_FACTORS);
+  const factors = outlook.factors.filter((factor) => factor.kind !== "news");
   return (
-    <span className={styles.outlook} data-outlook="">
+    <section className={styles.outlook} aria-label="Outlook">
       <span className={styles.outlookHead}>
         <span className={styles.outlookTitle}>Outlook</span>
         <Direction direction={outlook.lean} />
@@ -102,10 +97,13 @@ export function OutlookStrip({
       ) : null}
       {outlook.next_event ? (
         <span className={styles.outlookEvent}>
-          {EVENT_LABELS[outlook.next_event.kind]} {relativeTime(outlook.next_event.at_ms, now)}
+          <span>{EVENT_LABELS[outlook.next_event.kind]}</span>
+          <span>
+            {relativeTime(outlook.next_event.at_ms, now)}, {formatTime(outlook.next_event.at_ms)}
+          </span>
         </span>
       ) : null}
-    </span>
+    </section>
   );
 }
 

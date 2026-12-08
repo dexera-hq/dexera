@@ -8,6 +8,7 @@ import {
   isOneOf,
   type NewsOverviewQuery,
   type NewsQuery,
+  type PositioningQuery,
 } from "@dexera/api-client";
 import { integerParam, onlyParams } from "./request";
 
@@ -79,4 +80,11 @@ export function calendarQuery(url: URL): CalendarQuery | undefined {
   return typeof start === "number" && typeof end === "number"
     ? { start_ms: start, end_ms: end }
     : undefined;
+}
+
+/** Optionally, the moment positioning is read as of; Rust reads now for one still to come. */
+export function positioningQuery(url: URL): PositioningQuery | undefined {
+  if (!onlyOnce(url, ["as_of_ms"])) return undefined;
+  const asOf = timeParam(url.searchParams.get("as_of_ms"));
+  return asOf === null ? undefined : { as_of_ms: asOf };
 }

@@ -10,6 +10,13 @@
   --lean-even: var(--text-muted);
 }
 
+/* A market's dialog opens outside the frame, so it brings the frame's lean colors along. */
+.marketDialog {
+  --lean-up: var(--success);
+  --lean-down: var(--danger);
+  --lean-even: var(--text-muted);
+}
+
 .page {
   display: grid;
   gap: var(--space-6);
@@ -987,13 +994,43 @@
     scale var(--duration-fast) var(--ease-standard);
 }
 
-/* A market with no stories: the same card, quieter and inert. */
-.marketCard[data-quiet] {
+/* A market with no stories: the same card, quieter, and inert without an outlook. */
+div.marketCard[data-quiet] {
   cursor: default;
 }
 
-.marketCard[data-quiet] > :not([data-outlook]) {
+.marketCard[data-quiet] > :not(.cardLean) {
   opacity: 0.7;
+}
+
+/* Today's outlook in a word, at the card's foot. */
+.cardOutlook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A market's detail, in its dialog. */
+.marketDialog.marketDialog {
+  width: min(calc(100vw - var(--space-8)), 34rem);
+}
+
+.marketDetail {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.marketSection {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.marketActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 @media (hover: hover) {

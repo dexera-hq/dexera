@@ -20,13 +20,6 @@ export const INTELLIGENCE_TABS = [
 ] as const;
 export type IntelligenceTab = (typeof INTELLIGENCE_TABS)[number];
 
-/** The tabs about one day of news; the others are about now. */
-export const NEWS_TABS: readonly IntelligenceTab[] = ["feed", "markets", "topics"];
-
-/** How far ahead the Calendar tab looks, in days. */
-export const CALENDAR_SPANS = ["7", "30", "90"] as const;
-export type CalendarSpan = (typeof CALENDAR_SPANS)[number];
-
 /** Headlines with their topics and markets, or one line each to scan. */
 export const ROW_STYLES = ["read", "scan"] as const;
 export type RowStyle = (typeof ROW_STYLES)[number];
@@ -49,7 +42,6 @@ export type IntelligenceView = {
   futures: CotMarket;
   /** The market the Seasonality tab opens. */
   seasonal: InstrumentId;
-  ahead: CalendarSpan;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
@@ -61,10 +53,9 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   hideQuiet: false,
   futures: "bitcoin",
   seasonal: NEWS_MARKETS[0]!,
-  ahead: "30",
 };
 
-const VERSION = "5";
+const VERSION = "6";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */
@@ -77,7 +68,7 @@ const listed = (values: readonly string[]) => (values.length ? values.join(",") 
 
 /** The view from the cookie's value; anything missing or malformed takes its default. */
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
-  const [version, tab, categories, markets, rows, cards, quiet, futures, seasonal, ahead] = (
+  const [version, tab, categories, markets, rows, cards, quiet, futures, seasonal] = (
     value ?? ""
   ).split("~");
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
@@ -91,7 +82,6 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
     hideQuiet: quiet === "hide",
     futures: isOneOf(API_ENUMS.CotMarket, futures) ? futures : fallback.futures,
     seasonal: isOneOf(NEWS_MARKETS, seasonal) ? seasonal : fallback.seasonal,
-    ahead: isOneOf(CALENDAR_SPANS, ahead) ? ahead : fallback.ahead,
   };
 }
 
@@ -107,7 +97,6 @@ export function serializeIntelligenceView(view: IntelligenceView): string {
     view.hideQuiet ? "hide" : "show",
     view.futures,
     view.seasonal,
-    view.ahead,
   ].join("~");
 }
 
