@@ -1,15 +1,17 @@
-//! Sources: where items come from, what their licence lets Dexera keep, and how their documents
-//! become checked items. A source is an adapter: its descriptor (feeds, cadence, licence, the
-//! hosts its links may point to) and `parse`, which turns one fetched document into `SourceItem`s.
-//! Everything after that (dedup, classification, rewriting, impact, storage) is shared, so a new
-//! source is a new adapter (ADR 0019).
+//! Sources: where Intelligence comes from, what each licence lets Dexera keep, and the state a
+//! source keeps between runs. A source is an adapter: a `SourceDescriptor` (id, kind, cadence,
+//! licence) plus its kind's reader. News feeds are `FeedSource`s, whose `parse` turns one fetched
+//! document into checked `SourceItem`s; positioning reports (`positioning::report`), candles
+//! (`stats`) and schedules (`calendar`) have their own. Everything shared (state, status,
+//! failures, the transport and its bounds) lives here, so a new source is a new adapter
+//! (ADR 0019, ADR 0020).
 
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
 use super::{
-    ArticleId, NewsCategory, NewsSourceId, SourceKind, StoredField,
+    ArticleId, NewsCategory, SourceId, SourceKind, SourceStatus, StoredField,
     rss::{self, FeedError, RawItem},
 };
 use crate::clock::{Timestamp, days};
@@ -24,14 +26,14 @@ const AUTHOR_CHARS: usize = 80;
 const SECTION_CHARS: usize = 60;
 /// Bytes of a link kept; longer ones refuse the item.
 pub const MAX_URL_BYTES: usize = 2_048;
-/// How often every source is read: `worker_entry`'s news cron, which `tests/write_budget.rs`
-/// holds to it.
+/// How often every news source is read: `worker_entry`'s news cron, which
+/// `tests/write_budget.rs` holds to it.
 pub const CADENCE: Duration = Duration::from_secs(5 * 60);
 /// Largest feed document read.
 const MAX_FEED_BYTES: usize = 1024 * 1024;
 
-/// What a source's terms let Dexera keep: what identifies a story and sends people to it, never
-/// its text.
+/// What a news source's terms let Dexera keep: what identifies a story and sends people to it,
+/// never its text.
 pub const IDENTIFYING: &[StoredField] = &[
     StoredField::Headline,
     StoredField::Link,
@@ -43,7 +45,7 @@ pub const IDENTIFYING: &[StoredField] = &[
 /// What Dexera may keep and show of a source, and why.
 #[derive(Debug, Clone, Copy)]
 pub struct Licence {
-    /// Kept and shown. Never the article's text unless listed.
+    /// Kept and shown. Never an article's text unless listed.
     pub stores: &'static [StoredField],
     /// Whether a model may rewrite the source's text. Needs the publisher's written consent.
     pub rewriting: bool,
@@ -52,22 +54,97 @@ pub struct Licence {
     pub note: &'static str,
 }
 
-/// A source as Dexera knows it.
+/// A source as Dexera knows it, whatever its kind.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceDescriptor {
-    pub id: NewsSourceId,
+    pub id: SourceId,
     pub name: &'static str,
     pub kind: SourceKind,
     pub home_url: &'static str,
+    /// How often its runs are scheduled (`worker_entry`'s crons and slots).
+    pub cadence: Duration,
+    pub licence: Licence,
+}
+
+/// What a source keeps between runs, in `intel_sources`, whatever its kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceState {
+    pub source: SourceId,
+    pub status: SourceStatus,
+    /// The validators of the last document read, sent back so an unchanged one costs nothing.
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+    pub checked_at: Option<Timestamp>,
+    pub changed_at: Option<Timestamp>,
+    /// Runs that failed in a row.
+    pub failures: u32,
+    /// The UTC day (`Timestamp::day`) `day_items` counts.
+    pub day: i64,
+    /// Items stored on `day`, which each kind caps.
+    pub day_items: u32,
+    /// How far the source has been read, in the kind's own terms: the latest report date
+    /// stored, or the next market to compute. None before the first read.
+    pub cursor: Option<String>,
+}
+
+/// Longest cursor kept.
+pub const MAX_CURSOR_BYTES: usize = 64;
+
+impl SourceState {
+    pub fn new(source: SourceId) -> Self {
+        Self {
+            source,
+            status: SourceStatus::Waiting,
+            etag: None,
+            last_modified: None,
+            checked_at: None,
+            changed_at: None,
+            failures: 0,
+            day: 0,
+            day_items: 0,
+            cursor: None,
+        }
+    }
+
+    /// The state as a run at `now` starts it: the day's count starts over on a new UTC day.
+    pub fn starting(previous: Option<Self>, source: SourceId, now: Timestamp) -> Self {
+        let mut state = previous.unwrap_or_else(|| Self::new(source));
+        let today = now.day();
+        if state.day != today {
+            state.day = today;
+            state.day_items = 0;
+        }
+        state.checked_at = Some(now);
+        state
+    }
+
+    /// Records how the run went: a healthy status resets the failures, any other adds one.
+    pub fn finish(&mut self, status: SourceStatus) {
+        self.status = status;
+        self.failures = if status.is_healthy() {
+            0
+        } else {
+            self.failures.saturating_add(1)
+        };
+    }
+
+    /// Room left today under `cap` items.
+    pub fn room(&self, cap: u32) -> u32 {
+        cap.saturating_sub(self.day_items)
+    }
+}
+
+/// A news feed: the document fetched on each run, the hosts its links may point to and the
+/// largest document read.
+#[derive(Debug, Clone, Copy)]
+pub struct FeedSource {
+    pub source: SourceDescriptor,
     /// The document fetched on each run.
     pub feed_url: &'static str,
-    /// How often its runs are scheduled (`worker_entry`'s cron).
-    pub cadence: Duration,
     /// Links must point to one of these hosts, over https.
     pub hosts: &'static [&'static str],
     /// Largest document read; a larger one is refused before it is parsed.
     pub max_bytes: usize,
-    pub licence: Licence,
 }
 
 /// The source's sections Dexera does not ingest: they are not news.
@@ -77,40 +154,44 @@ const SKIPPED_SECTIONS: [&str; 1] = ["education"];
 /// content and forbid copying or republishing it without written consent; the feed is offered
 /// for reading. Dexera keeps the headline, link, time, byline and section, which identify the
 /// story and send people to it, and derives everything else itself (ADR 0019).
-pub const INVESTINGLIVE: SourceDescriptor = SourceDescriptor {
-    id: NewsSourceId::Investinglive,
-    name: "investingLive",
-    kind: SourceKind::Rss,
-    home_url: "https://investinglive.com/",
+pub const INVESTINGLIVE: FeedSource = FeedSource {
+    source: SourceDescriptor {
+        id: SourceId::Investinglive,
+        name: "investingLive",
+        kind: SourceKind::Rss,
+        home_url: "https://investinglive.com/",
+        cadence: CADENCE,
+        licence: Licence {
+            stores: IDENTIFYING,
+            rewriting: false,
+            terms_url: "https://investinglive.com/terms-of-use/",
+            note: "investingLive reserves its content and asks for written consent to copy or republish it. Dexera keeps the headline, link, time, byline and section, links every story to its page, and writes its own summary and impact from them. The story's text is read once to classify it and is never stored or shown.",
+        },
+    },
     feed_url: "https://investinglive.com/feed/",
-    cadence: CADENCE,
     hosts: &["investinglive.com"],
     max_bytes: MAX_FEED_BYTES,
-    licence: Licence {
-        stores: IDENTIFYING,
-        rewriting: false,
-        terms_url: "https://investinglive.com/terms-of-use/",
-        note: "investingLive reserves its content and asks for written consent to copy or republish it. Dexera keeps the headline, link, time, byline and section, links every story to its page, and writes its own summary and impact from them. The story's text is read once to classify it and is never stored or shown.",
-    },
 };
 
 /// The offline stand-in for local development and tests (`mock::news`). Its stories are made up
 /// and link to a reserved domain.
-pub const SIMULATED: SourceDescriptor = SourceDescriptor {
-    id: NewsSourceId::Simulated,
-    name: "Simulated wire",
-    kind: SourceKind::Rss,
-    home_url: "https://news.example.com/",
+pub const SIMULATED: FeedSource = FeedSource {
+    source: SourceDescriptor {
+        id: SourceId::Simulated,
+        name: "Simulated wire",
+        kind: SourceKind::Rss,
+        home_url: "https://news.example.com/",
+        cadence: CADENCE,
+        licence: Licence {
+            stores: IDENTIFYING,
+            rewriting: false,
+            terms_url: "https://news.example.com/terms/",
+            note: "Made-up stories for local development and tests. They follow the same rules as a real source.",
+        },
+    },
     feed_url: "https://news.example.com/feed/",
-    cadence: CADENCE,
     hosts: &["news.example.com"],
     max_bytes: MAX_FEED_BYTES,
-    licence: Licence {
-        stores: IDENTIFYING,
-        rewriting: false,
-        terms_url: "https://news.example.com/terms/",
-        note: "Made-up stories for local development and tests. They follow the same rules as a real source.",
-    },
 };
 
 /// One item that passed the source's checks, before anything Dexera derives.
@@ -157,13 +238,13 @@ fn section(name: &str) -> Option<NewsCategory> {
 
 /// The id of an item: the source and its guid (or link), hashed, so the same story fetched twice
 /// is stored once.
-pub fn article_id(source: NewsSourceId, key: &str) -> ArticleId {
+pub fn article_id(source: SourceId, key: &str) -> ArticleId {
     let canonical = key.trim().trim_end_matches('/');
     let digest = Sha256::digest(format!("{}\n{canonical}", source.as_str()).as_bytes());
     ArticleId::from_digest(&digest[..16])
 }
 
-impl SourceDescriptor {
+impl FeedSource {
     /// Whether `url` is an https link to one of the source's hosts, bounded and plain.
     fn allows(&self, url: &str) -> bool {
         let Some(rest) = url.strip_prefix("https://") else {
@@ -210,7 +291,7 @@ impl SourceDescriptor {
         };
         let author = raw.author.trim();
         Ok(SourceItem {
-            id: article_id(self.id, key),
+            id: article_id(self.source.id, key),
             url: url.to_owned(),
             title: title.to_owned(),
             author: (!author.is_empty() && author.chars().all(|c| !c.is_control()))
@@ -337,14 +418,14 @@ mod tests {
 
     #[test]
     fn the_same_story_has_one_id() {
-        let source = NewsSourceId::Investinglive;
+        let source = SourceId::Investinglive;
         assert_eq!(
             article_id(source, "https://investinglive.com/a/"),
             article_id(source, "https://investinglive.com/a")
         );
         assert_ne!(
             article_id(source, "https://investinglive.com/a"),
-            article_id(NewsSourceId::Simulated, "https://investinglive.com/a")
+            article_id(SourceId::Simulated, "https://investinglive.com/a")
         );
     }
 }

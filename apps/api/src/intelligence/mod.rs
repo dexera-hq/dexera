@@ -1,5 +1,6 @@
-//! Intelligence: news Dexera ingests, what it says about markets, and where it came from
-//! ([ADR 0019]).
+//! Intelligence: news Dexera ingests, the market context it reads or computes beside it
+//! (positioning, seasonality, volatility, the calendar), what all of it says about markets, and
+//! where it came from ([ADR 0019], [ADR 0020]).
 //!
 //! A scheduled run fetches each configured source (`source`, one adapter each), reads its items
 //! strictly (`rss`), drops those already stored, and passes the new ones through three swappable
@@ -10,19 +11,28 @@
 //! the stages that derived it (`Provenance`). Everything here is untrusted context: nothing reads
 //! it to place, size or allow an order, and it is never a trading signal.
 //!
-//! The routes read the stored items. The ingester (`ingest`) runs on its own cron, within a bounded
-//! number of fetches, rows and statements a run.
+//! The routes read the stored items. The news ingester (`ingest`) runs on its own cron, the
+//! positioning (`positioning`) and statistics (`stats`) runs on slots of the market cron, each
+//! within a bounded number of fetches, rows and statements a run. The calendar (`calendar`) is
+//! derived on read, and the outlook (`outlook`) combines every source per market.
 //!
 //! [ADR 0019]: ../../../../docs/decisions/0019-news-ingestion.md
+//! [ADR 0020]: ../../../../docs/decisions/0020-market-context-sources.md
 
+pub mod calendar;
 pub mod classify;
+pub mod fetch;
 pub mod impact;
 pub mod ingest;
 pub mod lexicon;
+pub mod outlook;
+pub mod positioning;
 pub mod rewrite;
 pub mod rss;
+pub mod slots;
 pub mod source;
 pub mod sql;
+pub mod stats;
 pub mod store;
 pub mod text;
 
@@ -46,7 +56,10 @@ use utoipa::{IntoParams, ToSchema};
 use self::{
     classify::Classifier,
     impact::ImpactModel,
+    outlook::OutlookCache,
+    positioning::PositioningServices,
     rewrite::Rewriter,
+    stats::StatsServices,
     store::{ArticleFilter, NewsStore},
 };
 use crate::{
@@ -112,40 +125,64 @@ impl NewsCategory {
 }
 
 wire_enum! {
-    /// A source of news Dexera ingests.
-    NewsSourceId {
+    /// A source Dexera reads or computes Intelligence from (ADR 0019, ADR 0020). The page never
+    /// names one.
+    SourceId {
         Investinglive = "investinglive",
         /// Made-up stories for local development and tests.
         Simulated = "simulated",
+        /// The weekly positioning of traders in financial futures (crypto, indices, rates, FX).
+        CftcFinancial = "cftc_financial",
+        /// The weekly positioning of traders in commodity futures (metals, energy).
+        CftcCommodities = "cftc_commodities",
+        /// Seasonality, volatility and correlation Dexera computes from its own candles.
+        Candles = "candles",
+        /// Scheduled releases and meetings Dexera keeps, and the expiries it computes.
+        Calendar = "calendar",
     }
 }
 
 wire_enum! {
-    /// How a source delivers. More kinds come with their first adapter (ADR 0019).
+    /// How a source delivers. Each kind has its own adapter and stages (ADR 0020).
     SourceKind {
+        /// A feed of stories.
         Rss = "rss",
+        /// Rows of published figures, from a public reporting API.
+        Reports = "reports",
+        /// Statistics Dexera computes from market candles.
+        Candles = "candles",
+        /// Dates published in advance, kept in code.
+        Schedule = "schedule",
     }
 }
 
 wire_enum! {
-    /// What Dexera keeps and shows of a source's items.
+    /// What Dexera keeps and shows of a source.
     StoredField {
         Headline = "headline",
         Link = "link",
         PublishedAt = "published_at",
         Byline = "byline",
         Section = "section",
+        /// Published figures, such as positions by trader group.
+        Figures = "figures",
+        /// What Dexera computes, such as returns by calendar month.
+        Derived = "derived",
+        /// Dates of scheduled events.
+        Dates = "dates",
     }
 }
 
 wire_enum! {
     /// How the latest run of a source went.
-    NewsSourceStatus {
+    SourceStatus {
         /// Not run yet.
         Waiting = "waiting",
-        /// Read, with or without new stories.
+        /// Read, with or without new items.
         Fresh = "fresh",
-        /// The source said nothing changed.
+        /// Read, but some of its rows failed their checks and were left out.
+        Partial = "partial",
+        /// The source said nothing changed, or nothing was due.
         Unchanged = "unchanged",
         /// No answer in time, or no connection.
         Unreachable = "unreachable",
@@ -158,10 +195,13 @@ wire_enum! {
     }
 }
 
-impl NewsSourceStatus {
+impl SourceStatus {
     /// Whether the run read the source, or would have: what resets its failures.
     pub const fn is_healthy(self) -> bool {
-        matches!(self, Self::Waiting | Self::Fresh | Self::Unchanged)
+        matches!(
+            self,
+            Self::Waiting | Self::Fresh | Self::Partial | Self::Unchanged
+        )
     }
 }
 
@@ -447,7 +487,7 @@ pub struct Provenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct NewsArticle {
     pub id: ArticleId,
-    pub source: NewsSourceId,
+    pub source: SourceId,
     /// The story's page at its source, always `https` on the source's own host.
     pub url: String,
     /// The source's headline, tidied by the rewriter.
@@ -575,20 +615,63 @@ impl Pipeline {
     }
 }
 
-/// What the routes serve from: the store and the clock.
+/// What the routes serve from: each source's store, where it is configured, and the clock.
 pub struct IntelligenceServices {
-    pub store: Arc<dyn NewsStore>,
     pub clock: Arc<dyn Clock>,
+    news: Option<Arc<dyn NewsStore>>,
+    positioning: Option<PositioningServices>,
+    stats: Option<StatsServices>,
     overviews: OverviewCache,
+    outlook: OutlookCache,
 }
 
 impl IntelligenceServices {
-    pub fn new(store: Arc<dyn NewsStore>, clock: Arc<dyn Clock>) -> Self {
+    /// No source yet: the calendar alone. Each `with_` adds one.
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
         Self {
-            store,
             clock,
+            news: None,
+            positioning: None,
+            stats: None,
             overviews: OverviewCache::default(),
+            outlook: OutlookCache::default(),
         }
+    }
+
+    #[must_use]
+    pub fn with_news(mut self, store: Arc<dyn NewsStore>) -> Self {
+        self.news = Some(store);
+        self
+    }
+
+    #[must_use]
+    pub fn with_positioning(
+        mut self,
+        store: Arc<dyn positioning::store::PositioningStore>,
+    ) -> Self {
+        self.positioning = Some(PositioningServices::new(store));
+        self
+    }
+
+    #[must_use]
+    pub fn with_stats(mut self, store: Arc<dyn stats::store::StatsStore>) -> Self {
+        self.stats = Some(StatsServices::new(store));
+        self
+    }
+
+    /// Stored news, or 503 where no news source is configured.
+    pub fn news(&self) -> Result<&dyn NewsStore, ApiError> {
+        self.news.as_deref().ok_or(ApiError::NewsUnavailable)
+    }
+
+    pub fn positioning(&self) -> Result<&PositioningServices, ApiError> {
+        self.positioning
+            .as_ref()
+            .ok_or(ApiError::ContextUnavailable)
+    }
+
+    pub fn stats(&self) -> Result<&StatsServices, ApiError> {
+        self.stats.as_ref().ok_or(ApiError::ContextUnavailable)
     }
 }
 
@@ -631,7 +714,7 @@ pub struct NewsQuery {
     /// Only articles that may influence any of these markets.
     #[param(value_type = Option<MarketSet>)]
     markets: Option<MarketSet>,
-    source: Option<NewsSourceId>,
+    source: Option<SourceId>,
     /// Only articles published at or after this time.
     since_ms: Timestamp,
     /// Only articles published before this time, after `since_ms` and at most 25 hours later.
@@ -720,7 +803,7 @@ pub async fn list_articles(
     };
     // One more than the page says whether another follows.
     let mut articles = services
-        .store
+        .news()?
         .articles(&filter, limit + 1)
         .await
         .map_err(|_| ApiError::NewsUnavailable)?;
@@ -757,7 +840,7 @@ pub async fn get_article(
     let article = ArticleId::parse(&article).ok_or(ApiError::UnknownArticle)?;
     let services = state.intelligence()?;
     services
-        .store
+        .news()?
         .article(&article)
         .await
         .map_err(|_| ApiError::NewsUnavailable)?
@@ -796,7 +879,7 @@ pub async fn overview(
     if let Some(overview) = services.overviews.fresh(window, now) {
         return Ok(Json(overview));
     }
-    let overview = store::overview(&*services.store, window, now)
+    let overview = store::overview(services.news()?, window, now)
         .await
         .map_err(|_| ApiError::NewsUnavailable)?;
     services.overviews.keep(window, now, overview.clone());

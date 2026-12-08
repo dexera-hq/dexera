@@ -71,7 +71,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ["news_impacts", "news_topics", "news_articles", "news_sources"])
+  for (const table of ["news_impacts", "news_topics", "news_articles", "intel_sources"])
     await db.prepare(`DELETE FROM ${table}`).run();
 });
 
@@ -208,7 +208,7 @@ test("the overview reads one span and expiry removes everything older", async ()
 /** Saves `articles` and the source's state checked at `at`, as one run does. */
 async function run(articles, { at = NOW, dayArticles = 0, status = "fresh" } = {}) {
   const rows = JSON.stringify(articles);
-  const source = [status, 'W/"1"', null, at, NOW, 0, 20833, dayArticles, rows];
+  const source = [status, 'W/"1"', null, at, NOW, 0, 20833, dayArticles, null, rows];
   return db.batch([
     ...(articles.length
       ? [
@@ -224,10 +224,10 @@ async function run(articles, { at = NOW, dayArticles = 0, status = "fresh" } = {
 test("a source's state is kept", async () => {
   await run([article(1), article(2, { at: NOW - 30 * HOUR })]);
   await run([], { at: NOW + 1, dayArticles: 2, status: "unchanged" });
-  const state = await bind("news_source_state", "simulated").first();
+  const state = await bind("intel_source_state", "simulated").first();
   assert.equal(state.status, "unchanged");
   assert.equal(state.etag, 'W/"1"');
-  assert.equal(state.day_articles, 2);
+  assert.equal(state.day_items, 2);
 });
 
 test("a run counts only the articles it stored", async () => {
@@ -236,6 +236,6 @@ test("a run counts only the articles it stored", async () => {
   const again = { ...article(2), ingested_at: NOW + 1 };
   const own = { ...article(3), ingested_at: NOW + 1 };
   await run([again, own], { at: NOW + 1, dayArticles: 2 });
-  const state = await bind("news_source_state", "simulated").first();
-  assert.equal(state.day_articles, 3);
+  const state = await bind("intel_source_state", "simulated").first();
+  assert.equal(state.day_items, 3);
 });

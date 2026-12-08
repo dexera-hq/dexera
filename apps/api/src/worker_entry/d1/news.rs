@@ -9,10 +9,10 @@ use crate::{
     clock::Timestamp,
     intelligence::{
         ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
-        NewsSourceId, NewsSourceStatus, NewsSpan, Provenance, sql,
-        store::{
-            ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, SourceState, TopicPoint,
-        },
+        NewsSpan, Provenance, SourceId,
+        source::SourceState,
+        sql,
+        store::{ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, TopicPoint},
     },
     market::InstrumentId,
     store::{StoreError, StoreResult},
@@ -52,7 +52,7 @@ impl ArticleRow {
         }
         Ok(NewsArticle {
             id: stored(&self.id, ArticleId::parse)?,
-            source: stored(&self.source, NewsSourceId::parse)?,
+            source: stored(&self.source, SourceId::parse)?,
             url: self.url,
             headline: self.headline,
             summary: self.summary,
@@ -64,35 +64,6 @@ impl ArticleRow {
             impacts: detail.impacts,
             terms: detail.terms,
             provenance: detail.provenance,
-        })
-    }
-}
-
-#[derive(Deserialize)]
-struct SourceRow {
-    source: String,
-    status: String,
-    etag: Option<String>,
-    last_modified: Option<String>,
-    checked_at: Option<i64>,
-    changed_at: Option<i64>,
-    failures: i64,
-    day: i64,
-    day_articles: i64,
-}
-
-impl SourceRow {
-    fn into_state(self) -> StoreResult<SourceState> {
-        Ok(SourceState {
-            source: stored(&self.source, NewsSourceId::parse)?,
-            status: stored(&self.status, NewsSourceStatus::parse)?,
-            etag: self.etag,
-            last_modified: self.last_modified,
-            checked_at: self.checked_at.map(Timestamp::from_unix_ms),
-            changed_at: self.changed_at.map(Timestamp::from_unix_ms),
-            failures: u32::try_from(self.failures).unwrap_or(u32::MAX),
-            day: self.day,
-            day_articles: u32::try_from(self.day_articles).unwrap_or(u32::MAX),
         })
     }
 }
@@ -155,17 +126,6 @@ fn payload(articles: &[NewsArticle]) -> StoreResult<String> {
 
 #[async_trait]
 impl NewsStore for D1Store {
-    async fn source_state(&self, source: NewsSourceId) -> StoreResult<Option<SourceState>> {
-        self.first::<SourceRow>(
-            "news_source_state",
-            sql::SOURCE_STATE,
-            vec![text(source.as_str())],
-        )
-        .await?
-        .map(SourceRow::into_state)
-        .transpose()
-    }
-
     async fn known(&self, ids: &[ArticleId]) -> StoreResult<Vec<ArticleId>> {
         if ids.is_empty() {
             return Ok(Vec::new());
@@ -198,7 +158,8 @@ impl NewsStore for D1Store {
                 optional_time(state.changed_at),
                 number(state.failures),
                 number(state.day),
-                number(state.day_articles),
+                number(state.day_items),
+                optional_text(state.cursor.as_deref()),
                 text(&rows),
             ],
         ));
@@ -216,7 +177,7 @@ impl NewsStore for D1Store {
             time(end_at),
             text(end_id),
             number(filter.categories.bits()),
-            optional_text(filter.source.map(NewsSourceId::as_str)),
+            optional_text(filter.source.map(SourceId::as_str)),
             number(limit),
         ];
         // The most selective index: the market's, then a single category's, then time's.

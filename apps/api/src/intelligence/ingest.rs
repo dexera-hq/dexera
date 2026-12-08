@@ -1,4 +1,4 @@
-//! The ingester: one bounded run per source, on its own cron (`worker_entry`).
+//! The news ingester: one bounded run per feed source, on its own cron (`worker_entry`).
 //!
 //! A run reads the source's state (one row), fetches its document once, conditionally, with the
 //! validators of the last document it read, so an unchanged feed answers 304 and costs no
@@ -10,15 +10,14 @@
 //! Failures are recorded on the source and logged by event name only; the next run retries.
 //! Nothing from the document reaches the log.
 
-use async_trait::async_trait;
-
 use super::{
-    NewsArticle, NewsSourceStatus, Pipeline, Provenance,
+    NewsArticle, Pipeline, Provenance, SourceStatus,
     classify::MAX_CATEGORIES,
+    fetch::{ACCEPT_FEED, FetchRequest, Fetched, SourceTransport, Validators},
     impact::MAX_IMPACTS,
     rss::{DESCRIPTION_BYTES, plain_text},
-    source::SourceDescriptor,
-    store::{NewsStore, SourceState},
+    source::{FeedSource, SourceState},
+    store::NewsStore,
     text::Words,
 };
 use crate::clock::Timestamp;
@@ -43,41 +42,10 @@ pub const fn rows_per_day(runs_per_day: usize) -> usize {
     MAX_ARTICLES_PER_DAY as usize * rows_per_article() + runs_per_day
 }
 
-/// The validators a conditional request sends.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Validators {
-    pub etag: Option<String>,
-    pub last_modified: Option<String>,
-}
-
-/// What a fetch got.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Fetched {
-    Document {
-        body: Vec<u8>,
-        validators: Validators,
-    },
-    /// 304: nothing changed since the validators.
-    Unchanged,
-    /// Any other status that is not a success.
-    Rejected(u16),
-    /// No connection, or no answer in time.
-    Unreachable,
-    /// The document was larger than the source allows; reading stopped there.
-    Oversized,
-}
-
-/// Fetches a source's document. The Worker uses `fetch` with a timeout; tests and offline
-/// development use `mock::news`.
-#[async_trait]
-pub trait FeedTransport: Send + Sync {
-    async fn get(&self, url: &str, validators: &Validators, max_bytes: usize) -> Fetched;
-}
-
 /// What one run did, for the log and tests.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IngestReport {
-    pub status: Option<NewsSourceStatus>,
+    pub status: Option<SourceStatus>,
     /// Items read from the document.
     pub items: usize,
     /// Articles stored.
@@ -98,64 +66,56 @@ pub struct IngestReport {
 
 /// One run for `source`.
 pub async fn run(
-    source: &SourceDescriptor,
-    transport: &dyn FeedTransport,
+    feed: &FeedSource,
+    transport: &dyn SourceTransport,
     store: &dyn NewsStore,
     pipeline: &Pipeline,
     now: Timestamp,
 ) -> IngestReport {
+    let source = &feed.source;
     let mut report = IngestReport::default();
     let Ok(previous) = store.source_state(source.id).await else {
         tracing::error!(source = source.id.as_str(), "news_state_unreadable");
         return report;
     };
-    let mut state = previous.unwrap_or_else(|| SourceState::new(source.id));
-    let today = now.day();
-    if state.day != today {
-        state.day = today;
-        state.day_articles = 0;
-    }
-    let room =
-        (MAX_ARTICLES_PER_DAY.saturating_sub(state.day_articles) as usize).min(MAX_NEW_PER_RUN);
+    let mut state = SourceState::starting(previous, source.id, now);
+    let room = (state.room(MAX_ARTICLES_PER_DAY) as usize).min(MAX_NEW_PER_RUN);
     let validators = Validators {
         etag: state.etag.clone(),
         last_modified: state.last_modified.clone(),
     };
-    state.checked_at = Some(now);
     let mut articles = Vec::new();
-    let status = match transport
-        .get(source.feed_url, &validators, source.max_bytes)
-        .await
-    {
-        Fetched::Unchanged => NewsSourceStatus::Unchanged,
-        Fetched::Rejected(_) => NewsSourceStatus::Rejected,
-        Fetched::Unreachable => NewsSourceStatus::Unreachable,
-        Fetched::Oversized => NewsSourceStatus::Oversized,
+    let request = FetchRequest {
+        url: feed.feed_url,
+        accept: ACCEPT_FEED,
+        validators: &validators,
+        max_bytes: feed.max_bytes,
+    };
+    let status = match transport.get(&request).await {
+        Fetched::Unchanged => SourceStatus::Unchanged,
+        Fetched::Rejected(_) => SourceStatus::Rejected,
+        Fetched::Unreachable => SourceStatus::Unreachable,
+        Fetched::Oversized => SourceStatus::Oversized,
         Fetched::Document { body, validators } => {
-            match read(source, store, pipeline, body, now, room, &mut report).await {
+            match read(feed, store, pipeline, body, now, room, &mut report).await {
                 Ok(Some(new)) => {
                     // A document only partly stored is read whole again next run.
                     let complete = report.deferred == 0;
                     state.etag = validators.etag.filter(|_| complete);
                     state.last_modified = validators.last_modified.filter(|_| complete);
                     articles = new;
-                    NewsSourceStatus::Fresh
+                    SourceStatus::Fresh
                 }
                 Ok(None) => {
                     state.etag = None;
                     state.last_modified = None;
-                    NewsSourceStatus::Malformed
+                    SourceStatus::Malformed
                 }
                 Err(()) => return report,
             }
         }
     };
-    state.status = status;
-    state.failures = if status.is_healthy() {
-        0
-    } else {
-        state.failures.saturating_add(1)
-    };
+    state.finish(status);
     if !articles.is_empty() {
         state.changed_at = Some(now);
     }
@@ -196,7 +156,7 @@ pub async fn run(
 /// Reads a fetched document into new articles. `Ok(None)` when it is not a feed Dexera reads;
 /// `Err` when the store could not be asked which items are new.
 async fn read(
-    source: &SourceDescriptor,
+    feed: &FeedSource,
     store: &dyn NewsStore,
     pipeline: &Pipeline,
     body: Vec<u8>,
@@ -207,7 +167,8 @@ async fn read(
     let Ok(document) = String::from_utf8(body) else {
         return Ok(None);
     };
-    let Ok(parsed) = source.parse(&document, now) else {
+    let source = &feed.source;
+    let Ok(parsed) = feed.parse(&document, now) else {
         return Ok(None);
     };
     drop(document);

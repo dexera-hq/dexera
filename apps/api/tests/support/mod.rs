@@ -23,7 +23,10 @@ use dexera_api::{
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
-    intelligence::{IntelligenceServices, store::MemoryNewsStore},
+    intelligence::{
+        IntelligenceServices, positioning::store::MemoryPositioningStore,
+        stats::store::MemoryStatsStore, store::MemoryNewsStore,
+    },
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
@@ -313,6 +316,8 @@ pub struct TestApp {
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
     pub news: Arc<MemoryNewsStore>,
+    pub positioning: Arc<MemoryPositioningStore>,
+    pub stats: Arc<MemoryStatsStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -362,6 +367,8 @@ impl TestApp {
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let news = Arc::new(MemoryNewsStore::default());
+        let positioning = Arc::new(MemoryPositioningStore::default());
+        let stats = Arc::new(MemoryStatsStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -414,7 +421,12 @@ impl TestApp {
             timer: timer.clone(),
         })
         .with_wallets(services.clone())
-        .with_intelligence(IntelligenceServices::new(news.clone(), clock.clone()));
+        .with_intelligence(
+            IntelligenceServices::new(clock.clone())
+                .with_news(news.clone())
+                .with_positioning(positioning.clone())
+                .with_stats(stats.clone()),
+        );
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
@@ -435,6 +447,8 @@ impl TestApp {
             wallets,
             watchlists,
             news,
+            positioning,
+            stats,
             mailer,
             clock,
         }

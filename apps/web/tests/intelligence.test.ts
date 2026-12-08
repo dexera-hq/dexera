@@ -19,7 +19,7 @@ import {
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
-import { newsQuery, overviewQuery } from "../src/lib/server/intelligence";
+import { calendarQuery, newsQuery, overviewQuery } from "../src/lib/server/intelligence";
 import { HOUR_MS } from "../src/lib/time";
 
 test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
@@ -54,6 +54,16 @@ test("a malformed Intelligence cookie falls back field by field", () => {
   assert.deepEqual(parseIntelligenceView("4~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
+});
+
+test("calendar queries are checked for shape before they reach the API", () => {
+  const url = (query: string) => new URL(`http://dexera.test/api/intelligence/calendar?${query}`);
+  assert.deepEqual(calendarQuery(url("start_ms=1000&end_ms=2000")), {
+    start_ms: 1000,
+    end_ms: 2000,
+  });
+  for (const query of ["start_ms=1000", "start_ms=1&end_ms=x", "start_ms=1&end_ms=2&end_ms=3"])
+    assert.equal(calendarQuery(url(query)), undefined);
 });
 
 test("news queries are checked for shape before they reach the API", () => {

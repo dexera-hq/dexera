@@ -11,13 +11,11 @@ use dexera_api::{
     clock::{Clock, DAY, Timestamp},
     intelligence::rss::format_date,
     intelligence::{
-        NewsSourceStatus, Pipeline,
-        ingest::{
-            self, FeedTransport, Fetched, IngestReport, MAX_ARTICLES_PER_DAY, MAX_NEW_PER_RUN,
-            Validators,
-        },
-        source::{INVESTINGLIVE, SIMULATED, SourceDescriptor},
-        store::{MemoryNewsStore, NewsStore},
+        Pipeline, SourceStatus,
+        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        ingest::{self, IngestReport, MAX_ARTICLES_PER_DAY, MAX_NEW_PER_RUN},
+        source::{FeedSource, INVESTINGLIVE, SIMULATED},
+        store::{MemoryNewsStore, SourceStore},
     },
     mock::news::{self, FeedItem, MockFeed, story_link},
 };
@@ -41,9 +39,9 @@ impl ScriptedFeed {
 }
 
 #[async_trait]
-impl FeedTransport for ScriptedFeed {
-    async fn get(&self, _url: &str, validators: &Validators, _max_bytes: usize) -> Fetched {
-        self.sent.lock().unwrap().push(validators.clone());
+impl SourceTransport for ScriptedFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
+        self.sent.lock().unwrap().push(request.validators.clone());
         self.replies
             .lock()
             .unwrap()
@@ -83,7 +81,7 @@ fn document(body: Vec<u8>, etag: &str) -> Fetched {
     }
 }
 
-async fn run(app: &TestApp, transport: &dyn FeedTransport) -> IngestReport {
+async fn run(app: &TestApp, transport: &dyn SourceTransport) -> IngestReport {
     ingest::run(
         &SIMULATED,
         transport,
@@ -159,7 +157,7 @@ async fn a_run_stores_new_stories_once_and_never_their_text() {
     let transport = ScriptedFeed::with([document(body.clone(), "\"1\""), document(body, "\"1\"")]);
 
     let first = run(&app, &transport).await;
-    assert_eq!(first.status, Some(NewsSourceStatus::Fresh));
+    assert_eq!(first.status, Some(SourceStatus::Fresh));
     assert_eq!((first.items, first.stored), (3, 3));
     // The same document again stores nothing.
     let second = run(&app, &transport).await;
@@ -184,7 +182,7 @@ async fn a_run_stores_new_stories_once_and_never_their_text() {
         articles[0]["url"]
             .as_str()
             .unwrap()
-            .starts_with(SIMULATED.home_url)
+            .starts_with(SIMULATED.source.home_url)
     );
     assert_eq!(articles[0]["categories"][0], "crypto");
     assert_eq!(articles[0]["impacts"][0]["instrument"], "BTC-PERP");
@@ -201,9 +199,14 @@ async fn an_unchanged_feed_costs_nothing_but_its_state() {
     let app = TestApp::new();
     let transport = ScriptedFeed::with([Fetched::Unchanged]);
     let report = run(&app, &transport).await;
-    assert_eq!(report.status, Some(NewsSourceStatus::Unchanged));
+    assert_eq!(report.status, Some(SourceStatus::Unchanged));
     assert_eq!(report.stored, 0);
-    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
+    let state = app
+        .news
+        .source_state(SIMULATED.source.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(state.failures, 0);
     assert_eq!(state.checked_at, Some(app.clock.now()));
 }
@@ -221,29 +224,39 @@ async fn failures_are_recorded_and_the_next_run_recovers() {
         document(feed(stories(now)), "\"2\""),
     ]);
     for expected in [
-        NewsSourceStatus::Unreachable,
-        NewsSourceStatus::Rejected,
-        NewsSourceStatus::Oversized,
-        NewsSourceStatus::Malformed,
-        NewsSourceStatus::Malformed,
+        SourceStatus::Unreachable,
+        SourceStatus::Rejected,
+        SourceStatus::Oversized,
+        SourceStatus::Malformed,
+        SourceStatus::Malformed,
     ] {
         let report = run(&app, &transport).await;
         assert_eq!(report.status, Some(expected));
         assert_eq!(report.stored, 0);
     }
-    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
+    let state = app
+        .news
+        .source_state(SIMULATED.source.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(state.failures, 5);
     // A malformed document is not remembered, so the next run reads the feed whole.
     assert_eq!(state.etag, None);
 
-    assert_eq!(state.status, NewsSourceStatus::Malformed);
+    assert_eq!(state.status, SourceStatus::Malformed);
 
     let report = run(&app, &transport).await;
     assert_eq!(
         (report.status, report.stored),
-        (Some(NewsSourceStatus::Fresh), 3)
+        (Some(SourceStatus::Fresh), 3)
     );
-    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
+    let state = app
+        .news
+        .source_state(SIMULATED.source.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(state.failures, 0);
     assert_eq!(state.etag.as_deref(), Some("\"2\""));
 }
@@ -311,7 +324,12 @@ async fn a_run_takes_the_newest_few_and_the_next_runs_the_rest() {
         (MAX_NEW_PER_RUN, 25 - MAX_NEW_PER_RUN)
     );
     // Partly stored, so the validator is not kept and the next run reads it whole.
-    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
+    let state = app
+        .news
+        .source_state(SIMULATED.source.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(state.etag, None);
     let (_, page) = get(&app, &day_articles(now, "&limit=1")).await;
     assert_eq!(page["articles"][0]["headline"], "Bitcoin story number 0");
@@ -346,8 +364,13 @@ async fn stories_the_rewriter_rejects_take_no_room() {
         (report.stored, report.deferred),
         (MAX_NEW_PER_RUN, 12 - MAX_NEW_PER_RUN)
     );
-    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
-    assert_eq!(state.day_articles, MAX_NEW_PER_RUN as u32);
+    let state = app
+        .news
+        .source_state(SIMULATED.source.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(state.day_items, MAX_NEW_PER_RUN as u32);
 }
 
 #[tokio::test]
@@ -632,25 +655,26 @@ async fn the_simulated_wire_answers_unchanged_within_a_slot() {
     let app = TestApp::new();
     let transport = MockFeed::new(app.clock.clone());
     let first = run(&app, &transport).await;
-    assert_eq!(first.status, Some(NewsSourceStatus::Fresh));
+    assert_eq!(first.status, Some(SourceStatus::Fresh));
     assert_eq!(first.stored, MAX_NEW_PER_RUN);
     // Within the slot the newest story is the same; the partial first read is read whole again.
     let second = run(&app, &transport).await;
-    assert_eq!(second.status, Some(NewsSourceStatus::Fresh));
+    assert_eq!(second.status, Some(SourceStatus::Fresh));
     let mut report = run(&app, &transport).await;
     while report.deferred > 0 {
         report = run(&app, &transport).await;
     }
     let settled = run(&app, &transport).await;
-    assert_eq!(settled.status, Some(NewsSourceStatus::Unchanged));
+    assert_eq!(settled.status, Some(SourceStatus::Unchanged));
 }
 
 /// investingLive's descriptor keeps only what its terms allow.
 #[test]
 fn investinglive_keeps_headline_and_link_only() {
-    let source: &SourceDescriptor = &INVESTINGLIVE;
+    let feed: &FeedSource = &INVESTINGLIVE;
+    let source = &feed.source;
     assert!(!source.licence.rewriting);
-    assert_eq!(source.feed_url, "https://investinglive.com/feed/");
+    assert_eq!(feed.feed_url, "https://investinglive.com/feed/");
     assert_eq!(source.cadence, Duration::from_secs(300));
     let stored: Vec<_> = source
         .licence

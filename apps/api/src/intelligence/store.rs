@@ -10,8 +10,8 @@ use async_trait::async_trait;
 
 use super::{
     ArticleId, CategorySet, ImpactDirection, ImpactStrength, MarketPulse, MarketSet, NewsArticle,
-    NewsCategory, NewsCursor, NewsOverview, NewsSourceId, NewsSourceStatus, NewsSpan,
-    OVERVIEW_BUCKET, TopicPulse, lexicon::TRACKED,
+    NewsCategory, NewsCursor, NewsOverview, NewsSpan, OVERVIEW_BUCKET, SourceId, TopicPulse,
+    lexicon::TRACKED, source::SourceState,
 };
 use crate::{
     clock::Timestamp,
@@ -22,38 +22,13 @@ use crate::{
 /// Impact or topic rows one overview reads, at most: far more than a busy day of news.
 pub const MAX_OVERVIEW_ROWS: u32 = 6_000;
 
-/// What the ingester keeps about a source between runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SourceState {
-    pub source: NewsSourceId,
-    pub status: NewsSourceStatus,
-    /// The validators of the last document read, sent back so an unchanged feed costs nothing.
-    pub etag: Option<String>,
-    pub last_modified: Option<String>,
-    pub checked_at: Option<Timestamp>,
-    pub changed_at: Option<Timestamp>,
-    /// Runs that failed in a row.
-    pub failures: u32,
-    /// The UTC day (`Timestamp::day`) `day_articles` counts.
-    pub day: i64,
-    /// Articles stored on `day`, which `ingest::MAX_ARTICLES_PER_DAY` caps.
-    pub day_articles: u32,
-}
-
-impl SourceState {
-    pub fn new(source: NewsSourceId) -> Self {
-        Self {
-            source,
-            status: NewsSourceStatus::Waiting,
-            etag: None,
-            last_modified: None,
-            checked_at: None,
-            changed_at: None,
-            failures: 0,
-            day: 0,
-            day_articles: 0,
-        }
-    }
+/// Where every source keeps its state between runs (`intel_sources`), whatever its kind.
+#[async_trait]
+pub trait SourceStore: Send + Sync {
+    /// The source's state, if it ever ran.
+    async fn source_state(&self, source: SourceId) -> StoreResult<Option<SourceState>>;
+    /// Records a run that stored nothing else.
+    async fn save_state(&self, state: &SourceState) -> StoreResult<()>;
 }
 
 /// Which articles a page lists.
@@ -61,7 +36,7 @@ impl SourceState {
 pub struct ArticleFilter {
     pub categories: CategorySet,
     pub markets: MarketSet,
-    pub source: Option<NewsSourceId>,
+    pub source: Option<SourceId>,
     /// Only articles published in it.
     pub span: NewsSpan,
     pub before: Option<NewsCursor>,
@@ -115,13 +90,11 @@ pub struct TopicPoint {
 }
 
 #[async_trait]
-pub trait NewsStore: Send + Sync {
-    /// The source's state, if it ever ran.
-    async fn source_state(&self, source: NewsSourceId) -> StoreResult<Option<SourceState>>;
+pub trait NewsStore: SourceStore {
     /// Which of `ids` are already stored.
     async fn known(&self, ids: &[ArticleId]) -> StoreResult<Vec<ArticleId>>;
     /// Stores `articles` and the source's `state` in one transaction. An article already stored
-    /// stays as it is. The state's `day_articles` grows by how many were new, which it returns.
+    /// stays as it is. The state's `day_items` grows by how many were new, which it returns.
     async fn save(&self, state: &SourceState, articles: &[NewsArticle]) -> StoreResult<usize>;
     /// Newest first: published time, then id, both descending.
     async fn articles(&self, filter: &ArticleFilter, limit: u32) -> StoreResult<Vec<NewsArticle>>;
@@ -195,7 +168,7 @@ pub struct MemoryNewsStore {
 #[derive(Default)]
 struct Memory {
     articles: Vec<NewsArticle>,
-    states: HashMap<NewsSourceId, SourceState>,
+    states: HashMap<SourceId, SourceState>,
     /// Makes every call fail, to test outages.
     failing: bool,
 }
@@ -231,11 +204,19 @@ impl MemoryNewsStore {
 }
 
 #[async_trait]
-impl NewsStore for MemoryNewsStore {
-    async fn source_state(&self, source: NewsSourceId) -> StoreResult<Option<SourceState>> {
+impl SourceStore for MemoryNewsStore {
+    async fn source_state(&self, source: SourceId) -> StoreResult<Option<SourceState>> {
         Ok(self.lock()?.states.get(&source).cloned())
     }
 
+    async fn save_state(&self, state: &SourceState) -> StoreResult<()> {
+        self.lock()?.states.insert(state.source, state.clone());
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl NewsStore for MemoryNewsStore {
     async fn known(&self, ids: &[ArticleId]) -> StoreResult<Vec<ArticleId>> {
         let memory = self.lock()?;
         Ok(ids
@@ -255,8 +236,8 @@ impl NewsStore for MemoryNewsStore {
             }
         }
         let mut state = state.clone();
-        state.day_articles = state
-            .day_articles
+        state.day_items = state
+            .day_items
             .saturating_add(u32::try_from(added).unwrap_or(u32::MAX));
         memory.states.insert(state.source, state);
         Ok(added)

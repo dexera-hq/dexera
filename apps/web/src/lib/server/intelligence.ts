@@ -1,6 +1,7 @@
 import {
   API_ENUMS,
   API_LIMITS,
+  type CalendarQuery,
   isCategorySet,
   isMarketSet,
   isNewsCursor,
@@ -33,7 +34,7 @@ function guarded<T extends string>(
 /** A time in Unix milliseconds: undefined when absent, null when malformed. */
 const timeParam = (value: string | null) => integerParam(value, 0, Number.MAX_SAFE_INTEGER);
 
-const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.NewsSourceId, value);
+const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.SourceId, value);
 
 /** Shape checks only, against the contract's own patterns: both ends of the span, then the
  *  filters. Rust owns their meaning and checks the span lasts at most a day. */
@@ -62,6 +63,16 @@ export function newsQuery(url: URL): NewsQuery | undefined {
 
 /** Both ends of the span; Rust checks it lasts at most a day. */
 export function overviewQuery(url: URL): NewsOverviewQuery | undefined {
+  if (!onlyOnce(url, OVERVIEW_PARAMS)) return undefined;
+  const start = timeParam(url.searchParams.get("start_ms"));
+  const end = timeParam(url.searchParams.get("end_ms"));
+  return typeof start === "number" && typeof end === "number"
+    ? { start_ms: start, end_ms: end }
+    : undefined;
+}
+
+/** Both ends of the span; Rust checks it lasts at most a quarter. */
+export function calendarQuery(url: URL): CalendarQuery | undefined {
   if (!onlyOnce(url, OVERVIEW_PARAMS)) return undefined;
   const start = timeParam(url.searchParams.get("start_ms"));
   const end = timeParam(url.searchParams.get("end_ms"));

@@ -8,7 +8,8 @@
     "EMAIL_DELIVERY": "log",
     "MARKET_DATA": "hyperliquid",
     "NEWS": "investinglive",
-    "PORTFOLIO_DATA": "mock"
+    "PORTFOLIO_DATA": "mock",
+    "POSITIONING": "cftc"
   },
   "market_database_binding": "MARKET_DB",
   "pictures_binding": "PICTURES",
@@ -27,6 +28,7 @@
     "ASSISTANT",
     "CHAT_SIMULATION",
     "SITE_ORIGIN",
-    "NEWS"
+    "NEWS",
+    "POSITIONING"
   ]
 }

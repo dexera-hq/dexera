@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and news with what it may mean for markets. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -3816,7 +3816,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/NewsSourceId"
+              "$ref": "#/components/schemas/SourceId"
             }
           },
           {
@@ -3997,6 +3997,140 @@
         "x-dexera-limit": "read"
       }
     },
+    "/v1/intelligence/calendar": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Scheduled events over a span of at most a quarter.",
+        "operationId": "calendar",
+        "parameters": [
+          {
+            "name": "start_ms",
+            "in": "query",
+            "description": "The start of the span.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "end_ms",
+            "in": "query",
+            "description": "Its end, after the start and at most 92 days later.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The span's events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/outlook": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Every tracked market's outlook: the day's news, positioning, seasonality, volatility and the\nnext event, and the reading they add up to.",
+        "operationId": "outlook",
+        "responses": {
+          "200": {
+            "description": "Every tracked market's outlook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutlookOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Intelligence is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/intelligence/overview": {
       "get": {
         "tags": [
@@ -4067,6 +4201,219 @@
           },
           "503": {
             "description": "News is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/positioning": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "The latest week of every followed market, with how unusual the speculators' net is.",
+        "operationId": "positioning",
+        "responses": {
+          "200": {
+            "description": "Every followed market's latest week",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositioningOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Positioning is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/positioning/{market}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "One market's stored weeks, every group, oldest first.",
+        "operationId": "positioning_history",
+        "parameters": [
+          {
+            "name": "market",
+            "in": "path",
+            "description": "The futures market",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CotMarket"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The market's weeks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositioningHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such market, or nothing stored for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Positioning is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/seasonality/{instrument}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "One tracked market's seasonality, volatility, correlation and range.",
+        "operationId": "seasonality",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "path",
+            "description": "A tracked perpetual",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The market's statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a tracked market, or not computed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Statistics are not configured or cannot be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -7112,6 +7459,82 @@
           }
         }
       },
+      "CalendarEvent": {
+        "type": "object",
+        "description": "One scheduled event.",
+        "required": [
+          "id",
+          "kind",
+          "importance",
+          "at_ms",
+          "markets",
+          "tentative"
+        ],
+        "properties": {
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "id": {
+            "type": "string",
+            "description": "Its kind and time, unique in the calendar."
+          },
+          "importance": {
+            "$ref": "#/components/schemas/EventImportance"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentId"
+            },
+            "description": "The markets it usually moves most."
+          },
+          "note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tentative": {
+            "type": "boolean",
+            "description": "Not confirmed yet: computed from the usual rule, or marked tentative by its publisher."
+          }
+        }
+      },
+      "CalendarPage": {
+        "type": "object",
+        "description": "The events of a span, in time order.",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "events",
+          "published_until_ms"
+        ],
+        "properties": {
+          "end_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            }
+          },
+          "published_until_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Published schedules are known to here; after it only computed events are listed."
+          },
+          "start_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
       "Candle": {
         "type": "object",
         "description": "One OHLCV bar. `volume` is in the base asset.",
@@ -7338,6 +7761,48 @@
           }
         }
       },
+      "Correlation": {
+        "type": "object",
+        "description": "Correlation of daily returns with Bitcoin's.",
+        "required": [
+          "d30",
+          "d90",
+          "beta_90d"
+        ],
+        "properties": {
+          "beta_90d": {
+            "type": "number",
+            "format": "double",
+            "description": "How much the market moved per unit of Bitcoin's move over 90 days."
+          },
+          "d30": {
+            "type": "number",
+            "format": "double"
+          },
+          "d90": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CotMarket": {
+        "type": "string",
+        "description": "The futures markets whose positioning Dexera follows. Each is read from one report\nfamily and may stand for one of Dexera's perpetuals.",
+        "enum": [
+          "bitcoin",
+          "ether",
+          "solana",
+          "xrp",
+          "gold",
+          "silver",
+          "crude_oil",
+          "sp500",
+          "nasdaq100",
+          "dollar_index",
+          "treasury_10y",
+          "vix"
+        ]
+      },
       "CreateRoomRequest": {
         "type": "object",
         "required": [
@@ -7360,6 +7825,45 @@
           }
         },
         "additionalProperties": false
+      },
+      "Crowding": {
+        "type": "string",
+        "description": "Where the speculators' net sits in its last three years.",
+        "enum": [
+          "crowded_short",
+          "short",
+          "neutral",
+          "long",
+          "crowded_long"
+        ]
+      },
+      "CurvePoint": {
+        "type": "object",
+        "description": "The average year's path at the end of one of its weeks.",
+        "required": [
+          "week",
+          "mean_pct",
+          "samples"
+        ],
+        "properties": {
+          "mean_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "Cumulative from the year's start."
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Years that week was read in.",
+            "minimum": 0
+          },
+          "week": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 52.",
+            "minimum": 0
+          }
+        }
       },
       "DataSource": {
         "type": "string",
@@ -7571,6 +8075,7 @@
           "unknown_wallet",
           "venue_unavailable",
           "unknown_article",
+          "unknown_market",
           "unavailable"
         ]
       },
@@ -7585,6 +8090,35 @@
             "$ref": "#/components/schemas/ErrorBody"
           }
         }
+      },
+      "EventImportance": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "EventKind": {
+        "type": "string",
+        "description": "What a scheduled event is.",
+        "enum": [
+          "rate_decision",
+          "inflation",
+          "jobs",
+          "positioning_release",
+          "options_expiry",
+          "futures_expiry"
+        ]
+      },
+      "EventNote": {
+        "type": "string",
+        "description": "More about an event, for its label.",
+        "enum": [
+          "projections",
+          "quarterly",
+          "delayed"
+        ]
       },
       "EvidenceKind": {
         "type": "string",
@@ -7601,6 +8135,70 @@
           "headline",
           "body"
         ]
+      },
+      "FactorKind": {
+        "type": "string",
+        "description": "Which source a factor comes from.",
+        "enum": [
+          "news",
+          "positioning",
+          "seasonality",
+          "volatility",
+          "catalyst"
+        ]
+      },
+      "FactorReason": {
+        "type": "string",
+        "description": "Why a factor leans the way it does. The page words each one.",
+        "enum": [
+          "news_leaning",
+          "news_split",
+          "crowded_long",
+          "crowded_short",
+          "speculators_buying",
+          "speculators_selling",
+          "seasonally_strong",
+          "seasonally_weak",
+          "volatility_compressed",
+          "volatility_elevated",
+          "event_ahead"
+        ]
+      },
+      "GroupPosition": {
+        "type": "object",
+        "description": "One group in one week.",
+        "required": [
+          "group",
+          "long",
+          "short",
+          "net"
+        ],
+        "properties": {
+          "change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Net minus the week before's; absent for the oldest week."
+          },
+          "group": {
+            "$ref": "#/components/schemas/TraderGroup"
+          },
+          "long": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "net": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Long minus short."
+          },
+          "short": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "HealthResponse": {
         "type": "object",
@@ -7623,6 +8221,38 @@
           "ok",
           "unavailable"
         ]
+      },
+      "HourStat": {
+        "type": "object",
+        "description": "One UTC hour of the day, from hourly candles.",
+        "required": [
+          "mean_pct",
+          "hit_rate",
+          "mean_abs_pct",
+          "samples"
+        ],
+        "properties": {
+          "hit_rate": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "mean_abs_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "The average size of the hour's move, either way."
+          },
+          "mean_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "ImpactChannel": {
         "type": "string",
@@ -7883,6 +8513,93 @@
           }
         }
       },
+      "MarketOutlook": {
+        "type": "object",
+        "description": "Everything Intelligence knows about one market, and the reading it adds up to.",
+        "required": [
+          "instrument",
+          "lean",
+          "confidence",
+          "factors",
+          "news"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to `max_confidence`.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "correlation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Correlation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "factors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutlookFactor"
+            }
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "lean": {
+            "$ref": "#/components/schemas/ImpactDirection",
+            "description": "Which way the factors lean together; unclear when they do not."
+          },
+          "news": {
+            "$ref": "#/components/schemas/NewsSnapshot"
+          },
+          "next_event": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CalendarEvent",
+                "description": "The next event of medium importance or more within 72 hours."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "positioning": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PositioningBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seasonality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeasonalSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "volatility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Volatility"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "MarketPulse": {
         "type": "object",
         "description": "How news touched one market over the window.",
@@ -7937,6 +8654,141 @@
         "type": "string",
         "description": "Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches",
         "pattern": "^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$"
+      },
+      "MarketStats": {
+        "type": "object",
+        "description": "One market's statistics, as computed and stored.",
+        "required": [
+          "instrument",
+          "model",
+          "computed_at_ms",
+          "first_day_ms",
+          "last_close",
+          "years",
+          "months",
+          "weekdays",
+          "hours",
+          "curve",
+          "this_year",
+          "this_week",
+          "ahead"
+        ],
+        "properties": {
+          "ahead": {
+            "$ref": "#/components/schemas/SeasonalWindow",
+            "description": "The weeks just ahead, in past years."
+          },
+          "computed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "correlation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Correlation",
+                "description": "Absent for Bitcoin."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "curve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurvePoint"
+            },
+            "description": "The average year, one point a week, from past years only."
+          },
+          "first_day_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The first daily candle read."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HourStat"
+            },
+            "description": "00:00 UTC first."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "last_close": {
+            "type": "number",
+            "format": "double"
+          },
+          "model": {
+            "type": "string"
+          },
+          "month_to_date_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodStat"
+            },
+            "description": "January first."
+          },
+          "range": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "this_week": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The week of the year it was computed in.",
+            "minimum": 0
+          },
+          "this_year": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "This year so far, cumulative, one point a week."
+          },
+          "volatility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Volatility"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodStat"
+            },
+            "description": "Monday first, UTC days."
+          },
+          "year_to_date_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "years": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calendar years with candles.",
+            "minimum": 0
+          }
+        }
       },
       "MarketUpdate": {
         "type": "object",
@@ -8123,7 +8975,7 @@
             "description": "The source's own section, as it names it."
           },
           "source": {
-            "$ref": "#/components/schemas/NewsSourceId"
+            "$ref": "#/components/schemas/SourceId"
           },
           "summary": {
             "type": "string",
@@ -8239,13 +9091,37 @@
           }
         }
       },
-      "NewsSourceId": {
-        "type": "string",
-        "description": "A source of news Dexera ingests.",
-        "enum": [
-          "investinglive",
-          "simulated"
-        ]
+      "NewsSnapshot": {
+        "type": "object",
+        "description": "The last day's news about a market.",
+        "required": [
+          "articles",
+          "up",
+          "down",
+          "net"
+        ],
+        "properties": {
+          "articles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "down": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "net": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Strength-weighted up minus down."
+          },
+          "up": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "Notification": {
         "oneOf": [
@@ -8384,6 +9260,87 @@
         },
         "additionalProperties": false
       },
+      "OutlookFactor": {
+        "type": "object",
+        "description": "One source's say on a market.",
+        "required": [
+          "kind",
+          "reason",
+          "direction",
+          "strength"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/ImpactDirection",
+            "description": "Unclear for factors that say how much, not which way."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactorKind"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FactorReason"
+          },
+          "strength": {
+            "$ref": "#/components/schemas/ImpactStrength"
+          }
+        }
+      },
+      "OutlookOverview": {
+        "type": "object",
+        "description": "Every tracked market's outlook, in the tracked order.",
+        "required": [
+          "markets",
+          "model",
+          "max_confidence",
+          "sources",
+          "read_at_ms"
+        ],
+        "properties": {
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketOutlook"
+            }
+          },
+          "max_confidence": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "model": {
+            "type": "string",
+            "description": "The rules' version."
+          },
+          "read_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/OutlookSources",
+            "description": "Which sources could be read; a missing one leaves its parts out."
+          }
+        }
+      },
+      "OutlookSources": {
+        "type": "object",
+        "description": "Whether each source answered.",
+        "required": [
+          "news",
+          "positioning",
+          "statistics"
+        ],
+        "properties": {
+          "news": {
+            "type": "boolean"
+          },
+          "positioning": {
+            "type": "boolean"
+          },
+          "statistics": {
+            "type": "boolean"
+          }
+        }
+      },
       "PasswordSessionRequest": {
         "type": "object",
         "required": [
@@ -8402,6 +9359,47 @@
           }
         },
         "additionalProperties": false
+      },
+      "PeriodStat": {
+        "type": "object",
+        "description": "Returns over one kind of period (a calendar month, a weekday), across every one read.",
+        "required": [
+          "mean_pct",
+          "median_pct",
+          "hit_rate",
+          "samples"
+        ],
+        "properties": {
+          "best_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "Absent without samples (NaN is not JSON)."
+          },
+          "hit_rate": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Share of the periods that closed higher, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "mean_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "median_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "worst_pct": {
+            "type": "number",
+            "format": "double"
+          }
+        }
       },
       "PerpetualTicker": {
         "type": "object",
@@ -9391,6 +10389,270 @@
           }
         }
       },
+      "PositioningBrief": {
+        "type": "object",
+        "description": "Where a market's speculators stand, from the futures market that stands for it.",
+        "required": [
+          "market",
+          "percentile",
+          "crowding",
+          "net_share",
+          "open_interest",
+          "report_date_ms",
+          "stale"
+        ],
+        "properties": {
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding"
+          },
+          "market": {
+            "$ref": "#/components/schemas/CotMarket"
+          },
+          "net_change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "net_share": {
+            "type": "number",
+            "format": "double"
+          },
+          "open_interest": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "report_date_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PositioningHistory": {
+        "type": "object",
+        "description": "One market's stored weeks with its summary.",
+        "required": [
+          "summary",
+          "groups",
+          "weeks"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraderGroup"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PositioningSummary"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositioningWeek"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
+      "PositioningOverview": {
+        "type": "object",
+        "description": "Every followed market's latest week.",
+        "required": [
+          "markets",
+          "read_at_ms"
+        ],
+        "properties": {
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositioningSummary"
+            },
+            "description": "In `CotMarket` order; markets without a stored report are left out."
+          },
+          "read_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "PositioningSummary": {
+        "type": "object",
+        "description": "Where the speculators stand now, against their last three years.",
+        "required": [
+          "market",
+          "family",
+          "speculators",
+          "report_date_ms",
+          "released_at_ms",
+          "stale",
+          "open_interest",
+          "net",
+          "net_share",
+          "percentile",
+          "z_score",
+          "crowding",
+          "streak",
+          "weeks",
+          "recent"
+        ],
+        "properties": {
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding"
+          },
+          "family": {
+            "$ref": "#/components/schemas/ReportFamily"
+          },
+          "instrument": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstrumentId",
+                "description": "The perpetual it stands for, when Dexera lists one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "market": {
+            "$ref": "#/components/schemas/CotMarket"
+          },
+          "net": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "net_change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "net_share": {
+            "type": "number",
+            "format": "double",
+            "description": "Net as a share of open interest, -100 to 100."
+          },
+          "open_interest": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open_interest_change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Share of the weeks looked back over whose net was at or below this one's, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The speculators' net over the last 52 weeks, oldest first."
+          },
+          "released_at_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the report came out, about: the Friday after, at 20:30 UTC."
+          },
+          "report_date_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "speculators": {
+            "$ref": "#/components/schemas/TraderGroup",
+            "description": "The group read: leveraged funds or managed money."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "No report for `STALE_AFTER`: the latest may have been missed."
+          },
+          "streak": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Weeks in a row the net has risen (positive) or fallen (negative), up to now."
+          },
+          "weeks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Weeks looked back over: up to 156.",
+            "minimum": 0
+          },
+          "z_score": {
+            "type": "number",
+            "format": "double",
+            "description": "Standard deviations from the mean net over the weeks looked back over."
+          }
+        }
+      },
+      "PositioningWeek": {
+        "type": "object",
+        "description": "A week of one market.",
+        "required": [
+          "report_date_ms",
+          "open_interest",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupPosition"
+            },
+            "description": "In the family's order."
+          },
+          "open_interest": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "report_date_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "PriceRange": {
+        "type": "object",
+        "description": "The last year's high and low, and how far the price is from each.",
+        "required": [
+          "high_52w",
+          "low_52w",
+          "from_high_pct",
+          "from_low_pct"
+        ],
+        "properties": {
+          "from_high_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "from_low_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "high_52w": {
+            "type": "number",
+            "format": "double"
+          },
+          "low_52w": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Provenance": {
         "type": "object",
         "description": "What made an article: the source's licence and the versions of Dexera's stages.",
@@ -9689,6 +10951,14 @@
             "type": "boolean"
           }
         }
+      },
+      "ReportFamily": {
+        "type": "string",
+        "description": "A report's breakdown of traders. Financial and commodity markets name theirs differently.",
+        "enum": [
+          "financial",
+          "commodities"
+        ]
       },
       "ReportId": {
         "type": "integer",
@@ -10509,6 +11779,101 @@
           "private"
         ]
       },
+      "SeasonalSnapshot": {
+        "type": "object",
+        "description": "This month and the weeks ahead in past years.",
+        "required": [
+          "month",
+          "month_mean_pct",
+          "month_median_pct",
+          "month_hit_rate",
+          "month_samples",
+          "ahead",
+          "years",
+          "computed_at_ms",
+          "stale"
+        ],
+        "properties": {
+          "ahead": {
+            "$ref": "#/components/schemas/SeasonalWindow"
+          },
+          "computed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 12, the month it was computed in.",
+            "minimum": 0
+          },
+          "month_hit_rate": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "month_mean_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "month_median_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "month_samples": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "month_to_date_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "years": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SeasonalWindow": {
+        "type": "object",
+        "description": "How the weeks ahead went in past years.",
+        "required": [
+          "weeks",
+          "mean_pct",
+          "hit_rate",
+          "years"
+        ],
+        "properties": {
+          "hit_rate": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "mean_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "weeks": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "years": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "SessionCreated": {
         "type": "object",
         "required": [
@@ -10577,6 +11942,18 @@
           "banned"
         ]
       },
+      "SourceId": {
+        "type": "string",
+        "description": "A source Dexera reads or computes Intelligence from (ADR 0019, ADR 0020). The page never\nnames one.",
+        "enum": [
+          "investinglive",
+          "simulated",
+          "cftc_financial",
+          "cftc_commodities",
+          "candles",
+          "calendar"
+        ]
+      },
       "Staff": {
         "type": "object",
         "required": [
@@ -10594,13 +11971,16 @@
       },
       "StoredField": {
         "type": "string",
-        "description": "What Dexera keeps and shows of a source's items.",
+        "description": "What Dexera keeps and shows of a source.",
         "enum": [
           "headline",
           "link",
           "published_at",
           "byline",
-          "section"
+          "section",
+          "figures",
+          "derived",
+          "dates"
         ]
       },
       "SuspensionDays": {
@@ -10739,6 +12119,20 @@
           }
         }
       },
+      "TraderGroup": {
+        "type": "string",
+        "description": "A group of traders in a report, in its family's order (`ReportFamily::groups`).",
+        "enum": [
+          "dealers",
+          "asset_managers",
+          "leveraged_funds",
+          "producers",
+          "swap_dealers",
+          "managed_money",
+          "other_reportables",
+          "small_traders"
+        ]
+      },
       "Username": {
         "type": "string",
         "description": "Letters, digits and underscores. Unique across accounts, ignoring case.",
@@ -10758,6 +12152,51 @@
           }
         },
         "additionalProperties": false
+      },
+      "VolRegime": {
+        "type": "string",
+        "description": "Where a market's 30 day realized volatility sits in its last year.",
+        "enum": [
+          "compressed",
+          "normal",
+          "elevated",
+          "extreme"
+        ]
+      },
+      "Volatility": {
+        "type": "object",
+        "description": "Realized volatility, annualized over 365 days.",
+        "required": [
+          "d7_pct",
+          "d30_pct",
+          "d90_pct",
+          "percentile",
+          "regime"
+        ],
+        "properties": {
+          "d30_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "d7_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "d90_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the 30 day figure sits among the year's, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "regime": {
+            "$ref": "#/components/schemas/VolRegime"
+          }
+        }
       },
       "Wallet": {
         "type": "object",
@@ -11160,7 +12599,7 @@
     },
     {
       "name": "intelligence",
-      "description": "News Dexera ingests, classifies and links to markets, with its provenance; context, never a trading signal"
+      "description": "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal"
     }
   ],
   "x-dexera": {
@@ -11242,6 +12681,13 @@
         "error": {
           "code": "unavailable",
           "message": "Chat is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
+      "context_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "This part of Intelligence is unavailable right now. Try again later."
         },
         "status": 503
       },
@@ -11329,6 +12775,13 @@
         },
         "status": 404
       },
+      "unknown_market": {
+        "error": {
+          "code": "unknown_market",
+          "message": "There is nothing for that market yet."
+        },
+        "status": 404
+      },
       "unknown_message": {
         "error": {
           "code": "unknown_message",
@@ -11404,6 +12857,7 @@
       "avatar_body_bytes": 88408,
       "avatar_bytes": 65536,
       "body_bytes": 4096,
+      "calendar_max_days": 92,
       "candles": 1000,
       "default_candles": 300,
       "funding_interval_seconds": 3600,
@@ -11486,10 +12940,13 @@
       "news_max_confidence": 70,
       "news_page": 50,
       "news_retention_days": 90,
+      "outlook_max_confidence": 60,
       "password_max_chars": 128,
       "password_min_chars": 8,
       "portfolio_search_chars": 100,
       "portfolio_trades": 500,
+      "positioning_crowded_percentile": 90,
+      "positioning_history_weeks": 156,
       "reason_chars": 200,
       "report_note_chars": 500,
       "room_message_body_bytes": 8192,

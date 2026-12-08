@@ -42,6 +42,11 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/articles`                                             | Stored stories, newest first. Category, market, source and time-span filters |
 | `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance. 404 once expired       |
 | `GET /v1/intelligence/overview`                                             | Stories per tracked market and category, by hour, over a span of up to 25 h  |
+| `GET /v1/intelligence/positioning`                                          | Every futures market's positioning this week against its last three years    |
+| `GET /v1/intelligence/positioning/{market}`                                 | Three years of each trader group's net for one futures market                |
+| `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed     |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days                                |
+| `GET /v1/intelligence/outlook`                                              | Each tracked market's outlook from news, positioning, season and calendar    |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done. Session         |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
@@ -190,13 +195,23 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
 
 `intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A source is a
 `SourceDescriptor` (feed, cadence, hosts, licence) and `ingest::run` reads it on the `*/5` cron:
-one conditional GET through `FeedTransport` (`worker_entry::feed`), a strict RSS reader, dedup by
+one conditional GET through `SourceTransport` (`worker_entry::feed`), a strict RSS reader, dedup by
 id, then the `Classifier`, `ImpactModel` and `Rewriter` stages on at most 10 new stories, saved
 with the source's state in one batch (`NewsStore`, D1 adapter in `worker_entry::d1::news`). It
 keeps the headline, link, time, byline and section, never the story's text. The daily cron deletes
 stories older than 90 days. Trigger a run locally with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`.
 `DEXERA_NEWS=mock pnpm dev` reads the simulated wire instead.
+
+Market context ([ADR 0020](../decisions/0020-market-context-sources.md)) takes minutes of the
+per-minute market cron (`intelligence::slots`): minute 3 reads the CFTC's financial positioning
+report, minute 33 its commodities report (`positioning::ingest`, at most one fetch and two
+statements, nothing when no report is due), and minutes 13, 23, 43 and 53 compute the next tracked
+market's statistics from three candle reads (`stats::ingest`). Every source keeps its state in
+`intel_sources`. The calendar (`intelligence::calendar`) and the outlook (`intelligence::outlook`)
+are computed on read. Trigger a slot locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33 or 13>"`.
+`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead.
 
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
@@ -223,6 +238,8 @@ stories older than 90 days. Trigger a run locally with
 - `mock::news`: a simulated wire, a made-up story every 20 minutes picked from 24 that exercise
   every category and impact channel, the latest 25 as RSS with an ETag, so a run within the same
   20 minutes gets 304.
+- `mock::positioning`: made-up weekly positioning reports for every futures market Dexera follows,
+  answering the same dataset queries as the CFTC's API, so a run fills and then rests like the real one.
 - `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.

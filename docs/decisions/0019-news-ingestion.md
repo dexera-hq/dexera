@@ -146,6 +146,10 @@ production logs `news_ingested`.
 
 ## How a later source plugs in
 
+[ADR 0020](0020-market-context-sources.md) followed this for positioning, statistics and the
+calendar, and generalized the descriptor, the state table (`intel_sources`) and the transport
+(`SourceTransport`) in place.
+
 Pipelines, flight trackers, seasonality and COT reports are not articles. Each new kind adds:
 
 1. A `SourceKind` value and a `SourceDescriptor` with its licence. The API fails to compile until
