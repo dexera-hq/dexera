@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { boundaryError, checkArchitecture, importsIn } from "../../scripts/check-architecture.mjs";
+import {
+  boundaryError,
+  checkArchitecture,
+  importsIn,
+  packageError,
+} from "../../scripts/check-architecture.mjs";
 
 test("rejects reverse layers, feature coupling and packages importing apps", () => {
   assert.match(
@@ -37,6 +42,16 @@ test("allows composition toward lower layers and within a feature", () => {
     boundaryError("apps/web/src/components/button.tsx", "apps/web/src/lib/utils.ts"),
     null,
   );
+});
+
+test("toasts go through components/toast, and only the Rare UI toast imports sonner", () => {
+  const rare = "apps/web/src/components/rare/toast/toast.tsx";
+  assert.match(boundaryError("apps/web/src/features/alerts/a.tsx", rare), /components\/toast/);
+  assert.match(boundaryError("apps/web/src/components/outcome/a.ts", rare), /components\/toast/);
+  assert.equal(boundaryError("apps/web/src/components/toast/toast.tsx", rare), null);
+  assert.equal(packageError(rare, "sonner"), null);
+  assert.match(packageError("apps/web/src/components/toast/toast.tsx", "sonner"), /Rare UI toast/);
+  assert.match(packageError("apps/web/src/features/alerts/a.tsx", "sonner"), /Rare UI toast/);
 });
 
 test("parses imports, re-exports, require and dynamic imports without matching comments", () => {

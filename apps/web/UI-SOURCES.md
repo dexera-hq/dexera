@@ -11,7 +11,7 @@ registry item and its dependencies before installing it, and record it here.
 
 Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `dropdown-menu`,
 `inline-edit`, `dialog`, `input`, `button`, `tooltip`, `alert`, `badge`, `empty-state`,
-`scroll-area` and `toast-stack`, with Dexera's market search, `components/rows` (shared with
+`scroll-area` and Rare UI's `toast`, with Dexera's market search, `components/rows` (shared with
 Alerts), `components/swap` and `components/loading`. Nothing was installed. The one Arc edit is
 `dropdown-menu`: items are 44px tall with a coarse pointer, in every menu; with a mouse they are
 unchanged. `select` and `sortable-data-table` are as they were before watchlists. Free Hugeicons
@@ -55,7 +55,6 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `popover`               | `5bfaa4af94c78364` | `popover/`                         |
 | `mention-input`         | `b2a9bfc61e00144b` | `mention-input/`                   |
 | `inline-edit`           | `7040d60275c468ae` | `inline-edit/`                     |
-| `toast-stack`           | `77a9ed73a6fc7a4f` | `toast-stack/`                     |
 | `notification-center`   | `f0e63cd57d4a5db9` | `notification-center/`             |
 | `select`                | `7c70286e13eb3932` | `select/`                          |
 | `switch`                | `bc3b514941718cf6` | `switch/`                          |
@@ -81,7 +80,7 @@ was removed the same way. The CLI stopped to ask about overwriting `tooltip`, wh
 Dexera's changes, so the floating button group's two files were written from its registry item
 and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
-`user-menu`. For alerts, `toast-stack`, `notification-center` and `select` (again, for the alert
+`user-menu`. For alerts, `toast-stack` (removed on 2026-12-08 for Rare UI's `toast`, ADR 0021), `notification-center` and `select` (again, for the alert
 form) were added on 2026-10-10 with `@radix-ui/react-select` 2.3.8 pinned and the
 `lucide-react` the CLI added removed. The CLI stopped to ask about overwriting `avatar`, so
 `notification-center`'s files and then `switch`'s (with `@radix-ui/react-switch` 1.2.6 pinned)
@@ -119,7 +118,7 @@ rebuilt. Its states (asking, cancelled, locked, not installed, signing as its ow
 RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
-`switch`, `toast-stack` and `tooltip`. The pen on the
+`switch`, `tooltip` and Rare UI's `toast`. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
 blocks were not used or rebuilt.
@@ -194,7 +193,7 @@ empty state and button. Adaptations to the new items:
 Each change is marked with a `Dexera:` comment in the source, except two kinds recorded here
 instead: the removed custom property casts below, which `src/types/css-custom-properties.d.ts`
 stands for, and corners moved onto the radius tokens, recorded in the "Corners stop at 10px"
-entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-input`,
+entry or in the component's own (`switch`, `select`, `mention-input`,
 `notification-center`).
 
 - Every component: styles that set CSS custom properties (`"--i"`, `"--index"`, `"--picker-color"`)
@@ -470,9 +469,6 @@ Motion was additionally checked on the local implementation through frame sample
   still closing (a popover's exit) claims the key first; before, an Escape that did not reach
   the menu left the phone's sheet open over the page. The email is marked `data-sensitive`
   (blurred while streaming) and has no `title`, whose tooltip would show it unblurred.
-- `toast-stack`: the action and close buttons' pill corners became `--radius-control` and
-  `--radius-small`. A toast's `icon` replaces its type's icon (an alert's shows its market's
-  logo), and such a toast centers its copy and close on it.
 - `select`: the menu's corner reads `--radius-control` instead of 2px more. `options` is read only, so a
   caller passes a constant list (such as a chart option's choices) without copying it.
 - `switch`: the track's corners read `--radius-control`.
@@ -549,7 +545,7 @@ Motion was additionally checked on the local implementation through frame sample
   animated the panel node, which left `height` among its `motion.div`'s values, so any later
   render of a panel whose content changed height (the Intelligence Markets cards, after a filter)
   wrote the stale height back and clipped the panel.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
   `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
   dependency.
@@ -593,8 +589,11 @@ and record its source, hash and changes here.
 
 ### Rare UI
 
-[Rare UI](https://rareui.com) items that Arc has no equivalent for, ported on 2026-10-09 from
-`github.com/swamimalode07/rare-ui` at `b4de46efe4eb` into `src/components/rare/`. Licence: MIT
+[Rare UI](https://rareui.com) items ported into `src/components/rare/`: first, on 2026-10-09
+from `github.com/swamimalode07/rare-ui` at `b4de46efe4eb`, ones that Arc has no equivalent for;
+since 2026-12-08, from `93fd24e62ac8` (the same source as the `rareui.com/r/<id>.json` registry
+items, which a bot check keeps from scripts), the places where
+[ADR 0021](../../docs/decisions/0021-rare-ui.md) prefers Rare UI over Arc. Licence: MIT
 with the Commons Clause and an attribution condition (`src/components/rare/LICENSE`). Using them
 in the product is allowed; selling or redistributing the components themselves is not, each file
 keeps the copyright header, and a visible link to rareui.com must stay where people can find it
@@ -606,6 +605,7 @@ keeps the copyright header, and a visible link to rareui.com must stay where peo
 | `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
 | `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
 | `delete-button`    | `04fb156b78724760` | Deleting a chat room or message                         |
+| `toast`            | `722a38460cf914b0` | Every toast, through `components/toast`                 |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
 `hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
@@ -623,6 +623,23 @@ confirmation: it is caught on the window in the capture phase, ahead of a Radix 
 popover's document listener. The root takes its own ref, so `ref` is not a prop, and the check
 mark's path is one constant. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
 bloub replaced it.
+
+`toast` (2026-12-08) replaced Arc's `toast-stack`. It runs on Sonner 2.0.8 and figma-squircle
+1.1.0, pinned, its only new dependencies; `scripts/check-architecture.mjs` lets only
+`components/rare/toast` import `sonner`, and only `components/toast` import it, so features call
+`showToast`, `dismissToast` or `useOutcome`. Changes: the card's corner is `--radius-panel`
+(10px) and the tile's `--radius-small` (6px), upstream's 21px and 11px being past Dexera's 10px
+limit, with an 8px inset and a 32px tile. The status tiles read `--success`, `--danger` and
+`--warning` with `--background` ink, information is `--foreground` (the neutral theme has no
+blue) and loading `--surface-muted`. A toast's `icon` (an alert's market logo) takes the tile's
+place on `--surface-muted`. The card's shadow is `--shadow-floating` on an unclipped layer behind
+the squircle, instead of hard-coded drop-shadows, and its hairline is `--border`. Titles are
+weight 500, not 600, as Arc keeps to regular and medium. The action is 44px tall on touch
+screens. Focus rings come from Arc's shared `:focus-visible` rule. `showToast` keeps
+`toast-stack`'s lifetimes: six seconds, warnings and errors 1.6 times longer, loading until
+updated. Sonner pauses timers on hover and while the tab is hidden, fans the stack out on hover
+or focus, dismisses on a swipe, focuses the stack on Alt+T and drops its transitions under
+reduced motion. Upstream's `toast.promise` is not ported, as nothing waits on one.
 
 ### bloub (assistant avatar)
 
@@ -815,8 +832,8 @@ thing at a time, its rows, portraits and lists. `text-morph` shows the dial's va
 Built from them in `components/moderation`: the standing dial (a scale from taking part to banned,
 colored by how serious the stop is), the commit panel (what a change means, then a press, or a hold
 for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
-`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
-delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.
+`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, and Rare UI's
+delete button and `toast`. The form dialog moved from `features/terminal` to `components/form-dialog`.
 
 ## Intelligence (2026-12-07)
 

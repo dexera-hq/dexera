@@ -3,7 +3,7 @@
 import type { Account } from "@dexera/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
+import { dismissToast, showToast } from "@/components/toast/toast";
 import { leaveIfSignedOut } from "@/lib/login";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage } from "@/lib/web-client";
@@ -26,7 +26,6 @@ type Change = {
  */
 export function usePicture(account: Account) {
   const router = useRouter();
-  const { toast, dismiss } = useToastStack();
   // The toast about the last change, which the next one makes stale. Each is new, as one reused
   // while it closes would close with it.
   const last = useRef<string>(undefined);
@@ -47,14 +46,14 @@ export function usePicture(account: Account) {
     if (busy.current) return;
     busy.current = true;
     setPhase("saving");
-    if (last.current) dismiss(last.current);
+    if (last.current) dismissToast(last.current);
     try {
       const { next, send, undo } = await prepare();
       setAhead(next);
       await send();
       setPhase(next ? "done" : "idle");
       if (!next) {
-        last.current = toast({
+        last.current = showToast({
           type: "success",
           title: "Picture removed",
           ...(undo ? { action: { label: "Undo", onClick: undo } } : {}),
@@ -66,7 +65,7 @@ export function usePicture(account: Account) {
       setPhase("idle");
       if (leaveIfSignedOut(error)) return;
       const problem = error instanceof PictureProblem;
-      last.current = toast({
+      last.current = showToast({
         type: "error",
         title: problem ? error.message : failureMessage(error),
         // Trying the same file again would not help.

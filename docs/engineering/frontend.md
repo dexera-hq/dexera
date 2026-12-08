@@ -141,7 +141,7 @@ Alerts run on every dashboard page: `AlertsProvider` (`features/alerts/alerts-pr
 loads the person's alerts, notifications (alert triggers, delisted markets and chat mentions) and the market
 catalog, then keeps them current from the alert stream (which also evaluates the alerts and
 sends every new notification), reconnecting with jittered backoff. Each new notification is a
-toast (Arc `toast-stack`; an alert's shows its market's logo and, under its title, only the person's message,
+toast (Rare UI's `toast`, through `showToast`; an alert's shows its market's logo and, under its title, only the person's message,
 when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
 Audio at the alert volume), as `delivery` in `lib/controls.ts` decides: a kind turned off
 shows nowhere (no toast, chime, count or notification center entry), a pause holds toasts and
@@ -182,8 +182,8 @@ The name is Arc's `inline-edit`; only Enter or the check renames, and a refused 
 behind Try again.
 
 A save is told where it happened: the pen, or the name's, turns into a check, with the same words
-for assistive technology. A toast in the dashboard's one stack (`useToastStack`, rendered by
-`AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
+for assistive technology. A toast in the dashboard's one stack (`showToast` from `components/toast`, its
+`Toaster` rendered by `AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
 failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
 goes to sign in and back: every feature passes a failed request to `leaveIfSignedOut`
 (`lib/login.ts`). Text for assistive technology only composes `components/visually-hidden`, and an
@@ -836,7 +836,11 @@ pnpm exec shadcn view @uiarc/<id>
 pnpm exec shadcn add @uiarc/<id>
 ```
 
-Use another registry only for a specific pre-made component Arc lacks. Icons come only
+[Rare UI](https://rareui.com) takes precedence over Arc for toasts, the dashboard sidebar, the
+assistant's working states and any Rare UI component that clearly improves a place
+([ADR 0021](../decisions/0021-rare-ui.md), the one statement of that rule). Port a Rare UI item
+into `components/rare/` as its section in [UI sources](../../apps/web/UI-SOURCES.md) describes.
+Use another registry only for a specific pre-made component neither has. Icons come only
 from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`), drawn with `Icon`
 (`components/icon`): Arc's 1.75 stroke, 16px unless sized, hidden from assistive technology. Record installed source,
 hashes and deliberate changes in [UI sources](../../apps/web/UI-SOURCES.md), and keep licence notices.
