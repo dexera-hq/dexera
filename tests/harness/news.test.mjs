@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { getPlatformProxy } from "wrangler";
-import { API_DIRECTORY, workerConfig } from "../../scripts/cloudflare.mjs";
-import { migrate } from "./d1.mjs";
+import { localD1 } from "./d1.mjs";
 
 /** The news statements the Worker runs, over the real market migrations in a local D1. Every
  *  story here is made up. */
@@ -13,8 +10,7 @@ const { statements, news } = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../contracts/reads.json"), "utf8"),
 );
 
-let directory;
-let proxy;
+let local;
 let db;
 
 const bind = (name, ...values) => db.prepare(statements[name]).bind(...values);
@@ -53,31 +49,17 @@ async function save(articles) {
 }
 
 before(async () => {
-  directory = mkdtempSync(join(tmpdir(), "dexera-news-"));
-  const configPath = join(directory, "wrangler.json");
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      name: "news",
-      compatibility_date: workerConfig(API_DIRECTORY).compatibility_date,
-      d1_databases: [
-        { binding: "MARKET_DB", database_name: "MARKET_DB", database_id: "MARKET_DB" },
-      ],
-    }),
-  );
-  proxy = await getPlatformProxy({ configPath, persist: false });
-  db = proxy.env.MARKET_DB;
-  await migrate(db, "MARKET_DB");
+  local = await localD1("news", ["MARKET_DB"]);
+  db = local.env.MARKET_DB;
 });
 
 beforeEach(async () => {
-  for (const table of ["news_impacts", "news_topics", "news_articles", "news_sources"])
+  for (const table of ["news_impacts", "news_topics", "news_articles", "intel_sources"])
     await db.prepare(`DELETE FROM ${table}`).run();
 });
 
 after(async () => {
-  await proxy?.dispose();
-  rmSync(directory, { recursive: true, force: true });
+  await local?.dispose();
 });
 
 test("an article writes no more rows than the budget counts", async () => {
@@ -208,7 +190,7 @@ test("the overview reads one span and expiry removes everything older", async ()
 /** Saves `articles` and the source's state checked at `at`, as one run does. */
 async function run(articles, { at = NOW, dayArticles = 0, status = "fresh" } = {}) {
   const rows = JSON.stringify(articles);
-  const source = [status, 'W/"1"', null, at, NOW, 0, 20833, dayArticles, rows];
+  const source = [status, 'W/"1"', null, at, NOW, 0, 20833, dayArticles, null, rows];
   return db.batch([
     ...(articles.length
       ? [
@@ -224,10 +206,10 @@ async function run(articles, { at = NOW, dayArticles = 0, status = "fresh" } = {
 test("a source's state is kept", async () => {
   await run([article(1), article(2, { at: NOW - 30 * HOUR })]);
   await run([], { at: NOW + 1, dayArticles: 2, status: "unchanged" });
-  const state = await bind("news_source_state", "simulated").first();
+  const state = await bind("intel_source_state", "simulated").first();
   assert.equal(state.status, "unchanged");
   assert.equal(state.etag, 'W/"1"');
-  assert.equal(state.day_articles, 2);
+  assert.equal(state.day_items, 2);
 });
 
 test("a run counts only the articles it stored", async () => {
@@ -236,6 +218,6 @@ test("a run counts only the articles it stored", async () => {
   const again = { ...article(2), ingested_at: NOW + 1 };
   const own = { ...article(3), ingested_at: NOW + 1 };
   await run([again, own], { at: NOW + 1, dayArticles: 2 });
-  const state = await bind("news_source_state", "simulated").first();
-  assert.equal(state.day_articles, 3);
+  const state = await bind("intel_source_state", "simulated").first();
+  assert.equal(state.day_items, 3);
 });

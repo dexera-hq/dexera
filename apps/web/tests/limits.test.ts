@@ -39,13 +39,30 @@ const OWN_SHAPE: Record<string, string> = {
   "health/route.ts": "Answers the status page in HealthResponse's shape",
 };
 
+/** Route builders that reach the API through the shared transport and wrap `apiRoute` for the
+ *  routes made with them, so those routes are checked through the builder's source. */
+const BUILDERS: Record<string, string> = {
+  intelligenceRoute: "../../lib/server/intelligence-route.ts",
+};
+
 const files = readdirSync(API, { recursive: true, encoding: "utf8" });
+
+/** A route's source with that of the builders it is made with. */
+function routeSource(route: string) {
+  const source = readFileSync(join(API, route), "utf8");
+  return [
+    source,
+    ...Object.entries(BUILDERS)
+      .filter(([builder]) => source.includes(`${builder}(`))
+      .map(([, path]) => readFileSync(join(API, path), "utf8")),
+  ].join("\n");
+}
 
 test("every web route reaches the API, and so its limits, through the shared transport", () => {
   const routes = files.filter((file) => /route\.tsx?$/.test(file));
   assert.ok(routes.length > 30);
   for (const route of routes) {
-    const source = readFileSync(join(API, route), "utf8");
+    const source = routeSource(route);
     if (!(route in OWN_ANSWER)) assert.match(source, /await apiTransport\(\)/, route);
     if (!(route in OWN_SHAPE)) assert.match(source, /apiRoute/, route);
     assert.doesNotMatch(source, /forwarded-for|x-real-ip|DEXERA_API_ORIGIN/i, route);

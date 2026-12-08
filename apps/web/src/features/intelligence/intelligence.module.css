@@ -4,10 +4,42 @@
   --radius-control: 10px;
   --radius-surface: 12px;
   --radius-small: 6px;
-  /* Meaningful colors (ADR 0004): which way a story leans. */
+}
+
+.marketDialog.marketDialog {
+  width: min(calc(100vw - var(--space-8)), 34rem);
+}
+
+/* Meaningful colors (ADR 0004), set once for the page and for a market's dialog, which opens
+   outside it: which way a figure leans, the series after the fourth, and each kind of event's
+   series, the same wherever the event appears. */
+.frame,
+.marketDialog {
   --lean-up: var(--success);
   --lean-down: var(--danger);
   --lean-even: var(--text-muted);
+  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
+}
+
+:is(.frame, .marketDialog) [data-kind="rate_decision"] {
+  --kind: var(--series-1);
+}
+
+:is(.frame, .marketDialog) [data-kind="inflation"] {
+  --kind: var(--series-2);
+}
+
+:is(.frame, .marketDialog) [data-kind="jobs"] {
+  --kind: var(--series-3);
+}
+
+:is(.frame, .marketDialog) [data-kind="positioning_release"] {
+  --kind: var(--series-4);
+}
+
+:is(.frame, .marketDialog) [data-kind="options_expiry"],
+:is(.frame, .marketDialog) [data-kind="futures_expiry"] {
+  --kind: var(--series-neutral);
 }
 
 .page {
@@ -201,13 +233,49 @@
   min-width: 0;
 }
 
-/* The tab list's shell keeps its own width. */
-.tabs > :first-child {
+/* The tab list keeps its own width and scrolls sideways when the page is narrower. The padding
+   leaves room for the keyboard focus ring inside the scroller. */
+.viewNav {
   justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
+.viewNav::-webkit-scrollbar {
+  display: none;
+}
+
+.viewNav > [data-slot="gooey-nav"] {
+  max-width: none;
+}
+
+.viewNav[data-left] {
+  mask-image: linear-gradient(to right, transparent, black 32px);
+}
+
+.viewNav[data-right] {
+  mask-image: linear-gradient(to left, transparent, black 32px);
+}
+
+.viewNav[data-left][data-right] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 32px,
+    black calc(100% - 32px),
+    transparent
+  );
+}
+
+/* While a tab's height eases from the last one's, its rows keep their size at the top. */
 .panel {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -676,13 +744,11 @@
 
 /* Words and counts that lean take its color, a touch toward the text so they stay readable. */
 .filterCount[data-direction="up"],
-.readout [data-direction="up"],
 .cardLean [data-direction="up"] {
   color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
 }
 
 .filterCount[data-direction="down"],
-.readout [data-direction="down"],
 .cardLean [data-direction="down"] {
   color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
 }
@@ -987,13 +1053,22 @@
     scale var(--duration-fast) var(--ease-standard);
 }
 
-/* A market with no stories: the same card, quieter and inert. */
-.marketCard[data-quiet] {
+/* A market with no stories: the same card, quieter, and inert without an outlook. */
+div.marketCard[data-quiet] {
   cursor: default;
 }
 
-.marketCard[data-quiet] > * {
+.marketCard[data-quiet] > :not(.cardLean) {
   opacity: 0.7;
+}
+
+/* Today's outlook in a word, at the card's foot. */
+.cardOutlook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }
 
 @media (hover: hover) {
@@ -1024,16 +1099,6 @@ button.marketCard:focus-visible .cardGo {
   color: var(--foreground);
   opacity: 1;
   translate: 0 0;
-}
-
-/* The line that replaces the axis while the pointer is over an hour. */
-.readout {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1111,50 +1176,7 @@ button.marketCard:focus-visible .cardGo {
   font-size: var(--text-sm);
 }
 
-.cardSplit {
-  display: flex;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Topics: four numbers, then the day as a topic by hour grid on one scale. */
-.statTiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.statTile {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-}
-
-.statLabel,
-.statContext {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.statContext {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.statValue {
-  font-size: var(--text-xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
 .map {
   display: grid;
   gap: var(--space-2);
@@ -1496,5 +1518,30 @@ button.marketCard:focus-visible .cardGo {
 
   .hours {
     gap: 1px;
+  }
+}
+
+/* A line under a tab's tools when part of what it shows could not be read. */
+.panelNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A story settles in beside the list as it is picked. */
+.detailPane > .detail {
+  animation: settle var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detailPane > .detail {
+    animation: none;
   }
 }

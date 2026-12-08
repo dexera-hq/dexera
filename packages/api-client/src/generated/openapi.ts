@@ -706,6 +706,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intelligence/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scheduled events over a span of at most a quarter. */
+        get: operations["calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every tracked market's outlook: the day's news, positioning, seasonality, volatility and the
+         *     next event, and the reading they add up to.
+         */
+        get: operations["outlook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/intelligence/overview": {
         parameters: {
             query?: never;
@@ -718,6 +755,57 @@ export interface paths {
          *     touched each and which way it leaned. Read at most once a minute per isolate and span.
          */
         get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/positioning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest week of every followed market, with how unusual the speculators' net is. */
+        get: operations["positioning"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/positioning/{market}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One market's stored weeks, every group, oldest first. */
+        get: operations["positioning_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/seasonality/{instrument}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tracked market's seasonality, volatility and range. */
+        get: operations["seasonality"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1356,6 +1444,27 @@ export interface components {
             name: components["schemas"]["AuthorName"];
             since_ms: components["schemas"]["Timestamp"];
         };
+        /** @description One scheduled event. */
+        CalendarEvent: {
+            at_ms: components["schemas"]["Timestamp"];
+            /** @description Its kind and time, unique in the calendar. */
+            id: string;
+            importance: components["schemas"]["EventImportance"];
+            kind: components["schemas"]["EventKind"];
+            /** @description The markets it usually moves most. */
+            markets: components["schemas"]["InstrumentId"][];
+            note?: components["schemas"]["EventNote"] | null;
+            /** @description Not confirmed yet: computed from the usual rule, or marked tentative by its publisher. */
+            tentative: boolean;
+        };
+        /** @description The events of a span, in time order. */
+        CalendarPage: {
+            end_ms: components["schemas"]["Timestamp"];
+            events: components["schemas"]["CalendarEvent"][];
+            /** @description Published schedules are known to here; after it only computed events are listed. */
+            published_until_ms: components["schemas"]["Timestamp"];
+            start_ms: components["schemas"]["Timestamp"];
+        };
         /** @description One OHLCV bar. `volume` is in the base asset. */
         Candle: {
             /** Format: double */
@@ -1422,9 +1531,38 @@ export interface components {
             /** @description The source's page. Only `https` links are sent; the API drops any other. */
             url?: string | null;
         };
+        /**
+         * @description The futures markets whose positioning Dexera follows. Each is read from one report
+         *     family and may stand for one of Dexera's perpetuals.
+         * @enum {string}
+         */
+        CotMarket: "bitcoin" | "ether" | "solana" | "xrp" | "gold" | "silver" | "crude_oil" | "sp500" | "nasdaq100" | "dollar_index" | "treasury_10y" | "vix";
         CreateRoomRequest: {
             name: components["schemas"]["RoomName"];
             password?: components["schemas"]["RoomPassword"] | null;
+        };
+        /**
+         * @description Where the speculators' net sits in its last three years.
+         * @enum {string}
+         */
+        Crowding: "crowded_short" | "short" | "neutral" | "long" | "crowded_long";
+        /** @description The average year's path at the end of one of its weeks. */
+        CurvePoint: {
+            /**
+             * Format: double
+             * @description Cumulative from the year's start.
+             */
+            mean_pct: number;
+            /**
+             * Format: int32
+             * @description Years that week was read in.
+             */
+            samples: number;
+            /**
+             * Format: int32
+             * @description 0 to 52.
+             */
+            week: number;
         };
         /**
          * @description Where market data came from. Every response names it so the interface can say so.
@@ -1476,11 +1614,26 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /**
+         * @description How much an event usually moves markets, least first.
+         * @enum {string}
+         */
+        EventImportance: "low" | "medium" | "high";
+        /**
+         * @description What a scheduled event is.
+         * @enum {string}
+         */
+        EventKind: "rate_decision" | "inflation" | "jobs" | "positioning_release" | "options_expiry" | "futures_expiry";
+        /**
+         * @description More about an event, for its label.
+         * @enum {string}
+         */
+        EventNote: "projections" | "quarterly" | "delayed";
         /** @enum {string} */
         EvidenceKind: "market_data" | "news" | "account";
         /**
@@ -1488,12 +1641,64 @@ export interface components {
          * @enum {string}
          */
         EvidencePlace: "headline" | "body";
+        /**
+         * @description Which source a factor comes from.
+         * @enum {string}
+         */
+        FactorKind: "news" | "positioning" | "seasonality" | "volatility" | "catalyst";
+        /**
+         * @description Why a factor leans the way it does. The page words each one.
+         * @enum {string}
+         */
+        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead";
+        /**
+         * @description A news feed an article comes from (ADR 0019).
+         * @enum {string}
+         */
+        FeedId: "investinglive" | "simulated";
+        /** @description One group in one week. */
+        GroupPosition: {
+            /**
+             * Format: int64
+             * @description Net minus the week before's; absent for the oldest week.
+             */
+            change?: number | null;
+            group: components["schemas"]["TraderGroup"];
+            /** Format: int64 */
+            long: number;
+            /**
+             * Format: int64
+             * @description Long minus short.
+             */
+            net: number;
+            /** Format: int64 */
+            short: number;
+        };
         HealthResponse: {
             service: components["schemas"]["ApiService"];
             status: components["schemas"]["HealthStatus"];
         };
         /** @enum {string} */
         HealthStatus: "ok" | "unavailable";
+        /** @description One UTC hour of the day, from hourly candles. */
+        HourStat: {
+            /** Format: int32 */
+            hit_rate: number;
+            /**
+             * Format: double
+             * @description The average size of the hour's move, either way.
+             */
+            mean_abs_pct: number;
+            /** Format: double */
+            mean_pct: number;
+            /** Format: int32 */
+            samples: number;
+            /**
+             * Format: int32
+             * @description The hours that closed higher, exactly.
+             */
+            ups: number;
+        };
         /**
          * @description Why a market was linked to an item.
          * @enum {string}
@@ -1516,6 +1721,25 @@ export interface components {
         ImpactHorizon: "intraday" | "days" | "weeks";
         /** @enum {string} */
         ImpactStrength: "low" | "medium" | "high";
+        /** @description What the news said about one market over a span: the stories and which way they lean. */
+        ImpactTally: {
+            /** Format: int32 */
+            articles: number;
+            /** Format: int32 */
+            down: number;
+            /**
+             * Format: int32
+             * @description Mixed or unclear.
+             */
+            mixed: number;
+            /**
+             * Format: int32
+             * @description Strength-weighted up minus down (1 to 3 each).
+             */
+            net: number;
+            /** Format: int32 */
+            up: number;
+        };
         Instrument: {
             /** @description Asset being priced, such as `BTC`. */
             base: string;
@@ -1580,27 +1804,77 @@ export interface components {
             instrument: components["schemas"]["InstrumentId"];
             strength: components["schemas"]["ImpactStrength"];
         };
-        /** @description How news touched one market over the window. */
-        MarketPulse: {
-            /** Format: int32 */
-            articles: number;
-            /** @description Oldest first, one per `bucket_ms`. */
-            buckets: components["schemas"]["PulseBucket"][];
-            /** Format: int32 */
-            down: number;
-            instrument: components["schemas"]["InstrumentId"];
-            /** Format: int32 */
-            mixed: number;
+        /** @description Everything Intelligence knows about one market, and the reading it adds up to. */
+        MarketOutlook: {
             /**
              * Format: int32
-             * @description Strength-weighted up minus down over the window.
+             * @description 0 to `max_confidence`.
              */
-            net: number;
-            /** Format: int32 */
-            up: number;
+            confidence: number;
+            factors: components["schemas"]["OutlookFactor"][];
+            instrument: components["schemas"]["InstrumentId"];
+            /** @description Which way the factors lean together; unclear when they do not. */
+            lean: components["schemas"]["ImpactDirection"];
+            /** @description The last day's news about it. */
+            news: components["schemas"]["ImpactTally"];
+            next_event?: components["schemas"]["CalendarEvent"] | null;
+            positioning?: components["schemas"]["PositioningBrief"] | null;
+            seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
+            volatility?: components["schemas"]["Volatility"] | null;
+        };
+        /** @description How news touched one market over the window. */
+        MarketPulse: {
+            /** @description Oldest first, one per `bucket_ms`. */
+            buckets: components["schemas"]["PulseBucket"][];
+            instrument: components["schemas"]["InstrumentId"];
+            tally: components["schemas"]["ImpactTally"];
+        };
+        /** @description One market's statistics as the page reads them. */
+        MarketSeasonality: {
+            /** @description Not computed for `STALE_AFTER`: the page marks it late. */
+            stale: boolean;
+            stats: components["schemas"]["MarketStats"];
         };
         /** @description Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches */
         MarketSet: string;
+        /** @description One market's statistics, as computed and stored. */
+        MarketStats: {
+            /** @description The weeks just ahead, in past years. */
+            ahead: components["schemas"]["SeasonalWindow"];
+            computed_at_ms: components["schemas"]["Timestamp"];
+            /** @description The average year, one point a week, from past years only. */
+            curve: components["schemas"]["CurvePoint"][];
+            /** @description The first daily candle read. */
+            first_day_ms: components["schemas"]["Timestamp"];
+            /** @description 00:00 UTC first. */
+            hours: components["schemas"]["HourStat"][];
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: double */
+            last_close: number;
+            model: string;
+            /** Format: double */
+            month_to_date_pct?: number | null;
+            /** @description January first. */
+            months: components["schemas"]["PeriodStat"][];
+            range?: components["schemas"]["PriceRange"] | null;
+            /**
+             * Format: int32
+             * @description The week of the year it was computed in.
+             */
+            this_week: number;
+            /** @description This year so far, cumulative, one point a week. */
+            this_year: number[];
+            volatility?: components["schemas"]["Volatility"] | null;
+            /** @description Monday first, UTC days. */
+            weekdays: components["schemas"]["PeriodStat"][];
+            /** Format: double */
+            year_to_date_pct?: number | null;
+            /**
+             * Format: int32
+             * @description Calendar years with candles.
+             */
+            years: number;
+        };
         /**
          * @description A live update: the forming candle, the candle that just closed (once per interval), and
          *     the ticker.
@@ -1659,7 +1933,7 @@ export interface components {
             published_at_ms: components["schemas"]["Timestamp"];
             /** @description The source's own section, as it names it. */
             section?: string | null;
-            source: components["schemas"]["NewsSourceId"];
+            source: components["schemas"]["FeedId"];
             /** @description Written by Dexera from its own classification and impact, never from the story's text. */
             summary: string;
             /** @description The dictionary terms that decided the categories. */
@@ -1695,11 +1969,6 @@ export interface components {
             articles: components["schemas"]["NewsArticle"][];
             next?: components["schemas"]["NewsCursor"] | null;
         };
-        /**
-         * @description A source of news Dexera ingests.
-         * @enum {string}
-         */
-        NewsSourceId: "investinglive" | "simulated";
         /**
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
          *     tells which.
@@ -1746,10 +2015,62 @@ export interface components {
         NotificationUpdate: {
             read: boolean;
         };
+        /** @description One source's say on a market. */
+        OutlookFactor: {
+            /** @description Unclear for factors that say how much, not which way. */
+            direction: components["schemas"]["ImpactDirection"];
+            /** @description The reason's source (`FactorReason::kind`). */
+            kind: components["schemas"]["FactorKind"];
+            reason: components["schemas"]["FactorReason"];
+            strength: components["schemas"]["ImpactStrength"];
+        };
+        /** @description Every tracked market's outlook, in the tracked order. */
+        OutlookOverview: {
+            markets: components["schemas"]["MarketOutlook"][];
+            /** Format: int32 */
+            max_confidence: number;
+            /** @description The rules' version. */
+            model: string;
+            read_at_ms: components["schemas"]["Timestamp"];
+            /** @description Which sources could be read; a missing one leaves its parts out. */
+            sources: components["schemas"]["OutlookSources"];
+        };
+        /** @description Whether each source answered. */
+        OutlookSources: {
+            news: boolean;
+            positioning: boolean;
+            statistics: boolean;
+        };
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
             login: string;
             password: components["schemas"]["AccountPassword"];
+        };
+        /** @description Returns over one kind of period (a calendar month, a weekday), across every one read. */
+        PeriodStat: {
+            /**
+             * Format: double
+             * @description Absent without samples (NaN is not JSON).
+             */
+            best_pct?: number;
+            /**
+             * Format: int32
+             * @description Share of the periods that closed higher, 0 to 100.
+             */
+            hit_rate: number;
+            /** Format: double */
+            mean_pct: number;
+            /** Format: double */
+            median_pct: number;
+            /** Format: int32 */
+            samples: number;
+            /**
+             * Format: int32
+             * @description The periods that closed higher, exactly.
+             */
+            ups: number;
+            /** Format: double */
+            worst_pct?: number;
         };
         /** @description A perpetual's contract statistics at the ticker's `time_ms`. */
         PerpetualTicker: {
@@ -2016,6 +2337,102 @@ export interface components {
             unread: number;
             vaults?: components["schemas"]["PortfolioAmount"] | null;
         };
+        /** @description Where a market's speculators stand, from the futures market that stands for it. */
+        PositioningBrief: {
+            crowding: components["schemas"]["Crowding"];
+            market: components["schemas"]["CotMarket"];
+            /** Format: int64 */
+            net_change?: number | null;
+            /** Format: double */
+            net_share: number;
+            /** Format: int64 */
+            open_interest: number;
+            /** Format: int32 */
+            percentile: number;
+            report_date_ms: components["schemas"]["Timestamp"];
+            stale: boolean;
+        };
+        /** @description One market's stored weeks with its summary. */
+        PositioningHistory: {
+            groups: components["schemas"]["TraderGroup"][];
+            summary: components["schemas"]["PositioningSummary"];
+            /** @description Oldest first. */
+            weeks: components["schemas"]["PositioningWeek"][];
+        };
+        /** @description Every followed market's latest week. */
+        PositioningOverview: {
+            /** @description In `CotMarket` order; markets without a stored report are left out. */
+            markets: components["schemas"]["PositioningSummary"][];
+            read_at_ms: components["schemas"]["Timestamp"];
+        };
+        /** @description Where the speculators stand now, against their last three years. */
+        PositioningSummary: {
+            crowding: components["schemas"]["Crowding"];
+            family: components["schemas"]["ReportFamily"];
+            instrument?: components["schemas"]["InstrumentId"] | null;
+            market: components["schemas"]["CotMarket"];
+            /** Format: int64 */
+            net: number;
+            /** Format: int64 */
+            net_change?: number | null;
+            /**
+             * Format: double
+             * @description Net as a share of open interest, -100 to 100.
+             */
+            net_share: number;
+            /** Format: int64 */
+            open_interest: number;
+            /** Format: int64 */
+            open_interest_change?: number | null;
+            /**
+             * Format: int32
+             * @description Share of the weeks looked back over whose net was at or below this one's, 0 to 100.
+             */
+            percentile: number;
+            /** @description The speculators' net over the last 52 weeks, oldest first. */
+            recent: number[];
+            /** @description When the report came out (`release_of`). */
+            released_at_ms: components["schemas"]["Timestamp"];
+            report_date_ms: components["schemas"]["Timestamp"];
+            /** @description The group read: leveraged funds or managed money. */
+            speculators: components["schemas"]["TraderGroup"];
+            /** @description No report for `STALE_AFTER`: the latest may have been missed. */
+            stale: boolean;
+            /**
+             * Format: int32
+             * @description Weeks in a row the net has risen (positive) or fallen (negative), up to now.
+             */
+            streak: number;
+            /**
+             * Format: int32
+             * @description Weeks looked back over: up to 156.
+             */
+            weeks: number;
+            /**
+             * Format: double
+             * @description Standard deviations from the mean net over the weeks looked back over.
+             */
+            z_score: number;
+        };
+        /** @description A week of one market. */
+        PositioningWeek: {
+            /** @description In the family's order. */
+            groups: components["schemas"]["GroupPosition"][];
+            /** Format: int64 */
+            open_interest: number;
+            report_date_ms: components["schemas"]["Timestamp"];
+        };
+        /** @description The last year's high and low, and how far the price is from each. */
+        PriceRange: {
+            /** Format: double */
+            from_high_pct: number;
+            /** Format: double */
+            from_low_pct: number;
+            /** Format: double */
+            high_52w: number;
+            /** Format: double */
+            low_52w: number;
+        };
         /** @description What made an article: the source's licence and the versions of Dexera's stages. */
         Provenance: {
             classifier: string;
@@ -2094,6 +2511,11 @@ export interface components {
             reporters: components["schemas"]["Reporter"][];
             suspended: boolean;
         };
+        /**
+         * @description A report's breakdown of traders. Financial and commodity markets name theirs differently.
+         * @enum {string}
+         */
+        ReportFamily: "financial" | "commodities";
         /**
          * Format: int64
          * @description Increases with each thing reported.
@@ -2304,6 +2726,48 @@ export interface components {
         RoomRole: "owner" | "moderator" | "member";
         /** @enum {string} */
         RoomVisibility: "public" | "private";
+        /** @description This month and the weeks ahead in past years. */
+        SeasonalSnapshot: {
+            ahead: components["schemas"]["SeasonalWindow"];
+            computed_at_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: int32
+             * @description 1 to 12, the current month (UTC).
+             */
+            month: number;
+            /** Format: int32 */
+            month_hit_rate: number;
+            /** Format: double */
+            month_mean_pct: number;
+            /** Format: double */
+            month_median_pct: number;
+            /** Format: int32 */
+            month_samples: number;
+            /**
+             * Format: double
+             * @description Absent when the statistics were computed in an earlier month.
+             */
+            month_to_date_pct?: number | null;
+            stale: boolean;
+            /** Format: int32 */
+            years: number;
+        };
+        /** @description How the weeks ahead went in past years. */
+        SeasonalWindow: {
+            /** Format: int32 */
+            hit_rate: number;
+            /** Format: double */
+            mean_pct: number;
+            /**
+             * Format: int32
+             * @description The years the window closed higher, exactly.
+             */
+            ups: number;
+            /** Format: int32 */
+            weeks: number;
+            /** Format: int32 */
+            years: number;
+        };
         SessionCreated: {
             account: components["schemas"]["Account"];
             /** @description True when this request created the account (sign up). */
@@ -2331,7 +2795,7 @@ export interface components {
             people: components["schemas"]["PlatformPerson"][];
         };
         /**
-         * @description What Dexera keeps and shows of a source's items.
+         * @description What Dexera keeps and shows of a feed's stories.
          * @enum {string}
          */
         StoredField: "headline" | "link" | "published_at" | "byline" | "section";
@@ -2389,12 +2853,37 @@ export interface components {
             category: components["schemas"]["NewsCategory"];
         };
         /**
+         * @description A group of traders in a report, in its family's order (`ReportFamily::groups`).
+         * @enum {string}
+         */
+        TraderGroup: "dealers" | "asset_managers" | "leveraged_funds" | "producers" | "swap_dealers" | "managed_money" | "other_reportables" | "small_traders";
+        /**
          * @description Letters, digits and underscores. Unique across accounts, ignoring case.
          * @example maya_chen
          */
         Username: string;
         UsernameChange: {
             username: components["schemas"]["Username"];
+        };
+        /**
+         * @description Where a market's 30 day realized volatility sits in its last year.
+         * @enum {string}
+         */
+        VolRegime: "compressed" | "normal" | "elevated" | "extreme";
+        /** @description Realized volatility, annualized over 365 days. */
+        Volatility: {
+            /** Format: double */
+            d30_pct: number;
+            /** Format: double */
+            d7_pct: number;
+            /** Format: double */
+            d90_pct: number;
+            /**
+             * Format: int32
+             * @description Where the 30 day figure sits among the year's, 0 to 100.
+             */
+            percentile: number;
+            regime: components["schemas"]["VolRegime"];
         };
         /** @description A linked wallet, as only its owner sees it. */
         Wallet: {
@@ -5449,7 +5938,7 @@ export interface operations {
                 categories?: components["schemas"]["CategorySet"];
                 /** @description Only articles that may influence any of these markets. */
                 markets?: components["schemas"]["MarketSet"];
-                source?: components["schemas"]["NewsSourceId"];
+                source?: components["schemas"]["FeedId"];
                 /** @description Only articles published at or after this time. */
                 since_ms: components["schemas"]["Timestamp"];
                 /** @description Only articles published before this time, after `since_ms` and at most 25 hours later. */
@@ -5570,6 +6059,105 @@ export interface operations {
             };
         };
     };
+    calendar: {
+        parameters: {
+            query: {
+                /** @description The start of the span. */
+                start_ms: components["schemas"]["Timestamp"];
+                /** @description Its end, after the start and at most 92 days later. */
+                end_ms: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The span's events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarPage"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    outlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every tracked market's outlook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutlookOverview"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Intelligence is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     overview: {
         parameters: {
             query: {
@@ -5621,6 +6209,195 @@ export interface operations {
                 };
             };
             /** @description News is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    positioning: {
+        parameters: {
+            query?: {
+                /** @description Read the weeks released by then, as they stood; later than now reads now. */
+                as_of_ms?: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every followed market's latest week */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositioningOverview"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Positioning is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    positioning_history: {
+        parameters: {
+            query?: {
+                /** @description Read the weeks released by then, as they stood; later than now reads now. */
+                as_of_ms?: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path: {
+                /** @description The futures market */
+                market: components["schemas"]["CotMarket"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The market's weeks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositioningHistory"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such market, or nothing stored for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Positioning is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    seasonality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A tracked perpetual */
+                instrument: components["schemas"]["InstrumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The market's statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketSeasonality"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a tracked market, or not computed yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Statistics are not configured or cannot be read */
             503: {
                 headers: {
                     [name: string]: unknown;

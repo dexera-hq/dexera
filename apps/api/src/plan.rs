@@ -50,6 +50,14 @@ pub fn manifest() -> Value {
             "overview_rows": intelligence::store::MAX_OVERVIEW_ROWS,
             "overview_ttl_seconds": intelligence::OVERVIEW_TTL.as_secs(),
         },
+        "context": {
+            "positioning_rows_per_run": intelligence::positioning::report::ROWS_PER_RUN,
+            "positioning_rows_per_day": intelligence::positioning::MAX_ROWS_PER_DAY,
+            "positioning_read_rows": intelligence::positioning::store::MAX_ROWS,
+            "stats_rows_per_run": intelligence::stats::ingest::ROWS_PER_RUN,
+            "stats_read_rows": intelligence::stats::store::MAX_MARKETS,
+            "cache_seconds": intelligence::CONTEXT_TTL.as_secs(),
+        },
         "statements": sql::REPEATED
             .iter()
             .chain(&moderation::sql::EXPORTED)

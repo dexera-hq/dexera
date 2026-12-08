@@ -1,4 +1,5 @@
-//! News sources over the Worker's `fetch`: a conditional GET, bounded in time and bytes.
+//! Fetched Intelligence sources (news feeds, positioning reports) over the Worker's `fetch`: a
+//! conditional GET, bounded in time and bytes.
 
 use std::time::Duration;
 
@@ -8,7 +9,7 @@ use worker::{
     Delay, Fetch, Headers, Method, Request, RequestInit, RequestRedirect, send::IntoSendFuture,
 };
 
-use crate::intelligence::ingest::{FeedTransport, Fetched, Validators};
+use crate::intelligence::fetch::{FetchRequest, Fetched, SourceTransport, Validators};
 
 /// A feed answers in about a second; a stuck one ends the run rather than holding it.
 const FEED_TIMEOUT: Duration = Duration::from_secs(8);
@@ -24,16 +25,15 @@ fn validator(value: Option<String>) -> Option<String> {
 }
 
 #[async_trait]
-impl FeedTransport for WorkerFeed {
-    async fn get(&self, url: &str, validators: &Validators, max_bytes: usize) -> Fetched {
-        let url = url.to_owned();
-        let validators = validators.clone();
+impl SourceTransport for WorkerFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
+        let url = request.url.to_owned();
+        let validators = request.validators.clone();
+        let accept = request.accept;
+        let max_bytes = request.max_bytes;
         let read = async move {
             let headers = Headers::new();
-            headers.set(
-                "Accept",
-                "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8",
-            )?;
+            headers.set("Accept", accept)?;
             headers.set("User-Agent", "dexera-api (+https://usedexera.com)")?;
             if let Some(etag) = &validators.etag {
                 headers.set("If-None-Match", etag)?;
@@ -92,16 +92,16 @@ impl FeedTransport for WorkerFeed {
         match outcome {
             Some(Ok(fetched)) => {
                 if let Fetched::Rejected(status) = fetched {
-                    tracing::warn!(status, "news_feed_rejected");
+                    tracing::warn!(status, "source_fetch_rejected");
                 }
                 fetched
             }
             Some(Err(_)) => {
-                tracing::warn!("news_feed_unreachable");
+                tracing::warn!("source_fetch_unreachable");
                 Fetched::Unreachable
             }
             None => {
-                tracing::warn!("news_feed_timeout");
+                tracing::warn!("source_fetch_timeout");
                 Fetched::Unreachable
             }
         }

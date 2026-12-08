@@ -5,9 +5,11 @@
 //! the deployed `wrangler.jsonc`, so a change to the cron, the mode or its row budget fails here
 //! first.
 //!
-//! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, and
-//! the news ingester's articles, which `ingest::MAX_ARTICLES_PER_DAY` caps per source and day,
-//! with its source row once a run.
+//! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, on
+//! the minutes of its cron that are its own (`intelligence::slots`); the news ingester's articles,
+//! which `ingest::MAX_ARTICLES_PER_DAY` caps per source and day, with its source row once a run;
+//! each positioning family's weeks, which `positioning::MAX_ROWS_PER_DAY` caps, with its state row
+//! a run; and the statistics runs' two rows each (ADR 0020).
 //! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
@@ -17,8 +19,13 @@
 use dexera_api::limits::Exact;
 use dexera_api::{
     clock::DAY,
-    config::{self, NewsProvider, Setting},
-    intelligence::{ingest, source},
+    config::{self, NewsProvider, PositioningProvider, Setting},
+    intelligence::{
+        ingest, positioning,
+        positioning::ReportFamily,
+        slots::{self, MarketSlot},
+        source, stats,
+    },
     market::history::HistoryMode,
 };
 use serde_json::Value;
@@ -81,13 +88,23 @@ fn runs_per_day(cron: &str) -> usize {
     count(minute, 60) * count(hour, 24)
 }
 
-/// Ingester runs a day, from the deployed cron triggers.
-fn ingester_runs_per_day() -> usize {
+/// Runs of the market cron a day, from the deployed cron triggers.
+fn market_cron_runs_per_day() -> usize {
     crons(&wrangler())
         .into_iter()
         .filter(|cron| *cron == MARKET_SYNC_CRON)
         .map(runs_per_day)
         .sum()
+}
+
+/// Ingester runs a day: the market cron's minutes that are its own.
+fn ingester_runs_per_day() -> usize {
+    assert_eq!(
+        market_cron_runs_per_day(),
+        24 * 60,
+        "the market cron runs once a minute"
+    );
+    slots::runs_per_day(MarketSlot::Market)
 }
 
 /// News runs a day, from the deployed cron triggers.
@@ -102,7 +119,6 @@ fn news_runs_per_day() -> usize {
 #[test]
 fn the_ingesters_write_well_under_the_free_plan_limit() {
     let ingester_runs = ingester_runs_per_day();
-    assert_eq!(ingester_runs, 24 * 60, "the ingester runs once a minute");
     let news_runs = news_runs_per_day();
     assert_eq!(
         news_runs as u64,
@@ -112,7 +128,16 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
 
     // One news source is configured (`NEWS`); each more adds its own daily cap.
     let news = ingest::rows_per_day(news_runs);
-    let worst_case = ingester_runs * HistoryMode::Lean.row_budget() + news;
+    // Both positioning families (`POSITIONING`), on their slots.
+    let positioning: usize = ReportFamily::ALL
+        .iter()
+        .map(|family| {
+            positioning::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Positioning(*family)))
+        })
+        .sum();
+    let statistics = stats::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Statistics));
+    let worst_case =
+        ingester_runs * HistoryMode::Lean.row_budget() + news + positioning + statistics;
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
         "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
@@ -125,6 +150,14 @@ fn production_reads_investinglive() {
     assert_eq!(
         wrangler()["vars"][Setting::News.name()].as_str(),
         Some(NewsProvider::INVESTINGLIVE),
+    );
+}
+
+#[test]
+fn production_reads_the_cftc_positioning_reports() {
+    assert_eq!(
+        wrangler()["vars"][Setting::Positioning.name()].as_str(),
+        Some(PositioningProvider::CFTC),
     );
 }
 
@@ -165,6 +198,9 @@ fn full_history_does_not_fit_the_free_plan() {
     assert!(
         ingester_runs_per_day() * HistoryMode::Full.row_budget() > FREE_PLAN_ROWS_WRITTEN_PER_DAY
     );
+    // Lean still has room for the minutes the context sources take: about 11,000 rows a day
+    // are needed (ADR 0011), and the slots leave far more.
+    assert!(ingester_runs_per_day() * HistoryMode::Lean.row_budget() >= 3 * 11_000);
 }
 
 #[test]

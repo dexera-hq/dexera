@@ -58,6 +58,17 @@ export function relativeTime(timeMs: number, nowMs: number): string {
     : relative.format(Math.sign(elapsed), "minute");
 }
 
+/** "2d 14h", "5h 20m", "12m": how long until `atMs`, never below zero. */
+export function timeLeft(atMs: number, nowMs: number): string {
+  const left = Math.max(0, atMs - nowMs);
+  const days = Math.floor(left / DAY_MS);
+  const hours = Math.floor((left % DAY_MS) / HOUR_MS);
+  const minutes = Math.floor((left % HOUR_MS) / MINUTE_MS);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
 /** "2m", "3h", "4d": compact ages for dense lists. */
 export function shortAge(timeMs: number, nowMs: number): string {
   const elapsed = Math.max(0, nowMs - timeMs);
@@ -125,6 +136,18 @@ export function addDays(date: Date, amount: number): Date {
 /** The first day of the month `date` falls in. */
 export function monthStart(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+/** The Monday on or before `date`, at midnight. */
+export function startOfWeek(date: Date): Date {
+  return addDays(date, -((date.getDay() + 6) % 7));
+}
+
+/** The same day `amount` months after `date` (before, when negative), or that month's last day
+ *  when it is shorter, at midnight. */
+export function addMonths(date: Date, amount: number): Date {
+  const last = new Date(date.getFullYear(), date.getMonth() + amount + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + amount, Math.min(date.getDate(), last));
 }
 
 /** "2026-10-12": the day as a key that sorts and compares like the day. */

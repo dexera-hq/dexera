@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
-import { Loading } from "@/components/loading/loading";
+import { LoadingSample } from "@/components/loading/loading";
 import type { useOpened } from "@/lib/use-opened";
 import { Accounts, Linked, Scan, StepCard, Waiting, WalletIcon } from "./connect-steps";
 import { Action, Dock } from "./dock";
@@ -92,13 +92,10 @@ function Steps({
           <div className={styles.steps}>
             {problem}
             {connect.connectors === null ? (
-              <Loading
-                loading
+              <LoadingSample
                 label="Looking for wallets"
                 sample={<div skullet-block="" className={styles.sampleCard} />}
-              >
-                {() => null}
-              </Loading>
+              />
             ) : (
               // Outside the skeleton, whose reveal would hold back the flying logo.
               <Pocket

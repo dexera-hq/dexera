@@ -12,34 +12,46 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popove
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { addDays, sameDay } from "@/lib/time";
-import { longDayName, shortDayName, TODAY } from "./day";
+import { longDayName, shortDayName, TODAY, TOMORROW, YESTERDAY } from "./day";
 import styles from "./intelligence.module.css";
 
 /**
- * The day shown: arrows step a day either way, the day's name opens a calendar with the usual
- * jumps above it, and a way back to today appears once the page has left it.
+ * The day every tab shows: arrows step a day either way, the day's name opens a calendar with the
+ * usual jumps above it, and a way back to today appears once the page has left it.
  */
 export function DayPicker({
   day,
   today,
   first,
+  last,
   onChange,
 }: {
   day: Date;
   today: Date;
   /** The oldest day stories are kept for. */
   first: Date;
+  /** The furthest day that can be chosen: today, or later on the calendar. */
+  last: Date;
   onChange: (day: Date) => void;
 }) {
   const [open, setOpen] = useState(false);
   const isToday = sameDay(day, today);
   const earlier = addDays(day, -1);
   const later = addDays(day, 1);
-  const jumps = [
-    { label: TODAY, day: today },
-    { label: "Yesterday", day: addDays(today, -1) },
-    { label: "A week ago", day: addDays(today, -7) },
-  ].filter((jump) => jump.day >= first);
+  const ahead = last > today;
+  const jumps = (
+    ahead
+      ? [
+          { label: TODAY, day: today },
+          { label: TOMORROW, day: addDays(today, 1) },
+          { label: "In a week", day: addDays(today, 7) },
+        ]
+      : [
+          { label: TODAY, day: today },
+          { label: YESTERDAY, day: addDays(today, -1) },
+          { label: "A week ago", day: addDays(today, -7) },
+        ]
+  ).filter((jump) => jump.day >= first && jump.day <= last);
   const pick = (next: Date) => {
     onChange(next);
     setOpen(false);
@@ -90,7 +102,7 @@ export function DayPicker({
                 </button>
               ))}
             </div>
-            <Calendar value={day} minDate={first} maxDate={today} onChange={pick} />
+            <Calendar value={day} minDate={first} maxDate={last} onChange={pick} />
           </PopoverContent>
         </Popover>
         <Tooltip content="Next day" appearance="compact">
@@ -98,7 +110,7 @@ export function DayPicker({
             type="button"
             className={styles.dayStep}
             aria-label="Next day"
-            disabled={isToday}
+            disabled={later > last}
             onClick={() => onChange(later)}
           >
             <Icon icon={ArrowRight01Icon} size={16} />
