@@ -52,6 +52,7 @@ export declare const validateCreateRoomRequest: ValidateFunction<components["sch
 export declare const validateCrowding: ValidateFunction<components["schemas"]["Crowding"]>;
 export declare const validateCurvePoint: ValidateFunction<components["schemas"]["CurvePoint"]>;
 export declare const validateDataSource: ValidateFunction<components["schemas"]["DataSource"]>;
+export declare const validateDeclineReason: ValidateFunction<components["schemas"]["DeclineReason"]>;
 export declare const validateDelistingNotification: ValidateFunction<components["schemas"]["DelistingNotification"]>;
 export declare const validateEmailAddress: ValidateFunction<components["schemas"]["EmailAddress"]>;
 export declare const validateEmailCode: ValidateFunction<components["schemas"]["EmailCode"]>;

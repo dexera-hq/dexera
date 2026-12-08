@@ -34,3 +34,25 @@ allows `components/rare/toast` only from `components/toast`, and `sonner` only f
 `components/rare/toast`. Sonner (2.0.8) and figma-squircle (1.1.0) are the toast's only new
 dependencies; the other ports use Motion, already a dependency. Each port's registry source, hash
 and deliberate changes are in [UI sources](../../apps/web/UI-SOURCES.md).
+
+## Catalogue review
+
+On 2026-12-08 every item in the free Rare UI registry (`93fd24e62ac8`, 33 items, none paid) was
+checked against a real place in Dexera. Besides the three above and the earlier `animated-counter`,
+`gooey-nav` and `delete-button`, none clearly improves one yet:
+
+| Items                                                                 | Why not now                                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `proximity-sidebar`, `hook-sidebar`                                   | The sidebar uses `bounce-sidebar`                                        |
+| `otp-input`, `password-input`                                         | Sign in uses Arc's OTP input, and there are no passwords                 |
+| `notification-bell`                                                   | There is no bell: the unread count sits on the account picture           |
+| `duration-picker`                                                     | Focus has its own session dial, and the item needs two more dependencies |
+| `prompt-box`, `model-picker`                                          | Era has one model and no thinking budget                                 |
+| `fluid-orb`, `matrix-orb`                                             | Era's avatar is bloub                                                    |
+| `code-block`                                                          | Era's replies have no code                                               |
+| `emoji-reaction`                                                      | Chat has no reactions in the API                                         |
+| `voice-note`, `task-list`, `step-player`, `faq`, `github-activity`    | No feature has these                                                     |
+| `family-drawer`, `folder-component`, `grid-reveal`, `gravity-letters` | No place needs them                                                      |
+| `rail-toc`, `scroll-progress`, `theme-selector`                       | Pages are short, and the app has one theme                               |
+
+Review the list again when a feature brings one of these places.

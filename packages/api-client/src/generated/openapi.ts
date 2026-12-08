@@ -1368,6 +1368,10 @@ export interface components {
             /** @enum {string} */
             type: "citation";
         } | {
+            reason: components["schemas"]["DeclineReason"];
+            /** @enum {string} */
+            type: "declined";
+        } | {
             text: string;
             /** @enum {string} */
             type: "delta";
@@ -1569,6 +1573,11 @@ export interface components {
          * @enum {string}
          */
         DataSource: "simulated" | "hyperliquid";
+        /**
+         * @description Why the assistant declined part of a question.
+         * @enum {string}
+         */
+        DeclineReason: "trade_signal";
         /**
          * @description A running alert's market was delisted: the alert keeps running and cannot trigger until the
          *     market is listed again. Carries the alert's definition, as an alert notification does.

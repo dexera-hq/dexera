@@ -523,10 +523,17 @@ instead of letting the request fail.
   a wink when done (an "!" and a sad face on error), then rest with an occasional playful act.
   Each state holds at least 2 seconds and only the latest request follows. On the empty
   conversation its eyes follow the pointer; in the conversation they never do. Older replies
-  keep a still frame. Reasoning and tool steps (AI Elements `reasoning` and `chain-of-thought`) collapse
-  once it answers. Each `[n]` is a small marker that opens an Arc hover card with the source.
-  Replies render as plain text, never as HTML. A finished reply's time and copy button fade in
-  while it is hovered or focused (always shown on touch screens). Suggested questions scroll
+  keep a still frame. Above each reply, Rare UI's `ai-status` names what Era is doing:
+  thinking, researching (with the running tool's label and icon), writing, then how it ended:
+  "Answered in 6s", declined to give a trade signal (the API's `declined` event), stopped,
+  paused by a limit, or couldn't answer. Only the latest reply's status is a live region.
+  Reasoning (AI Elements `reasoning`) collapses once it answers. The evidence is Rare UI's
+  `web-search`: a pill whose ring fills as tools finish, open with loading cards while Era
+  works and folded to "Checked N sources" once it answers, with a card per cited source. Each
+  `[n]` is a `web-search` citation chip whose preview opens on hover, keyboard focus or a tap.
+  The answer is Rare UI's `streaming-response`, which reveals words as they arrive and renders
+  the reply's light markdown as React elements, never as HTML, with links reduced to their
+  text. Under it sit the reply's time, Copy answer and Ask again. Suggested questions scroll
   sideways above the composer, without a scrollbar. The composer uses `ChatComposer`'s
   `stacked` layout: the text above a toolbar with a plus beside the send button. The plus
   opens an Arc dropdown menu of account data to attach (latest trade, open positions, open

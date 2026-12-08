@@ -599,13 +599,16 @@ in the product is allowed; selling or redistributing the components themselves i
 keeps the copyright header, and a visible link to rareui.com must stay where people can find it
 (the README credits it).
 
-| Item               | SHA-256 (first 16) | Used for                                                |
-| ------------------ | ------------------ | ------------------------------------------------------- |
-| `bounce-sidebar`   | `400b6a99bd14ace0` | Dashboard sidebar sections, expanded and collapsed      |
-| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
-| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
-| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message                         |
-| `toast`            | `722a38460cf914b0` | Every toast, through `components/toast`                 |
+| Item                 | SHA-256 (first 16) | Used for                                                |
+| -------------------- | ------------------ | ------------------------------------------------------- |
+| `bounce-sidebar`     | `400b6a99bd14ace0` | Dashboard sidebar sections, expanded and collapsed      |
+| `animated-counter`   | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
+| `gooey-nav`          | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
+| `delete-button`      | `04fb156b78724760` | Deleting a chat room or message                         |
+| `toast`              | `722a38460cf914b0` | Every toast, through `components/toast`                 |
+| `ai-status`          | `58d1a6ac343bc0d5` | Era's status line above each reply                      |
+| `web-search`         | `76c3f8f633b6f764` | Era's evidence panel and `[n]` citation chips           |
+| `streaming-response` | `be351000be186e60` | Era's answer text, copy and retry                       |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
 `gooey-nav` has tab semantics (`role="tablist"`, roving focus,
@@ -653,6 +656,21 @@ collapsing, the sidebar resizing), and under reduced motion it moves without the
 36px, 44px on touch screens and in the rail, and labels are weight 500 in `--text-secondary`,
 `--foreground` when current or hovered.
 
+`ai-status`, `web-search` and `streaming-response` (2026-12-08) are Era's working states, replacing
+AI Elements' `chain-of-thought` and `message`. `ai-status` measures its width with a
+`ResizeObserver` instead of `react-use-measure`, is typed by its state names so a misnamed state
+fails to compile, takes custom `states` (the terminal adds stopped, declined and refused, with
+Hugeicons), and its shimmer and error glyph read `--text-muted`, `--foreground` and `--danger`.
+`web-search` takes Dexera's sources (`title`, `site`, an optional `url` that becomes a link only
+for http(s) addresses, a snippet and an icon); the grid is two columns, four from 520px of
+container width; the citation chip's preview is portaled to the body and kept inside the window,
+opens on hover, keyboard focus or a first tap (a second tap follows a link) and closes on Escape or
+scroll. `WebSearchAnswer` is not ported. `streaming-response` keeps the word reveal (WAAPI blur and
+opacity, skipped under reduced motion) and the light markdown, draws `[n]` markers through a `cite`
+prop, and keeps only a markdown link's text, as replies are untrusted. Headings are medium-weight
+paragraphs, the feedback thumbs are dropped (no backend), and copy and retry use Hugeicons with the
+caller's labels. Hover handlers are stable so the preview's placement effect runs once per opening.
+
 ### bloub (assistant avatar)
 
 [bloub](https://github.com/jeremy-prt/bloub) (MIT, Copyright (c) 2026 Jérémy Perret) at
@@ -695,8 +713,7 @@ live prices and token ids, and compare the drawing with the venue's own. Leave o
 
 [AI Elements](https://elements.ai-sdk.dev) (Apache-2.0, Vercel) components adapted into
 `src/components/ai-elements/`; see its README for the list and changes. The reasoning trigger
-uses Hugeicons' `Brain03Icon`, `ChainOfThoughtHeader` takes an `icon` (the terminal passes
-`FolderLibraryIcon`) and sizes to its label.
+uses Hugeicons' `Brain03Icon`.
 
 ## Agent support
 

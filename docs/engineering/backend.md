@@ -50,7 +50,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed     |
 | `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days                                |
 | `GET /v1/intelligence/outlook`                                              | Each tracked market's outlook from news, positioning, season and calendar    |
-| `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done. Session         |
+| `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session  |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good. `nosniff`, sandboxed             |
@@ -224,7 +224,8 @@ are computed on read. Trigger a slot locally with
   per-second jitter, so any candle at any interval is computed on demand, history agrees with
   the stream, and history starts on 2024-01-01. The stream wakes after each whole second.
 - `mock::assistant`: reads candles and the ticker through `MarketData`, picks a topic from the
-  question (overview, levels, volatility, news, or a declined buy/sell request), cites the
+  question (overview, levels, volatility, news, or a declined buy/sell request, which emits one
+  `declined` event with reason `trade_signal` before its text), cites the
   market data and simulated headlines it used, and streams like a model with tools: its plan
   as reasoning, one tool call per piece of evidence with realistic pauses, a short analysis,
   then the cited text in paced deltas. Questions may attach account data by kind

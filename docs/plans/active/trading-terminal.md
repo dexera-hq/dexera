@@ -56,8 +56,9 @@ for the assistant.
 - [x] Tabbed tool panel; the assistant tab streams cited answers, shows each `[n]`'s source in a hover card,
       declines buy or sell requests, can be stopped, and asks signed-out visitors to sign in.
 - [x] The assistant streams reasoning and tool calls before citations and text; the chat shows
-      Era's animated avatar (a bloub port) acting out each step, its reasoning and its
-      evidence steps while it works (AI Elements), then the answer with its time and copy on hover; a
+      Era's animated avatar (a bloub port) acting out each step, a Rare UI status line (thinking,
+      researching, writing, answered, declined, stopped, paused by a limit, failed), its
+      reasoning, a Rare UI sources panel, then the streamed answer with its time, copy and retry; a
       new conversation clears the chat, and the send button stops a streaming reply.
 - [x] The composer's plus opens a menu of account data (latest trade, open positions, open
       orders, portfolio); each goes into the text as a chip in its kind's hue, stays in place on
