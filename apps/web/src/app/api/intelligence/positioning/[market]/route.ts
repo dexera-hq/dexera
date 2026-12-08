@@ -15,9 +15,15 @@ export const GET = apiRoute<{ params: Promise<{ market: string }> }>(
     if (!isOneOf(API_ENUMS.CotMarket, market)) return failureResponse(API_ERRORS.unknown_market);
     return withSession(async (token) =>
       resultResponse(
-        await getPositioningHistory(await apiTransport(), token, market, {
-          signal: request.signal,
-        }),
+        await getPositioningHistory(
+          await apiTransport(),
+          token,
+          market,
+          {},
+          {
+            signal: request.signal,
+          },
+        ),
       ),
     );
   },

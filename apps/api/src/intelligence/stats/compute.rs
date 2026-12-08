@@ -1,13 +1,13 @@
 //! The statistics of one market from its candles: returns by calendar month, weekday and UTC
 //! hour, the average path of a year and where this year is on it, realized volatility against its
-//! own year, correlation with Bitcoin and the year's range. Everything is computed from candles
+//! own year and the year's range. Everything is computed from candles
 //! that have closed, in one pass or two over at most a few thousand of them.
 
 use std::collections::BTreeMap;
 
 use super::{
-    Correlation, CurvePoint, HourStat, MODEL_VERSION, MarketStats, PeriodStat, PriceRange,
-    SeasonalWindow, VolRegime, Volatility,
+    CurvePoint, HourStat, MODEL_VERSION, MarketStats, PeriodStat, PriceRange, SeasonalWindow,
+    VolRegime, Volatility,
 };
 use crate::{
     clock::{CivilDate, DAY, Timestamp},
@@ -26,13 +26,11 @@ const HOUR_MS: i64 = 60 * 60 * 1000;
 /// Days a year is annualized over: crypto trades every day.
 const YEAR_DAYS: f64 = 365.0;
 
-/// What `compute` reads: daily and hourly candles, oldest first, and Bitcoin's daily ones for
-/// correlation (empty for Bitcoin itself).
+/// What `compute` reads: daily and hourly candles, oldest first.
 pub struct Inputs<'a> {
     pub instrument: InstrumentId,
     pub daily: &'a [Candle],
     pub hourly: &'a [Candle],
-    pub bitcoin: &'a [Candle],
     pub now: Timestamp,
 }
 
@@ -126,27 +124,6 @@ fn daily_returns(closed: &[Candle]) -> BTreeMap<i64, f64> {
         .filter(|pair| pair[0].close > 0.0 && pair[1].close > 0.0)
         .map(|pair| (pair[1].time_ms.day(), (pair[1].close / pair[0].close).ln()))
         .collect()
-}
-
-fn correlation(left: &[f64], right: &[f64]) -> Option<(f64, f64)> {
-    if left.len() < 10 || left.len() != right.len() {
-        return None;
-    }
-    let (left_mean, right_mean) = (mean(left), mean(right));
-    let mut covariance = 0.0;
-    let (mut left_var, mut right_var) = (0.0, 0.0);
-    for (a, b) in left.iter().zip(right) {
-        covariance += (a - left_mean) * (b - right_mean);
-        left_var += (a - left_mean).powi(2);
-        right_var += (b - right_mean).powi(2);
-    }
-    if left_var <= 0.0 || right_var <= 0.0 {
-        return None;
-    }
-    Some((
-        covariance / (left_var.sqrt() * right_var.sqrt()),
-        covariance / right_var,
-    ))
 }
 
 /// A market's statistics, or None with fewer than `MIN_DAYS` closed daily candles.
@@ -321,37 +298,6 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         }
     });
 
-    // Correlation with Bitcoin over the days both have.
-    let bitcoin = {
-        let closed: Vec<Candle> = inputs
-            .bitcoin
-            .iter()
-            .filter(|candle| candle.time_ms.unix_ms() + DAY_MS <= now.unix_ms())
-            .copied()
-            .collect();
-        daily_returns(&closed)
-    };
-    let correlation = (!bitcoin.is_empty())
-        .then(|| {
-            let pairs: Vec<(f64, f64)> = returns
-                .iter()
-                .filter_map(|(day, log)| bitcoin.get(day).map(|btc| (*log, *btc)))
-                .collect();
-            let window = |count: usize| {
-                let pairs = &pairs[pairs.len().saturating_sub(count)..];
-                let (left, right): (Vec<f64>, Vec<f64>) = pairs.iter().copied().unzip();
-                correlation(&left, &right)
-            };
-            let (d90, beta) = window(90)?;
-            let (d30, _) = window(30)?;
-            Some(Correlation {
-                d30: round(d30),
-                d90: round(d90),
-                beta_90d: round(beta),
-            })
-        })
-        .flatten();
-
     // The last year's range.
     let year_ago = now.unix_ms() - 365 * DAY_MS;
     let recent = inputs
@@ -385,7 +331,6 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         year_to_date_pct,
         ahead,
         volatility,
-        correlation,
         range,
     })
 }
@@ -423,12 +368,10 @@ mod tests {
             price
         });
         let now = Timestamp::from_unix_ms((start + 1_100) * DAY_MS);
-        let bitcoin = candles(1_100, start, |index| 100.0 + (index as f64 * 0.7).sin());
         let stats = compute(&Inputs {
             instrument: InstrumentId::parse("SOL-PERP").unwrap(),
             daily: &daily,
             hourly: &[],
-            bitcoin: &bitcoin,
             now,
         })
         .unwrap();
@@ -443,7 +386,6 @@ mod tests {
         assert!(stats.curve[4].mean_pct > 30.0);
         assert_eq!(stats.years, 4);
         assert!(stats.volatility.is_some());
-        assert!(stats.correlation.is_some());
         assert!(stats.range.unwrap().from_high_pct <= 0.0);
     }
 
@@ -456,7 +398,6 @@ mod tests {
                 instrument: InstrumentId::parse("SOL-PERP").unwrap(),
                 daily: &daily,
                 hourly: &[],
-                bitcoin: &[],
                 now,
             })
             .is_none()

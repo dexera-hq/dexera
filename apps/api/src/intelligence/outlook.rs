@@ -23,7 +23,7 @@ use super::{
     calendar::{self, CalendarEvent, EventImportance},
     lexicon::TRACKED,
     positioning::{CotMarket, Crowding, PositioningSummary},
-    stats::{Correlation, MarketStats, SeasonalWindow, VolRegime, Volatility},
+    stats::{MarketStats, SeasonalWindow, VolRegime, Volatility},
 };
 use crate::{
     AppState, auth,
@@ -148,8 +148,6 @@ pub struct MarketOutlook {
     pub seasonality: Option<SeasonalSnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volatility: Option<Volatility>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub correlation: Option<Correlation>,
     /// The next event of medium importance or more within 72 hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_event: Option<CalendarEvent>,
@@ -417,7 +415,7 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
         }
     }
     let positioning = match services.positioning() {
-        Ok(positioning) => positioning.overview(now).await.ok(),
+        Ok(positioning) => positioning.overview(now, now).await.ok(),
         Err(_) => None,
     };
     sources.positioning = positioning.is_some();
@@ -465,7 +463,6 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
                 positioning,
                 seasonality,
                 volatility,
-                correlation: stats.and_then(|stats| stats.correlation.clone()),
                 next_event,
             }
         })

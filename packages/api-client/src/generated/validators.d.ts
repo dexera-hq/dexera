@@ -47,7 +47,6 @@ export declare const validateChatMessage: ValidateFunction<components["schemas"]
 export declare const validateChatRole: ValidateFunction<components["schemas"]["ChatRole"]>;
 export declare const validateChatRoom: ValidateFunction<components["schemas"]["ChatRoom"]>;
 export declare const validateCitation: ValidateFunction<components["schemas"]["Citation"]>;
-export declare const validateCorrelation: ValidateFunction<components["schemas"]["Correlation"]>;
 export declare const validateCotMarket: ValidateFunction<components["schemas"]["CotMarket"]>;
 export declare const validateCreateRoomRequest: ValidateFunction<components["schemas"]["CreateRoomRequest"]>;
 export declare const validateCrowding: ValidateFunction<components["schemas"]["Crowding"]>;

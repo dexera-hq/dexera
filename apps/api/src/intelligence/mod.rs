@@ -135,7 +135,7 @@ wire_enum! {
         CftcFinancial = "cftc_financial",
         /// The weekly positioning of traders in commodity futures (metals, energy).
         CftcCommodities = "cftc_commodities",
-        /// Seasonality, volatility and correlation Dexera computes from its own candles.
+        /// Seasonality and volatility Dexera computes from its own candles.
         Candles = "candles",
         /// Scheduled releases and meetings Dexera keeps, and the expiries it computes.
         Calendar = "calendar",

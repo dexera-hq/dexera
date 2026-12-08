@@ -48,7 +48,6 @@ export type ChatMessage = Schemas["ChatMessage"];
 export type ChatRole = Schemas["ChatRole"];
 export type ChatRoom = Schemas["ChatRoom"];
 export type Citation = Schemas["Citation"];
-export type Correlation = Schemas["Correlation"];
 export type CotMarket = Schemas["CotMarket"];
 export type CreateRoomRequest = Schemas["CreateRoomRequest"];
 export type Crowding = Schemas["Crowding"];

@@ -26,7 +26,7 @@ Dexera keep and show derived figures without attribution, its cost, and its budg
 | Candidate                                                    | Value                                               | Terms and cost                                                                                    | Verdict                       |
 | ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------- |
 | CFTC Commitments of Traders (TFF and Disaggregated)          | Crowding of large speculators, weekly, three years  | US government work, public domain. The CFTC asks to be acknowledged, it does not require it. Free | **Built** (positioning)       |
-| Seasonality, volatility, correlation from Dexera's candles   | Usual behaviour by month, weekday, hour, vol regime | Derived from Hyperliquid candles Dexera already serves (ADR 0011). Free                           | **Built** (statistics)        |
+| Seasonality and volatility from Dexera's candles             | Usual behaviour by month, weekday, hour, vol regime | Derived from Hyperliquid candles Dexera already serves (ADR 0011). Free                           | **Built** (statistics)        |
 | Published schedules: Fed meetings, CPI, jobs, CoT releases   | What is coming and when, in the reader's time       | Fed and BLS dates are public domain facts. Expiries are computed from exchange rules. Free        | **Built** (calendar)          |
 | ECB and BoJ meeting calendars                                | Two more rate decisions                             | Their terms ask reusers to cite them as the source                                                | Excluded, raised to the owner |
 | Funding and open interest history across Hyperliquid markets | Leverage build up, crowding on the venue itself     | Dexera's market data provider (ADR 0011). Free                                                    | Future, first                 |
@@ -68,11 +68,11 @@ range is counted and skipped. `POSITIONING` (`cftc`, `mock` locally, or unset) s
 
 **Statistics** (`intelligence::stats`, kind `candles`, model `stats-1`). One tracked market a run,
 in turn, from the configured market data provider (so the mock computes them too): up to 1,500
-daily candles, 2,000 hourly and 120 of Bitcoin's daily. It computes returns by calendar month and
+daily candles and 2,000 hourly. It computes returns by calendar month and
 weekday (average, median, share of up years), by UTC hour, the typical path of a year and this
 year's, the next four weeks in past years, 7, 30 and 90 day realized volatility and the 30 day
 one's percentile in its year (`VolRegime`: compressed under the 20th, elevated from the 80th,
-extreme from the 95th), 90 day correlation and beta with Bitcoin, and the year's range. One row per
+extreme from the 95th) and the year's range. One row per
 market is replaced each time (`intel_market_stats`). A market the provider cannot read keeps its
 last statistics and the next run moves on. Statistics older than three days are shown as stale.
 
@@ -99,10 +99,11 @@ each market is recomputed about daily.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/positioning` (every
 market's summary), `GET /v1/intelligence/positioning/{market}` (156 weeks of each group's net),
+both taking `as_of_ms` to read the weeks released by a past day as they stood then,
 `GET /v1/intelligence/seasonality/{instrument}` (404 `unknown_market` when not computed yet),
 `GET /v1/intelligence/calendar?start_ms&end_ms` and `GET /v1/intelligence/outlook`. Positioning
 and statistics are the same for everyone, so each isolate keeps them 10 minutes, and the outlook
-five. A 503 is `context_unavailable`.
+five. A 503 is `unavailable`.
 
 **Retention.** The daily cron deletes positioning weeks older than 160 weeks. Statistics replace
 themselves and the calendar stores nothing.
@@ -117,7 +118,7 @@ gains its outlook. The page never names a provider.
 | Runs a day         | 24, of which one or two a week fetch                                                           | 96                                                             | On read                       |
 | Rows written a day | Typical: one per market a week plus a state row when it fetched. Cap: 1,500 weeks + 24 = 1,524 | 2 a run: 192                                                   | None                          |
 | Rows read          | A run: 1. A read: every market's 160 weeks (about 1,900) once per isolate per 10 minutes       | A run: 1. A read: 73 rows per isolate per 10 minutes           | Outlook: the overview's reads |
-| Subrequests        | 0, or 1 when a report is due                                                                   | 3 to the market data provider                                  | 0                             |
+| Subrequests        | 0, or 1 when a report is due                                                                   | 2 to the market data provider                                  | 0                             |
 | D1 statements      | 1 to 2                                                                                         | 2                                                              | Cached reads                  |
 | CPU a run (native) | 0.14 ms to parse 100 rows (48 KB)                                                              | 0.4 ms to compute, plus about 0.6 ms per 1,500 candles of JSON | Microseconds                  |
 
@@ -125,7 +126,7 @@ The 1,500 a day cap lets a first fill of the largest family (nine markets over 1
 rows) land in one day. Worst case for every scheduled job: market ingester 1,296 runs × 30 = 38,880,
 news 6,588, positioning 2 × 1,524 = 3,048, statistics 192, so 48,708 of the 50,000
 `tests/write_budget.rs` allows them. The statistics run is the heaviest in CPU: about 2 ms natively
-for three candle documents and the computation, so a few ms in the Worker. Production's
+for two candle documents and the computation, so a few ms in the Worker. Production's
 `stats_computed` and `positioning_ingested` logs confirm it.
 
 ## Licences
@@ -145,10 +146,12 @@ for three candle documents and the computation, so a few ms in the Worker. Produ
   already exists. Its minutes are enough.
 - **Store derived positioning.** Nets and percentiles are cheap to compute from a few thousand
   rows and stay correct when the window changes.
-- **Precompute every market's statistics in one run.** 73 markets × 3 requests exceeds the 50
+- **Precompute every market's statistics in one run.** 73 markets × 2 requests exceeds the 50
   subrequests of an invocation.
 - **Fetch calendars from feeds.** Fed and BLS publish a year ahead. Code changes once a year cost
   less than a parser and a fetch, and nothing breaks when a page moves.
+- **Correlation and beta with Bitcoin.** Computed at first, then dropped: it told a trader little
+  beside the market's own figures and cost a third candle request a run.
 - **A model for the outlook.** No paid service. Explained rules come first, and a model plugs in
   behind the same seam later.
 

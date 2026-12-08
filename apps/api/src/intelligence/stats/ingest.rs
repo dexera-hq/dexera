@@ -1,7 +1,6 @@
 //! The statistics run: one tracked market a run, the next in turn after the cursor, on the market
-//! cron's statistics slots (`worker_entry`). It reads the market's daily and hourly candles and
-//! Bitcoin's daily ones from the configured market data provider (three requests at most), computes
-//! (`compute`), and replaces the market's row with the source's state in one batch: two rows a
+//! cron's statistics slots (`worker_entry`). It reads the market's daily and hourly candles from
+//! the configured market data provider (two requests), computes (`compute`), and replaces the market's row with the source's state in one batch: two rows a
 //! run. A market the provider cannot read keeps its last statistics; the next run moves on.
 
 use super::{
@@ -22,8 +21,6 @@ use crate::{
 pub const DAILY_CANDLES: u32 = 1_500;
 /// Hourly candles read: about 83 days, enough for each hour of the day to have as many samples.
 pub const HOURLY_CANDLES: u32 = 2_000;
-/// Bitcoin's daily candles read for correlation: 90 days and a margin.
-pub const BITCOIN_CANDLES: u32 = 120;
 /// Rows a run writes: the market's statistics and the source's state.
 pub const ROWS_PER_RUN: usize = 2;
 
@@ -77,29 +74,19 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
     let (index, instrument) = next_market(state.cursor.as_deref());
     report.instrument = Some(instrument.clone());
     state.cursor = Some(index.to_string());
-    let bitcoin_id = TRACKED[0].id();
     let daily = market
         .candles(&instrument, Interval::OneDay, None, DAILY_CANDLES)
         .await;
     let hourly = market
         .candles(&instrument, Interval::OneHour, None, HOURLY_CANDLES)
         .await;
-    let bitcoin = if instrument == bitcoin_id {
-        Ok(Some(Vec::new()))
-    } else {
-        market
-            .candles(&bitcoin_id, Interval::OneDay, None, BITCOIN_CANDLES)
-            .await
-    };
-    let (status, stats) = match (daily, hourly, bitcoin) {
-        (Ok(Some(daily)), Ok(hourly), Ok(bitcoin)) => {
+    let (status, stats) = match (daily, hourly) {
+        (Ok(Some(daily)), Ok(hourly)) => {
             let hourly = hourly.unwrap_or_default();
-            let bitcoin = bitcoin.unwrap_or_default();
             let stats = compute::compute(&Inputs {
                 instrument: instrument.clone(),
                 daily: &daily,
                 hourly: &hourly,
-                bitcoin: &bitcoin,
                 now,
             });
             (
@@ -112,7 +99,7 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
             )
         }
         // Not listed: nothing to compute, which is not a failure.
-        (Ok(None), _, _) => (SourceStatus::Unchanged, None),
+        (Ok(None), _) => (SourceStatus::Unchanged, None),
         _ => (SourceStatus::Unreachable, None),
     };
     if stats.is_some() {

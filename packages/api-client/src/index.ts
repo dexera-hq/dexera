@@ -1710,10 +1710,13 @@ export const getNewsOverview = (
 
 export type CalendarQuery = QueryOf<"calendar">;
 
-/** Every followed futures market's latest week of positioning. */
+export type PositioningQuery = QueryOf<"positioning">;
+
+/** Every followed futures market's latest week of positioning, now or as of a past moment. */
 export const getPositioning = (
   transport: ApiTransport,
   token: SessionToken,
+  query: PositioningQuery = {},
   options: RequestOptions = {},
 ) =>
   call(
@@ -1721,14 +1724,15 @@ export const getPositioning = (
     token,
     ["GET", "/v1/intelligence/positioning", 200 satisfies Status<"positioning">],
     isPositioningOverview,
-    options,
+    { ...options, query },
   );
 
-/** One futures market's stored weeks, every trader group. */
+/** One futures market's stored weeks, every trader group, now or as of a past moment. */
 export const getPositioningHistory = (
   transport: ApiTransport,
   token: SessionToken,
   market: CotMarket,
+  query: PositioningQuery = {},
   options: RequestOptions = {},
 ) =>
   call(
@@ -1736,10 +1740,10 @@ export const getPositioningHistory = (
     token,
     ["GET", "/v1/intelligence/positioning/{market}", 200 satisfies Status<"positioning_history">],
     isPositioningHistory,
-    { ...options, params: { market } },
+    { ...options, params: { market }, query },
   );
 
-/** One tracked market's seasonality, volatility, correlation and range. */
+/** One tracked market's seasonality, volatility and range. */
 export const getSeasonality = (
   transport: ApiTransport,
   token: SessionToken,

@@ -4225,6 +4225,17 @@
         ],
         "summary": "The latest week of every followed market, with how unusual the speculators' net is.",
         "operationId": "positioning",
+        "parameters": [
+          {
+            "name": "as_of_ms",
+            "in": "query",
+            "description": "Read the weeks released by then, as they stood; later than now reads now.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Every followed market's latest week",
@@ -4232,6 +4243,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PositioningOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4291,6 +4312,15 @@
             "schema": {
               "$ref": "#/components/schemas/CotMarket"
             }
+          },
+          {
+            "name": "as_of_ms",
+            "in": "query",
+            "description": "Read the weeks released by then, as they stood; later than now reads now.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
           }
         ],
         "responses": {
@@ -4300,6 +4330,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PositioningHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4358,7 +4398,7 @@
         "tags": [
           "intelligence"
         ],
-        "summary": "One tracked market's seasonality, volatility, correlation and range.",
+        "summary": "One tracked market's seasonality, volatility and range.",
         "operationId": "seasonality",
         "parameters": [
           {
@@ -7761,30 +7801,6 @@
           }
         }
       },
-      "Correlation": {
-        "type": "object",
-        "description": "Correlation of daily returns with Bitcoin's.",
-        "required": [
-          "d30",
-          "d90",
-          "beta_90d"
-        ],
-        "properties": {
-          "beta_90d": {
-            "type": "number",
-            "format": "double",
-            "description": "How much the market moved per unit of Bitcoin's move over 90 days."
-          },
-          "d30": {
-            "type": "number",
-            "format": "double"
-          },
-          "d90": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "CotMarket": {
         "type": "string",
         "description": "The futures markets whose positioning Dexera follows. Each is read from one report\nfamily and may stand for one of Dexera's perpetuals.",
@@ -8531,16 +8547,6 @@
             "maximum": 100,
             "minimum": 0
           },
-          "correlation": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Correlation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "factors": {
             "type": "array",
             "items": {
@@ -8680,17 +8686,6 @@
           },
           "computed_at_ms": {
             "$ref": "#/components/schemas/Timestamp"
-          },
-          "correlation": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Correlation",
-                "description": "Absent for Bitcoin."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "curve": {
             "type": "array",

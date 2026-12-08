@@ -804,7 +804,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One tracked market's seasonality, volatility, correlation and range. */
+        /** One tracked market's seasonality, volatility and range. */
         get: operations["seasonality"];
         put?: never;
         post?: never;
@@ -1531,18 +1531,6 @@ export interface components {
             /** @description The source's page. Only `https` links are sent; the API drops any other. */
             url?: string | null;
         };
-        /** @description Correlation of daily returns with Bitcoin's. */
-        Correlation: {
-            /**
-             * Format: double
-             * @description How much the market moved per unit of Bitcoin's move over 90 days.
-             */
-            beta_90d: number;
-            /** Format: double */
-            d30: number;
-            /** Format: double */
-            d90: number;
-        };
         /**
          * @description The futures markets whose positioning Dexera follows. Each is read from one report
          *     family and may stand for one of Dexera's perpetuals.
@@ -1791,7 +1779,6 @@ export interface components {
              * @description 0 to `max_confidence`.
              */
             confidence: number;
-            correlation?: components["schemas"]["Correlation"] | null;
             factors: components["schemas"]["OutlookFactor"][];
             instrument: components["schemas"]["InstrumentId"];
             /** @description Which way the factors lean together; unclear when they do not. */
@@ -1828,7 +1815,6 @@ export interface components {
             /** @description The weeks just ahead, in past years. */
             ahead: components["schemas"]["SeasonalWindow"];
             computed_at_ms: components["schemas"]["Timestamp"];
-            correlation?: components["schemas"]["Correlation"] | null;
             /** @description The average year, one point a week, from past years only. */
             curve: components["schemas"]["CurvePoint"][];
             /** @description The first daily candle read. */
@@ -6214,7 +6200,10 @@ export interface operations {
     };
     positioning: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Read the weeks released by then, as they stood; later than now reads now. */
+                as_of_ms?: components["schemas"]["Timestamp"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6228,6 +6217,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositioningOverview"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Missing, unknown or expired session */
@@ -6261,7 +6259,10 @@ export interface operations {
     };
     positioning_history: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Read the weeks released by then, as they stood; later than now reads now. */
+                as_of_ms?: components["schemas"]["Timestamp"];
+            };
             header?: never;
             path: {
                 /** @description The futures market */
@@ -6278,6 +6279,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositioningHistory"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Missing, unknown or expired session */

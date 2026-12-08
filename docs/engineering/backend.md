@@ -207,7 +207,7 @@ Market context ([ADR 0020](../decisions/0020-market-context-sources.md)) takes m
 per-minute market cron (`intelligence::slots`): minute 3 reads the CFTC's financial positioning
 report, minute 33 its commodities report (`positioning::ingest`, at most one fetch and two
 statements, nothing when no report is due), and minutes 13, 23, 43 and 53 compute the next tracked
-market's statistics from three candle reads (`stats::ingest`). Every source keeps its state in
+market's statistics from two candle reads (`stats::ingest`). Every source keeps its state in
 `intel_sources`. The calendar (`intelligence::calendar`) and the outlook (`intelligence::outlook`)
 are computed on read. Trigger a slot locally with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33 or 13>"`.

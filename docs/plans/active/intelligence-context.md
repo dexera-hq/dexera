@@ -53,7 +53,7 @@ outlook in trading.
   and 53 statistics. Each runs alone in its invocation.
 - Positioning stores raw weekly figures and computes nets, percentiles and crowding on read.
 - At most 1,500 positioning rows a family a day, enough for a first fill in one day.
-- Statistics one market a run: three candle requests fit an invocation, 73 markets do not.
+- Statistics one market a run: two candle requests fit an invocation, 73 markets do not.
 - The calendar lives in code until 2027-12-01. ECB and BoJ dates are excluded (their terms ask for
   attribution).
 - Explained rules for the outlook, contrarian on crowding, capped at 60.

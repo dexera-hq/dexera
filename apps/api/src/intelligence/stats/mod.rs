@@ -1,6 +1,6 @@
 //! Market statistics Dexera computes from its own candles: seasonality (returns by calendar
 //! month, weekday and UTC hour, the average path of a year and where this year is on it),
-//! realized volatility against its own year, correlation with Bitcoin and the year's range
+//! realized volatility against its own year and the year's range
 //! ([ADR 0020]).
 //!
 //! A source of kind `candles`: one market a run, on the market cron's statistics slots, each run
@@ -131,15 +131,6 @@ pub struct Volatility {
     pub regime: VolRegime,
 }
 
-/// Correlation of daily returns with Bitcoin's.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct Correlation {
-    pub d30: f64,
-    pub d90: f64,
-    /// How much the market moved per unit of Bitcoin's move over 90 days.
-    pub beta_90d: f64,
-}
-
 /// The last year's high and low, and how far the price is from each.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct PriceRange {
@@ -180,9 +171,6 @@ pub struct MarketStats {
     pub ahead: SeasonalWindow,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volatility: Option<Volatility>,
-    /// Absent for Bitcoin.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub correlation: Option<Correlation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<PriceRange>,
 }
@@ -239,7 +227,7 @@ impl StatsServices {
     }
 }
 
-/// One tracked market's seasonality, volatility, correlation and range.
+/// One tracked market's seasonality, volatility and range.
 #[utoipa::path(
     get,
     path = "/v1/intelligence/seasonality/{instrument}",

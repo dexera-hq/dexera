@@ -258,6 +258,41 @@ async fn positioning_routes_place_each_market_and_say_when_it_is_stale() {
     let (status, _) = get(&app, "/v1/intelligence/positioning/dogecoin").await;
     assert_eq!(status, 404);
 
+    // As of three weeks ago: the reports released by then, as they stood.
+    let latest = bitcoin["report_date_ms"].as_i64().unwrap();
+    let as_of = app.clock.now().unix_ms() - 21 * 24 * 60 * 60 * 1000;
+    let (status, earlier) = get(
+        &app,
+        &format!("/v1/intelligence/positioning?as_of_ms={as_of}"),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let earlier_date = earlier["markets"][0]["report_date_ms"].as_i64().unwrap();
+    assert!(
+        earlier_date < latest && earlier_date <= as_of,
+        "{earlier_date} {latest}"
+    );
+    assert_eq!(earlier["markets"][0]["stale"], false);
+    let (status, history) = get(
+        &app,
+        &format!("/v1/intelligence/positioning/bitcoin?as_of_ms={as_of}"),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(history["summary"]["report_date_ms"], earlier_date);
+    let last = history["weeks"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["report_date_ms"], earlier_date);
+    // Later than now reads now; a malformed moment is refused.
+    let future = app.clock.now().unix_ms() + 1_000_000;
+    let (_, now_read) = get(
+        &app,
+        &format!("/v1/intelligence/positioning?as_of_ms={future}"),
+    )
+    .await;
+    assert_eq!(now_read["markets"][0]["report_date_ms"], latest);
+    let (status, _) = get(&app, "/v1/intelligence/positioning?as_of_ms=soon").await;
+    assert_eq!(status, 400);
+
     // Three weeks without a report, as when the source is down: what is shown is stale.
     app.clock.advance(Duration::from_secs(21 * 24 * 60 * 60));
     let (_, overview) = get(&app, "/v1/intelligence/positioning").await;
@@ -327,11 +362,7 @@ async fn statistics_are_computed_a_market_a_run_and_survive_an_outage() {
     assert_eq!(second.instrument.as_ref(), Some(&eth));
     let stored = app.stats.get(&eth).unwrap();
     assert!(stored.is_whole());
-    assert!(
-        stored.correlation.is_some(),
-        "Ether is read against Bitcoin"
-    );
-    assert!(app.stats.get(&btc).unwrap().correlation.is_none());
+    assert!(app.stats.get(&btc).unwrap().is_whole());
 
     // The provider is down: the next market keeps nothing new, the run is recorded and the
     // cursor moves on, and what was computed before stays.

@@ -10,6 +10,8 @@ export const runtime = "nodejs";
 /** Every followed futures market's latest week of positioning. */
 export const GET = apiRoute({ event: "context_unavailable", domain: "news" }, async (request) =>
   withSession(async (token) =>
-    resultResponse(await getPositioning(await apiTransport(), token, { signal: request.signal })),
+    resultResponse(
+      await getPositioning(await apiTransport(), token, {}, { signal: request.signal }),
+    ),
   ),
 );

@@ -21,11 +21,14 @@ use std::{
 
 use axum::{
     Json,
-    extract::{Path, State, rejection::PathRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{PathRejection, QueryRejection},
+    },
     http::HeaderMap,
 };
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use self::store::PositioningStore;
 use crate::{
@@ -458,18 +461,37 @@ impl PositioningServices {
         Ok(rows)
     }
 
-    /// The summary of every market with a stored week.
-    pub async fn overview(&self, now: Timestamp) -> Result<PositioningOverview, ApiError> {
+    /// A market's weeks released by `as_of`, oldest first.
+    pub async fn market_rows(
+        &self,
+        market: CotMarket,
+        now: Timestamp,
+        as_of: Timestamp,
+    ) -> Result<Vec<ReportRow>, ApiError> {
+        Ok(self
+            .rows(now)
+            .await?
+            .into_iter()
+            .filter(|row| row.market == market && released_at(row.report_date) <= as_of)
+            .collect())
+    }
+
+    /// The summary of every market with a week released by `as_of`, as it stood then.
+    pub async fn overview(
+        &self,
+        now: Timestamp,
+        as_of: Timestamp,
+    ) -> Result<PositioningOverview, ApiError> {
         let rows = self.rows(now).await?;
         let markets = CotMarket::ALL
             .iter()
             .filter_map(|market| {
                 let own: Vec<ReportRow> = rows
                     .iter()
-                    .filter(|row| row.market == *market)
+                    .filter(|row| row.market == *market && released_at(row.report_date) <= as_of)
                     .cloned()
                     .collect();
-                summarize(&own, now)
+                summarize(&own, as_of)
             })
             .collect();
         Ok(PositioningOverview {
@@ -479,14 +501,39 @@ impl PositioningServices {
     }
 }
 
+/// When positioning is read as of: a moment in the past, or now when absent.
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct PositioningQuery {
+    /// Read the weeks released by then, as they stood; later than now reads now.
+    as_of_ms: Option<Timestamp>,
+}
+
+impl PositioningQuery {
+    fn as_of(
+        query: Result<Query<Self>, QueryRejection>,
+        now: Timestamp,
+    ) -> Result<Timestamp, ApiError> {
+        let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
+        match query.as_of_ms {
+            Some(at) if at.unix_ms() < 0 => Err(ApiError::InvalidRequest),
+            Some(at) => Ok(at.min(now)),
+            None => Ok(now),
+        }
+    }
+}
+
 /// The latest week of every followed market, with how unusual the speculators' net is.
 #[utoipa::path(
     get,
     path = "/v1/intelligence/positioning",
     tag = "intelligence",
     security(("session" = [])),
+    params(PositioningQuery),
     responses(
         (status = 200, description = "Every followed market's latest week", body = PositioningOverview),
+        (status = 400, description = "Malformed query", body = ErrorResponse),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
         (status = 503, description = "Positioning is not configured or cannot be read", body = ErrorResponse)
     )
@@ -494,11 +541,14 @@ impl PositioningServices {
 pub async fn positioning(
     State(state): State<AppState>,
     headers: HeaderMap,
+    query: Result<Query<PositioningQuery>, QueryRejection>,
 ) -> Result<Json<PositioningOverview>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let services = state.intelligence()?;
+    let now = services.clock.now();
+    let as_of = PositioningQuery::as_of(query, now)?;
     let positioning = services.positioning()?;
-    Ok(Json(positioning.overview(services.clock.now()).await?))
+    Ok(Json(positioning.overview(now, as_of).await?))
 }
 
 /// One market's stored weeks, every group, oldest first.
@@ -507,9 +557,10 @@ pub async fn positioning(
     path = "/v1/intelligence/positioning/{market}",
     tag = "intelligence",
     security(("session" = [])),
-    params(("market" = CotMarket, Path, description = "The futures market")),
+    params(("market" = CotMarket, Path, description = "The futures market"), PositioningQuery),
     responses(
         (status = 200, description = "The market's weeks", body = PositioningHistory),
+        (status = 400, description = "Malformed query", body = ErrorResponse),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
         (status = 404, description = "No such market, or nothing stored for it", body = ErrorResponse),
         (status = 503, description = "Positioning is not configured or cannot be read", body = ErrorResponse)
@@ -519,20 +570,17 @@ pub async fn positioning_history(
     State(state): State<AppState>,
     headers: HeaderMap,
     market: Result<Path<String>, PathRejection>,
+    query: Result<Query<PositioningQuery>, QueryRejection>,
 ) -> Result<Json<PositioningHistory>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Path(market) = market.map_err(|_| ApiError::UnknownMarket)?;
     let market = CotMarket::parse(&market).ok_or(ApiError::UnknownMarket)?;
     let services = state.intelligence()?;
-    let positioning = services.positioning()?;
     let now = services.clock.now();
-    let rows: Vec<ReportRow> = positioning
-        .rows(now)
-        .await?
-        .into_iter()
-        .filter(|row| row.market == market)
-        .collect();
-    let summary = summarize(&rows, now).ok_or(ApiError::UnknownMarket)?;
+    let as_of = PositioningQuery::as_of(query, now)?;
+    let positioning = services.positioning()?;
+    let rows = positioning.market_rows(market, now, as_of).await?;
+    let summary = summarize(&rows, as_of).ok_or(ApiError::UnknownMarket)?;
     Ok(Json(PositioningHistory {
         summary,
         groups: market.family().groups().to_vec(),
