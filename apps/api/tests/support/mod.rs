@@ -23,6 +23,7 @@ use dexera_api::{
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
+    intelligence::{IntelligenceServices, store::MemoryNewsStore},
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
@@ -311,6 +312,7 @@ pub struct TestApp {
     pub venue: Arc<MockVenue>,
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
+    pub news: Arc<MemoryNewsStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -359,6 +361,7 @@ impl TestApp {
         let watchlists = Arc::new(MemoryWatchlistStore::default());
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
+        let news = Arc::new(MemoryNewsStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -410,7 +413,8 @@ impl TestApp {
             store: watchlists.clone(),
             timer: timer.clone(),
         })
-        .with_wallets(services.clone());
+        .with_wallets(services.clone())
+        .with_intelligence(IntelligenceServices::new(news.clone(), clock.clone()));
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
@@ -430,6 +434,7 @@ impl TestApp {
             venue,
             wallets,
             watchlists,
+            news,
             mailer,
             clock,
         }

@@ -7,6 +7,7 @@
     "DEXERA_ENVIRONMENT": "local",
     "EMAIL_DELIVERY": "log",
     "MARKET_DATA": "hyperliquid",
+    "NEWS": "investinglive",
     "PORTFOLIO_DATA": "mock"
   },
   "market_database_binding": "MARKET_DB",
@@ -25,6 +26,7 @@
     "PORTFOLIO_DATA",
     "ASSISTANT",
     "CHAT_SIMULATION",
-    "SITE_ORIGIN"
+    "SITE_ORIGIN",
+    "NEWS"
   ]
 }

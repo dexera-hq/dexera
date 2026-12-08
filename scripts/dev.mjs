@@ -67,13 +67,14 @@ const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, "
 // The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to
 // api.log instead of being emailed, market data comes from Hyperliquid's public API, the
 // assistant and the portfolio from the mock providers, and simulated people chat in simulated
-// public rooms. DEXERA_MARKET_DATA=mock uses the deterministic offline market mock instead, as
-// the browser tests do. A developer can override any setting, for example to send through
-// Resend, in the ignored apps/api/.dev.vars.
+// public rooms. News comes from investingLive's feed. DEXERA_MARKET_DATA=mock and DEXERA_NEWS=mock
+// use the deterministic offline mocks instead, as the browser tests do. A developer can override
+// any setting, for example to send through Resend, in the ignored apps/api/.dev.vars.
 const apiSettings = {
   ...API_SETTINGS.local,
   SITE_ORIGIN: `http://127.0.0.1:${ports.web}`,
   ...(process.env.DEXERA_MARKET_DATA ? { MARKET_DATA: process.env.DEXERA_MARKET_DATA } : {}),
+  ...(process.env.DEXERA_NEWS ? { NEWS: process.env.DEXERA_NEWS } : {}),
 };
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(

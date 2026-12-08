@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-07
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -545,6 +545,10 @@ Motion was additionally checked on the local implementation through frame sample
   of a toggle's `aria-pressed`, which also keeps its tooltip away while the panel is open, with
   the pressed tint meanwhile. A tip's shortcut hint reads `--text-muted`: upstream mixed it for Arc's
   inverted bubble, which on the app's dark tooltip left it about 2.4:1.
+- `tabs`: the panel's height morph animates a plain number and writes the height itself. Upstream
+  animated the panel node, which left `height` among its `motion.div`'s values, so any later
+  render of a panel whose content changed height (the Intelligence Markets cards, after a filter)
+  wrote the stale height back and clipped the panel.
 - `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
   `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
@@ -813,6 +817,31 @@ colored by how serious the stop is), the commit panel (what a change means, then
 for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
 `switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
 delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.
+
+## Intelligence (2026-12-07)
+
+Nothing was installed. The page reuses Arc's `tabs`, `calendar`, `popover`, `tooltip`, `button`,
+`alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`, `market-logo` and
+`icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, `ArrowLeft01Icon`,
+`ArrowRight01Icon`, `ArrowDown01Icon`, `Calendar03Icon`, `Cancel01Icon`, `Tick02Icon`,
+`TextAlignJustifyLeftIcon`, `Menu01Icon`, arrows,
+`HelpCircleIcon` and `ChartCandlestickIcon`. Dexera's own pieces, on Arc's tokens in CSS modules:
+the day control (`day-picker.tsx`: previous and next day arrows with Arc `tooltip`s around a
+button naming the day, which opens Arc's `calendar` in a `popover` with three jump pills above it,
+and a Back to today button off today), the topic and market menus and the
+two-icon row toggle (`filters.tsx`): each menu is a pill naming the choice with a cross to clear
+it, opening an Arc `popover` that lists the day's values busiest first with a checkbox (any number
+may be picked, and "All" clears), a share bar, a count and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
+options only) cannot show. Arc's segmented control takes text labels only, hence the toggle. The others are the feed rows,
+the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`, where a
+market card lifts on hover with `--shadow-raised`, shows an arrow, and reads out the hour under the
+pointer, none of it moving under reduced motion). The cards render through `virtual-grid.tsx`, which
+draws only the rows near the viewport (73 cards, about 20 drawn). A Markets menu of its own
+narrows them and an Arc `switch` hides quiet markets. Topics (`topics.tsx`) is four stat tiles and
+a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), the hour totals under
+it and a line at now. Nine topics are too many for categorical hues, so color carries magnitude
+only and the names label the rows.
+Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
 
 ## Market statistics (2026-12-07)
 

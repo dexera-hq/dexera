@@ -6,7 +6,10 @@
 
 use serde_json::{Value, json};
 
-use crate::{alerts, chat, market::hyperliquid::sync, moderation, sql, sse, wallets, watchlists};
+use crate::{
+    alerts, chat, intelligence, market::hyperliquid::sync, moderation, sql, sse, wallets,
+    watchlists,
+};
 
 /// D1 queries one invocation may make; the rest fail. A batch counts as one.
 pub const QUERIES_PER_INVOCATION: u32 = 50;
@@ -40,12 +43,20 @@ pub fn manifest() -> Value {
             "shortest_blind_seconds": watchlists::SHORTEST_BLIND_STREAM.as_secs(),
         },
         "ingester": { "due_per_interval": sync::DUE_PER_INTERVAL },
+        "news": {
+            "articles_per_day": intelligence::ingest::MAX_ARTICLES_PER_DAY,
+            "rows_per_article": intelligence::ingest::rows_per_article(),
+            "page": intelligence::MAX_PAGE,
+            "overview_rows": intelligence::store::MAX_OVERVIEW_ROWS,
+            "overview_ttl_seconds": intelligence::OVERVIEW_TTL.as_secs(),
+        },
         "statements": sql::REPEATED
             .iter()
             .chain(&moderation::sql::EXPORTED)
             .chain(&moderation::report_sql::EXPORTED)
             .chain(&moderation::block_sql::EXPORTED)
             .chain(&wallets::sql::EXPORTED)
+            .chain(&intelligence::sql::EXPORTED)
             .map(|(name, statement)| ((*name).to_owned(), json!(statement)))
             .collect::<serde_json::Map<_, _>>(),
     })

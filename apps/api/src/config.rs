@@ -6,7 +6,9 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::{market::history::HistoryMode, wallets::ownership::SiteOrigin};
+use crate::{
+    intelligence::NewsSourceId, market::history::HistoryMode, wallets::ownership::SiteOrigin,
+};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -24,6 +26,7 @@ pub enum Setting {
     Assistant,
     ChatSimulation,
     SiteOrigin,
+    News,
 }
 
 impl Setting {
@@ -43,6 +46,7 @@ impl Setting {
             Self::Assistant => "ASSISTANT",
             Self::ChatSimulation => "CHAT_SIMULATION",
             Self::SiteOrigin => "SITE_ORIGIN",
+            Self::News => "NEWS",
         }
     }
 
@@ -65,15 +69,17 @@ pub const PICTURES_BINDING: &str = "PICTURES";
 pub const LOCAL_ENVIRONMENT: &str = "local";
 
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
-/// Codes go to the log, market data comes from Hyperliquid, the assistant and the portfolio
-/// from the mock providers, and simulated people chat in simulated rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 6] = [
+/// Codes go to the log, market data comes from Hyperliquid and news from investingLive, the
+/// assistant and the portfolio from the mock providers, and simulated people chat in simulated
+/// rooms.
+pub const LOCAL_SETTINGS: [(Setting, &str); 7] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, MarketProvider::HYPERLIQUID),
     (Setting::PortfolioData, Provider::MOCK),
     (Setting::Assistant, Provider::MOCK),
     (Setting::ChatSimulation, Provider::MOCK),
+    (Setting::News, NewsProvider::INVESTINGLIVE),
 ];
 
 /// Resend API keys start with this.
@@ -205,6 +211,37 @@ impl MarketProvider {
             Some(_) => Err(ConfigError::OneOf(
                 setting,
                 &[Self::HYPERLIQUID, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
+/// Which news source the ingester reads (`NEWS`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewsProvider {
+    /// investingLive's public feed (`crate::intelligence::source::INVESTINGLIVE`). Accepted in
+    /// every environment.
+    Investinglive,
+    /// Made-up stories from `crate::mock::news`. Accepted only in the local environment.
+    Mock,
+}
+
+impl NewsProvider {
+    pub const INVESTINGLIVE: &str = NewsSourceId::Investinglive.as_str();
+
+    /// Reads `NEWS`. Unset means no news: the routes answer 503 and the cron reads nothing.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::News;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::INVESTINGLIVE) => Ok(Some(Self::Investinglive)),
+            Some(Provider::MOCK) if is_local(&read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::INVESTINGLIVE, Provider::MOCK, "unset"],
             )),
         }
     }
@@ -407,6 +444,27 @@ mod tests {
     }
 
     const SECRET: (Setting, &str) = (Setting::AuthSecret, "s-s-s-s-s-s-s-s-s-s-s-s-s-s-s-s-s");
+
+    #[test]
+    fn news_is_investinglive_anywhere_and_the_mock_only_locally() {
+        let read = |settings: &[(Setting, &str)]| NewsProvider::from_settings(reader(settings));
+        assert_eq!(read(&[]).unwrap(), None);
+        assert_eq!(read(&[(Setting::News, "")]).unwrap(), None);
+        assert_eq!(
+            read(&[(Setting::News, NewsProvider::INVESTINGLIVE)]).unwrap(),
+            Some(NewsProvider::Investinglive)
+        );
+        assert_eq!(
+            read(&[
+                (Setting::News, Provider::MOCK),
+                (Setting::Environment, "local")
+            ])
+            .unwrap(),
+            Some(NewsProvider::Mock)
+        );
+        assert!(read(&[(Setting::News, Provider::MOCK)]).is_err());
+        assert!(read(&[(Setting::News, "rss")]).is_err());
+    }
 
     #[test]
     fn secrets_must_be_present_and_long_enough() {

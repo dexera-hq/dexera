@@ -278,11 +278,15 @@ export function TabsContent({
     };
     if (from !== null && Math.abs(from - to) > 1 && !reduced) {
       if (to > from) node.style.overflow = "clip";
-      controls = animate(
-        node,
-        { height: [from, to] },
-        { ...motionTokens.spring.smooth, onComplete: release },
-      );
+      // A plain number drives the height: animating the node would leave `height` among the
+      // motion.div's values, and every later render would write that stale height back.
+      controls = animate(from, to, {
+        ...motionTokens.spring.smooth,
+        onUpdate: (height) => {
+          node.style.height = `${height}px`;
+        },
+        onComplete: release,
+      });
     }
     panelHeightRef.current = controls && from !== null ? from : to;
     const observer = new ResizeObserver(() => {

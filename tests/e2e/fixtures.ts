@@ -7,6 +7,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { portsFor } from "../../scripts/runtime.mjs";
 
 export { expect };
 
@@ -52,6 +53,8 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/moderation/")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
+            // A new filter or window cancels the news it was loading.
+            (request.method() === "GET" && url.pathname.startsWith("/api/intelligence/")) ||
             // Every dashboard page streams alerts, and leaving the page ends the stream.
             url.pathname === "/api/alerts/stream");
         if (cancelled) return;
@@ -202,3 +205,14 @@ export async function watchShift(page: Page) {
 
 export const shiftSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __shift: { shift: number } }).__shift.shift);
+
+/** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */
+export async function ingestNews() {
+  const { api } = portsFor(resolve(import.meta.dirname, "../.."));
+  for (let run = 0; run < 3; run += 1) {
+    const response = await fetch(
+      `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`,
+    );
+    expect(response.ok).toBe(true);
+  }
+}
