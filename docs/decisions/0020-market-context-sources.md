@@ -61,7 +61,10 @@ Reads compute the rest from the stored weeks: nets, weekly changes, the speculat
 its last 156 weeks (percentile and z-score), crowding (from the 90th percentile crowded, from the
 65th leaning), how many weeks it has moved one way, and staleness after 14 days. A run reads only
 when a report is due (Friday 19:30 UTC onward for the Tuesday before), asks for the weeks after the
-latest stored, oldest first, at most 100 rows, and writes them with the state in one batch. Every
+latest stored, oldest first, at most 100 rows, and writes them with the state in one batch. A
+report dated any day of the expected week counts, since a holiday can move it off Tuesday. When
+only that report is missing six hours after it was due, it is late, and a run asks for it every
+six hours rather than every hour. Every
 field is checked as read: an unknown market, a date that is not a report day, or a figure out of
 range is counted and skipped. `POSITIONING` (`cftc`, `mock` locally, or unset) selects the source.
 `mock::positioning` answers the same queries offline with made-up weeks.
@@ -69,7 +72,7 @@ range is counted and skipped. `POSITIONING` (`cftc`, `mock` locally, or unset) s
 **Statistics** (`intelligence::stats`, kind `candles`, model `stats-1`). One tracked market a run,
 in turn, from the configured market data provider (so the mock computes them too): up to 1,500
 daily candles and 2,000 hourly. It computes returns by calendar month and
-weekday (average, median, share of up years), by UTC hour, the typical path of a year and this
+weekday (average, median, share and exact count of up periods), by UTC hour, the typical path of a year and this
 year's, the next four weeks in past years, 7, 30 and 90 day realized volatility and the 30 day
 one's percentile in its year (`VolRegime`: compressed under the 20th, elevated from the 80th,
 extreme from the 95th) and the year's range. One row per
@@ -78,13 +81,16 @@ last statistics and the next run moves on. Statistics older than three days are 
 
 **Calendar** (`intelligence::calendar`, kind `schedule`). No request and no storage. Fed rate
 decisions, US CPI and jobs releases are kept in code from their published schedules through
-November 2027 (`PUBLISHED_UNTIL`), weekly positioning releases from the CFTC's schedule and
-computed after it (marked expected), and monthly crypto options and futures expiries computed from
+November 2027 (`PUBLISHED_UNTIL`, which every published date stays before), weekly positioning
+releases from the CFTC's schedule and computed after it (marked expected, and moved to the Monday
+after a Friday federal holiday), and monthly crypto options and futures expiries computed from
 their rules. Each event has an importance, notes (with projections, quarterly, moved for a
-holiday) and the markets it usually moves. A read covers at most 92 days.
+holiday) and the markets it usually moves. A rate decision is expected until the meeting before it
+has taken place. A read covers at most 92 days.
 
 **Outlook** (`intelligence::outlook`, model `context-1`). The market-impact model's second stage:
-for each tracked market it puts the last day's news impact beside positioning, the season ahead,
+for each tracked market it puts the last day's news impact beside positioning, the current month's
+season and the weeks ahead,
 volatility and events in the next 72 hours. Each rule is a factor with a direction, a strength
 and a typed reason the page words (crowded long, seasonally weak, volatility compressed and so on).
 Crowding reads contrarian. Confidence is capped at 60. It is labelled as Dexera's reading and
@@ -103,7 +109,7 @@ both taking `as_of_ms` to read the weeks released by a past day as they stood th
 `GET /v1/intelligence/seasonality/{instrument}` (404 `unknown_market` when not computed yet),
 `GET /v1/intelligence/calendar?start_ms&end_ms` and `GET /v1/intelligence/outlook`. Positioning
 and statistics are the same for everyone, so each isolate keeps them 10 minutes, and the outlook
-five. A 503 is `unavailable`.
+five, or 30 seconds when a source was missing from it. A 503 is `unavailable`.
 
 **Retention.** The daily cron deletes positioning weeks older than 160 weeks. Statistics replace
 themselves and the calendar stores nothing.

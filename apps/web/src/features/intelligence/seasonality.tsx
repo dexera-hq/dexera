@@ -38,6 +38,16 @@ function seasonOf(day: Date) {
   };
 }
 
+/** The last day a past week's year figure runs through: the end of its week, of the year, or
+ *  the day the statistics were computed, whichever comes first. */
+function throughDay(season: ReturnType<typeof seasonOf>, computedAt: number) {
+  const weekEnd = new Date(season.year, 0, 1 + season.week * 7 + 6);
+  const yearEnd = new Date(season.year, 11, 31);
+  const at = new Date(computedAt);
+  const computed = new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
+  return new Date(Math.min(weekEnd.getTime(), yearEnd.getTime(), computed.getTime()));
+}
+
 /** Seasonality: how one market has done in the month, on the weekday and at the hours of the day
  *  shown, its typical year against this one, and its volatility and range now. */
 export function SeasonalityPanel({
@@ -94,12 +104,15 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
   const monthName = MONTH_NAMES[season.month]!;
   const weekdayName = WEEKDAY_NAMES[season.weekday]!;
   const typical = typicalAt(stats, season.week);
+  // The weeks count UTC days from 1 January, and the day picked is read as a date in that
+  // calendar too (`seasonOf`), so both years are UTC calendar years.
   const sameYear = new Date(stats.computed_at_ms).getUTCFullYear() === season.year;
   const yearSoFar = isToday
     ? stats.year_to_date_pct
     : sameYear
       ? stats.this_year[season.week]
       : undefined;
+  const through = throughDay(season, stats.computed_at_ms);
   const symbol = symbolOf(stats.instrument);
   return (
     <div className={styles.seasons}>
@@ -116,7 +129,7 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
             value={stats.ahead.years ? signedPct(stats.ahead.mean_pct) : "Not enough years"}
             note={
               stats.ahead.years
-                ? yearsUp({ hit_rate: stats.ahead.hit_rate, samples: stats.ahead.years })
+                ? yearsUp({ ups: stats.ahead.ups, samples: stats.ahead.years })
                 : "Needs a past year"
             }
             direction={stats.ahead.years ? signOf(stats.ahead.mean_pct) : undefined}
@@ -129,7 +142,7 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
           direction={weekday.samples ? signOf(weekday.mean_pct) : undefined}
         />
         <Figure
-          label={isToday ? "This year" : `Year to ${dayAndMonth.format(day)}`}
+          label={isToday ? "This year" : `Year to ${dayAndMonth.format(through)}`}
           value={yearSoFar == null ? "No price yet" : signedPct(yearSoFar)}
           note={typical === undefined ? "No typical year yet" : `Typical ${signedPct(typical)}`}
           direction={signOf(yearSoFar)}
@@ -225,7 +238,7 @@ function Figure({
   );
 }
 
-type Period = { mean_pct: number; median_pct: number; hit_rate: number; samples: number };
+type Period = { mean_pct: number; median_pct: number; ups: number; samples: number };
 
 function periodText(name: string, stat: Period, unit = "years", digits = 1) {
   if (!stat.samples) return `${name}: not enough history`;

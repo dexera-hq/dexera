@@ -3,7 +3,7 @@
 //!
 //! A run reads the family's state (one row). When the latest report that should be out is
 //! already stored, it stops there: no request and no write, which is every run but one or two a
-//! week. Otherwise it asks for the weeks after the latest stored (or `KEPT_WEEKS` back on a first
+//! week. A report later than `LATE_AFTER` is asked for every `LATE_RETRY` instead. Otherwise it asks for the weeks after the latest stored (or `KEPT_WEEKS` back on a first
 //! run), at most `report::ROWS_PER_RUN` and the day's room under `MAX_ROWS_PER_DAY`, and writes
 //! them with the state in one batch. A full page may end mid-week, so its last week is read again
 //! next run. A run therefore makes at most one fetch and two statements.
@@ -11,18 +11,20 @@
 use std::time::Duration;
 
 use super::{
-    CotMarket, KEPT_WEEKS, MAX_ROWS_PER_DAY, expected_report,
+    CotMarket, KEPT_WEEKS, LATE_AFTER, LATE_RETRY, MAX_ROWS_PER_DAY, due_at, expected_report,
     report::{self, ROWS_PER_RUN, ReportSource},
     store::PositioningStore,
 };
 use crate::{
-    clock::Timestamp,
+    clock::{DAY, Timestamp},
     intelligence::{
         SourceStatus,
         fetch::{ACCEPT_JSON, FetchRequest, Fetched, SourceTransport, Validators},
         source::SourceState,
     },
 };
+
+const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// Rows a family writes in a day at most: its capped weeks and a state row a run.
 pub const fn rows_per_day(runs_per_day: usize) -> usize {
@@ -60,7 +62,19 @@ pub async fn run(
     let complete = previous
         .as_ref()
         .is_some_and(|state| state.status.is_healthy());
-    if complete && latest.is_some_and(|latest| latest >= expected_report(now)) {
+    let expected = expected_report(now);
+    // A report dated anywhere in the expected week is current: a holiday can move it off Tuesday.
+    if complete && latest.is_some_and(|latest| latest >= expected - DAY) {
+        return report;
+    }
+    // Only the expected report is missing, well after it was due: it is late, so it is asked for
+    // every `LATE_RETRY` rather than every run until it comes.
+    let late_since = due_at(expected) + LATE_AFTER;
+    let checked = previous.as_ref().and_then(|state| state.checked_at);
+    if complete
+        && latest.is_some_and(|latest| latest >= expected - WEEK - DAY)
+        && checked.is_some_and(|checked| checked >= late_since && now < checked + LATE_RETRY)
+    {
         return report;
     }
     let mut state = SourceState::starting(previous, id, now);

@@ -7,7 +7,7 @@ import { withSession } from "@/lib/server/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** One tracked market's seasonality, volatility, correlation and range. */
+/** One tracked market's seasonality, volatility and range. */
 export const GET = apiRoute<{ params: Promise<{ instrument: string }> }>(
   { event: "context_unavailable", domain: "news" },
   async (request, { params }) => {

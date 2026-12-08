@@ -7708,7 +7708,7 @@ return errors === 0;
 }
 
 export const validateHourStat = validate107;
-const schema196 = {"type":"object","description":"One UTC hour of the day, from hourly candles.","required":["mean_pct","hit_rate","mean_abs_pct","samples"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_abs_pct":{"type":"number","format":"double","description":"The average size of the hour's move, either way."},"mean_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0}}};
+const schema196 = {"type":"object","description":"One UTC hour of the day, from hourly candles.","required":["mean_pct","hit_rate","ups","mean_abs_pct","samples"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_abs_pct":{"type":"number","format":"double","description":"The average size of the hour's move, either way."},"mean_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The hours that closed higher, exactly.","minimum":0}}};
 
 function validate107(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7716,7 +7716,7 @@ let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((((data.mean_pct === undefined) && (missing0 = "mean_pct")) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.mean_abs_pct === undefined) && (missing0 = "mean_abs_pct"))) || ((data.samples === undefined) && (missing0 = "samples"))){
+if((((((data.mean_pct === undefined) && (missing0 = "mean_pct")) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.ups === undefined) && (missing0 = "ups"))) || ((data.mean_abs_pct === undefined) && (missing0 = "mean_abs_pct"))) || ((data.samples === undefined) && (missing0 = "samples"))){
 validate107.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
@@ -7797,6 +7797,28 @@ var valid0 = _errs7 === errors;
 }
 else {
 var valid0 = true;
+}
+if(valid0){
+if(data.ups !== undefined){
+let data4 = data.ups;
+const _errs9 = errors;
+if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
+validate107.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs9){
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 < 0 || isNaN(data4)){
+validate107.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid0 = _errs9 === errors;
+}
+else {
+var valid0 = true;
+}
 }
 }
 }
@@ -9463,8 +9485,8 @@ validate137.errors = vErrors;
 return errors === 0;
 }
 
-const schema239 = {"type":"object","description":"This month and the weeks ahead in past years.","required":["month","month_mean_pct","month_median_pct","month_hit_rate","month_samples","ahead","years","computed_at_ms","stale"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow"},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"month":{"type":"integer","format":"int32","description":"1 to 12, the month it was computed in.","minimum":0},"month_hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"month_mean_pct":{"type":"number","format":"double"},"month_median_pct":{"type":"number","format":"double"},"month_samples":{"type":"integer","format":"int32","minimum":0},"month_to_date_pct":{"type":["number","null"],"format":"double"},"stale":{"type":"boolean"},"years":{"type":"integer","format":"int32","minimum":0}}};
-const schema240 = {"type":"object","description":"How the weeks ahead went in past years.","required":["weeks","mean_pct","hit_rate","years"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"weeks":{"type":"integer","format":"int32","minimum":0},"years":{"type":"integer","format":"int32","minimum":0}}};
+const schema239 = {"type":"object","description":"This month and the weeks ahead in past years.","required":["month","month_mean_pct","month_median_pct","month_hit_rate","month_samples","ahead","years","computed_at_ms","stale"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow"},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"month":{"type":"integer","format":"int32","description":"1 to 12, the current month (UTC).","minimum":0},"month_hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"month_mean_pct":{"type":"number","format":"double"},"month_median_pct":{"type":"number","format":"double"},"month_samples":{"type":"integer","format":"int32","minimum":0},"month_to_date_pct":{"type":["number","null"],"format":"double","description":"Absent when the statistics were computed in an earlier month."},"stale":{"type":"boolean"},"years":{"type":"integer","format":"int32","minimum":0}}};
+const schema240 = {"type":"object","description":"How the weeks ahead went in past years.","required":["weeks","mean_pct","hit_rate","ups","years"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"ups":{"type":"integer","format":"int32","description":"The years the window closed higher, exactly.","minimum":0},"weeks":{"type":"integer","format":"int32","minimum":0},"years":{"type":"integer","format":"int32","minimum":0}}};
 
 function validate139(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9484,7 +9506,7 @@ const _errs2 = errors;
 if(errors === _errs2){
 if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 let missing1;
-if(((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.years === undefined) && (missing1 = "years"))){
+if((((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.ups === undefined) && (missing1 = "ups"))) || ((data0.years === undefined) && (missing1 = "years"))){
 validate139.errors = [{instancePath:instancePath+"/ahead",schemaPath:"#/$defs/SeasonalWindow/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
 return false;
 }
@@ -9531,17 +9553,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.weeks !== undefined){
-let data3 = data0.weeks;
+if(data0.ups !== undefined){
+let data3 = data0.ups;
 const _errs8 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate139.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate139.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs8){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 0 || isNaN(data3)){
-validate139.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate139.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -9552,17 +9574,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.years !== undefined){
-let data4 = data0.years;
+if(data0.weeks !== undefined){
+let data4 = data0.weeks;
 const _errs10 = errors;
 if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
-validate139.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate139.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs10){
 if((typeof data4 == "number") && (isFinite(data4))){
 if(data4 < 0 || isNaN(data4)){
-validate139.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate139.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -9571,6 +9593,28 @@ var valid2 = _errs10 === errors;
 }
 else {
 var valid2 = true;
+}
+if(valid2){
+if(data0.years !== undefined){
+let data5 = data0.years;
+const _errs12 = errors;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate139.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs12){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 0 || isNaN(data5)){
+validate139.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid2 = _errs12 === errors;
+}
+else {
+var valid2 = true;
+}
 }
 }
 }
@@ -9589,57 +9633,30 @@ var valid0 = true;
 }
 if(valid0){
 if(data.computed_at_ms !== undefined){
-let data5 = data.computed_at_ms;
-const _errs12 = errors;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+let data6 = data.computed_at_ms;
+const _errs14 = errors;
+if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
 validate139.errors = [{instancePath:instancePath+"/computed_at_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-var valid0 = _errs12 === errors;
+var valid0 = _errs14 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.month !== undefined){
-let data6 = data.month;
-const _errs15 = errors;
-if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
-validate139.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs15){
-if((typeof data6 == "number") && (isFinite(data6))){
-if(data6 < 0 || isNaN(data6)){
-validate139.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-var valid0 = _errs15 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.month_hit_rate !== undefined){
-let data7 = data.month_hit_rate;
+let data7 = data.month;
 const _errs17 = errors;
 if(!(((typeof data7 == "number") && (!(data7 % 1) && !isNaN(data7))) && (isFinite(data7)))){
-validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate139.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs17){
 if((typeof data7 == "number") && (isFinite(data7))){
-if(data7 > 100 || isNaN(data7)){
-validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
-return false;
-}
-else {
 if(data7 < 0 || isNaN(data7)){
-validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate139.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
-}
 }
 }
 }
@@ -9649,13 +9666,25 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_mean_pct !== undefined){
-let data8 = data.month_mean_pct;
+if(data.month_hit_rate !== undefined){
+let data8 = data.month_hit_rate;
 const _errs19 = errors;
-if(errors === _errs19){
-if(!((typeof data8 == "number") && (isFinite(data8)))){
-validate139.errors = [{instancePath:instancePath+"/month_mean_pct",schemaPath:"#/properties/month_mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+if(!(((typeof data8 == "number") && (!(data8 % 1) && !isNaN(data8))) && (isFinite(data8)))){
+validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs19){
+if((typeof data8 == "number") && (isFinite(data8))){
+if(data8 > 100 || isNaN(data8)){
+validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
+return false;
+}
+else {
+if(data8 < 0 || isNaN(data8)){
+validate139.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 }
 var valid0 = _errs19 === errors;
@@ -9664,12 +9693,12 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_median_pct !== undefined){
-let data9 = data.month_median_pct;
+if(data.month_mean_pct !== undefined){
+let data9 = data.month_mean_pct;
 const _errs21 = errors;
 if(errors === _errs21){
 if(!((typeof data9 == "number") && (isFinite(data9)))){
-validate139.errors = [{instancePath:instancePath+"/month_median_pct",schemaPath:"#/properties/month_median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate139.errors = [{instancePath:instancePath+"/month_mean_pct",schemaPath:"#/properties/month_mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -9679,19 +9708,13 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_samples !== undefined){
-let data10 = data.month_samples;
+if(data.month_median_pct !== undefined){
+let data10 = data.month_median_pct;
 const _errs23 = errors;
-if(!(((typeof data10 == "number") && (!(data10 % 1) && !isNaN(data10))) && (isFinite(data10)))){
-validate139.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
 if(errors === _errs23){
-if((typeof data10 == "number") && (isFinite(data10))){
-if(data10 < 0 || isNaN(data10)){
-validate139.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+if(!((typeof data10 == "number") && (isFinite(data10)))){
+validate139.errors = [{instancePath:instancePath+"/month_median_pct",schemaPath:"#/properties/month_median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
-}
 }
 }
 var valid0 = _errs23 === errors;
@@ -9700,12 +9723,20 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_to_date_pct !== undefined){
-let data11 = data.month_to_date_pct;
+if(data.month_samples !== undefined){
+let data11 = data.month_samples;
 const _errs25 = errors;
-if((!((typeof data11 == "number") && (isFinite(data11)))) && (data11 !== null)){
-validate139.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema239.properties.month_to_date_pct.type},message:"must be number,null"}];
+if(!(((typeof data11 == "number") && (!(data11 % 1) && !isNaN(data11))) && (isFinite(data11)))){
+validate139.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs25){
+if((typeof data11 == "number") && (isFinite(data11))){
+if(data11 < 0 || isNaN(data11)){
+validate139.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 var valid0 = _errs25 === errors;
 }
@@ -9713,10 +9744,11 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.stale !== undefined){
+if(data.month_to_date_pct !== undefined){
+let data12 = data.month_to_date_pct;
 const _errs27 = errors;
-if(typeof data.stale !== "boolean"){
-validate139.errors = [{instancePath:instancePath+"/stale",schemaPath:"#/properties/stale/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+if((!((typeof data12 == "number") && (isFinite(data12)))) && (data12 !== null)){
+validate139.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema239.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs27 === errors;
@@ -9725,22 +9757,34 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.years !== undefined){
-let data13 = data.years;
+if(data.stale !== undefined){
 const _errs29 = errors;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+if(typeof data.stale !== "boolean"){
+validate139.errors = [{instancePath:instancePath+"/stale",schemaPath:"#/properties/stale/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+return false;
+}
+var valid0 = _errs29 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.years !== undefined){
+let data14 = data.years;
+const _errs31 = errors;
+if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
 validate139.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs29){
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 < 0 || isNaN(data13)){
+if(errors === _errs31){
+if((typeof data14 == "number") && (isFinite(data14))){
+if(data14 < 0 || isNaN(data14)){
 validate139.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
-var valid0 = _errs29 === errors;
+var valid0 = _errs31 === errors;
 }
 else {
 var valid0 = true;
@@ -10631,7 +10675,7 @@ return errors === 0;
 
 export const validateMarketStats = validate145;
 const schema248 = {"type":"object","description":"One market's statistics, as computed and stored.","required":["instrument","model","computed_at_ms","first_day_ms","last_close","years","months","weekdays","hours","curve","this_year","this_week","ahead"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow","description":"The weeks just ahead, in past years."},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"curve":{"type":"array","items":{"$ref":"#/$defs/CurvePoint"},"description":"The average year, one point a week, from past years only."},"first_day_ms":{"$ref":"#/$defs/Timestamp","description":"The first daily candle read."},"hours":{"type":"array","items":{"$ref":"#/$defs/HourStat"},"description":"00:00 UTC first."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last_close":{"type":"number","format":"double"},"model":{"type":"string"},"month_to_date_pct":{"type":["number","null"],"format":"double"},"months":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"January first."},"range":{"oneOf":[{"$ref":"#/$defs/PriceRange"},{"type":"null"}]},"this_week":{"type":"integer","format":"int32","description":"The week of the year it was computed in.","minimum":0},"this_year":{"type":"array","items":{"type":"number","format":"double"},"description":"This year so far, cumulative, one point a week."},"volatility":{"oneOf":[{"$ref":"#/$defs/Volatility"},{"type":"null"}]},"weekdays":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"Monday first, UTC days."},"year_to_date_pct":{"type":["number","null"],"format":"double"},"years":{"type":"integer","format":"int32","description":"Calendar years with candles.","minimum":0}}};
-const schema255 = {"type":"object","description":"Returns over one kind of period (a calendar month, a weekday), across every one read.","required":["mean_pct","median_pct","hit_rate","samples"],"properties":{"best_pct":{"type":"number","format":"double","description":"Absent without samples (NaN is not JSON)."},"hit_rate":{"type":"integer","format":"int32","description":"Share of the periods that closed higher, 0 to 100.","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"median_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"worst_pct":{"type":"number","format":"double"}}};
+const schema255 = {"type":"object","description":"Returns over one kind of period (a calendar month, a weekday), across every one read.","required":["mean_pct","median_pct","hit_rate","ups","samples"],"properties":{"best_pct":{"type":"number","format":"double","description":"Absent without samples (NaN is not JSON)."},"hit_rate":{"type":"integer","format":"int32","description":"Share of the periods that closed higher, 0 to 100.","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"median_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The periods that closed higher, exactly.","minimum":0},"worst_pct":{"type":"number","format":"double"}}};
 const schema256 = {"type":"object","description":"The last year's high and low, and how far the price is from each.","required":["high_52w","low_52w","from_high_pct","from_low_pct"],"properties":{"from_high_pct":{"type":"number","format":"double"},"from_low_pct":{"type":"number","format":"double"},"high_52w":{"type":"number","format":"double"},"low_52w":{"type":"number","format":"double"}}};
 
 function validate145(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -10652,7 +10696,7 @@ const _errs2 = errors;
 if(errors === _errs2){
 if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 let missing1;
-if(((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.years === undefined) && (missing1 = "years"))){
+if((((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.ups === undefined) && (missing1 = "ups"))) || ((data0.years === undefined) && (missing1 = "years"))){
 validate145.errors = [{instancePath:instancePath+"/ahead",schemaPath:"#/$defs/SeasonalWindow/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
 return false;
 }
@@ -10699,17 +10743,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.weeks !== undefined){
-let data3 = data0.weeks;
+if(data0.ups !== undefined){
+let data3 = data0.ups;
 const _errs8 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate145.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate145.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs8){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 0 || isNaN(data3)){
-validate145.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate145.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -10720,17 +10764,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.years !== undefined){
-let data4 = data0.years;
+if(data0.weeks !== undefined){
+let data4 = data0.weeks;
 const _errs10 = errors;
 if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
-validate145.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate145.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs10){
 if((typeof data4 == "number") && (isFinite(data4))){
 if(data4 < 0 || isNaN(data4)){
-validate145.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate145.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -10739,6 +10783,28 @@ var valid2 = _errs10 === errors;
 }
 else {
 var valid2 = true;
+}
+if(valid2){
+if(data0.years !== undefined){
+let data5 = data0.years;
+const _errs12 = errors;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate145.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs12){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 0 || isNaN(data5)){
+validate145.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid2 = _errs12 === errors;
+}
+else {
+var valid2 = true;
+}
 }
 }
 }
@@ -10757,65 +10823,44 @@ var valid0 = true;
 }
 if(valid0){
 if(data.computed_at_ms !== undefined){
-let data5 = data.computed_at_ms;
-const _errs12 = errors;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+let data6 = data.computed_at_ms;
+const _errs14 = errors;
+if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
 validate145.errors = [{instancePath:instancePath+"/computed_at_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-var valid0 = _errs12 === errors;
+var valid0 = _errs14 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.curve !== undefined){
-let data6 = data.curve;
-const _errs15 = errors;
-if(errors === _errs15){
-if(Array.isArray(data6)){
-var valid4 = true;
-const len0 = data6.length;
-for(let i0=0; i0<len0; i0++){
-let data7 = data6[i0];
+let data7 = data.curve;
 const _errs17 = errors;
-const _errs18 = errors;
-if(errors === _errs18){
-if(data7 && typeof data7 == "object" && !Array.isArray(data7)){
+if(errors === _errs17){
+if(Array.isArray(data7)){
+var valid4 = true;
+const len0 = data7.length;
+for(let i0=0; i0<len0; i0++){
+let data8 = data7[i0];
+const _errs19 = errors;
+const _errs20 = errors;
+if(errors === _errs20){
+if(data8 && typeof data8 == "object" && !Array.isArray(data8)){
 let missing2;
-if((((data7.week === undefined) && (missing2 = "week")) || ((data7.mean_pct === undefined) && (missing2 = "mean_pct"))) || ((data7.samples === undefined) && (missing2 = "samples"))){
+if((((data8.week === undefined) && (missing2 = "week")) || ((data8.mean_pct === undefined) && (missing2 = "mean_pct"))) || ((data8.samples === undefined) && (missing2 = "samples"))){
 validate145.errors = [{instancePath:instancePath+"/curve/" + i0,schemaPath:"#/$defs/CurvePoint/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"}];
 return false;
 }
 else {
-if(data7.mean_pct !== undefined){
-let data8 = data7.mean_pct;
-const _errs20 = errors;
-if(errors === _errs20){
-if(!((typeof data8 == "number") && (isFinite(data8)))){
+if(data8.mean_pct !== undefined){
+let data9 = data8.mean_pct;
+const _errs22 = errors;
+if(errors === _errs22){
+if(!((typeof data9 == "number") && (isFinite(data9)))){
 validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/mean_pct",schemaPath:"#/$defs/CurvePoint/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
-}
-}
-var valid6 = _errs20 === errors;
-}
-else {
-var valid6 = true;
-}
-if(valid6){
-if(data7.samples !== undefined){
-let data9 = data7.samples;
-const _errs22 = errors;
-if(!(((typeof data9 == "number") && (!(data9 % 1) && !isNaN(data9))) && (isFinite(data9)))){
-validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/samples",schemaPath:"#/$defs/CurvePoint/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs22){
-if((typeof data9 == "number") && (isFinite(data9))){
-if(data9 < 0 || isNaN(data9)){
-validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/samples",schemaPath:"#/$defs/CurvePoint/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
 }
 }
 var valid6 = _errs22 === errors;
@@ -10824,22 +10869,43 @@ else {
 var valid6 = true;
 }
 if(valid6){
-if(data7.week !== undefined){
-let data10 = data7.week;
+if(data8.samples !== undefined){
+let data10 = data8.samples;
 const _errs24 = errors;
 if(!(((typeof data10 == "number") && (!(data10 % 1) && !isNaN(data10))) && (isFinite(data10)))){
-validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/week",schemaPath:"#/$defs/CurvePoint/properties/week/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/samples",schemaPath:"#/$defs/CurvePoint/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs24){
 if((typeof data10 == "number") && (isFinite(data10))){
 if(data10 < 0 || isNaN(data10)){
-validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/week",schemaPath:"#/$defs/CurvePoint/properties/week/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/samples",schemaPath:"#/$defs/CurvePoint/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
 var valid6 = _errs24 === errors;
+}
+else {
+var valid6 = true;
+}
+if(valid6){
+if(data8.week !== undefined){
+let data11 = data8.week;
+const _errs26 = errors;
+if(!(((typeof data11 == "number") && (!(data11 % 1) && !isNaN(data11))) && (isFinite(data11)))){
+validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/week",schemaPath:"#/$defs/CurvePoint/properties/week/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs26){
+if((typeof data11 == "number") && (isFinite(data11))){
+if(data11 < 0 || isNaN(data11)){
+validate145.errors = [{instancePath:instancePath+"/curve/" + i0+"/week",schemaPath:"#/$defs/CurvePoint/properties/week/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid6 = _errs26 === errors;
 }
 else {
 var valid6 = true;
@@ -10853,7 +10919,7 @@ validate145.errors = [{instancePath:instancePath+"/curve/" + i0,schemaPath:"#/$d
 return false;
 }
 }
-var valid4 = _errs17 === errors;
+var valid4 = _errs19 === errors;
 if(!valid4){
 break;
 }
@@ -10864,78 +10930,63 @@ validate145.errors = [{instancePath:instancePath+"/curve",schemaPath:"#/properti
 return false;
 }
 }
-var valid0 = _errs15 === errors;
+var valid0 = _errs17 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.first_day_ms !== undefined){
-let data11 = data.first_day_ms;
-const _errs26 = errors;
-if(!(((typeof data11 == "number") && (!(data11 % 1) && !isNaN(data11))) && (isFinite(data11)))){
+let data12 = data.first_day_ms;
+const _errs28 = errors;
+if(!(((typeof data12 == "number") && (!(data12 % 1) && !isNaN(data12))) && (isFinite(data12)))){
 validate145.errors = [{instancePath:instancePath+"/first_day_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-var valid0 = _errs26 === errors;
+var valid0 = _errs28 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.hours !== undefined){
-let data12 = data.hours;
-const _errs29 = errors;
-if(errors === _errs29){
-if(Array.isArray(data12)){
-var valid8 = true;
-const len1 = data12.length;
-for(let i1=0; i1<len1; i1++){
-let data13 = data12[i1];
+let data13 = data.hours;
 const _errs31 = errors;
-const _errs32 = errors;
-if(errors === _errs32){
-if(data13 && typeof data13 == "object" && !Array.isArray(data13)){
+if(errors === _errs31){
+if(Array.isArray(data13)){
+var valid8 = true;
+const len1 = data13.length;
+for(let i1=0; i1<len1; i1++){
+let data14 = data13[i1];
+const _errs33 = errors;
+const _errs34 = errors;
+if(errors === _errs34){
+if(data14 && typeof data14 == "object" && !Array.isArray(data14)){
 let missing3;
-if(((((data13.mean_pct === undefined) && (missing3 = "mean_pct")) || ((data13.hit_rate === undefined) && (missing3 = "hit_rate"))) || ((data13.mean_abs_pct === undefined) && (missing3 = "mean_abs_pct"))) || ((data13.samples === undefined) && (missing3 = "samples"))){
+if((((((data14.mean_pct === undefined) && (missing3 = "mean_pct")) || ((data14.hit_rate === undefined) && (missing3 = "hit_rate"))) || ((data14.ups === undefined) && (missing3 = "ups"))) || ((data14.mean_abs_pct === undefined) && (missing3 = "mean_abs_pct"))) || ((data14.samples === undefined) && (missing3 = "samples"))){
 validate145.errors = [{instancePath:instancePath+"/hours/" + i1,schemaPath:"#/$defs/HourStat/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"}];
 return false;
 }
 else {
-if(data13.hit_rate !== undefined){
-let data14 = data13.hit_rate;
-const _errs34 = errors;
-if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
+if(data14.hit_rate !== undefined){
+let data15 = data14.hit_rate;
+const _errs36 = errors;
+if(!(((typeof data15 == "number") && (!(data15 % 1) && !isNaN(data15))) && (isFinite(data15)))){
 validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/hit_rate",schemaPath:"#/$defs/HourStat/properties/hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs34){
-if((typeof data14 == "number") && (isFinite(data14))){
-if(data14 > 100 || isNaN(data14)){
+if(errors === _errs36){
+if((typeof data15 == "number") && (isFinite(data15))){
+if(data15 > 100 || isNaN(data15)){
 validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/hit_rate",schemaPath:"#/$defs/HourStat/properties/hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
 return false;
 }
 else {
-if(data14 < 0 || isNaN(data14)){
+if(data15 < 0 || isNaN(data15)){
 validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/hit_rate",schemaPath:"#/$defs/HourStat/properties/hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
-}
-}
-var valid10 = _errs34 === errors;
-}
-else {
-var valid10 = true;
-}
-if(valid10){
-if(data13.mean_abs_pct !== undefined){
-let data15 = data13.mean_abs_pct;
-const _errs36 = errors;
-if(errors === _errs36){
-if(!((typeof data15 == "number") && (isFinite(data15)))){
-validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/mean_abs_pct",schemaPath:"#/$defs/HourStat/properties/mean_abs_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
-return false;
 }
 }
 var valid10 = _errs36 === errors;
@@ -10944,12 +10995,12 @@ else {
 var valid10 = true;
 }
 if(valid10){
-if(data13.mean_pct !== undefined){
-let data16 = data13.mean_pct;
+if(data14.mean_abs_pct !== undefined){
+let data16 = data14.mean_abs_pct;
 const _errs38 = errors;
 if(errors === _errs38){
 if(!((typeof data16 == "number") && (isFinite(data16)))){
-validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/mean_pct",schemaPath:"#/$defs/HourStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/mean_abs_pct",schemaPath:"#/$defs/HourStat/properties/mean_abs_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -10959,25 +11010,62 @@ else {
 var valid10 = true;
 }
 if(valid10){
-if(data13.samples !== undefined){
-let data17 = data13.samples;
+if(data14.mean_pct !== undefined){
+let data17 = data14.mean_pct;
 const _errs40 = errors;
-if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
-validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/samples",schemaPath:"#/$defs/HourStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
 if(errors === _errs40){
-if((typeof data17 == "number") && (isFinite(data17))){
-if(data17 < 0 || isNaN(data17)){
-validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/samples",schemaPath:"#/$defs/HourStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+if(!((typeof data17 == "number") && (isFinite(data17)))){
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/mean_pct",schemaPath:"#/$defs/HourStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
-}
 }
 }
 var valid10 = _errs40 === errors;
 }
 else {
 var valid10 = true;
+}
+if(valid10){
+if(data14.samples !== undefined){
+let data18 = data14.samples;
+const _errs42 = errors;
+if(!(((typeof data18 == "number") && (!(data18 % 1) && !isNaN(data18))) && (isFinite(data18)))){
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/samples",schemaPath:"#/$defs/HourStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs42){
+if((typeof data18 == "number") && (isFinite(data18))){
+if(data18 < 0 || isNaN(data18)){
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/samples",schemaPath:"#/$defs/HourStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid10 = _errs42 === errors;
+}
+else {
+var valid10 = true;
+}
+if(valid10){
+if(data14.ups !== undefined){
+let data19 = data14.ups;
+const _errs44 = errors;
+if(!(((typeof data19 == "number") && (!(data19 % 1) && !isNaN(data19))) && (isFinite(data19)))){
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/ups",schemaPath:"#/$defs/HourStat/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs44){
+if((typeof data19 == "number") && (isFinite(data19))){
+if(data19 < 0 || isNaN(data19)){
+validate145.errors = [{instancePath:instancePath+"/hours/" + i1+"/ups",schemaPath:"#/$defs/HourStat/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid10 = _errs44 === errors;
+}
+else {
+var valid10 = true;
+}
 }
 }
 }
@@ -10989,7 +11077,7 @@ validate145.errors = [{instancePath:instancePath+"/hours/" + i1,schemaPath:"#/$d
 return false;
 }
 }
-var valid8 = _errs31 === errors;
+var valid8 = _errs33 === errors;
 if(!valid8){
 break;
 }
@@ -11000,19 +11088,19 @@ validate145.errors = [{instancePath:instancePath+"/hours",schemaPath:"#/properti
 return false;
 }
 }
-var valid0 = _errs29 === errors;
+var valid0 = _errs31 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.instrument !== undefined){
-let data18 = data.instrument;
-const _errs42 = errors;
-const _errs43 = errors;
-if(errors === _errs43){
-if(typeof data18 === "string"){
-if(!pattern5.test(data18)){
+let data20 = data.instrument;
+const _errs46 = errors;
+const _errs47 = errors;
+if(errors === _errs47){
+if(typeof data20 === "string"){
+if(!pattern5.test(data20)){
 validate145.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
@@ -11022,45 +11110,20 @@ validate145.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$de
 return false;
 }
 }
-var valid0 = _errs42 === errors;
+var valid0 = _errs46 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.last_close !== undefined){
-let data19 = data.last_close;
-const _errs45 = errors;
-if(errors === _errs45){
-if(!((typeof data19 == "number") && (isFinite(data19)))){
+let data21 = data.last_close;
+const _errs49 = errors;
+if(errors === _errs49){
+if(!((typeof data21 == "number") && (isFinite(data21)))){
 validate145.errors = [{instancePath:instancePath+"/last_close",schemaPath:"#/properties/last_close/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
-}
-var valid0 = _errs45 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.model !== undefined){
-const _errs47 = errors;
-if(typeof data.model !== "string"){
-validate145.errors = [{instancePath:instancePath+"/model",schemaPath:"#/properties/model/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-var valid0 = _errs47 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.month_to_date_pct !== undefined){
-let data21 = data.month_to_date_pct;
-const _errs49 = errors;
-if((!((typeof data21 == "number") && (isFinite(data21)))) && (data21 !== null)){
-validate145.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema248.properties.month_to_date_pct.type},message:"must be number,null"}];
-return false;
 }
 var valid0 = _errs49 === errors;
 }
@@ -11068,73 +11131,56 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.months !== undefined){
-let data22 = data.months;
+if(data.model !== undefined){
 const _errs51 = errors;
-if(errors === _errs51){
-if(Array.isArray(data22)){
-var valid12 = true;
-const len2 = data22.length;
-for(let i2=0; i2<len2; i2++){
-let data23 = data22[i2];
+if(typeof data.model !== "string"){
+validate145.errors = [{instancePath:instancePath+"/model",schemaPath:"#/properties/model/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+var valid0 = _errs51 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.month_to_date_pct !== undefined){
+let data23 = data.month_to_date_pct;
 const _errs53 = errors;
-const _errs54 = errors;
-if(errors === _errs54){
-if(data23 && typeof data23 == "object" && !Array.isArray(data23)){
+if((!((typeof data23 == "number") && (isFinite(data23)))) && (data23 !== null)){
+validate145.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema248.properties.month_to_date_pct.type},message:"must be number,null"}];
+return false;
+}
+var valid0 = _errs53 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.months !== undefined){
+let data24 = data.months;
+const _errs55 = errors;
+if(errors === _errs55){
+if(Array.isArray(data24)){
+var valid12 = true;
+const len2 = data24.length;
+for(let i2=0; i2<len2; i2++){
+let data25 = data24[i2];
+const _errs57 = errors;
+const _errs58 = errors;
+if(errors === _errs58){
+if(data25 && typeof data25 == "object" && !Array.isArray(data25)){
 let missing4;
-if(((((data23.mean_pct === undefined) && (missing4 = "mean_pct")) || ((data23.median_pct === undefined) && (missing4 = "median_pct"))) || ((data23.hit_rate === undefined) && (missing4 = "hit_rate"))) || ((data23.samples === undefined) && (missing4 = "samples"))){
+if((((((data25.mean_pct === undefined) && (missing4 = "mean_pct")) || ((data25.median_pct === undefined) && (missing4 = "median_pct"))) || ((data25.hit_rate === undefined) && (missing4 = "hit_rate"))) || ((data25.ups === undefined) && (missing4 = "ups"))) || ((data25.samples === undefined) && (missing4 = "samples"))){
 validate145.errors = [{instancePath:instancePath+"/months/" + i2,schemaPath:"#/$defs/PeriodStat/required",keyword:"required",params:{missingProperty: missing4},message:"must have required property '"+missing4+"'"}];
 return false;
 }
 else {
-if(data23.best_pct !== undefined){
-let data24 = data23.best_pct;
-const _errs56 = errors;
-if(errors === _errs56){
-if(!((typeof data24 == "number") && (isFinite(data24)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/best_pct",schemaPath:"#/$defs/PeriodStat/properties/best_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
-return false;
-}
-}
-var valid14 = _errs56 === errors;
-}
-else {
-var valid14 = true;
-}
-if(valid14){
-if(data23.hit_rate !== undefined){
-let data25 = data23.hit_rate;
-const _errs58 = errors;
-if(!(((typeof data25 == "number") && (!(data25 % 1) && !isNaN(data25))) && (isFinite(data25)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs58){
-if((typeof data25 == "number") && (isFinite(data25))){
-if(data25 > 100 || isNaN(data25)){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
-return false;
-}
-else {
-if(data25 < 0 || isNaN(data25)){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-}
-var valid14 = _errs58 === errors;
-}
-else {
-var valid14 = true;
-}
-if(valid14){
-if(data23.mean_pct !== undefined){
-let data26 = data23.mean_pct;
+if(data25.best_pct !== undefined){
+let data26 = data25.best_pct;
 const _errs60 = errors;
 if(errors === _errs60){
 if(!((typeof data26 == "number") && (isFinite(data26)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/mean_pct",schemaPath:"#/$defs/PeriodStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/best_pct",schemaPath:"#/$defs/PeriodStat/properties/best_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -11144,13 +11190,25 @@ else {
 var valid14 = true;
 }
 if(valid14){
-if(data23.median_pct !== undefined){
-let data27 = data23.median_pct;
+if(data25.hit_rate !== undefined){
+let data27 = data25.hit_rate;
 const _errs62 = errors;
-if(errors === _errs62){
-if(!((typeof data27 == "number") && (isFinite(data27)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/median_pct",schemaPath:"#/$defs/PeriodStat/properties/median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+if(!(((typeof data27 == "number") && (!(data27 % 1) && !isNaN(data27))) && (isFinite(data27)))){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs62){
+if((typeof data27 == "number") && (isFinite(data27))){
+if(data27 > 100 || isNaN(data27)){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
+return false;
+}
+else {
+if(data27 < 0 || isNaN(data27)){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 }
 var valid14 = _errs62 === errors;
@@ -11159,19 +11217,13 @@ else {
 var valid14 = true;
 }
 if(valid14){
-if(data23.samples !== undefined){
-let data28 = data23.samples;
+if(data25.mean_pct !== undefined){
+let data28 = data25.mean_pct;
 const _errs64 = errors;
-if(!(((typeof data28 == "number") && (!(data28 % 1) && !isNaN(data28))) && (isFinite(data28)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
 if(errors === _errs64){
-if((typeof data28 == "number") && (isFinite(data28))){
-if(data28 < 0 || isNaN(data28)){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+if(!((typeof data28 == "number") && (isFinite(data28)))){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/mean_pct",schemaPath:"#/$defs/PeriodStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
-}
 }
 }
 var valid14 = _errs64 === errors;
@@ -11180,12 +11232,12 @@ else {
 var valid14 = true;
 }
 if(valid14){
-if(data23.worst_pct !== undefined){
-let data29 = data23.worst_pct;
+if(data25.median_pct !== undefined){
+let data29 = data25.median_pct;
 const _errs66 = errors;
 if(errors === _errs66){
 if(!((typeof data29 == "number") && (isFinite(data29)))){
-validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/worst_pct",schemaPath:"#/$defs/PeriodStat/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/median_pct",schemaPath:"#/$defs/PeriodStat/properties/median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -11193,6 +11245,64 @@ var valid14 = _errs66 === errors;
 }
 else {
 var valid14 = true;
+}
+if(valid14){
+if(data25.samples !== undefined){
+let data30 = data25.samples;
+const _errs68 = errors;
+if(!(((typeof data30 == "number") && (!(data30 % 1) && !isNaN(data30))) && (isFinite(data30)))){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs68){
+if((typeof data30 == "number") && (isFinite(data30))){
+if(data30 < 0 || isNaN(data30)){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid14 = _errs68 === errors;
+}
+else {
+var valid14 = true;
+}
+if(valid14){
+if(data25.ups !== undefined){
+let data31 = data25.ups;
+const _errs70 = errors;
+if(!(((typeof data31 == "number") && (!(data31 % 1) && !isNaN(data31))) && (isFinite(data31)))){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/ups",schemaPath:"#/$defs/PeriodStat/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs70){
+if((typeof data31 == "number") && (isFinite(data31))){
+if(data31 < 0 || isNaN(data31)){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/ups",schemaPath:"#/$defs/PeriodStat/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid14 = _errs70 === errors;
+}
+else {
+var valid14 = true;
+}
+if(valid14){
+if(data25.worst_pct !== undefined){
+let data32 = data25.worst_pct;
+const _errs72 = errors;
+if(errors === _errs72){
+if(!((typeof data32 == "number") && (isFinite(data32)))){
+validate145.errors = [{instancePath:instancePath+"/months/" + i2+"/worst_pct",schemaPath:"#/$defs/PeriodStat/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid14 = _errs72 === errors;
+}
+else {
+var valid14 = true;
+}
 }
 }
 }
@@ -11206,7 +11316,7 @@ validate145.errors = [{instancePath:instancePath+"/months/" + i2,schemaPath:"#/$
 return false;
 }
 }
-var valid12 = _errs53 === errors;
+var valid12 = _errs57 === errors;
 if(!valid12){
 break;
 }
@@ -11217,24 +11327,24 @@ validate145.errors = [{instancePath:instancePath+"/months",schemaPath:"#/propert
 return false;
 }
 }
-var valid0 = _errs51 === errors;
+var valid0 = _errs55 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.range !== undefined){
-let data30 = data.range;
-const _errs68 = errors;
-const _errs69 = errors;
+let data33 = data.range;
+const _errs74 = errors;
+const _errs75 = errors;
 let valid15 = false;
 let passing0 = null;
-const _errs70 = errors;
-const _errs71 = errors;
-if(errors === _errs71){
-if(data30 && typeof data30 == "object" && !Array.isArray(data30)){
+const _errs76 = errors;
+const _errs77 = errors;
+if(errors === _errs77){
+if(data33 && typeof data33 == "object" && !Array.isArray(data33)){
 let missing5;
-if(((((data30.high_52w === undefined) && (missing5 = "high_52w")) || ((data30.low_52w === undefined) && (missing5 = "low_52w"))) || ((data30.from_high_pct === undefined) && (missing5 = "from_high_pct"))) || ((data30.from_low_pct === undefined) && (missing5 = "from_low_pct"))){
+if(((((data33.high_52w === undefined) && (missing5 = "high_52w")) || ((data33.low_52w === undefined) && (missing5 = "low_52w"))) || ((data33.from_high_pct === undefined) && (missing5 = "from_high_pct"))) || ((data33.from_low_pct === undefined) && (missing5 = "from_low_pct"))){
 const err0 = {instancePath:instancePath+"/range",schemaPath:"#/$defs/PriceRange/required",keyword:"required",params:{missingProperty: missing5},message:"must have required property '"+missing5+"'"};
 if(vErrors === null){
 vErrors = [err0];
@@ -11245,11 +11355,11 @@ vErrors.push(err0);
 errors++;
 }
 else {
-if(data30.from_high_pct !== undefined){
-let data31 = data30.from_high_pct;
-const _errs73 = errors;
-if(errors === _errs73){
-if(!((typeof data31 == "number") && (isFinite(data31)))){
+if(data33.from_high_pct !== undefined){
+let data34 = data33.from_high_pct;
+const _errs79 = errors;
+if(errors === _errs79){
+if(!((typeof data34 == "number") && (isFinite(data34)))){
 const err1 = {instancePath:instancePath+"/range/from_high_pct",schemaPath:"#/$defs/PriceRange/properties/from_high_pct/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err1];
@@ -11260,17 +11370,17 @@ vErrors.push(err1);
 errors++;
 }
 }
-var valid17 = _errs73 === errors;
+var valid17 = _errs79 === errors;
 }
 else {
 var valid17 = true;
 }
 if(valid17){
-if(data30.from_low_pct !== undefined){
-let data32 = data30.from_low_pct;
-const _errs75 = errors;
-if(errors === _errs75){
-if(!((typeof data32 == "number") && (isFinite(data32)))){
+if(data33.from_low_pct !== undefined){
+let data35 = data33.from_low_pct;
+const _errs81 = errors;
+if(errors === _errs81){
+if(!((typeof data35 == "number") && (isFinite(data35)))){
 const err2 = {instancePath:instancePath+"/range/from_low_pct",schemaPath:"#/$defs/PriceRange/properties/from_low_pct/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err2];
@@ -11281,17 +11391,17 @@ vErrors.push(err2);
 errors++;
 }
 }
-var valid17 = _errs75 === errors;
+var valid17 = _errs81 === errors;
 }
 else {
 var valid17 = true;
 }
 if(valid17){
-if(data30.high_52w !== undefined){
-let data33 = data30.high_52w;
-const _errs77 = errors;
-if(errors === _errs77){
-if(!((typeof data33 == "number") && (isFinite(data33)))){
+if(data33.high_52w !== undefined){
+let data36 = data33.high_52w;
+const _errs83 = errors;
+if(errors === _errs83){
+if(!((typeof data36 == "number") && (isFinite(data36)))){
 const err3 = {instancePath:instancePath+"/range/high_52w",schemaPath:"#/$defs/PriceRange/properties/high_52w/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err3];
@@ -11302,17 +11412,17 @@ vErrors.push(err3);
 errors++;
 }
 }
-var valid17 = _errs77 === errors;
+var valid17 = _errs83 === errors;
 }
 else {
 var valid17 = true;
 }
 if(valid17){
-if(data30.low_52w !== undefined){
-let data34 = data30.low_52w;
-const _errs79 = errors;
-if(errors === _errs79){
-if(!((typeof data34 == "number") && (isFinite(data34)))){
+if(data33.low_52w !== undefined){
+let data37 = data33.low_52w;
+const _errs85 = errors;
+if(errors === _errs85){
+if(!((typeof data37 == "number") && (isFinite(data37)))){
 const err4 = {instancePath:instancePath+"/range/low_52w",schemaPath:"#/$defs/PriceRange/properties/low_52w/type",keyword:"type",params:{type: "number"},message:"must be number"};
 if(vErrors === null){
 vErrors = [err4];
@@ -11323,7 +11433,7 @@ vErrors.push(err4);
 errors++;
 }
 }
-var valid17 = _errs79 === errors;
+var valid17 = _errs85 === errors;
 }
 else {
 var valid17 = true;
@@ -11344,13 +11454,13 @@ vErrors.push(err5);
 errors++;
 }
 }
-var _valid0 = _errs70 === errors;
+var _valid0 = _errs76 === errors;
 if(_valid0){
 valid15 = true;
 passing0 = 0;
 }
-const _errs81 = errors;
-if(data30 !== null){
+const _errs87 = errors;
+if(data33 !== null){
 const err6 = {instancePath:instancePath+"/range",schemaPath:"#/properties/range/oneOf/1/type",keyword:"type",params:{type: "null"},message:"must be null"};
 if(vErrors === null){
 vErrors = [err6];
@@ -11360,7 +11470,7 @@ vErrors.push(err6);
 }
 errors++;
 }
-var _valid0 = _errs81 === errors;
+var _valid0 = _errs87 === errors;
 if(_valid0 && valid15){
 valid15 = false;
 passing0 = [passing0, 1];
@@ -11384,60 +11494,60 @@ validate145.errors = vErrors;
 return false;
 }
 else {
-errors = _errs69;
+errors = _errs75;
 if(vErrors !== null){
-if(_errs69){
-vErrors.length = _errs69;
+if(_errs75){
+vErrors.length = _errs75;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs68 === errors;
+var valid0 = _errs74 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.this_week !== undefined){
-let data35 = data.this_week;
-const _errs83 = errors;
-if(!(((typeof data35 == "number") && (!(data35 % 1) && !isNaN(data35))) && (isFinite(data35)))){
+let data38 = data.this_week;
+const _errs89 = errors;
+if(!(((typeof data38 == "number") && (!(data38 % 1) && !isNaN(data38))) && (isFinite(data38)))){
 validate145.errors = [{instancePath:instancePath+"/this_week",schemaPath:"#/properties/this_week/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs83){
-if((typeof data35 == "number") && (isFinite(data35))){
-if(data35 < 0 || isNaN(data35)){
+if(errors === _errs89){
+if((typeof data38 == "number") && (isFinite(data38))){
+if(data38 < 0 || isNaN(data38)){
 validate145.errors = [{instancePath:instancePath+"/this_week",schemaPath:"#/properties/this_week/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
-var valid0 = _errs83 === errors;
+var valid0 = _errs89 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.this_year !== undefined){
-let data36 = data.this_year;
-const _errs85 = errors;
-if(errors === _errs85){
-if(Array.isArray(data36)){
+let data39 = data.this_year;
+const _errs91 = errors;
+if(errors === _errs91){
+if(Array.isArray(data39)){
 var valid18 = true;
-const len3 = data36.length;
+const len3 = data39.length;
 for(let i3=0; i3<len3; i3++){
-let data37 = data36[i3];
-const _errs87 = errors;
-if(errors === _errs87){
-if(!((typeof data37 == "number") && (isFinite(data37)))){
+let data40 = data39[i3];
+const _errs93 = errors;
+if(errors === _errs93){
+if(!((typeof data40 == "number") && (isFinite(data40)))){
 validate145.errors = [{instancePath:instancePath+"/this_year/" + i3,schemaPath:"#/properties/this_year/items/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
-var valid18 = _errs87 === errors;
+var valid18 = _errs93 === errors;
 if(!valid18){
 break;
 }
@@ -11448,30 +11558,30 @@ validate145.errors = [{instancePath:instancePath+"/this_year",schemaPath:"#/prop
 return false;
 }
 }
-var valid0 = _errs85 === errors;
+var valid0 = _errs91 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.volatility !== undefined){
-let data38 = data.volatility;
-const _errs89 = errors;
-const _errs90 = errors;
+let data41 = data.volatility;
+const _errs95 = errors;
+const _errs96 = errors;
 let valid19 = false;
 let passing1 = null;
-const _errs91 = errors;
-if(!(validate141(data38, {instancePath:instancePath+"/volatility",parentData:data,parentDataProperty:"volatility",rootData}))){
+const _errs97 = errors;
+if(!(validate141(data41, {instancePath:instancePath+"/volatility",parentData:data,parentDataProperty:"volatility",rootData}))){
 vErrors = vErrors === null ? validate141.errors : vErrors.concat(validate141.errors);
 errors = vErrors.length;
 }
-var _valid1 = _errs91 === errors;
+var _valid1 = _errs97 === errors;
 if(_valid1){
 valid19 = true;
 passing1 = 0;
 }
-const _errs92 = errors;
-if(data38 !== null){
+const _errs98 = errors;
+if(data41 !== null){
 const err8 = {instancePath:instancePath+"/volatility",schemaPath:"#/properties/volatility/oneOf/1/type",keyword:"type",params:{type: "null"},message:"must be null"};
 if(vErrors === null){
 vErrors = [err8];
@@ -11481,7 +11591,7 @@ vErrors.push(err8);
 }
 errors++;
 }
-var _valid1 = _errs92 === errors;
+var _valid1 = _errs98 === errors;
 if(_valid1 && valid19){
 valid19 = false;
 passing1 = [passing1, 1];
@@ -11505,104 +11615,47 @@ validate145.errors = vErrors;
 return false;
 }
 else {
-errors = _errs90;
+errors = _errs96;
 if(vErrors !== null){
-if(_errs90){
-vErrors.length = _errs90;
+if(_errs96){
+vErrors.length = _errs96;
 }
 else {
 vErrors = null;
 }
 }
 }
-var valid0 = _errs89 === errors;
+var valid0 = _errs95 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.weekdays !== undefined){
-let data39 = data.weekdays;
-const _errs94 = errors;
-if(errors === _errs94){
-if(Array.isArray(data39)){
+let data42 = data.weekdays;
+const _errs100 = errors;
+if(errors === _errs100){
+if(Array.isArray(data42)){
 var valid20 = true;
-const len4 = data39.length;
+const len4 = data42.length;
 for(let i4=0; i4<len4; i4++){
-let data40 = data39[i4];
-const _errs96 = errors;
-const _errs97 = errors;
-if(errors === _errs97){
-if(data40 && typeof data40 == "object" && !Array.isArray(data40)){
+let data43 = data42[i4];
+const _errs102 = errors;
+const _errs103 = errors;
+if(errors === _errs103){
+if(data43 && typeof data43 == "object" && !Array.isArray(data43)){
 let missing6;
-if(((((data40.mean_pct === undefined) && (missing6 = "mean_pct")) || ((data40.median_pct === undefined) && (missing6 = "median_pct"))) || ((data40.hit_rate === undefined) && (missing6 = "hit_rate"))) || ((data40.samples === undefined) && (missing6 = "samples"))){
+if((((((data43.mean_pct === undefined) && (missing6 = "mean_pct")) || ((data43.median_pct === undefined) && (missing6 = "median_pct"))) || ((data43.hit_rate === undefined) && (missing6 = "hit_rate"))) || ((data43.ups === undefined) && (missing6 = "ups"))) || ((data43.samples === undefined) && (missing6 = "samples"))){
 validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4,schemaPath:"#/$defs/PeriodStat/required",keyword:"required",params:{missingProperty: missing6},message:"must have required property '"+missing6+"'"}];
 return false;
 }
 else {
-if(data40.best_pct !== undefined){
-let data41 = data40.best_pct;
-const _errs99 = errors;
-if(errors === _errs99){
-if(!((typeof data41 == "number") && (isFinite(data41)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/best_pct",schemaPath:"#/$defs/PeriodStat/properties/best_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
-return false;
-}
-}
-var valid22 = _errs99 === errors;
-}
-else {
-var valid22 = true;
-}
-if(valid22){
-if(data40.hit_rate !== undefined){
-let data42 = data40.hit_rate;
-const _errs101 = errors;
-if(!(((typeof data42 == "number") && (!(data42 % 1) && !isNaN(data42))) && (isFinite(data42)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs101){
-if((typeof data42 == "number") && (isFinite(data42))){
-if(data42 > 100 || isNaN(data42)){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
-return false;
-}
-else {
-if(data42 < 0 || isNaN(data42)){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-}
-var valid22 = _errs101 === errors;
-}
-else {
-var valid22 = true;
-}
-if(valid22){
-if(data40.mean_pct !== undefined){
-let data43 = data40.mean_pct;
-const _errs103 = errors;
-if(errors === _errs103){
-if(!((typeof data43 == "number") && (isFinite(data43)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/mean_pct",schemaPath:"#/$defs/PeriodStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
-return false;
-}
-}
-var valid22 = _errs103 === errors;
-}
-else {
-var valid22 = true;
-}
-if(valid22){
-if(data40.median_pct !== undefined){
-let data44 = data40.median_pct;
+if(data43.best_pct !== undefined){
+let data44 = data43.best_pct;
 const _errs105 = errors;
 if(errors === _errs105){
 if(!((typeof data44 == "number") && (isFinite(data44)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/median_pct",schemaPath:"#/$defs/PeriodStat/properties/median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/best_pct",schemaPath:"#/$defs/PeriodStat/properties/best_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -11612,18 +11665,24 @@ else {
 var valid22 = true;
 }
 if(valid22){
-if(data40.samples !== undefined){
-let data45 = data40.samples;
+if(data43.hit_rate !== undefined){
+let data45 = data43.hit_rate;
 const _errs107 = errors;
 if(!(((typeof data45 == "number") && (!(data45 % 1) && !isNaN(data45))) && (isFinite(data45)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs107){
 if((typeof data45 == "number") && (isFinite(data45))){
-if(data45 < 0 || isNaN(data45)){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+if(data45 > 100 || isNaN(data45)){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
 return false;
+}
+else {
+if(data45 < 0 || isNaN(data45)){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/hit_rate",schemaPath:"#/$defs/PeriodStat/properties/hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
 }
 }
 }
@@ -11633,12 +11692,12 @@ else {
 var valid22 = true;
 }
 if(valid22){
-if(data40.worst_pct !== undefined){
-let data46 = data40.worst_pct;
+if(data43.mean_pct !== undefined){
+let data46 = data43.mean_pct;
 const _errs109 = errors;
 if(errors === _errs109){
 if(!((typeof data46 == "number") && (isFinite(data46)))){
-validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/worst_pct",schemaPath:"#/$defs/PeriodStat/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/mean_pct",schemaPath:"#/$defs/PeriodStat/properties/mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -11646,6 +11705,79 @@ var valid22 = _errs109 === errors;
 }
 else {
 var valid22 = true;
+}
+if(valid22){
+if(data43.median_pct !== undefined){
+let data47 = data43.median_pct;
+const _errs111 = errors;
+if(errors === _errs111){
+if(!((typeof data47 == "number") && (isFinite(data47)))){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/median_pct",schemaPath:"#/$defs/PeriodStat/properties/median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid22 = _errs111 === errors;
+}
+else {
+var valid22 = true;
+}
+if(valid22){
+if(data43.samples !== undefined){
+let data48 = data43.samples;
+const _errs113 = errors;
+if(!(((typeof data48 == "number") && (!(data48 % 1) && !isNaN(data48))) && (isFinite(data48)))){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs113){
+if((typeof data48 == "number") && (isFinite(data48))){
+if(data48 < 0 || isNaN(data48)){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/samples",schemaPath:"#/$defs/PeriodStat/properties/samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid22 = _errs113 === errors;
+}
+else {
+var valid22 = true;
+}
+if(valid22){
+if(data43.ups !== undefined){
+let data49 = data43.ups;
+const _errs115 = errors;
+if(!(((typeof data49 == "number") && (!(data49 % 1) && !isNaN(data49))) && (isFinite(data49)))){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/ups",schemaPath:"#/$defs/PeriodStat/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs115){
+if((typeof data49 == "number") && (isFinite(data49))){
+if(data49 < 0 || isNaN(data49)){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/ups",schemaPath:"#/$defs/PeriodStat/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid22 = _errs115 === errors;
+}
+else {
+var valid22 = true;
+}
+if(valid22){
+if(data43.worst_pct !== undefined){
+let data50 = data43.worst_pct;
+const _errs117 = errors;
+if(errors === _errs117){
+if(!((typeof data50 == "number") && (isFinite(data50)))){
+validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4+"/worst_pct",schemaPath:"#/$defs/PeriodStat/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid22 = _errs117 === errors;
+}
+else {
+var valid22 = true;
+}
 }
 }
 }
@@ -11659,7 +11791,7 @@ validate145.errors = [{instancePath:instancePath+"/weekdays/" + i4,schemaPath:"#
 return false;
 }
 }
-var valid20 = _errs96 === errors;
+var valid20 = _errs102 === errors;
 if(!valid20){
 break;
 }
@@ -11670,41 +11802,41 @@ validate145.errors = [{instancePath:instancePath+"/weekdays",schemaPath:"#/prope
 return false;
 }
 }
-var valid0 = _errs94 === errors;
+var valid0 = _errs100 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.year_to_date_pct !== undefined){
-let data47 = data.year_to_date_pct;
-const _errs111 = errors;
-if((!((typeof data47 == "number") && (isFinite(data47)))) && (data47 !== null)){
+let data51 = data.year_to_date_pct;
+const _errs119 = errors;
+if((!((typeof data51 == "number") && (isFinite(data51)))) && (data51 !== null)){
 validate145.errors = [{instancePath:instancePath+"/year_to_date_pct",schemaPath:"#/properties/year_to_date_pct/type",keyword:"type",params:{type: schema248.properties.year_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
-var valid0 = _errs111 === errors;
+var valid0 = _errs119 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.years !== undefined){
-let data48 = data.years;
-const _errs113 = errors;
-if(!(((typeof data48 == "number") && (!(data48 % 1) && !isNaN(data48))) && (isFinite(data48)))){
+let data52 = data.years;
+const _errs121 = errors;
+if(!(((typeof data52 == "number") && (!(data52 % 1) && !isNaN(data52))) && (isFinite(data52)))){
 validate145.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs113){
-if((typeof data48 == "number") && (isFinite(data48))){
-if(data48 < 0 || isNaN(data48)){
+if(errors === _errs121){
+if((typeof data52 == "number") && (isFinite(data52))){
+if(data52 < 0 || isNaN(data52)){
 validate145.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
-var valid0 = _errs113 === errors;
+var valid0 = _errs121 === errors;
 }
 else {
 var valid0 = true;
@@ -14250,7 +14382,7 @@ let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((((data.mean_pct === undefined) && (missing0 = "mean_pct")) || ((data.median_pct === undefined) && (missing0 = "median_pct"))) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.samples === undefined) && (missing0 = "samples"))){
+if((((((data.mean_pct === undefined) && (missing0 = "mean_pct")) || ((data.median_pct === undefined) && (missing0 = "median_pct"))) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.ups === undefined) && (missing0 = "ups"))) || ((data.samples === undefined) && (missing0 = "samples"))){
 validate186.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
@@ -14348,19 +14480,41 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.worst_pct !== undefined){
-let data5 = data.worst_pct;
+if(data.ups !== undefined){
+let data5 = data.ups;
 const _errs11 = errors;
-if(errors === _errs11){
-if(!((typeof data5 == "number") && (isFinite(data5)))){
-validate186.errors = [{instancePath:instancePath+"/worst_pct",schemaPath:"#/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate186.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs11){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 0 || isNaN(data5)){
+validate186.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
 }
 }
 var valid0 = _errs11 === errors;
 }
 else {
 var valid0 = true;
+}
+if(valid0){
+if(data.worst_pct !== undefined){
+let data6 = data.worst_pct;
+const _errs13 = errors;
+if(errors === _errs13){
+if(!((typeof data6 == "number") && (isFinite(data6)))){
+validate186.errors = [{instancePath:instancePath+"/worst_pct",schemaPath:"#/properties/worst_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid0 = _errs13 === errors;
+}
+else {
+var valid0 = true;
+}
 }
 }
 }
@@ -29875,7 +30029,7 @@ const _errs2 = errors;
 if(errors === _errs2){
 if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 let missing1;
-if(((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.years === undefined) && (missing1 = "years"))){
+if((((((data0.weeks === undefined) && (missing1 = "weeks")) || ((data0.mean_pct === undefined) && (missing1 = "mean_pct"))) || ((data0.hit_rate === undefined) && (missing1 = "hit_rate"))) || ((data0.ups === undefined) && (missing1 = "ups"))) || ((data0.years === undefined) && (missing1 = "years"))){
 validate304.errors = [{instancePath:instancePath+"/ahead",schemaPath:"#/$defs/SeasonalWindow/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"}];
 return false;
 }
@@ -29922,17 +30076,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.weeks !== undefined){
-let data3 = data0.weeks;
+if(data0.ups !== undefined){
+let data3 = data0.ups;
 const _errs8 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate304.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate304.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs8){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 0 || isNaN(data3)){
-validate304.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate304.errors = [{instancePath:instancePath+"/ahead/ups",schemaPath:"#/$defs/SeasonalWindow/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -29943,17 +30097,17 @@ else {
 var valid2 = true;
 }
 if(valid2){
-if(data0.years !== undefined){
-let data4 = data0.years;
+if(data0.weeks !== undefined){
+let data4 = data0.weeks;
 const _errs10 = errors;
 if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
-validate304.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate304.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs10){
 if((typeof data4 == "number") && (isFinite(data4))){
 if(data4 < 0 || isNaN(data4)){
-validate304.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate304.errors = [{instancePath:instancePath+"/ahead/weeks",schemaPath:"#/$defs/SeasonalWindow/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -29962,6 +30116,28 @@ var valid2 = _errs10 === errors;
 }
 else {
 var valid2 = true;
+}
+if(valid2){
+if(data0.years !== undefined){
+let data5 = data0.years;
+const _errs12 = errors;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate304.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs12){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 0 || isNaN(data5)){
+validate304.errors = [{instancePath:instancePath+"/ahead/years",schemaPath:"#/$defs/SeasonalWindow/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid2 = _errs12 === errors;
+}
+else {
+var valid2 = true;
+}
 }
 }
 }
@@ -29980,57 +30156,30 @@ var valid0 = true;
 }
 if(valid0){
 if(data.computed_at_ms !== undefined){
-let data5 = data.computed_at_ms;
-const _errs12 = errors;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+let data6 = data.computed_at_ms;
+const _errs14 = errors;
+if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
 validate304.errors = [{instancePath:instancePath+"/computed_at_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-var valid0 = _errs12 === errors;
+var valid0 = _errs14 === errors;
 }
 else {
 var valid0 = true;
 }
 if(valid0){
 if(data.month !== undefined){
-let data6 = data.month;
-const _errs15 = errors;
-if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
-validate304.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
-if(errors === _errs15){
-if((typeof data6 == "number") && (isFinite(data6))){
-if(data6 < 0 || isNaN(data6)){
-validate304.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
-return false;
-}
-}
-}
-var valid0 = _errs15 === errors;
-}
-else {
-var valid0 = true;
-}
-if(valid0){
-if(data.month_hit_rate !== undefined){
-let data7 = data.month_hit_rate;
+let data7 = data.month;
 const _errs17 = errors;
 if(!(((typeof data7 == "number") && (!(data7 % 1) && !isNaN(data7))) && (isFinite(data7)))){
-validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate304.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs17){
 if((typeof data7 == "number") && (isFinite(data7))){
-if(data7 > 100 || isNaN(data7)){
-validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
-return false;
-}
-else {
 if(data7 < 0 || isNaN(data7)){
-validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate304.errors = [{instancePath:instancePath+"/month",schemaPath:"#/properties/month/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
-}
 }
 }
 }
@@ -30040,13 +30189,25 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_mean_pct !== undefined){
-let data8 = data.month_mean_pct;
+if(data.month_hit_rate !== undefined){
+let data8 = data.month_hit_rate;
 const _errs19 = errors;
-if(errors === _errs19){
-if(!((typeof data8 == "number") && (isFinite(data8)))){
-validate304.errors = [{instancePath:instancePath+"/month_mean_pct",schemaPath:"#/properties/month_mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+if(!(((typeof data8 == "number") && (!(data8 % 1) && !isNaN(data8))) && (isFinite(data8)))){
+validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs19){
+if((typeof data8 == "number") && (isFinite(data8))){
+if(data8 > 100 || isNaN(data8)){
+validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/maximum",keyword:"maximum",params:{comparison: "<=", limit: 100},message:"must be <= 100"}];
+return false;
+}
+else {
+if(data8 < 0 || isNaN(data8)){
+validate304.errors = [{instancePath:instancePath+"/month_hit_rate",schemaPath:"#/properties/month_hit_rate/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 }
 var valid0 = _errs19 === errors;
@@ -30055,12 +30216,12 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_median_pct !== undefined){
-let data9 = data.month_median_pct;
+if(data.month_mean_pct !== undefined){
+let data9 = data.month_mean_pct;
 const _errs21 = errors;
 if(errors === _errs21){
 if(!((typeof data9 == "number") && (isFinite(data9)))){
-validate304.errors = [{instancePath:instancePath+"/month_median_pct",schemaPath:"#/properties/month_median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate304.errors = [{instancePath:instancePath+"/month_mean_pct",schemaPath:"#/properties/month_mean_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -30070,19 +30231,13 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_samples !== undefined){
-let data10 = data.month_samples;
+if(data.month_median_pct !== undefined){
+let data10 = data.month_median_pct;
 const _errs23 = errors;
-if(!(((typeof data10 == "number") && (!(data10 % 1) && !isNaN(data10))) && (isFinite(data10)))){
-validate304.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
-return false;
-}
 if(errors === _errs23){
-if((typeof data10 == "number") && (isFinite(data10))){
-if(data10 < 0 || isNaN(data10)){
-validate304.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+if(!((typeof data10 == "number") && (isFinite(data10)))){
+validate304.errors = [{instancePath:instancePath+"/month_median_pct",schemaPath:"#/properties/month_median_pct/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
-}
 }
 }
 var valid0 = _errs23 === errors;
@@ -30091,12 +30246,20 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.month_to_date_pct !== undefined){
-let data11 = data.month_to_date_pct;
+if(data.month_samples !== undefined){
+let data11 = data.month_samples;
 const _errs25 = errors;
-if((!((typeof data11 == "number") && (isFinite(data11)))) && (data11 !== null)){
-validate304.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema239.properties.month_to_date_pct.type},message:"must be number,null"}];
+if(!(((typeof data11 == "number") && (!(data11 % 1) && !isNaN(data11))) && (isFinite(data11)))){
+validate304.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
+}
+if(errors === _errs25){
+if((typeof data11 == "number") && (isFinite(data11))){
+if(data11 < 0 || isNaN(data11)){
+validate304.errors = [{instancePath:instancePath+"/month_samples",schemaPath:"#/properties/month_samples/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 var valid0 = _errs25 === errors;
 }
@@ -30104,10 +30267,11 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.stale !== undefined){
+if(data.month_to_date_pct !== undefined){
+let data12 = data.month_to_date_pct;
 const _errs27 = errors;
-if(typeof data.stale !== "boolean"){
-validate304.errors = [{instancePath:instancePath+"/stale",schemaPath:"#/properties/stale/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+if((!((typeof data12 == "number") && (isFinite(data12)))) && (data12 !== null)){
+validate304.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema239.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs27 === errors;
@@ -30116,22 +30280,34 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.years !== undefined){
-let data13 = data.years;
+if(data.stale !== undefined){
 const _errs29 = errors;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
+if(typeof data.stale !== "boolean"){
+validate304.errors = [{instancePath:instancePath+"/stale",schemaPath:"#/properties/stale/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+return false;
+}
+var valid0 = _errs29 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.years !== undefined){
+let data14 = data.years;
+const _errs31 = errors;
+if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
 validate304.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(errors === _errs29){
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 < 0 || isNaN(data13)){
+if(errors === _errs31){
+if((typeof data14 == "number") && (isFinite(data14))){
+if(data14 < 0 || isNaN(data14)){
 validate304.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
 }
-var valid0 = _errs29 === errors;
+var valid0 = _errs31 === errors;
 }
 else {
 var valid0 = true;
@@ -30164,7 +30340,7 @@ let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((((data.weeks === undefined) && (missing0 = "weeks")) || ((data.mean_pct === undefined) && (missing0 = "mean_pct"))) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.years === undefined) && (missing0 = "years"))){
+if((((((data.weeks === undefined) && (missing0 = "weeks")) || ((data.mean_pct === undefined) && (missing0 = "mean_pct"))) || ((data.hit_rate === undefined) && (missing0 = "hit_rate"))) || ((data.ups === undefined) && (missing0 = "ups"))) || ((data.years === undefined) && (missing0 = "years"))){
 validate305.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
@@ -30211,17 +30387,17 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.weeks !== undefined){
-let data2 = data.weeks;
+if(data.ups !== undefined){
+let data2 = data.ups;
 const _errs5 = errors;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
-validate305.errors = [{instancePath:instancePath+"/weeks",schemaPath:"#/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate305.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs5){
 if((typeof data2 == "number") && (isFinite(data2))){
 if(data2 < 0 || isNaN(data2)){
-validate305.errors = [{instancePath:instancePath+"/weeks",schemaPath:"#/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate305.errors = [{instancePath:instancePath+"/ups",schemaPath:"#/properties/ups/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -30232,17 +30408,17 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.years !== undefined){
-let data3 = data.years;
+if(data.weeks !== undefined){
+let data3 = data.weeks;
 const _errs7 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate305.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate305.errors = [{instancePath:instancePath+"/weeks",schemaPath:"#/properties/weeks/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs7){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 0 || isNaN(data3)){
-validate305.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+validate305.errors = [{instancePath:instancePath+"/weeks",schemaPath:"#/properties/weeks/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
 }
 }
@@ -30251,6 +30427,28 @@ var valid0 = _errs7 === errors;
 }
 else {
 var valid0 = true;
+}
+if(valid0){
+if(data.years !== undefined){
+let data4 = data.years;
+const _errs9 = errors;
+if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
+validate305.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs9){
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 < 0 || isNaN(data4)){
+validate305.errors = [{instancePath:instancePath+"/years",schemaPath:"#/properties/years/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid0 = _errs9 === errors;
+}
+else {
+var valid0 = true;
+}
 }
 }
 }

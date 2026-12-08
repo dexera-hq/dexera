@@ -95,7 +95,17 @@ export function CalendarPanel({
               events={page.events}
               onDay={onDay}
             />
-            <DaySheet day={day} today={today} events={page.events} onDay={onDay} />
+            <DaySheet
+              day={day}
+              today={today}
+              // A day in another month waits for that month's events.
+              events={
+                day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
+                  ? page.events
+                  : null
+              }
+              onDay={onDay}
+            />
           </div>
         )}
       </FetchedView>
@@ -334,14 +344,15 @@ function DaySheet({
 }: {
   day: Date;
   today: Date;
-  events: readonly CalendarEvent[];
+  /** Null while the events loaded do not cover the day. */
+  events: readonly CalendarEvent[] | null;
   onDay: (day: Date) => void;
 }) {
   const now = useNow();
   const start = day.getTime();
   const end = addDays(day, 1).getTime();
-  const own = events.filter((event) => event.at_ms >= start && event.at_ms < end);
-  const next = events.find((event) => event.at_ms >= end);
+  const own = events?.filter((event) => event.at_ms >= start && event.at_ms < end) ?? [];
+  const next = events?.find((event) => event.at_ms >= end);
   const name = shortDayName(day, today);
   const near = name === TODAY || name === "Yesterday" || name === "Tomorrow";
   const distance = relativeTime(start, today.getTime());
@@ -353,7 +364,11 @@ function DaySheet({
           {near ? name : `${distance.slice(0, 1).toUpperCase()}${distance.slice(1)}`}
         </span>
       </header>
-      {own.length ? (
+      {events === null ? (
+        <Loading loading label="Loading the day" sample={<QuietSample />} fill={false}>
+          {() => null}
+        </Loading>
+      ) : own.length ? (
         <ol key={start} className={styles.rail}>
           {own.map((event) => (
             <EventItem key={event.id} event={event} now={now} />
@@ -375,6 +390,14 @@ function DaySheet({
         </div>
       )}
     </section>
+  );
+}
+
+function QuietSample() {
+  return (
+    <div className={styles.quiet}>
+      <p className={styles.quietTitle}>Nothing scheduled</p>
+    </div>
   );
 }
 

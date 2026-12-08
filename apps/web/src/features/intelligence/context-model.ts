@@ -9,10 +9,9 @@ export const CROWDED = API_LIMITS.positioning_crowded_percentile;
 /** Statistics older than this were missed by their runs: the page says so. */
 export const STATS_STALE_MS = 3 * DAY_MS;
 
-/** "Up in 6 of 9 years". */
-export function yearsUp(stat: Pick<PeriodStat, "hit_rate" | "samples">, unit = "years") {
-  const up = Math.round((stat.hit_rate / 100) * stat.samples);
-  return `Up in ${up} of ${stat.samples} ${unit}`;
+/** "Up in 6 of 9 years", from the exact count the API sends. */
+export function yearsUp(stat: Pick<PeriodStat, "ups" | "samples">, unit = "years") {
+  return `Up in ${stat.ups} of ${stat.samples} ${unit}`;
 }
 
 /** The typical year's path up to the week shown, against this year's: where this year runs ahead

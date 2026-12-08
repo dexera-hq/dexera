@@ -163,6 +163,41 @@ async fn positioning_fills_in_bounded_runs_then_rests_until_the_next_report() {
     assert_eq!(app.positioning.len(), rows + 9);
 }
 
+/// Answers every fetch with an empty page: the report is not out yet.
+struct NothingNew;
+
+#[async_trait]
+impl SourceTransport for NothingNew {
+    async fn get(&self, _request: &FetchRequest<'_>) -> Fetched {
+        reply("[]")
+    }
+}
+
+#[tokio::test]
+async fn a_late_report_is_asked_for_less_often() {
+    let app = TestApp::new();
+    fill(&app).await;
+    let transport = Counting {
+        inner: NothingNew,
+        fetches: AtomicUsize::new(0),
+    };
+    // Hourly runs until the next report is due and the first one asks for it.
+    let mut hours = 0;
+    while transport.fetches.load(Ordering::SeqCst) == 0 {
+        app.clock.advance(Duration::from_secs(60 * 60));
+        ingest(&app, &FINANCIAL, &transport).await;
+        hours += 1;
+        assert!(hours <= 8 * 24, "the next report never came due");
+    }
+    // Three days late, as over a long weekend: hourly for the first hours, then every six.
+    for _ in 0..72 {
+        app.clock.advance(Duration::from_secs(60 * 60));
+        ingest(&app, &FINANCIAL, &transport).await;
+    }
+    let fetches = transport.fetches.load(Ordering::SeqCst);
+    assert!((10..=20).contains(&fetches), "{fetches}");
+}
+
 #[tokio::test]
 async fn positioning_failures_are_recorded_and_recover() {
     let app = TestApp::new();

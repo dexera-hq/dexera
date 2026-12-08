@@ -8244,6 +8244,7 @@
         "required": [
           "mean_pct",
           "hit_rate",
+          "ups",
           "mean_abs_pct",
           "samples"
         ],
@@ -8266,6 +8267,12 @@
           "samples": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The hours that closed higher, exactly.",
             "minimum": 0
           }
         }
@@ -9362,6 +9369,7 @@
           "mean_pct",
           "median_pct",
           "hit_rate",
+          "ups",
           "samples"
         ],
         "properties": {
@@ -9388,6 +9396,12 @@
           "samples": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The periods that closed higher, exactly.",
             "minimum": 0
           },
           "worst_pct": {
@@ -11798,7 +11812,7 @@
           "month": {
             "type": "integer",
             "format": "int32",
-            "description": "1 to 12, the month it was computed in.",
+            "description": "1 to 12, the current month (UTC).",
             "minimum": 0
           },
           "month_hit_rate": {
@@ -11825,7 +11839,8 @@
               "number",
               "null"
             ],
-            "format": "double"
+            "format": "double",
+            "description": "Absent when the statistics were computed in an earlier month."
           },
           "stale": {
             "type": "boolean"
@@ -11844,6 +11859,7 @@
           "weeks",
           "mean_pct",
           "hit_rate",
+          "ups",
           "years"
         ],
         "properties": {
@@ -11856,6 +11872,12 @@
           "mean_pct": {
             "type": "number",
             "format": "double"
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The years the window closed higher, exactly.",
+            "minimum": 0
           },
           "weeks": {
             "type": "integer",

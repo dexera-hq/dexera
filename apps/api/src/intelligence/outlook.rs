@@ -41,6 +41,8 @@ pub const NEWS_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 pub const CATALYST_WINDOW: Duration = Duration::from_secs(72 * 60 * 60);
 /// How long an isolate keeps the outlook.
 pub const CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+/// How long it keeps one a source was missing from, so a passing failure clears soon.
+pub const RETRY_TTL: Duration = Duration::from_secs(30);
 
 wire_enum! {
     /// Which source a factor comes from.
@@ -116,13 +118,14 @@ pub struct PositioningBrief {
 /// This month and the weeks ahead in past years.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct SeasonalSnapshot {
-    /// 1 to 12, the month it was computed in.
+    /// 1 to 12, the current month (UTC).
     pub month: u8,
     pub month_mean_pct: f64,
     pub month_median_pct: f64,
     #[schema(minimum = 0, maximum = 100)]
     pub month_hit_rate: u8,
     pub month_samples: u32,
+    /// Absent when the statistics were computed in an earlier month.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub month_to_date_pct: Option<f64>,
     pub ahead: SeasonalWindow,
@@ -372,7 +375,12 @@ fn brief(summary: &PositioningSummary) -> PositioningBrief {
 }
 
 fn seasonal(stats: &MarketStats, now: Timestamp) -> SeasonalSnapshot {
-    let month = CivilDate::from_days(stats.computed_at_ms.day()).month;
+    // The month it is now, not the one they were computed in: a run late in a month is read
+    // into the next.
+    let today = CivilDate::from_days(now.day());
+    let computed = CivilDate::from_days(stats.computed_at_ms.day());
+    let same_month = (computed.year, computed.month) == (today.year, today.month);
+    let month = today.month;
     let index = usize::try_from(month - 1).unwrap_or(0);
     let current = &stats.months[index.min(stats.months.len().saturating_sub(1))];
     SeasonalSnapshot {
@@ -381,7 +389,7 @@ fn seasonal(stats: &MarketStats, now: Timestamp) -> SeasonalSnapshot {
         month_median_pct: current.median_pct,
         month_hit_rate: current.hit_rate,
         month_samples: current.samples,
-        month_to_date_pct: stats.month_to_date_pct,
+        month_to_date_pct: stats.month_to_date_pct.filter(|_| same_month),
         ahead: stats.ahead.clone(),
         years: stats.years,
         computed_at_ms: stats.computed_at_ms,
@@ -476,7 +484,8 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
     }
 }
 
-/// The outlook an isolate keeps for `CACHE_TTL`.
+/// The outlook an isolate keeps until the time beside it: `CACHE_TTL`, or `RETRY_TTL` when a
+/// source was missing from it.
 #[derive(Default)]
 pub struct OutlookCache(Mutex<Option<(Timestamp, OutlookOverview)>>);
 
@@ -506,13 +515,16 @@ pub async fn outlook(
     auth::authenticate(&state, &headers).await?;
     let services = state.intelligence()?;
     let now = services.clock.now();
-    if let Some((at, overview)) = services.outlook.entry().as_ref()
-        && now < *at + CACHE_TTL
+    if let Some((until, overview)) = services.outlook.entry().as_ref()
+        && now < *until
     {
         return Ok(Json(overview.clone()));
     }
     let overview = read(services, now).await;
-    *services.outlook.entry() = Some((now, overview.clone()));
+    let whole =
+        overview.sources.news && overview.sources.positioning && overview.sources.statistics;
+    let ttl = if whole { CACHE_TTL } else { RETRY_TTL };
+    *services.outlook.entry() = Some((now + ttl, overview.clone()));
     Ok(Json(overview))
 }
 
@@ -543,6 +555,7 @@ mod tests {
                 weeks: 4,
                 mean_pct: 5.0,
                 hit_rate: 75,
+                ups: 3,
                 years: 4,
             },
             years: 4,

@@ -79,6 +79,8 @@ pub struct PeriodStat {
     /// Share of the periods that closed higher, 0 to 100.
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The periods that closed higher, exactly.
+    pub ups: u32,
     pub samples: u32,
     /// Absent without samples (NaN is not JSON).
     #[serde(default)]
@@ -93,6 +95,8 @@ pub struct HourStat {
     pub mean_pct: f64,
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The hours that closed higher, exactly.
+    pub ups: u32,
     /// The average size of the hour's move, either way.
     pub mean_abs_pct: f64,
     pub samples: u32,
@@ -116,6 +120,8 @@ pub struct SeasonalWindow {
     pub mean_pct: f64,
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The years the window closed higher, exactly.
+    pub ups: u32,
     pub years: u32,
 }
 

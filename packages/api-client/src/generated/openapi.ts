@@ -1685,6 +1685,11 @@ export interface components {
             mean_pct: number;
             /** Format: int32 */
             samples: number;
+            /**
+             * Format: int32
+             * @description The hours that closed higher, exactly.
+             */
+            ups: number;
         };
         /**
          * @description Why a market was linked to an item.
@@ -2050,6 +2055,11 @@ export interface components {
             median_pct: number;
             /** Format: int32 */
             samples: number;
+            /**
+             * Format: int32
+             * @description The periods that closed higher, exactly.
+             */
+            ups: number;
             /** Format: double */
             worst_pct?: number;
         };
@@ -2713,7 +2723,7 @@ export interface components {
             computed_at_ms: components["schemas"]["Timestamp"];
             /**
              * Format: int32
-             * @description 1 to 12, the month it was computed in.
+             * @description 1 to 12, the current month (UTC).
              */
             month: number;
             /** Format: int32 */
@@ -2724,7 +2734,10 @@ export interface components {
             month_median_pct: number;
             /** Format: int32 */
             month_samples: number;
-            /** Format: double */
+            /**
+             * Format: double
+             * @description Absent when the statistics were computed in an earlier month.
+             */
             month_to_date_pct?: number | null;
             stale: boolean;
             /** Format: int32 */
@@ -2736,6 +2749,11 @@ export interface components {
             hit_rate: number;
             /** Format: double */
             mean_pct: number;
+            /**
+             * Format: int32
+             * @description The years the window closed higher, exactly.
+             */
+            ups: number;
             /** Format: int32 */
             weeks: number;
             /** Format: int32 */

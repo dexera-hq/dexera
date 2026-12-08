@@ -91,12 +91,16 @@ fn deviation(values: &[f64]) -> f64 {
         .sqrt()
 }
 
+/// How many of `values` are gains.
+fn ups(values: &[f64]) -> u32 {
+    u32::try_from(values.iter().filter(|value| **value > 0.0).count()).unwrap_or(u32::MAX)
+}
+
 fn hit_rate(values: &[f64]) -> u8 {
     if values.is_empty() {
         return 0;
     }
-    let up = values.iter().filter(|value| **value > 0.0).count();
-    u8::try_from(up * 100 / values.len()).unwrap_or(100)
+    u8::try_from(ups(values) as usize * 100 / values.len()).unwrap_or(100)
 }
 
 /// Percent from a ratio's logarithm.
@@ -110,6 +114,7 @@ fn period(returns: &[f64]) -> PeriodStat {
         mean_pct: round(mean(&simple) * 100.0),
         median_pct: round(median(&simple) * 100.0),
         hit_rate: hit_rate(returns),
+        ups: ups(returns),
         samples: u32::try_from(returns.len()).unwrap_or(u32::MAX),
         best_pct: round(simple.iter().copied().fold(f64::NAN, f64::max) * 100.0),
         worst_pct: round(simple.iter().copied().fold(f64::NAN, f64::min) * 100.0),
@@ -250,6 +255,7 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
             )) * 100.0,
         ),
         hit_rate: hit_rate(&windows),
+        ups: ups(&windows),
         years: u32::try_from(windows.len()).unwrap_or(0),
     };
 
@@ -270,6 +276,7 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         .map(|values| HourStat {
             mean_pct: round(mean(values) * 100.0 * 100.0) / 100.0,
             hit_rate: hit_rate(values),
+            ups: ups(values),
             mean_abs_pct: round(
                 mean(&values.iter().map(|value| value.abs()).collect::<Vec<_>>()) * 10_000.0,
             ) / 100.0,

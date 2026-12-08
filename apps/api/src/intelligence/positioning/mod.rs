@@ -52,6 +52,10 @@ pub const MAX_ROWS_PER_DAY: u32 = 1_500;
 /// A report is as of a Tuesday and published on the Friday after at 15:30 New York time: 19:30
 /// UTC in summer, 20:30 in winter. A run looks for it from the earlier.
 const RELEASE_AFTER: Duration = Duration::from_secs(3 * 24 * 60 * 60 + 19 * 60 * 60 + 30 * 60);
+/// How long after its release time a report missing is late: a holiday or a delay at the agency.
+pub const LATE_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+/// How often a late report is asked for, instead of every run.
+pub const LATE_RETRY: Duration = Duration::from_secs(6 * 60 * 60);
 /// After this long without a newer report, what is shown is stale: a holiday moves a release a
 /// few days, never a week.
 pub const STALE_AFTER: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -325,6 +329,11 @@ pub fn expected_report(now: Timestamp) -> Timestamp {
     // 1970-01-01 was a Thursday: day 5 is a Tuesday.
     day -= (day - 5).rem_euclid(7);
     Timestamp::from_unix_ms(day * DAY.as_millis() as i64)
+}
+
+/// When a run first looks for the report of `report_date`.
+pub(crate) fn due_at(report_date: Timestamp) -> Timestamp {
+    report_date + RELEASE_AFTER
 }
 
 /// The summary of a market's weeks, oldest first; None without any.
