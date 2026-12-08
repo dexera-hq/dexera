@@ -1,0 +1,357 @@
+/* A market's detail in its dialog: the verdict, the signals behind it and the next event. The
+   dialog sets the lean colors (ADR 0004); each kind of event keeps its calendar color. */
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+  --pull: var(--text-secondary);
+}
+
+.detail [data-direction="up"] {
+  --pull: var(--lean-up);
+}
+
+.detail [data-direction="down"] {
+  --pull: var(--lean-down);
+}
+
+/* The verdict: which way, large, and how surely in pips. Tinted by the way it leans. */
+.verdict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-surface);
+  background: color-mix(in oklab, var(--pull) 9%, var(--surface-muted));
+}
+
+.verdictMark {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--pull) 18%, transparent);
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.verdictText {
+  display: grid;
+  min-width: 0;
+}
+
+.verdictLabel {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.verdictWord {
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.conviction {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.pips {
+  display: flex;
+  gap: 3px;
+}
+
+.pips > span {
+  width: 14px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.pips > span[data-on] {
+  background: var(--foreground);
+}
+
+/* The signals: a row each, its name, a small picture, its word and a way on. */
+.signals {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signals > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.signal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem minmax(6.5rem, auto) 16px;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+}
+
+button.signal {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  button.signal:hover {
+    background: var(--surface-muted);
+  }
+
+  button.signal:hover .signalGo {
+    color: var(--foreground);
+    translate: 2px 0;
+  }
+}
+
+.signalName {
+  display: grid;
+  min-width: 0;
+}
+
+.signalLabel {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.signalDetail {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signalVisual {
+  display: flex;
+  align-items: center;
+}
+
+.signalValue {
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font-size: var(--text-sm);
+  text-align: end;
+}
+
+.signalGo {
+  display: inline-grid;
+  color: var(--text-muted);
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    translate var(--duration-fast) var(--ease-standard);
+}
+
+/* The day's hours, small, as the news signal's picture. */
+.hoursMini {
+  display: block;
+  width: 100%;
+}
+
+.hoursMini > span {
+  height: 1.5rem;
+}
+
+/* A dot on a track from 0 to 100; centered gauges mark the middle and fill from it. */
+.gauge {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.gauge[data-centered]::before {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+  content: "";
+}
+
+.gaugeFill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: var(--at);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--pull) 45%, transparent);
+}
+
+.gauge[data-centered] .gaugeFill {
+  left: min(50%, var(--at));
+  width: calc(max(50%, var(--at)) - min(50%, var(--at)));
+}
+
+.gaugeDot {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  translate: -50% -50%;
+}
+
+.signal:has(.signalValue:not([data-direction])) .gaugeDot {
+  background: var(--text-secondary);
+}
+
+.signal:has(.signalValue:not([data-direction])) .gaugeFill {
+  background: color-mix(in oklab, var(--foreground) 20%, transparent);
+}
+
+/* The next event: a date stub, what and when, and the time left. */
+.ticket {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  padding-inline-end: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+  --kind: var(--text-secondary);
+}
+
+.ticket[data-kind="rate_decision"] {
+  --kind: var(--series-1);
+}
+
+.ticket[data-kind="inflation"] {
+  --kind: var(--series-2);
+}
+
+.ticket[data-kind="jobs"] {
+  --kind: var(--series-3);
+}
+
+.ticket[data-kind="positioning_release"] {
+  --kind: var(--series-4);
+}
+
+@media (hover: hover) {
+  .ticket:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.stub {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--kind) 14%, var(--surface-muted));
+  line-height: 1.1;
+}
+
+.stubMonth {
+  color: color-mix(in oklab, var(--kind) 70%, var(--foreground));
+  font-size: var(--text-xs);
+}
+
+.stubDay {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 500;
+}
+
+.ticketBody {
+  display: grid;
+  min-width: 0;
+}
+
+.ticketTitle {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticketWhen {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.ticketLeft {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+/* A day without an outlook: its hours at full size. */
+.newsHours {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.readout {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.readout [data-direction] {
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.read {
+  justify-self: start;
+}
+
+/* On a phone the picture gives way so the words keep their room. */
+@media (max-width: 480px) {
+  .signal {
+    grid-template-columns: minmax(0, 1fr) minmax(5.5rem, auto) 16px;
+  }
+
+  .signalVisual {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.signal,
+  .signalGo,
+  .ticket {
+    transition: none;
+  }
+
+  button.signal:hover .signalGo {
+    translate: none;
+  }
+}

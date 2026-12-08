@@ -9,22 +9,13 @@ import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
 import { Loading, SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import {
-  addDays,
-  DAY_MS,
-  formatTime,
-  HOUR_MS,
-  MINUTE_MS,
-  relativeTime,
-  sameDay,
-  startOfDay,
-} from "@/lib/time";
+import { addDays, formatTime, MINUTE_MS, relativeTime, sameDay, startOfDay } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { useNow } from "@/lib/use-now";
 import { fetchCalendar } from "./api";
 import styles from "./calendar.module.css";
 import { EVENT_LABELS, IMPORTANCE_LABELS, NOTE_LABELS } from "./context-labels";
-import { longDayName, shortDayName, TODAY } from "./day";
+import { longDayName, shortDayName, TODAY, timeLeft } from "./day";
 import { symbolOf } from "./labels";
 
 /** A word for each kind on the board, where room is short. */
@@ -58,17 +49,6 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 
 /** The Monday on or before `day`. */
 const mondayOf = (day: Date) => addDays(startOfDay(day), -((day.getDay() + 6) % 7));
-
-/** "2d 14h", "5h 20m", "12m": how long until `at`. */
-function countdown(at: number, now: number) {
-  const left = Math.max(0, at - now);
-  const days = Math.floor(left / DAY_MS);
-  const hours = Math.floor((left % DAY_MS) / HOUR_MS);
-  const minutes = Math.floor((left % HOUR_MS) / MINUTE_MS);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
-}
 
 /** Calendar: the next major events counting down, the month of the day shown with what each day
  *  holds, and that day's events in full. Picking a day here picks it for every tab. */
@@ -150,11 +130,14 @@ function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }
                 type="button"
                 className={styles.tile}
                 data-kind={event.kind}
-                aria-label={`${EVENT_LABELS[event.kind]}, in ${countdown(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${formatTime(event.at_ms)}. Show the day.`}
+                aria-label={`${EVENT_LABELS[event.kind]}, in ${timeLeft(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${formatTime(event.at_ms)}. Show the day.`}
                 onClick={() => onDay(startOfDay(new Date(event.at_ms)))}
               >
-                <span className={styles.tileKind}>{EVENT_LABELS[event.kind]}</span>
-                <span className={styles.tileLeft}>{countdown(event.at_ms, now)}</span>
+                <span className={styles.tileKind}>
+                  <span className={styles.tileDot} aria-hidden="true" />
+                  {EVENT_LABELS[event.kind]}
+                </span>
+                <span className={styles.tileLeft}>{timeLeft(event.at_ms, now)}</span>
                 <span className={styles.tileWhen}>
                   {shortDate.format(event.at_ms)}, {formatTime(event.at_ms)}
                 </span>
@@ -336,13 +319,6 @@ function MonthBoard({
           );
         })}
       </div>
-      <ul className={styles.legend} aria-label="Kinds of event">
-        {(Object.keys(SHORT_LABELS) as EventKind[]).map((kind) => (
-          <li key={kind} data-kind={kind}>
-            {EVENT_LABELS[kind]}
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
@@ -418,13 +394,13 @@ function EventItem({ event, now }: { event: CalendarEvent; now: number }) {
         aria-label={IMPORTANCE_LABELS[event.importance]}
       />
       <span className={styles.itemBody}>
-        <span className={styles.itemTitle}>
-          {EVENT_LABELS[event.kind]}
-          {event.note ? <Badge tone="neutral">{NOTE_LABELS[event.note]}</Badge> : null}
-          {event.tentative ? <Badge tone="info">Expected</Badge> : null}
-        </span>
+        <span className={styles.itemTitle}>{EVENT_LABELS[event.kind]}</span>
         <span className={styles.itemMeta}>
-          <span className={styles.itemImportance}>{IMPORTANCE_LABELS[event.importance]}</span>
+          <span className={styles.itemTags}>
+            {event.note ? <Badge tone="neutral">{NOTE_LABELS[event.note]}</Badge> : null}
+            {event.tentative ? <Badge tone="info">Expected</Badge> : null}
+            <span className={styles.itemImportance}>{IMPORTANCE_LABELS[event.importance]}</span>
+          </span>
           <span
             className={styles.itemMarkets}
             aria-label={`Usually moves ${event.markets.map(symbolOf).join(", ")}`}

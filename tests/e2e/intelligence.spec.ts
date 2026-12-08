@@ -86,7 +86,7 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await busiest.click();
   await page
     .getByRole("dialog", { name: symbol })
-    .getByRole("button", { name: "Read the stories" })
+    .getByRole("button", { name: /Read the stories$/ })
     .click();
   await expect(page.getByRole("tab", { name: "Feed" })).toHaveAttribute("aria-selected", "true");
   const marketFilter = page.getByRole("button", { name: `Market: ${symbol}` });

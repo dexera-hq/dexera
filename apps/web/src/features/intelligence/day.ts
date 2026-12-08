@@ -1,6 +1,6 @@
 /** The day the Intelligence page shows, in the viewer's time zone, and the hours it is cut into. */
 import { API_LIMITS } from "@dexera/api-client";
-import { addDays, formatTime, HOUR_MS, sameDay, startOfDay } from "@/lib/time";
+import { addDays, DAY_MS, formatTime, HOUR_MS, MINUTE_MS, sameDay, startOfDay } from "@/lib/time";
 
 /** From local midnight to the next: 23 to 25 hours when the clocks change. */
 export type DaySpan = { start: number; end: number };
@@ -41,6 +41,17 @@ export function shortDayName(day: Date, today: Date) {
 
 /** "Monday, 7 December". */
 export const longDayName = (day: Date) => long.format(day);
+
+/** "2d 14h", "5h 20m", "12m": how long until `at`. */
+export function timeLeft(at: number, now: number) {
+  const left = Math.max(0, at - now);
+  const days = Math.floor(left / DAY_MS);
+  const hours = Math.floor((left % DAY_MS) / HOUR_MS);
+  const minutes = Math.floor((left % HOUR_MS) / MINUTE_MS);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
 
 /** "Today", or the day in full. */
 export const dayHeading = (day: Date, today: Date) =>

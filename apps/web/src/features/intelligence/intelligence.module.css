@@ -683,13 +683,11 @@
 
 /* Words and counts that lean take its color, a touch toward the text so they stay readable. */
 .filterCount[data-direction="up"],
-.readout [data-direction="up"],
 .cardLean [data-direction="up"] {
   color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
 }
 
 .filterCount[data-direction="down"],
-.readout [data-direction="down"],
 .cardLean [data-direction="down"] {
   color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
 }
@@ -1012,25 +1010,8 @@ div.marketCard[data-quiet] {
   font-size: var(--text-xs);
 }
 
-/* A market's detail, in its dialog. */
 .marketDialog.marketDialog {
   width: min(calc(100vw - var(--space-8)), 34rem);
-}
-
-.marketDetail {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.marketSection {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.marketActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 @media (hover: hover) {
@@ -1061,16 +1042,6 @@ button.marketCard:focus-visible .cardGo {
   color: var(--foreground);
   opacity: 1;
   translate: 0 0;
-}
-
-/* The line that replaces the axis while the pointer is over an hour. */
-.readout {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1146,14 +1117,6 @@ button.marketCard:focus-visible .cardGo {
   justify-content: space-between;
   gap: var(--space-3);
   font-size: var(--text-sm);
-}
-
-.cardSplit {
-  display: flex;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Topics: four numbers, then the day as a topic by hour grid on one scale. */

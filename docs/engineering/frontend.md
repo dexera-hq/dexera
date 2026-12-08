@@ -402,8 +402,10 @@ Calendar (`calendar.tsx`) counts down to the next three major events, lays the m
 board of six weeks (events as chips in their kind's color, dots on a phone, arrow keys move the
 day) and shows the chosen day's events on a rail beside it, or the next event when the day is
 empty. On Markets, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
-with the stories, the hours to scrub, the outlook's reasons (`outlook.tsx`) and links to the feed,
-Positioning and Seasonality. A failed outlook leaves the news cards as they are. The chosen
+(`market-detail.tsx`) led by the outlook's verdict and its confidence in pips, then a row per
+signal (news, positioning, the month, volatility) with a small picture, its word in the color it
+pulls and a way on to the feed, Positioning or Seasonality, and the next event as a ticket that
+opens its day in Calendar. A day without an outlook shows its news by hour instead. A failed outlook leaves the news cards as they are. The chosen
 futures market and season market live in the same cookie. Labels and formatting are in
 `context-labels.ts`, derived figures in `context-model.ts`. Stale positioning and statistics get a
 badge. The handlers' 503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts`

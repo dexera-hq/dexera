@@ -121,7 +121,9 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
   await expect(upcoming.getByRole("button").first()).toBeVisible();
   const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
   await expect(board).toBeVisible();
-  await expect(page.getByText("Weekly futures positioning").first()).toBeVisible();
+  await expect(
+    board.getByRole("button", { name: /Weekly futures positioning/ }).first(),
+  ).toBeVisible();
 
   // A countdown tile picks its day, here and in the day picker.
   const first = upcoming.getByRole("button").first();
@@ -165,11 +167,27 @@ test("A Markets card stays brief and opens its market's detail with the outlook"
   await expect(card).not.toContainText("Positioning");
   await card.click();
   const dialog = page.getByRole("dialog", { name: "BTC" });
-  const outlook = dialog.getByRole("region", { name: "Outlook" });
-  await expect(outlook).toContainText("Positioning");
-  await expect(outlook).toContainText("Volatility");
+  await expect(dialog.getByRole("region", { name: "Outlook" })).toBeVisible();
+  const signals = dialog.getByRole("list", { name: "Signals" });
+  await expect(signals).toContainText("Positioning");
+  await expect(signals).toContainText("Volatility");
+  // The next event opens its day in the calendar.
+  const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
+  if (await ticket.count()) {
+    const kind = ((await ticket.getAttribute("aria-label")) ?? "").slice(6).split(",")[0]!;
+    await ticket.click();
+    await expect(page.getByRole("tab", { name: "Calendar" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(
+      page.getByRole("region", { name: /^\w+ \d{4}$/ }).getByRole("button", { pressed: true }),
+    ).toHaveAttribute("aria-label", new RegExp(kind));
+    await page.getByRole("tab", { name: "Markets" }).click();
+    await page.getByRole("button", { name: /^BTC: .*Show details\.$/ }).click();
+  }
   // On to the market's seasons.
-  await dialog.getByRole("button", { name: "Seasonality" }).click();
+  await dialog.getByRole("button", { name: /Open seasonality$/ }).click();
   await expect(page.getByRole("tab", { name: "Seasonality" })).toHaveAttribute(
     "aria-selected",
     "true",

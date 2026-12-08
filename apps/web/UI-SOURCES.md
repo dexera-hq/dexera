@@ -862,10 +862,12 @@ dropped: it draws a missing value as zero, so this year's line fell to zero afte
 calendar (`calendar.module.css`) is Dexera's own: countdown tiles for the next major events, a
 month board of buttons with roving focus, chips per event and dots on a phone, and a day rail
 where the mark's fill and halo carry importance. Each kind of event keeps one `--series-N` color
-on tiles, chips, dots, legend and rail. Arc's `calendar` stays in the day picker only, since its
+on the tiles' dot, chips, dots and rail, with no legend. Arc's `calendar` stays in the day picker only, since its
 cells cannot carry events. Market cards are minimal (lean bar, hours, the outlook's direction) and
-open the detail in Arc's `dialog`, where the outlook lists every reason and the next event
-(`outlook.tsx`). The dialog portals outside the page, so it redefines the lean colors itself. Up
+open the detail in Arc's `dialog` (`market-detail.tsx`, `market-detail.module.css`): a verdict
+tinted by its lean with confidence as three pips, signal rows with a small picture each (the day's
+hours, or a percentile gauge marked at its middle) that lead to their tabs, and the next event as a
+ticket with a date stub. The dialog portals outside the page, so it redefines the lean colors itself. Up
 and down, long and short use `--success` and `--danger` as gains and losses do (ADR 0004).
 Neutral readings stay on the text tokens.
 

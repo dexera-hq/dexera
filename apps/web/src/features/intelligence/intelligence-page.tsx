@@ -319,6 +319,10 @@ function Panels({
               onPick={(market) => change({ tab: "feed", markets: [market], categories: [] })}
               onPositioning={(futures) => change({ tab: "positioning", futures })}
               onSeasonality={(seasonal) => change({ tab: "seasonality", seasonal })}
+              onCalendar={(at) => {
+                change({ tab: "calendar" });
+                days?.onDay(at);
+              }}
             />
           )}
         </FetchedView>
