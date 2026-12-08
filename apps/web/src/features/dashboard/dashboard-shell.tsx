@@ -2,9 +2,8 @@
 
 import type { Account as AccountRecord } from "@dexera/api-client";
 import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
 import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
@@ -12,7 +11,10 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu, type UserMenuItem } from "@/components/arc/user-menu/user-menu";
 import { Icon } from "@/components/icon/icon";
 import { flexiblePane, Panes, type PanesHandle, usePane } from "@/components/panes/panes";
-import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
+import {
+  BounceSidebar,
+  type BounceSidebarItem,
+} from "@/components/rare/bounce-sidebar/bounce-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
 import { accountPortrait } from "@/lib/account";
 import type { PaneState } from "@/lib/panes";
@@ -125,6 +127,13 @@ function activeSection(items: readonly NavItem[], pathname: string): number {
   return items.findIndex((item) => isWithin(pathname, item.href));
 }
 
+/** A collapsed rail's link, named by a tooltip as only its icon shows. */
+const named = (link: ReactElement, item: BounceSidebarItem) => (
+  <Tooltip content={item.label} side="bottom">
+    {link}
+  </Tooltip>
+);
+
 function Navigation({
   items,
   collapsed,
@@ -135,43 +144,21 @@ function Navigation({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const active = activeSection(items, pathname);
-  if (!collapsed) {
-    return (
-      <HookSidebar
-        className={styles.nav}
-        label="Sections"
-        activeIndex={active}
-        onNavigate={onNavigate}
-        items={items.map((item) => ({
-          href: item.href,
-          label: item.label,
-          icon: <Icon icon={item.icon} size={18} />,
-        }))}
-      />
-    );
-  }
-  // Collapsed, the sidebar is a column of icons with tooltips; the rail needs labels to hook.
+  // Collapsed, the sidebar is a column of icons, each named by a tooltip; the dot still hops.
   return (
-    <nav aria-label="Sections" className={styles.nav}>
-      <ul className={styles.navList}>
-        {items.map((item, index) => (
-          <li key={item.href}>
-            <Tooltip content={item.label} side="bottom">
-              <Link
-                href={item.href}
-                className={styles.navLink}
-                aria-current={index === active ? "page" : undefined}
-                onClick={onNavigate}
-              >
-                <Icon icon={item.icon} size={18} />
-                <span className={styles.srOnly}>{item.label}</span>
-              </Link>
-            </Tooltip>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <BounceSidebar
+      className={styles.nav}
+      label="Sections"
+      activeIndex={activeSection(items, pathname)}
+      iconOnly={collapsed}
+      onNavigate={onNavigate}
+      wrapLink={collapsed ? named : undefined}
+      items={items.map((item) => ({
+        href: item.href,
+        label: item.label,
+        icon: <Icon icon={item.icon} size={18} />,
+      }))}
+    />
   );
 }
 

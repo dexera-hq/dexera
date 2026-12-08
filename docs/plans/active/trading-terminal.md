@@ -66,7 +66,7 @@ for the assistant.
 - [x] Market search: the market button (asset logo, Cmd K hint) opens a search over the
       catalog filtered by type (Arc command palette in a dialog, gooey nav filter, Cmd or Ctrl
       plus K); prices roll (Rare UI counter); tool panel tabs and sidebar sections use Rare
-      UI's gooey nav and hook sidebar; candles are green and red.
+      UI's gooey nav and bounce sidebar; candles are green and red.
 - [x] Failure states: unknown instrument, invalid queries, missing session, cross-site posts,
       provider outage (503 with retry), stream drops (backoff and catch-up).
 - [x] Desktop and phone smoke tests of the terminal.
