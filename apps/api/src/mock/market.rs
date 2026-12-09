@@ -18,7 +18,7 @@ use crate::{
     market::{
         Candle, DataSource, FUNDING_INTERVAL, FUNDING_PAGE, FundingPage, FundingPoint, Instrument,
         InstrumentId, InstrumentKind, Interval, MarketData, MarketUpdate, PerpetualTicker,
-        ProviderError, Ticker, next_funding,
+        ProviderError, Ticker, funding_ceil, next_funding,
     },
 };
 
@@ -479,8 +479,8 @@ impl MarketData for MockMarket {
         };
         let every = FUNDING_INTERVAL.as_secs() as i64;
         let now = seconds(self.clock.now());
-        let first = start.unix_ms().div_euclid(1000).max(LISTED_AT_SECONDS);
-        let first = first.div_euclid(every) * every + if first % every == 0 { 0 } else { every };
+        let listed = Timestamp::from_unix_ms(LISTED_AT_SECONDS * 1000);
+        let first = seconds(funding_ceil(start.max(listed)));
         let last = end.unix_ms().div_euclid(1000).min(now);
         let mut points = Vec::new();
         let mut at = first;

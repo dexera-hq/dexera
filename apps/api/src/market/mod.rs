@@ -64,10 +64,25 @@ pub struct FundingPage {
     pub invalid: usize,
 }
 
-/// The first funding settlement after `now`.
-pub fn next_funding(now: Timestamp) -> Timestamp {
+/// The funding settlement `time` falls in: the last at or before it.
+pub const fn funding_floor(time: Timestamp) -> Timestamp {
     let every = FUNDING_INTERVAL.as_millis() as i64;
-    Timestamp::from_unix_ms((now.unix_ms().div_euclid(every) + 1) * every)
+    Timestamp::from_unix_ms(time.unix_ms().div_euclid(every) * every)
+}
+
+/// The first funding settlement at or after `time`.
+pub const fn funding_ceil(time: Timestamp) -> Timestamp {
+    let floor = funding_floor(time);
+    if floor.unix_ms() == time.unix_ms() {
+        floor
+    } else {
+        next_funding(time)
+    }
+}
+
+/// The first funding settlement after `now`.
+pub const fn next_funding(now: Timestamp) -> Timestamp {
+    Timestamp::from_unix_ms(funding_floor(now).unix_ms() + FUNDING_INTERVAL.as_millis() as i64)
 }
 
 /// A market symbol such as `BTC-PERP` or `ETH-USDC`: base, a hyphen, then quote or `PERP`.
@@ -449,12 +464,10 @@ pub trait MarketData: Send + Sync {
     /// no funding history.
     async fn funding_history(
         &self,
-        _id: &InstrumentId,
-        _start: Timestamp,
-        _end: Timestamp,
-    ) -> Result<Option<FundingPage>, ProviderError> {
-        Ok(None)
-    }
+        id: &InstrumentId,
+        start: Timestamp,
+        end: Timestamp,
+    ) -> Result<Option<FundingPage>, ProviderError>;
 
     /// The ticker of each of `ids` that is listed and could be read. One market's failure
     /// leaves out only that market. Adapters may override this to share reads, and to leave out

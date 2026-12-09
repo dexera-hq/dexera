@@ -236,6 +236,9 @@ wire_enum! {
 }
 
 impl ImpactStrength {
+    /// The heaviest `weight`, the strongest's.
+    pub const MAX_WEIGHT: i32 = Self::High.weight();
+
     /// 1 to 3, for weighing.
     pub const fn weight(self) -> i32 {
         match self {

@@ -28,10 +28,11 @@ import {
 } from "./context-labels";
 import { MONTH_LONG_NAMES, MONTH_NAMES, weekdayName } from "./day";
 import { DIRECTION_ICONS } from "./direction";
-import { fundingDetail } from "./funding-model";
+import { aprText, fundingDetail } from "./funding-model";
 import { HourAxis } from "./hour-axis";
 import { type Side, sideOf, sideOfDirection, storyCount } from "./labels";
-import { confidenceOf, LEAN_LABELS } from "./lean";
+import { Conviction } from "./lean";
+import { LEAN_LABELS } from "./lean-model";
 import { Hours, hourLine, leanSummary } from "./market-day";
 import styles from "./market-detail.module.css";
 
@@ -85,7 +86,6 @@ export function MarketDetail({
   const { tally } = market;
   const quiet = tally.articles === 0;
   const futures = positioning?.market;
-  const confidence = confidenceOf(outlook.confidence, maxConfidence);
   const newsLean = pull("news") ?? sideOf(tally.net);
   const seasonLean = pull("seasonality");
   const seasonSide = sideOfDirection(seasonLean);
@@ -102,26 +102,16 @@ export function MarketDetail({
   );
   return (
     <div className={styles.detail}>
-      <section className={styles.verdict} data-direction={outlook.lean} aria-label="Outlook">
+      <section className={styles.verdict} data-direction={outlook.lean} aria-label="Lean">
         <span className={styles.verdictMark}>
           <Icon icon={DIRECTION_ICONS[outlook.lean]} size={22} />
         </span>
-        <span className={styles.verdictText}>
-          <span className={styles.verdictLabel}>Outlook</span>
-          <span className={styles.verdictWord}>{LEAN_LABELS[outlook.lean]}</span>
-        </span>
-        <span
+        <span className={styles.verdictWord}>{LEAN_LABELS[outlook.lean]}</span>
+        <Conviction
           className={styles.conviction}
-          role="img"
-          aria-label={`${confidence.word}, confidence ${outlook.confidence} of ${maxConfidence}`}
-        >
-          <span className={styles.pips} aria-hidden="true">
-            {[1, 2, 3].map((pip) => (
-              <span key={pip} data-on={pip <= confidence.pips || undefined} />
-            ))}
-          </span>
-          <span aria-hidden="true">{confidence.word}</span>
-        </span>
+          confidence={outlook.confidence}
+          max={maxConfidence}
+        />
       </section>
 
       <ul className={styles.signals} aria-label="Signals">
@@ -184,7 +174,7 @@ export function MarketDetail({
         <Signal
           label="Funding"
           detail={funding ? fundingDetail(funding) : "Not read yet"}
-          value={funding ? `${formatSignedPercent(funding.latest_apr_pct)} a year` : "None"}
+          value={funding ? aprText(funding.latest_apr_pct) : "None"}
           direction={fundingPull}
           visual={funding ? gauge(funding.percentile, fundingPull, true) : null}
           late={funding?.stale}

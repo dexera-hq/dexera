@@ -20,8 +20,9 @@ use super::{
     ImpactDirection, ImpactStrength, ImpactTally, IntelligenceServices, NewsSpan,
     cache::Kept,
     calendar::{self, CalendarEvent, EventImportance},
-    funding::{FundingDivergence, FundingStreak, FundingSummary},
+    funding::{FundingDivergence, FundingStreak, FundingSummary, HELD_STREAK_HOURS, MONTH_DAYS},
     lexicon::TRACKED,
+    numbers::MID_PERCENTILE,
     positioning::{CotMarket, Crowding, PositioningSummary},
     stats::{MarketStats, SeasonalWindow, VolRegime, Volatility},
 };
@@ -35,6 +36,8 @@ use crate::{
 
 /// The most confident the rules ever are.
 pub const MAX_CONFIDENCE: u8 = 60;
+/// The score, either way, at which the factors lean: below it they are mixed or unclear.
+pub const LEAN_SCORE: i32 = 2;
 /// The news an outlook reads: the last day.
 pub const NEWS_WINDOW: Duration = DAY;
 /// How far ahead an event counts as a catalyst.
@@ -85,9 +88,9 @@ wire_enum! {
         /// Shorts pay as much as they have in 90 days: room to cover.
         FundingCrowdedShort = "funding_crowded_short",
         /// The price rose this week while funding fell: the move was not bought with leverage.
-        FundingFallingPriceRising = "funding_falling_price_rising",
+        PriceUpFundingDown = "price_up_funding_down",
         /// The price fell this week while funding rose: longs added into the fall.
-        FundingRisingPriceFalling = "funding_rising_price_falling",
+        PriceDownFundingUp = "price_down_funding_up",
     }
 }
 
@@ -105,8 +108,8 @@ impl FactorReason {
             Self::EventAhead => FactorKind::Catalyst,
             Self::FundingCrowdedLong
             | Self::FundingCrowdedShort
-            | Self::FundingFallingPriceRising
-            | Self::FundingRisingPriceFalling => FactorKind::Funding,
+            | Self::PriceUpFundingDown
+            | Self::PriceDownFundingUp => FactorKind::Funding,
         }
     }
 }
@@ -320,8 +323,8 @@ impl OutlookModel for ContextOutlook {
             }
         }
         if let Some(funding) = evidence.funding.filter(|brief| !brief.stale) {
-            // A streak of three days or more on the crowded side makes it stronger.
-            let held = funding.streak.hours >= 72;
+            // A long enough streak on the crowded side makes it stronger.
+            let held = funding.streak.hours >= HELD_STREAK_HOURS;
             match funding.crowding {
                 Crowding::CrowdedLong => factors.push(OutlookFactor::new(
                     FactorReason::FundingCrowdedLong,
@@ -337,12 +340,12 @@ impl OutlookModel for ContextOutlook {
             }
             match funding.divergence {
                 FundingDivergence::PriceUpFundingDown => factors.push(OutlookFactor::new(
-                    FactorReason::FundingFallingPriceRising,
+                    FactorReason::PriceUpFundingDown,
                     Up,
                     Low,
                 )),
                 FundingDivergence::PriceDownFundingUp => factors.push(OutlookFactor::new(
-                    FactorReason::FundingRisingPriceFalling,
+                    FactorReason::PriceDownFundingUp,
                     Down,
                     Low,
                 )),
@@ -410,9 +413,9 @@ impl OutlookModel for ContextOutlook {
             .iter()
             .filter(|factor| factor.direction == Down)
             .count();
-        let lean = if score >= 2 {
+        let lean = if score >= LEAN_SCORE {
             Up
-        } else if score <= -2 {
+        } else if score <= -LEAN_SCORE {
             Down
         } else if ups > 0 && downs > 0 {
             Mixed
@@ -437,11 +440,12 @@ impl OutlookModel for ContextOutlook {
 }
 
 fn funding_brief(summary: &FundingSummary, now: Timestamp) -> FundingBrief {
-    let longest = summary.windows.last();
     FundingBrief {
         latest_apr_pct: summary.latest_apr_pct,
-        mean_30d_apr_pct: summary.window(30).map(|window| window.mean_apr_pct),
-        percentile: longest.map_or(50, |window| window.percentile),
+        mean_30d_apr_pct: summary.window(MONTH_DAYS).map(|window| window.mean_apr_pct),
+        percentile: summary
+            .longest()
+            .map_or(MID_PERCENTILE, |window| window.percentile),
         crowding: summary.crowding,
         streak: summary.streak.clone(),
         divergence: summary.divergence,

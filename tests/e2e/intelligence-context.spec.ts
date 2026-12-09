@@ -172,7 +172,11 @@ test("A Markets card stays brief, shows its lean's factors and opens its market'
 
   await open.click();
   const dialog = page.getByRole("dialog", { name: "BTC" });
-  await expect(dialog.getByRole("region", { name: "Outlook" })).toBeVisible();
+  const verdict = dialog.getByRole("region", { name: "Lean" });
+  await expect(verdict).toBeVisible();
+  // The same conviction bars as the chip's card, with no "Outlook" label or word beside them.
+  await expect(verdict.getByRole("img", { name: /^Conviction / })).toBeVisible();
+  await expect(verdict).not.toContainText("Outlook");
   const signals = dialog.getByRole("list", { name: "Signals" });
   await expect(signals).toContainText("Positioning");
   await expect(signals).toContainText("Volatility");

@@ -926,13 +926,13 @@ month board of buttons with roving focus, chips per event and dots on a phone, a
 where the mark's fill and halo carry importance. Each kind of event keeps one `--series-N` color
 on the tiles' dot, chips, dots, rail and the market detail's ticket, with no legend, and the
 expiries share `--series-neutral`, which also colors the positioning chart's fifth group on. Both
-are set once in `intelligence.module.css`. Arc's `calendar` stays in the day picker only, since its
+are set once in `palette.module.css`. Arc's `calendar` stays in the day picker only, since its
 cells cannot carry events. Market cards are minimal (lean bar, hours, the outlook's direction) and
 open the detail in Arc's `dialog` (`market-detail.tsx`, `market-detail.module.css`): a verdict
 tinted by its lean with confidence as three pips, signal rows with a small picture each (the day's
 hours, or the shared track as a gauge marked at its middle) that lead to their tabs, and the next
-event as a ticket with a date stub. The dialog portals outside the page, so the page's lean, kind
-and neutral colors are declared for both in one rule. The figures heading Positioning, Seasonality
+event as a ticket with a date stub. The dialog portals outside the page, so it composes the page's
+palette (`palette.module.css`). The figures heading Positioning, Seasonality
 and Topics are one `Stat` (`stat.tsx`, `stat.module.css`), as tiles on Seasonality and Topics. Up
 and down, long and short use `--success` and `--danger` as gains and losses do (ADR 0004).
 Neutral readings stay on the text tokens.
@@ -948,9 +948,11 @@ the score), then lists them in one list, those pulling up, then down, then those
 conviction, each as its reason and its weight in ticks out of three, and ends with conviction in
 pips alone, its word kept for screen readers. All of it is Dexera's own CSS. The card now opens
 through a button stretched over it, so the chip stays its own control. The market's dialog keeps its
-signal rows without a breakdown. The card portals outside the page, so `lean.module.css` sets the
-lean colors (`--success`, `--danger`) for itself. The Funding tab (`funding.tsx`) reuses
-Positioning's list, rows, track, net line, `Stat` pairs and `badge`, and Arc's `line-chart` for the
+signal rows without a breakdown. The card portals outside the page, so it composes the same palette
+(`palette.module.css`) as the page and the dialog. The dialog's verdict shows the same conviction
+bars (`Conviction`), larger, with no word and no "Outlook" label. The Funding tab (`funding.tsx`) draws the
+same board as Positioning (`context-board.tsx`: list, rows, head, scale and skeleton), with the
+track, net line, `Stat` pairs and `badge`, and Arc's `line-chart` for the
 annualized rates around zero. Under the chart, Dexera's own span strip (`span-brush.tsx`) draws the
 whole history small with the span shown as a lit window ending today. Dragging or clicking anywhere
 on the strip sets the window's start, marks snap it to 7, 30 or 90 days (or "All" while the history

@@ -1703,7 +1703,7 @@ export interface components {
          * @description Why a factor leans the way it does. The page words each one.
          * @enum {string}
          */
-        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead" | "funding_crowded_long" | "funding_crowded_short" | "funding_falling_price_rising" | "funding_rising_price_falling";
+        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead" | "funding_crowded_long" | "funding_crowded_short" | "price_up_funding_down" | "price_down_funding_up";
         /**
          * @description A news feed an article comes from (ADR 0019).
          * @enum {string}
@@ -1799,7 +1799,10 @@ export interface components {
              * @description The last week's mean against the last month's, annualized percentage points.
              */
             trend_apr_pct: number;
-            /** @description 7, 30 and 90 days, those with any history. */
+            /**
+             * @description 7, 30 and 90 days, those with any history.
+             *     Shortest first; `FundingSummary::longest` is the history's whole.
+             */
             windows: components["schemas"]["FundingWindow"][];
         };
         /** @description The latest rate against one window of history before it. */

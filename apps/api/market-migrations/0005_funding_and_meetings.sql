@@ -11,10 +11,10 @@ CREATE TABLE intel_funding (
   series TEXT NOT NULL
 ) WITHOUT ROWID;
 
--- One schedule page's meetings (`meetings::Meeting`s as a JSON array), by source (`ecb`, `boj`).
--- Replaced only when what the page lists changes.
-CREATE TABLE intel_schedules (
-  source TEXT PRIMARY KEY,
+-- One central bank's meetings (`meetings::Meeting`s as a JSON array), by bank (`ecb`, `boj`).
+-- Replaced only when what its page lists changes.
+CREATE TABLE intel_meetings (
+  bank TEXT PRIMARY KEY,
   updated_at INTEGER NOT NULL,
   detail TEXT NOT NULL
 ) WITHOUT ROWID;

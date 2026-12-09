@@ -1,5 +1,9 @@
-/* A market's lean and the factors behind it. The hover card opens outside the page, so the lean
-   colors (ADR 0004) are set here too. */
+/* A market's lean and the factors behind it. The card opens outside the page, so it takes
+   Intelligence's palette itself. */
+.card {
+  composes: palette from "./palette.module.css";
+}
+
 .chip,
 .card,
 .lean,
@@ -9,12 +13,12 @@
 
 :is(.chip, .card, .lean) [data-direction="up"],
 :is(.chip, .lean)[data-direction="up"] {
-  --pull: var(--success);
+  --pull: var(--lean-up);
 }
 
 :is(.chip, .card, .lean) [data-direction="down"],
 :is(.chip, .lean)[data-direction="down"] {
-  --pull: var(--danger);
+  --pull: var(--lean-down);
 }
 
 .chip {
@@ -244,19 +248,20 @@
   font-size: var(--text-sm);
 }
 
-.pips {
+/* Conviction as up to three bars, sized by `--bar-width` and `--bar-height` where it is larger. */
+.bars {
   display: flex;
   gap: 3px;
 }
 
-.pips > span {
-  width: 12px;
-  height: 5px;
+.bars > span {
+  width: var(--bar-width, 12px);
+  height: var(--bar-height, 5px);
   border-radius: var(--radius-pill);
   background: var(--border);
 }
 
-.pips > span[data-on] {
+.bars > span[data-on] {
   background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
 }
 

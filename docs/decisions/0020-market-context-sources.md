@@ -234,7 +234,7 @@ market's row and drops hours older than 90 days.
 **Bank meetings** (`intelligence::meetings`). One source per bank (`ecb`, `boj`), each with a slot
 an hour (minutes 7 and 37) that reads only when a day has passed since the last healthy read, or
 six hours since a failed one: a conditional GET of the bank's page, a strict reader for its marks
-(`meetings::page`), and one `intel_schedules` row per bank holding its decisions from today on as
+(`meetings::page`), and one `intel_meetings` row per bank holding its decisions from today on as
 the page lists them beside the past year already known. The ECB's decision is the second day of a
 monetary policy meeting at 14:15 Frankfurt time, with projections in March, June, September and
 December; the BoJ's the last day of its meeting, about noon in Tokyo (the event says its time is

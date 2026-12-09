@@ -1,6 +1,7 @@
 "use client";
 
 import { type KeyboardEvent, type PointerEvent, useMemo, useRef } from "react";
+import { clamp } from "@/lib/scale";
 import styles from "./span-brush.module.css";
 
 /** The fewest days the window can hold. */
@@ -55,15 +56,15 @@ export function SpanBrush({
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const path = useMemo(() => stripPath(points), [points]);
-  const clamp = (value: number) => Math.max(MIN_SPAN_DAYS, Math.min(totalDays, Math.round(value)));
+  const toSpan = (value: number) => clamp(Math.round(value), MIN_SPAN_DAYS, totalDays);
   /** Where the window starts, from the left, as a share of the strip. */
   const startAt = (span: number) => `${(1 - span / totalDays) * 100}%`;
 
   const fromPointer = (event: PointerEvent<HTMLDivElement>) => {
     const box = strip.current?.getBoundingClientRect();
     if (!box || box.width === 0) return;
-    const share = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
-    onChange(clamp((1 - share) * totalDays));
+    const share = clamp((event.clientX - box.left) / box.width, 0, 1);
+    onChange(toSpan((1 - share) * totalDays));
   };
 
   const onKey = (event: KeyboardEvent<HTMLSpanElement>) => {
@@ -82,7 +83,7 @@ export function SpanBrush({
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    onChange(clamp(next));
+    onChange(toSpan(next));
   };
 
   return (

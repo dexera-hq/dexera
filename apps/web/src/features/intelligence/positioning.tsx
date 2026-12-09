@@ -10,13 +10,19 @@ import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { SampleCircle } from "@/components/loading/loading";
-import { MarketLogo } from "@/components/market-logo/market-logo";
 import { formatCount, formatSigned, ordinal } from "@/lib/market-format";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPositioning, fetchPositioningHistory } from "./api";
 import styles from "./context.module.css";
-import { CHART_SAMPLE_TEXT, NetLine, Track, TrackSample } from "./context-charts";
+import {
+  BoardList,
+  BoardRow,
+  BoardSample,
+  BoardSplit,
+  DetailHead,
+  PercentileScale,
+} from "./context-board";
+import { CHART_SAMPLE_TEXT, NetLine, Track } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import {
   CROWDING_LABELS,
@@ -26,21 +32,17 @@ import {
   FUTURES_LABELS,
   GROUP_LABELS,
 } from "./context-labels";
-import { crowdedSide, historyText } from "./context-model";
+import { crowdedSide, historyText, percentileText, weekStreakText } from "./context-model";
 import { utcFullDate, utcShortDate } from "./day";
 import { sideOf } from "./labels";
-import { Stat, Stats, StatsSample } from "./stat";
+import { Stat, Stats } from "./stat";
 
-/** "Rising 3 weeks", "Falling 1 week", "Flat". */
-function streakText(streak: number) {
-  if (streak === 0) return "Flat";
-  const weeks = Math.abs(streak);
-  return `${streak > 0 ? "Rising" : "Falling"} ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
-}
+/** The scale's ends. */
+const SCALE_ENDS = ["Most short", "Most long"] as const;
 
 /** "82nd percentile of 3 years". */
-const percentileText = (summary: PositioningSummary) =>
-  `${ordinal(summary.percentile)} percentile of ${historyText(summary.weeks)}`;
+const positioningPercentileText = (summary: PositioningSummary) =>
+  percentileText(summary.percentile, historyText(summary.weeks));
 
 /** The percentile as a track, read out in words. */
 const PercentileTrack = ({ summary }: { summary: PositioningSummary }) => (
@@ -48,7 +50,7 @@ const PercentileTrack = ({ summary }: { summary: PositioningSummary }) => (
     look="percentile"
     at={summary.percentile}
     side={crowdedSide(summary.percentile)}
-    label={percentileText(summary)}
+    label={positioningPercentileText(summary)}
   />
 );
 
@@ -102,31 +104,33 @@ function PositioningBoard({
     );
   const chosen = byMarket.get(market) ?? overview.markets[0]!;
   return (
-    <div className={styles.split}>
-      <div className={styles.list}>
-        {FUTURES_GROUPS.map((group) => {
-          const rows = group.markets.flatMap((key) => byMarket.get(key) ?? []);
-          if (rows.length === 0) return null;
-          return (
-            <section key={group.title} className={styles.listGroup} aria-label={group.title}>
-              <h2 className={styles.listTitle}>{group.title}</h2>
-              <ul className={styles.rows}>
-                {rows.map((summary) => (
-                  <li key={summary.market}>
-                    <PositioningRow
-                      summary={summary}
-                      chosen={summary.market === chosen.market}
-                      onPick={() => onMarket(summary.market)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-      <PositioningDetail summary={chosen} asOf={asOf} />
-    </div>
+    <BoardSplit
+      list={
+        <BoardList
+          groups={FUTURES_GROUPS.map((group) => ({
+            title: group.title,
+            rows: group.markets.flatMap((key) => {
+              const summary = byMarket.get(key);
+              return summary
+                ? [
+                    {
+                      key,
+                      row: (
+                        <PositioningRow
+                          summary={summary}
+                          chosen={key === chosen.market}
+                          onPick={() => onMarket(key)}
+                        />
+                      ),
+                    },
+                  ]
+                : [];
+            }),
+          }))}
+        />
+      }
+      detail={<PositioningDetail summary={chosen} asOf={asOf} />}
+    />
   );
 }
 
@@ -141,33 +145,17 @@ function PositioningRow({
 }) {
   const name = FUTURES_LABELS[summary.market];
   return (
-    <button
-      type="button"
-      className={styles.row}
-      aria-pressed={chosen}
-      aria-label={`${name}: ${CROWDING_LABELS[summary.crowding]}, ${percentileText(summary)}.`}
-      onClick={onPick}
-    >
-      <span className={styles.rowName}>
-        {summary.instrument ? (
-          <MarketLogo market={summary.instrument} size={20} />
-        ) : (
-          <span className={styles.rowDot} aria-hidden="true">
-            {name.slice(0, 1)}
-          </span>
-        )}
-        <span className={styles.rowLabel}>{name}</span>
-      </span>
-      <span className={styles.rowTrack}>
-        <PercentileTrack summary={summary} />
-      </span>
-      <span className={styles.rowFigure} data-direction={CROWDING_SIDE[summary.crowding]}>
-        {CROWDING_LABELS[summary.crowding]}
-      </span>
-      <span className={styles.rowSpark}>
-        <NetLine values={summary.recent} label="Speculators' net over the last year" />
-      </span>
-    </button>
+    <BoardRow
+      market={summary.instrument}
+      name={name}
+      label={`${name}: ${CROWDING_LABELS[summary.crowding]}, ${positioningPercentileText(summary)}.`}
+      track={<PercentileTrack summary={summary} />}
+      figure={CROWDING_LABELS[summary.crowding]}
+      side={CROWDING_SIDE[summary.crowding]}
+      spark={<NetLine values={summary.recent} label="Speculators' net over the last year" />}
+      chosen={chosen}
+      onPick={onPick}
+    />
   );
 }
 
@@ -188,14 +176,10 @@ function PositioningDetail({
   const name = FUTURES_LABELS[summary.market];
   return (
     <section className={styles.detail} aria-label={`${name} positioning`}>
-      <header key={`${summary.market}-head`} className={styles.detailHead}>
-        <div className={styles.detailName}>
-          {summary.instrument ? <MarketLogo market={summary.instrument} size={28} /> : null}
-          <h2 className={styles.detailTitle}>{name}</h2>
-          <Badge tone={CROWDING_TONE[summary.crowding]}>{CROWDING_LABELS[summary.crowding]}</Badge>
-          {summary.stale ? <Badge tone="danger">Out of date</Badge> : null}
-        </div>
-      </header>
+      <DetailHead key={`${summary.market}-head`} market={summary.instrument} title={name}>
+        <Badge tone={CROWDING_TONE[summary.crowding]}>{CROWDING_LABELS[summary.crowding]}</Badge>
+        {summary.stale ? <Badge tone="danger">Out of date</Badge> : null}
+      </DetailHead>
       <Stats key={`${summary.market}-stats`} look="pairs" className={styles.detailStats}>
         <Stat
           label="Speculators' net"
@@ -208,7 +192,7 @@ function PositioningDetail({
           value={
             summary.net_change == null ? "No change yet" : formatCount(summary.net_change, true)
           }
-          note={streakText(summary.streak)}
+          note={weekStreakText(summary.streak)}
           side={sideOf(summary.net_change)}
         />
         <Stat
@@ -226,7 +210,7 @@ function PositioningDetail({
           }
         />
       </Stats>
-      <PercentileScale summary={summary} />
+      <PercentileScale track={<PercentileTrack summary={summary} />} ends={SCALE_ENDS} />
       <FetchedView
         state={history.state}
         label="Loading weeks"
@@ -242,19 +226,6 @@ function PositioningDetail({
         }
       </FetchedView>
     </section>
-  );
-}
-
-/** The percentile on a labelled scale, crowded ends marked. */
-function PercentileScale({ summary }: { summary: PositioningSummary }) {
-  return (
-    <div className={styles.scale}>
-      <PercentileTrack summary={summary} />
-      <div className={styles.scaleLabels} aria-hidden="true">
-        <span>Most short</span>
-        <span>Most long</span>
-      </div>
-    </div>
   );
 }
 
@@ -335,47 +306,12 @@ function GroupChartSample() {
  *  figures, scale and weeks. */
 function PositioningSample() {
   return (
-    <div className={styles.split}>
-      <div className={styles.list}>
-        {FUTURES_GROUPS.map((group) => (
-          <div key={group.title} className={styles.listGroup}>
-            <span className={styles.listTitle}>Group</span>
-            <ul className={styles.rows}>
-              {group.markets.map((market) => (
-                <li key={market} className={styles.row}>
-                  <span className={styles.rowName}>
-                    <SampleCircle size={20} />
-                    <span className={styles.rowLabel}>Market name</span>
-                  </span>
-                  <span className={styles.rowTrack}>
-                    <TrackSample look="percentile" />
-                  </span>
-                  <span className={styles.rowFigure}>Leaning</span>
-                  <span className={styles.rowSpark} skullet-block="" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className={styles.detail}>
-        <div className={styles.detailHead}>
-          <div className={styles.detailName}>
-            <SampleCircle size={28} />
-            <span className={styles.detailTitle}>Market</span>
-            <Badge>Leaning</Badge>
-          </div>
-        </div>
-        <StatsSample look="pairs" />
-        <div className={styles.scale}>
-          <TrackSample look="percentile" />
-          <div className={styles.scaleLabels}>
-            <span>Most short</span>
-            <span>Most long</span>
-          </div>
-        </div>
-        <GroupChartSample />
-      </div>
-    </div>
+    <BoardSample
+      groups={FUTURES_GROUPS.map((group) => ({ title: group.title, rows: group.markets.length }))}
+      figure="Leaning"
+      badge="Leaning"
+      ends={SCALE_ENDS}
+      chart={<GroupChartSample />}
+    />
   );
 }

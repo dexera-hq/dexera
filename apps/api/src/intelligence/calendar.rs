@@ -260,21 +260,17 @@ impl Scheduled {
         }
     }
 
-    /// A rate decision a bank's page lists: the ECB's at 14:15 in Frankfurt, the BoJ's about
-    /// noon in Tokyo.
-    fn meeting(meeting: &Meeting) -> Self {
-        let (at, approximate_time) = match meeting.bank {
-            CentralBank::Boj => (Zone::Tokyo.at(meeting.day, 12, 0), true),
-            CentralBank::Ecb | CentralBank::Fed => (Zone::Frankfurt.at(meeting.day, 14, 15), false),
-        };
+    /// `bank`'s rate decision on `day`, at the time it announces them.
+    fn decision(bank: CentralBank, day: CivilDate, projections: bool, tentative: bool) -> Self {
+        let (zone, hour, minute, approximate_time, importance) = decision_time(bank);
         Self {
             kind: EventKind::RateDecision,
-            importance: EventImportance::Medium,
-            at,
+            importance,
+            at: zone.at(day, hour, minute),
             movers: Movers::Macro,
-            note: meeting.projections.then_some(EventNote::Projections),
-            tentative: false,
-            bank: Some(meeting.bank),
+            note: projections.then_some(EventNote::Projections),
+            tentative,
+            bank: Some(bank),
             approximate_time,
         }
     }
@@ -305,31 +301,39 @@ impl From<Scheduled> for CalendarEvent {
     }
 }
 
+/// When `bank` announces its decisions and how much they move markets: the Fed's at 14:00 in
+/// New York, the ECB's at 14:15 in Frankfurt, the BoJ's about noon in Tokyo, set no earlier.
+const fn decision_time(bank: CentralBank) -> (Zone, i64, i64, bool, EventImportance) {
+    match bank {
+        CentralBank::Fed => (Zone::NewYork, 14, 0, false, EventImportance::High),
+        CentralBank::Ecb => (Zone::Frankfurt, 14, 15, false, EventImportance::Medium),
+        CentralBank::Boj => (Zone::Tokyo, 12, 0, true, EventImportance::Medium),
+    }
+}
+
 /// Every event in `span`, in time order, as known at `now`, with the banks' `meetings`.
 pub fn events(span: Span, now: Timestamp, meetings: &[Meeting]) -> Vec<CalendarEvent> {
     let mut events: Vec<Scheduled> = Vec::new();
     let mut previous: Option<Timestamp> = None;
     for (day, projections) in RATE_DECISIONS {
-        let at = Zone::NewYork.at(*day, 14, 0);
-        events.push(Scheduled {
-            bank: Some(CentralBank::Fed),
-            ..Scheduled::exact(
-                EventKind::RateDecision,
-                EventImportance::High,
-                at,
-                Movers::Macro,
-                projections.then_some(EventNote::Projections),
-                // Each date is confirmed at the meeting before it; the first listed already was.
-                previous.is_some_and(|before| before > now),
-            )
-        });
-        previous = Some(at);
+        // Each date is confirmed at the meeting before it; the first listed already was.
+        let event = Scheduled::decision(
+            CentralBank::Fed,
+            *day,
+            *projections,
+            previous.is_some_and(|before| before > now),
+        );
+        previous = Some(event.at);
+        events.push(event);
     }
+    // The Fed's schedule is kept in code, so a stored Fed meeting is never listed twice.
     events.extend(
         meetings
             .iter()
             .filter(|meeting| meeting.bank != CentralBank::Fed)
-            .map(Scheduled::meeting),
+            .map(|meeting| {
+                Scheduled::decision(meeting.bank, meeting.day, meeting.projections, false)
+            }),
     );
     for (list, kind) in [(INFLATION, EventKind::Inflation), (JOBS, EventKind::Jobs)] {
         for day in list {

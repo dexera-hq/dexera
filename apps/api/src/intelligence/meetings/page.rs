@@ -16,9 +16,10 @@
 
 use super::{CentralBank, Meeting};
 use crate::{
-    clock::CivilDate,
+    clock::{CivilDate, MONTHS},
     intelligence::{
         SourceId,
+        rss::plain_text,
         source::{Licence, SourceDescriptor},
     },
 };
@@ -86,27 +87,10 @@ impl MeetingSource {
     }
 }
 
-/// The text of `html` with its tags dropped, the few entities these pages use decoded and its
-/// whitespace collapsed.
-pub fn text_of(html: &str) -> String {
-    let mut text = String::with_capacity(html.len());
-    let mut in_tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                in_tag = true;
-                text.push(' ');
-            }
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => text.push(c),
-            _ => {}
-        }
-    }
-    let text = text
-        .replace("&nbsp;", " ")
-        .replace("&#160;", " ")
-        .replace("&amp;", "&");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The text of `html` with its tags dropped, its entities decoded and its whitespace collapsed,
+/// as the feeds' summaries are read.
+fn text_of(html: &str) -> String {
+    plain_text(html, html.len())
 }
 
 /// The slices of `html` between each `open` (the tag's start, case as written) and the following
@@ -193,16 +177,11 @@ pub fn parse_ecb(html: &str) -> Parsed {
 
 /// The month a word of a BoJ date names: "Jan.", "May", "June", "Sept." and so on.
 fn boj_month(word: &str) -> Option<i64> {
-    let word = word.trim_end_matches('.').to_ascii_lowercase();
-    let months = [
-        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-    ];
-    if word.len() < 3 {
-        return None;
-    }
-    months
+    let word = word.trim_end_matches('.');
+    let start = word.get(..3)?;
+    MONTHS
         .iter()
-        .position(|month| word.starts_with(month))
+        .position(|month| start.eq_ignore_ascii_case(month))
         .map(|index| index as i64 + 1)
 }
 

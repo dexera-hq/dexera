@@ -54,28 +54,10 @@
   line-height: 1.2;
 }
 
+/* The lean's conviction, larger than in its card. */
 .conviction {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.pips {
-  display: flex;
-  gap: 3px;
-}
-
-.pips > span {
-  width: 14px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--foreground) 12%, transparent);
-}
-
-.pips > span[data-on] {
-  background: var(--foreground);
+  --bar-width: 14px;
+  --bar-height: 6px;
 }
 
 /* The signals: a row each, its name, a small picture, its word and a way on. */

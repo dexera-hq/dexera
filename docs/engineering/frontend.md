@@ -406,18 +406,23 @@ Calendar (`calendar.tsx`) counts down to the next three major events, lays the m
 board of six weeks (events as chips in their kind's color, two at most with the last counting the
 rest so every day is one height, dots on a phone, arrow keys move the day) and shows the chosen day's events on a rail beside it, or the next event when the day is
 empty. On Markets, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
-(`market-detail.tsx`) led by the outlook's verdict and its confidence in pips, then a row per
+(`market-detail.tsx`) led by the lean and its conviction (`Conviction` from `lean.tsx`, the same bars as the chip's card), then a row per
 signal (news, positioning, the month, volatility) with a small picture, its word in the color it
 pulls and a way on to the feed, Positioning or Seasonality, and the next event as a ticket that
 opens its day in Calendar. Each card carries the outlook's lean as a chip ("Leans up", "Leans
 down", "Mixed", "No lean"; `lean.tsx`) whose hover card, opened by hover, focus or a tap, shows the score, the factors as a tug
-of war between up and down, each factor with its weight, and the conviction. The chip is the only
+of war between up and down, each factor with its weight, and the conviction. The lean's words, the factors' order and conviction's bars are `lean-model.ts`'s,
+and where a lean begins and a factor's heaviest weight come from `API_LIMITS` (`outlook_lean_score`,
+`outlook_max_weight`). The chip is the only
 thing at the card's foot. The dialog adds a funding signal. The lean is factual copy, never advice, and
 nothing on the page wires it to an order (ADR 0020). Funding (`funding.tsx`) lists the markets
 where longs and where shorts pay most, with a percentile track, the annualized rate and 30 days
 of daily means, beside the chosen market's figures (latest, 7 and 30 day means, its place in 90
 days with the extremes, divergence from price), its percentile and its rates over a span picked on a strip of the whole history (`span-brush.tsx`).
-The words and the chart's bucketing are `funding-model.ts`'s. A market not read yet says so, and a
+The words, the windows (`API_LIMITS.funding_windows_days`) and the chart's bucketing are
+`funding-model.ts`'s. Positioning and Funding draw one board (`context-board.tsx`): `BoardSplit`,
+`BoardList` of titled groups, `BoardRow`, `DetailHead`, `PercentileScale` and `BoardSample`, the
+skeleton built from the same classes. A market not read yet says so, and a
 late one gets the badge. The calendar names each bank's decision (`eventLabel`), says "About" before
 a time the bank does not set, and shows a badge when some dates are missing. Its parts settle in one after another as it opens, and what a pick
 swaps in place (the story beside the feed, the day's events, a futures market's name and figures)
@@ -446,8 +451,8 @@ and the grids take as many columns as the day has buckets, 23 to 25 when the clo
 which both colors and names a story balance, a net position or a return. Signed figures, counts,
 ordinals and a value's place in a range are `lib/market-format.ts`'s, the time left until a moment
 `lib/time.ts`'s. Each kind of event's color (`--kind`), the lean colors and the neutral series
-after the fourth (`--series-neutral`) are set once in `intelligence.module.css`, for the page and
-for a market's dialog, which opens outside it. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
+after the fourth (`--series-neutral`) are set once in `palette.module.css`, which the page, a
+market's dialog and a lean's card compose, since both open outside the page. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
 state and its copy, and `hour-axis.tsx` the axis under each chart and its skeleton words.
 
 ## Trading terminal

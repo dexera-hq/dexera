@@ -1,0 +1,29 @@
+/* Intelligence's meaningful colors (ADR 0004), in one place for the page and for everything that
+   opens outside it, such as a market's dialog and a lean's card: which way a figure leans, the
+   series after the fourth, and each kind of event's series, the same wherever the event appears. */
+.palette {
+  --lean-up: var(--success);
+  --lean-down: var(--danger);
+  --lean-even: var(--text-muted);
+  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
+}
+
+.palette [data-kind="rate_decision"] {
+  --kind: var(--series-1);
+}
+
+.palette [data-kind="inflation"] {
+  --kind: var(--series-2);
+}
+
+.palette [data-kind="jobs"] {
+  --kind: var(--series-3);
+}
+
+.palette [data-kind="positioning_release"] {
+  --kind: var(--series-4);
+}
+
+.palette :is([data-kind="options_expiry"], [data-kind="futures_expiry"]) {
+  --kind: var(--series-neutral);
+}

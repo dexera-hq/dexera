@@ -1,45 +1,18 @@
 /* Sized by its own width, since the dashboard's sidebar collapses beside it. */
 .frame {
+  composes: palette from "./palette.module.css";
   container-type: inline-size;
   --radius-control: 10px;
   --radius-surface: 12px;
   --radius-small: 6px;
 }
 
+.marketDialog {
+  composes: palette from "./palette.module.css";
+}
+
 .marketDialog.marketDialog {
   width: min(calc(100vw - var(--space-8)), 34rem);
-}
-
-/* Meaningful colors (ADR 0004), set once for the page and for a market's dialog, which opens
-   outside it: which way a figure leans, the series after the fourth, and each kind of event's
-   series, the same wherever the event appears. */
-.frame,
-.marketDialog {
-  --lean-up: var(--success);
-  --lean-down: var(--danger);
-  --lean-even: var(--text-muted);
-  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
-}
-
-:is(.frame, .marketDialog) [data-kind="rate_decision"] {
-  --kind: var(--series-1);
-}
-
-:is(.frame, .marketDialog) [data-kind="inflation"] {
-  --kind: var(--series-2);
-}
-
-:is(.frame, .marketDialog) [data-kind="jobs"] {
-  --kind: var(--series-3);
-}
-
-:is(.frame, .marketDialog) [data-kind="positioning_release"] {
-  --kind: var(--series-4);
-}
-
-:is(.frame, .marketDialog) [data-kind="options_expiry"],
-:is(.frame, .marketDialog) [data-kind="futures_expiry"] {
-  --kind: var(--series-neutral);
 }
 
 .page {

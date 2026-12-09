@@ -6,6 +6,7 @@ import {
   type OutlookOverview,
   type PeriodStat,
 } from "@dexera/api-client";
+import { ordinal } from "@/lib/market-format";
 import type { Side } from "./labels";
 
 /** At or beyond this percentile, either way, speculators are crowded. */
@@ -21,6 +22,17 @@ const HISTORY_WEEKS: number = API_LIMITS.positioning_history_weeks;
 /** What positioning is weighed against: "3 years" once the history is full, its weeks before. */
 export const historyText = (weeks = HISTORY_WEEKS) =>
   weeks >= HISTORY_WEEKS ? `${Math.round(HISTORY_WEEKS / 52)} years` : `${weeks} weeks`;
+
+/** "82nd percentile of 3 years", "92nd percentile of 90 days". */
+export const percentileText = (percentile: number, span: string) =>
+  `${ordinal(percentile)} percentile of ${span}`;
+
+/** "Rising 3 weeks", "Falling 1 week", "Flat", from a signed run of weeks. */
+export function weekStreakText(streak: number) {
+  if (streak === 0) return "Flat";
+  const weeks = Math.abs(streak);
+  return `${streak > 0 ? "Rising" : "Falling"} ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+}
 
 /** "Up in 6 of 9 years", from the exact count the API sends. */
 export function yearsUp(stat: Pick<PeriodStat, "ups" | "samples">, unit = "years") {

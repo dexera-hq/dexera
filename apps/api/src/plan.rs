@@ -55,10 +55,11 @@ pub fn manifest() -> Value {
             "positioning_rows_per_day": intelligence::positioning::MAX_ROWS_PER_DAY,
             "positioning_read_rows": intelligence::positioning::store::MAX_ROWS,
             "stats_rows_per_run": intelligence::stats::ingest::ROWS_PER_RUN,
-            "stats_read_rows": intelligence::stats::store::MAX_MARKETS,
+            "stats_read_rows": intelligence::lexicon::MAX_MARKET_ROWS,
             "funding_rows_per_run": intelligence::funding::ingest::ROWS_PER_RUN,
-            "funding_read_rows": intelligence::funding::store::MAX_MARKETS,
+            "funding_read_rows": intelligence::lexicon::MAX_MARKET_ROWS,
             "meetings_rows_per_run": intelligence::meetings::ingest::ROWS_PER_RUN,
+            "meetings_read_rows": intelligence::meetings::MAX_BANKS,
             "cache_seconds": intelligence::CONTEXT_TTL.as_secs(),
         },
         "statements": sql::REPEATED

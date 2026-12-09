@@ -11,34 +11,50 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { SampleCircle } from "@/components/loading/loading";
-import { MarketLogo } from "@/components/market-logo/market-logo";
 import { formatSigned, formatSignedPercent, ordinal } from "@/lib/market-format";
 import { DAY_MS, formatTime } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchFunding, fetchFundingHistory } from "./api";
 import styles from "./context.module.css";
+import {
+  BoardList,
+  BoardRow,
+  BoardSample,
+  BoardSplit,
+  DetailHead,
+  PercentileScale,
+} from "./context-board";
 import { CHART_SAMPLE_TEXT, NetLine, Track, TrackSample } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import { CROWDING_LABELS, CROWDING_SIDE, CROWDING_TONE } from "./context-labels";
 import { MarketPicker } from "./filters";
 import {
+  aprText,
   bucketRates,
   DIVERGENCE_LABELS,
   DIVERGENCE_SIDE,
-  percentileText,
+  FUNDING_WINDOWS,
+  fundingPercentileText,
+  fundingStreakText,
+  MONTH_DAYS,
   STREAK_SIDE,
-  streakText,
+  WEEK_DAYS,
+  windowOf,
 } from "./funding-model";
 import { sideOf, symbolOf } from "./labels";
 import { MIN_SPAN_DAYS, SpanBrush, SpanBrushSample } from "./span-brush";
-import { Stat, Stats, StatsSample } from "./stat";
+import { Stat, Stats } from "./stat";
 
 /** How many markets each end of the list shows. */
 const LIST_EACH = 6;
 
-/** Spans one click away on the chart's strip. */
-const SPAN_MARKS: readonly number[] = [90, 30, 7];
+/** The two ends of the list, and the scale's ends. */
+const LONGS_PAY = "Longs pay most";
+const SHORTS_PAY = "Shorts pay most";
+const SCALE_ENDS = [SHORTS_PAY, LONGS_PAY] as const;
+
+/** Spans one click away on the chart's strip, longest first. */
+const SPAN_MARKS = [...FUNDING_WINDOWS].reverse();
 
 /** The hours each of the chart's points averages, so a span stays near a few hundred points. */
 const pointHours = (days: number) => (days <= 10 ? 1 : days <= 45 ? 4 : 12);
@@ -52,19 +68,16 @@ const pointMoment = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-/** "+12.4% a year". */
-const aprText = (apr: number) => `${formatSignedPercent(apr)} a year`;
-
-/** The latest rate's place in 90 days, read out in words. */
+/** The latest rate's place in its longest window, read out in words. */
 const PercentileTrack = ({ summary }: { summary: FundingSummary }) => {
-  const window = summary.windows.find((each) => each.days === 90) ?? summary.windows.at(-1);
+  const window = summary.windows.at(-1);
   if (!window) return <TrackSample look="percentile" />;
   return (
     <Track
       look="percentile"
       at={window.percentile}
       side={CROWDING_SIDE[summary.crowding]}
-      label={percentileText(window.percentile, window.days)}
+      label={fundingPercentileText(window.percentile, window.days)}
     />
   );
 };
@@ -123,43 +136,39 @@ function FundingBoard({
     .reverse()
     .slice(0, LIST_EACH);
   const chosen = overview.markets.find((each) => each.summary.instrument === market);
-  const groups = [
-    { title: "Longs pay most", rows: longs },
-    { title: "Shorts pay most", rows: shorts },
-  ];
+  const row = (funding: MarketFunding) => ({
+    key: funding.summary.instrument,
+    row: (
+      <FundingRow
+        funding={funding}
+        chosen={funding.summary.instrument === market}
+        onPick={() => onMarket(funding.summary.instrument)}
+      />
+    ),
+  });
   return (
-    <div className={styles.split}>
-      <div className={styles.list}>
-        {groups.map((group) =>
-          group.rows.length === 0 ? null : (
-            <section key={group.title} className={styles.listGroup} aria-label={group.title}>
-              <h2 className={styles.listTitle}>{group.title}</h2>
-              <ul className={styles.rows}>
-                {group.rows.map((each) => (
-                  <li key={each.summary.instrument}>
-                    <FundingRow
-                      funding={each}
-                      chosen={each.summary.instrument === market}
-                      onPick={() => onMarket(each.summary.instrument)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ),
-        )}
-      </div>
-      {chosen ? (
-        <FundingDetail funding={chosen} />
-      ) : (
-        <div className={styles.detail}>
-          <ContextEmpty
-            title="Not read yet"
-            description={`${symbolOf(market)}'s funding shows up here soon.`}
-          />
-        </div>
-      )}
-    </div>
+    <BoardSplit
+      list={
+        <BoardList
+          groups={[
+            { title: LONGS_PAY, rows: longs.map(row) },
+            { title: SHORTS_PAY, rows: shorts.map(row) },
+          ]}
+        />
+      }
+      detail={
+        chosen ? (
+          <FundingDetail funding={chosen} />
+        ) : (
+          <div className={styles.detail}>
+            <ContextEmpty
+              title="Not read yet"
+              description={`${symbolOf(market)}'s funding shows up here soon.`}
+            />
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -175,27 +184,17 @@ function FundingRow({
   const { summary } = funding;
   const symbol = symbolOf(summary.instrument);
   return (
-    <button
-      type="button"
-      className={styles.row}
-      aria-pressed={chosen}
-      aria-label={`${symbol}: ${aprText(summary.latest_apr_pct)}, ${CROWDING_LABELS[summary.crowding].toLowerCase()}${funding.stale ? ", out of date" : ""}.`}
-      onClick={onPick}
-    >
-      <span className={styles.rowName}>
-        <MarketLogo market={summary.instrument} size={20} />
-        <span className={styles.rowLabel}>{symbol}</span>
-      </span>
-      <span className={styles.rowTrack}>
-        <PercentileTrack summary={summary} />
-      </span>
-      <span className={styles.rowFigure} data-direction={sideOf(summary.latest_apr_pct)}>
-        {formatSignedPercent(summary.latest_apr_pct)}
-      </span>
-      <span className={styles.rowSpark}>
-        <NetLine values={summary.daily_apr_pct} label="Funding over the last 30 days" />
-      </span>
-    </button>
+    <BoardRow
+      market={summary.instrument}
+      name={symbol}
+      label={`${symbol}: ${aprText(summary.latest_apr_pct)}, ${CROWDING_LABELS[summary.crowding].toLowerCase()}${funding.stale ? ", out of date" : ""}.`}
+      track={<PercentileTrack summary={summary} />}
+      figure={formatSignedPercent(summary.latest_apr_pct)}
+      side={sideOf(summary.latest_apr_pct)}
+      spark={<NetLine values={summary.daily_apr_pct} label="Funding over the last 30 days" />}
+      chosen={chosen}
+      onPick={onPick}
+    />
   );
 }
 
@@ -209,30 +208,30 @@ function FundingDetail({ funding }: { funding: MarketFunding }) {
     summary.instrument,
   );
   const symbol = symbolOf(summary.instrument);
-  const week = summary.windows.find((each) => each.days === 7);
-  const month = summary.windows.find((each) => each.days === 30);
+  const week = windowOf(summary, WEEK_DAYS);
+  const month = windowOf(summary, MONTH_DAYS);
   const longest = summary.windows.at(-1);
   return (
     <section className={styles.detail} aria-label={`${symbol} funding`}>
-      <header key={`${summary.instrument}-head`} className={styles.detailHead}>
-        <div className={styles.detailName}>
-          <MarketLogo market={summary.instrument} size={28} />
-          <h2 className={styles.detailTitle}>{symbol}</h2>
-          <Badge tone={CROWDING_TONE[summary.crowding]}>{CROWDING_LABELS[summary.crowding]}</Badge>
-          {funding.stale ? <Badge tone="danger">Out of date</Badge> : null}
-        </div>
-      </header>
+      <DetailHead key={`${summary.instrument}-head`} market={summary.instrument} title={symbol}>
+        <Badge tone={CROWDING_TONE[summary.crowding]}>{CROWDING_LABELS[summary.crowding]}</Badge>
+        {funding.stale ? <Badge tone="danger">Out of date</Badge> : null}
+      </DetailHead>
       <Stats key={`${summary.instrument}-stats`} look="pairs" className={styles.detailStats}>
         <Stat
           label="Latest"
           value={aprText(summary.latest_apr_pct)}
-          note={`${formatTime(summary.latest_ms)}, ${streakText(summary.streak).toLowerCase()}`}
+          note={`${formatTime(summary.latest_ms)}, ${fundingStreakText(summary.streak).toLowerCase()}`}
           side={STREAK_SIDE[summary.streak.side]}
         />
         <Stat
-          label="7 day mean"
+          label={`${WEEK_DAYS} day mean`}
           value={week ? aprText(week.mean_apr_pct) : "Not enough hours"}
-          note={month ? `30 day mean ${formatSignedPercent(month.mean_apr_pct)}` : "Needs a month"}
+          note={
+            month
+              ? `${MONTH_DAYS} day mean ${formatSignedPercent(month.mean_apr_pct)}`
+              : "Needs a month"
+          }
           side={sideOf(week?.mean_apr_pct)}
         />
         <Stat
@@ -255,13 +254,7 @@ function FundingDetail({ funding }: { funding: MarketFunding }) {
           side={DIVERGENCE_SIDE[summary.divergence]}
         />
       </Stats>
-      <div className={styles.scale}>
-        <PercentileTrack summary={summary} />
-        <div className={styles.scaleLabels} aria-hidden="true">
-          <span>Shorts pay most</span>
-          <span>Longs pay most</span>
-        </div>
-      </div>
+      <PercentileScale track={<PercentileTrack summary={summary} />} ends={SCALE_ENDS} />
       <FetchedView
         state={history.state}
         label="Loading rates"
@@ -291,7 +284,7 @@ function RateChart({ history }: { history: FundingHistory }) {
     MIN_SPAN_DAYS,
     Math.round((history.apr_pct.length * Math.max(1, history.step_ms)) / DAY_MS),
   );
-  const [picked, setDays] = useState(30);
+  const [picked, setDays] = useState<number>(MONTH_DAYS);
   const days = Math.min(picked, totalDays);
   const data = useMemo(
     () =>
@@ -358,50 +351,19 @@ function RateChartSample() {
   );
 }
 
-/** Fixed filler with the board's layout. */
+/** Fixed filler with the board's layout: a full list at each end, and one market's figures,
+ *  scale and rates. */
 function FundingSample() {
   return (
-    <div className={styles.split}>
-      <div className={styles.list}>
-        {["Longs pay most", "Shorts pay most"].map((title) => (
-          <div key={title} className={styles.listGroup}>
-            <span className={styles.listTitle}>{title}</span>
-            <ul className={styles.rows}>
-              {Array.from({ length: LIST_EACH }, (_, row) => (
-                <li key={row} className={styles.row}>
-                  <span className={styles.rowName}>
-                    <SampleCircle size={20} />
-                    <span className={styles.rowLabel}>Market</span>
-                  </span>
-                  <span className={styles.rowTrack}>
-                    <TrackSample look="percentile" />
-                  </span>
-                  <span className={styles.rowFigure}>Paying</span>
-                  <span className={styles.rowSpark} skullet-block="" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className={styles.detail}>
-        <div className={styles.detailHead}>
-          <div className={styles.detailName}>
-            <SampleCircle size={28} />
-            <span className={styles.detailTitle}>Market</span>
-            <Badge>Neutral</Badge>
-          </div>
-        </div>
-        <StatsSample look="pairs" />
-        <div className={styles.scale}>
-          <TrackSample look="percentile" />
-          <div className={styles.scaleLabels}>
-            <span>Shorts pay most</span>
-            <span>Longs pay most</span>
-          </div>
-        </div>
-        <RateChartSample />
-      </div>
-    </div>
+    <BoardSample
+      groups={[
+        { title: LONGS_PAY, rows: LIST_EACH },
+        { title: SHORTS_PAY, rows: LIST_EACH },
+      ]}
+      figure="Paying"
+      badge="Neutral"
+      ends={SCALE_ENDS}
+      chart={<RateChartSample />}
+    />
   );
 }

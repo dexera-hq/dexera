@@ -333,6 +333,14 @@ impl MarketData for Down {
     async fn ticker(&self, _id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
         Err(ProviderError)
     }
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<dexera_api::market::FundingPage>, ProviderError> {
+        Err(ProviderError)
+    }
     fn updates(
         &self,
         _id: &InstrumentId,

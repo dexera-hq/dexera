@@ -1,95 +1,35 @@
 "use client";
 
-import type {
-  FactorReason,
-  ImpactDirection,
-  MarketOutlook,
-  OutlookFactor,
-} from "@dexera/api-client";
+import type { MarketOutlook, OutlookFactor } from "@dexera/api-client";
 import { HoverCard } from "@/components/arc/hover-card/hover-card";
 import { Icon } from "@/components/icon/icon";
+import { clamp } from "@/lib/scale";
 import { DIRECTION_ICONS } from "./direction";
 import styles from "./lean.module.css";
-
-/** A market's lean in words. Facts about what the signals say, never advice. */
-export const LEAN_LABELS = {
-  up: "Leans up",
-  down: "Leans down",
-  mixed: "Mixed",
-  unclear: "No lean",
-} satisfies Record<ImpactDirection, string>;
-
-const REASON_LABELS = {
-  news_leaning: "Today's stories lean one way",
-  news_split: "Today's stories pull both ways",
-  crowded_long: "Speculators are crowded long",
-  crowded_short: "Speculators are crowded short",
-  speculators_buying: "Speculators added longs this week",
-  speculators_selling: "Speculators added shorts this week",
-  seasonally_strong: "The weeks ahead rose in most past years",
-  seasonally_weak: "The weeks ahead fell in most past years",
-  volatility_compressed: "Volatility is low for its year",
-  volatility_elevated: "Volatility is high for its year",
-  event_ahead: "A scheduled event is near",
-  funding_crowded_long: "Longs pay more than usual",
-  funding_crowded_short: "Shorts pay more than usual",
-  funding_falling_price_rising: "Price rose while funding fell",
-  funding_rising_price_falling: "Price fell while funding rose",
-} satisfies Record<FactorReason, string>;
-
-/** Why a factor says what it does, in a line. News names the way it leans. */
-export function reasonLabel(factor: OutlookFactor) {
-  if (factor.reason === "news_leaning")
-    return factor.direction === "down" ? "Today's stories lean down" : "Today's stories lean up";
-  return REASON_LABELS[factor.reason];
-}
-
-/** "+2", "-1", "0". */
-const signed = (weight: number) => (weight > 0 ? `+${weight}` : String(weight));
-
-/** How sure the outlook is, in a word, from its share of the most it can say. */
-export function confidenceWord(confidence: number, max: number) {
-  const share = confidence / Math.max(1, max);
-  if (share >= 2 / 3) return "Firm";
-  if (share >= 1 / 3) return "Moderate";
-  if (share > 0) return "Weak";
-  return "No conviction";
-}
-
-/** How sure the outlook is, as pips out of three and a word. */
-export function confidenceOf(confidence: number, max: number) {
-  const word = confidenceWord(confidence, max);
-  const pips = ({ Firm: 3, Moderate: 2, Weak: 1 } as Record<string, number>)[word] ?? 0;
-  return { pips, word };
-}
-
-/** The score at which the factors lean one way. */
-const LEAN_AT = 2;
-
-/** The strongest a single factor can be. */
-const MAX_WEIGHT = 3;
-
-/** Strongest first, then by source so the order holds from one read to the next. */
-const byWeight = (a: OutlookFactor, b: OutlookFactor) =>
-  Math.abs(b.weight) - Math.abs(a.weight) || a.kind.localeCompare(b.kind);
+import {
+  CONVICTION_BARS,
+  convictionOf,
+  LEAN_LABELS,
+  LEAN_SCORE,
+  MAX_WEIGHT,
+  reasonLabel,
+  sidesOf,
+  signedWeight,
+} from "./lean-model";
 
 /** The factors as a tug of war: those pulling down on the left, those pulling up on the right,
  *  each a block as wide as its weight, marks where a lean begins and a knot where the score lands. */
 function TugOfWar({
-  up,
-  down,
+  sides: { up, down, upTotal, downTotal },
   score,
 }: {
-  up: OutlookFactor[];
-  down: OutlookFactor[];
+  sides: ReturnType<typeof sidesOf>;
   score: number;
 }) {
-  const upTotal = up.reduce((sum, factor) => sum + factor.weight, 0);
-  const downTotal = -down.reduce((sum, factor) => sum + factor.weight, 0);
   // Half the rope holds the stronger side, with room past where a lean begins.
-  const half = Math.max(upTotal, downTotal, LEAN_AT + 1);
+  const half = Math.max(upTotal, downTotal, LEAN_SCORE + 1);
   const share = (weight: number) => `${(Math.abs(weight) / half) * 100}%`;
-  const knot = 50 + (Math.max(-half, Math.min(half, score)) / half) * 50;
+  const knot = 50 + (clamp(score, -half, half) / half) * 50;
   return (
     <div
       className={styles.tug}
@@ -112,7 +52,7 @@ function TugOfWar({
           ))}
         </span>
         <span className={styles.middle} />
-        {[-LEAN_AT, LEAN_AT].map((at) => (
+        {[-LEAN_SCORE, LEAN_SCORE].map((at) => (
           <span
             key={at}
             className={styles.threshold}
@@ -141,7 +81,7 @@ function Ticks({ factor }: { factor: OutlookFactor }) {
       className={styles.ticks}
       data-direction={factor.weight === 0 ? undefined : factor.direction}
       role="img"
-      aria-label={factor.weight === 0 ? "No weight" : `${signed(factor.weight)}`}
+      aria-label={factor.weight === 0 ? "No weight" : signedWeight(factor.weight)}
     >
       {Array.from({ length: MAX_WEIGHT }, (_, tick) => (
         <span key={tick} data-on={tick < on || undefined} />
@@ -161,11 +101,8 @@ export function LeanCard({
   maxConfidence: number;
   symbol: string;
 }) {
-  const sorted = [...outlook.factors].sort(byWeight);
-  const up = sorted.filter((factor) => factor.weight > 0);
-  const down = sorted.filter((factor) => factor.weight < 0);
-  const shaping = sorted.filter((factor) => factor.weight === 0);
-  const confidence = confidenceOf(outlook.confidence, maxConfidence);
+  const sides = sidesOf(outlook.factors);
+  const { up, down, shaping } = sides;
   return (
     <div className={styles.lean} data-direction={outlook.lean} data-testid="lean-card">
       <div className={styles.head}>
@@ -176,17 +113,15 @@ export function LeanCard({
           <span className={styles.symbol}>{symbol}</span>
           <span className={styles.word}>{LEAN_LABELS[outlook.lean]}</span>
         </span>
-        <span className={styles.score} aria-label={`Score ${signed(outlook.score)}`}>
-          {signed(outlook.score)}
+        <span className={styles.score} aria-label={`Score ${signedWeight(outlook.score)}`}>
+          {signedWeight(outlook.score)}
         </span>
       </div>
       {outlook.factors.length === 0 ? (
         <p className={styles.none}>No signal says much about this market today.</p>
       ) : (
         <>
-          {up.length + down.length > 0 ? (
-            <TugOfWar up={up} down={down} score={outlook.score} />
-          ) : null}
+          {up.length + down.length > 0 ? <TugOfWar sides={sides} score={outlook.score} /> : null}
           <ul className={styles.factors} aria-label="Factors">
             {[...up, ...down, ...shaping].map((factor) => (
               <li
@@ -201,19 +136,36 @@ export function LeanCard({
           </ul>
         </>
       )}
-      <div
-        className={styles.conviction}
-        role="img"
-        aria-label={`Conviction ${confidence.word.toLowerCase()}, ${outlook.confidence} of ${maxConfidence}`}
-      >
+      <div className={styles.conviction}>
         <span>Conviction</span>
-        <span className={styles.pips} aria-hidden="true">
-          {[1, 2, 3].map((pip) => (
-            <span key={pip} data-on={pip <= confidence.pips || undefined} />
-          ))}
-        </span>
+        <Conviction confidence={outlook.confidence} max={maxConfidence} />
       </div>
     </div>
+  );
+}
+
+/** How sure a lean is, as bars out of three in the color of the way it leans, read out in a word
+ *  and the figure behind it. */
+export function Conviction({
+  confidence,
+  max,
+  className,
+}: {
+  confidence: number;
+  max: number;
+  className?: string;
+}) {
+  const { bars, word } = convictionOf(confidence, max);
+  return (
+    <span
+      className={className ? `${styles.bars} ${className}` : styles.bars}
+      role="img"
+      aria-label={`Conviction ${word.toLowerCase()}, ${confidence} of ${max}`}
+    >
+      {Array.from({ length: CONVICTION_BARS }, (_, bar) => (
+        <span key={bar} data-on={bar < bars || undefined} />
+      ))}
+    </span>
   );
 }
 
@@ -239,7 +191,7 @@ export function LeanChip({
         type="button"
         className={styles.chip}
         data-direction={outlook.lean}
-        aria-label={`${symbol} ${LEAN_LABELS[outlook.lean].toLowerCase()}, score ${signed(outlook.score)}. Show why.`}
+        aria-label={`${symbol} ${LEAN_LABELS[outlook.lean].toLowerCase()}, score ${signedWeight(outlook.score)}. Show why.`}
       >
         <Icon icon={DIRECTION_ICONS[outlook.lean]} size={12} aria-hidden="true" />
         {LEAN_LABELS[outlook.lean]}

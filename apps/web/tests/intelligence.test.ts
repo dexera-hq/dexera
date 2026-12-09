@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { API_ERRORS, type NewsArticle, type NewsCursor } from "@dexera/api-client";
-import { crowdedSide, historyText } from "../src/features/intelligence/context-model";
+import {
+  crowdedSide,
+  historyText,
+  percentileText,
+  weekStreakText,
+} from "../src/features/intelligence/context-model";
 import {
   bucketAt,
   dayHeading,
@@ -16,8 +21,16 @@ import {
   weekName,
   YESTERDAY,
 } from "../src/features/intelligence/day";
-import { bucketRates, streakText } from "../src/features/intelligence/funding-model";
+import { bucketRates, fundingStreakText } from "../src/features/intelligence/funding-model";
 import { sideOf, sideOfDirection, storyCount } from "../src/features/intelligence/labels";
+import {
+  convictionOf,
+  LEAN_SCORE,
+  MAX_WEIGHT,
+  reasonLabel,
+  sidesOf,
+  signedWeight,
+} from "../src/features/intelligence/lean-model";
 import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
 import {
@@ -263,10 +276,46 @@ test("a refresh adds the newest stories and keeps the older pages loaded", () =>
 });
 
 test("funding streaks read in hours, then days, and name who pays", () => {
-  assert.equal(streakText({ side: "positive", hours: 1 }), "Longs paid 1 hour");
-  assert.equal(streakText({ side: "negative", hours: 30 }), "Shorts paid 30 hours");
-  assert.equal(streakText({ side: "positive", hours: 75 }), "Longs paid 3 days");
-  assert.equal(streakText({ side: "flat", hours: 4 }), "Nobody paid");
+  assert.equal(fundingStreakText({ side: "positive", hours: 1 }), "Longs paid 1 hour");
+  assert.equal(fundingStreakText({ side: "negative", hours: 30 }), "Shorts paid 30 hours");
+  assert.equal(fundingStreakText({ side: "positive", hours: 75 }), "Longs paid 3 days");
+  assert.equal(fundingStreakText({ side: "flat", hours: 4 }), "Nobody paid");
+});
+
+test("positioning words its percentile and its run of weeks", () => {
+  assert.equal(percentileText(82, "3 years"), "82nd percentile of 3 years");
+  assert.equal(weekStreakText(3), "Rising 3 weeks");
+  assert.equal(weekStreakText(-1), "Falling 1 week");
+  assert.equal(weekStreakText(0), "Flat");
+});
+
+test("a lean's factors split by the way they pull, strongest first, and its conviction in bars", () => {
+  assert.deepEqual([LEAN_SCORE, MAX_WEIGHT], [2, 3]);
+  const factor = (kind: "news" | "funding" | "catalyst", weight: number) => ({
+    kind,
+    reason: "news_leaning" as const,
+    direction: weight > 0 ? ("up" as const) : weight < 0 ? ("down" as const) : ("unclear" as const),
+    strength: "low" as const,
+    weight,
+  });
+  const sides = sidesOf([
+    factor("news", 1),
+    factor("funding", 3),
+    factor("news", -2),
+    factor("catalyst", 0),
+  ]);
+  assert.deepEqual(
+    sides.up.map((each) => each.weight),
+    [3, 1],
+  );
+  assert.deepEqual([sides.upTotal, sides.downTotal, sides.shaping.length], [4, 2, 1]);
+  assert.equal(reasonLabel(factor("news", -2)), "Today's stories lean down");
+  assert.equal(signedWeight(2), "+2");
+  assert.equal(signedWeight(-1), "-1");
+  assert.deepEqual(convictionOf(60, 60), { from: 2 / 3, bars: 3, word: "Firm" });
+  assert.equal(convictionOf(20, 60).bars, 2);
+  assert.equal(convictionOf(1, 60).word, "Weak");
+  assert.deepEqual(convictionOf(0, 60), { bars: 0, word: "None" });
 });
 
 test("funding's chart averages whole buckets back from the latest hour, skipping gaps", () => {

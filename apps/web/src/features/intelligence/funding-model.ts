@@ -1,16 +1,32 @@
 /** How Intelligence words and charts funding. Presentation only. */
-import type {
-  FundingBrief,
-  FundingDivergence,
-  FundingHistory,
-  FundingStreak,
+import {
+  API_LIMITS,
+  type FundingBrief,
+  type FundingDivergence,
+  type FundingHistory,
+  type FundingStreak,
+  type FundingSummary,
 } from "@dexera/api-client";
-import { ordinal } from "@/lib/market-format";
+import { formatSignedPercent, ordinal } from "@/lib/market-format";
 import { HOUR_MS } from "@/lib/time";
+import { percentileText } from "./context-model";
 import type { Side } from "./labels";
 
+/** The spans funding is summarized over, shortest first: a week, a month and its whole history. */
+export const FUNDING_WINDOWS: readonly number[] = API_LIMITS.funding_windows_days;
+
+/** The week's and the month's windows, the figures a market's funding is read by. */
+export const [WEEK_DAYS, MONTH_DAYS] = API_LIMITS.funding_windows_days;
+
+/** A summary's window over `days`, if its history holds one. */
+export const windowOf = (summary: Pick<FundingSummary, "windows">, days: number) =>
+  summary.windows.find((each) => each.days === days);
+
+/** "+12.4% a year". */
+export const aprText = (apr: number) => `${formatSignedPercent(apr)} a year`;
+
 /** Who has been paying, and for how long: "Longs paid 3 days", "Shorts paid 5 hours". */
-export function streakText(streak: FundingStreak) {
+export function fundingStreakText(streak: FundingStreak) {
   if (streak.side === "flat" || streak.hours === 0) return "Nobody paid";
   const payer = streak.side === "positive" ? "Longs" : "Shorts";
   const days = Math.floor(streak.hours / 24);
@@ -40,12 +56,12 @@ export const DIVERGENCE_SIDE = {
 } satisfies Record<FundingDivergence, Side | undefined>;
 
 /** "92nd percentile of 90 days". */
-export const percentileText = (percentile: number, days = 90) =>
-  `${ordinal(percentile)} percentile of ${days} days`;
+export const fundingPercentileText = (percentile: number, days: number) =>
+  percentileText(percentile, `${days} days`);
 
 /** A market's funding in a line, for its row in a market's detail. */
 export const fundingDetail = (brief: FundingBrief) =>
-  `${ordinal(brief.percentile)} percentile, ${streakText(brief.streak).toLowerCase()}`;
+  `${ordinal(brief.percentile)} percentile, ${fundingStreakText(brief.streak).toLowerCase()}`;
 
 /** Means of `hours` consecutive hours over the last `days`, skipping hours without a rate. */
 export function bucketRates(
