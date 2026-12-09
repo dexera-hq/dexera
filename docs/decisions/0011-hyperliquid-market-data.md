@@ -142,7 +142,9 @@ backfill ([market history](../plans/active/market-history.md)), and its worst ca
 run) passes the market database's daily write budget, so the guard in `apps/api/src/budget.rs`
 would stop the ingester for the rest of a day. Switching needs that budget raised with it, within
 [the budgets](../engineering/deployment.md#plan-and-budgets), and a check of the storage the short
-intervals add. `apps/api/tests/write_budget.rs` holds both.
+intervals add. `apps/api/tests/write_budget.rs` holds both. The same day the owner chose to stay on
+`lean` for now: the migration, the backfill and `full` are not scheduled, and 1m, 5m and 15m history
+reaches only as far back as Hyperliquid keeps.
 
 ## Amendment (2026-11-28): real prices in the local demos
 
