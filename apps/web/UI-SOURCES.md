@@ -661,6 +661,8 @@ AI Elements' `chain-of-thought` and `message`. `ai-status` measures its width wi
 `ResizeObserver` instead of `react-use-measure`, is typed by its state names so a misnamed state
 fails to compile, takes custom `states` (the terminal adds stopped, declined and refused, with
 Hugeicons), and its shimmer and error glyph read `--text-muted`, `--foreground` and `--danger`.
+It keeps the time a run ended with (2026-12-09): its interval stops only after the finished state
+has painted, and a tick in between turned "Answered in 7s" into "8s".
 `web-search` takes Dexera's sources (`title`, `site`, an optional `url` that becomes a link only
 for http(s) addresses, a snippet and an icon); the grid is two columns, four from 520px of
 container width; the citation chip's preview is portaled to the body and kept inside the window,
