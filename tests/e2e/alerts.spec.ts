@@ -554,15 +554,9 @@ test("two tabs hear of one trigger once each, on their own checks", async ({
   });
   expect(created.status()).toBe(201);
   await Promise.all([runAlertCron(), runAlertCron()]);
-  // Each tab hears of it from its own check within its interval, and toasts it only once. Both
-  // are watched at once, since a toast closes on its own.
-  await Promise.all(
-    tabs.map(async (tab) => {
-      const toasts = tab.getByRole("region", { name: /^Notifications/ }).getByText("Across tabs");
-      await expect(toasts).toBeVisible({ timeout: 25_000 });
-      await expect(toasts).toHaveCount(1);
-    }),
-  );
+  // Each tab hears of it from its own check within its interval, and only once: one unread
+  // notification each, which stays, unlike its toast.
+  for (const tab of tabs) await expectEntry(tab, "Notifications, 1", 30_000);
   const list = await (await page.request.get("/api/notifications")).json();
   expect(list.notifications).toHaveLength(1);
 });
