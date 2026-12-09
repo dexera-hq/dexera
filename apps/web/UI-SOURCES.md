@@ -946,12 +946,17 @@ and the score, then draws the factors as a tug of war (down grows left from the 
 block per factor as wide as its weight, marks at plus and minus 2 where a lean begins and a knot on
 the score), then lists them in one list, those pulling up, then down, then those that only shape
 conviction, each as its reason and its weight in ticks out of three, and ends with conviction in
-pips. All of it is Dexera's own CSS. The card now opens through a button stretched over it, so the
-chip stays its own control. The market's dialog keeps its signal rows without a breakdown. The card
-portals outside the page, so `lean.module.css` sets the lean colors (`--success`, `--danger`) for
-itself. The Funding tab (`funding.tsx`) reuses Positioning's list, rows, track, net line, `Stat`
-pairs and `badge`, and Arc's `line-chart` for the annualized rates around zero with Arc's
-`segmented-control` for 7, 30 or 90 days. The calendar's `badge` says when some dates are missing.
+pips alone, its word kept for screen readers. All of it is Dexera's own CSS. The card now opens
+through a button stretched over it, so the chip stays its own control. The market's dialog keeps its
+signal rows without a breakdown. The card portals outside the page, so `lean.module.css` sets the
+lean colors (`--success`, `--danger`) for itself. The Funding tab (`funding.tsx`) reuses
+Positioning's list, rows, track, net line, `Stat` pairs and `badge`, and Arc's `line-chart` for the
+annualized rates around zero. Under the chart, Dexera's own span strip (`span-brush.tsx`) draws the
+whole history small with the span shown as a lit window ending today. Dragging or clicking anywhere
+on the strip sets the window's start, marks snap it to 7, 30 or 90 days (or "All" while the history
+fills), and the window's edge is a slider for the keys (arrows by a day, page keys between marks).
+It replaced Arc's `segmented-control`, which could only offer the three spans and said nothing about
+the history around them. The calendar's `badge` says when some dates are missing.
 
 ## Market statistics (2026-12-07)
 

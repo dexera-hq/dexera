@@ -416,7 +416,7 @@ thing at the card's foot. The dialog adds a funding signal. The lean is factual 
 nothing on the page wires it to an order (ADR 0020). Funding (`funding.tsx`) lists the markets
 where longs and where shorts pay most, with a percentile track, the annualized rate and 30 days
 of daily means, beside the chosen market's figures (latest, 7 and 30 day means, its place in 90
-days with the extremes, divergence from price), its percentile and its rates over 7, 30 or 90 days.
+days with the extremes, divergence from price), its percentile and its rates over a span picked on a strip of the whole history (`span-brush.tsx`).
 The words and the chart's bucketing are `funding-model.ts`'s. A market not read yet says so, and a
 late one gets the badge. The calendar names each bank's decision (`eventLabel`), says "About" before
 a time the bank does not set, and shows a badge when some dates are missing. Its parts settle in one after another as it opens, and what a pick

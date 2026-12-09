@@ -357,6 +357,13 @@
   font-weight: 500;
 }
 
+/* What a chart's control is set to, beside its title. */
+.chartValue {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* A chart's title with its controls on the right. */
 .chartHead {
   display: flex;

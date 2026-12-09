@@ -10,12 +10,11 @@ import type {
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { formatSigned, formatSignedPercent, ordinal } from "@/lib/market-format";
-import { formatTime } from "@/lib/time";
+import { DAY_MS, formatTime } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchFunding, fetchFundingHistory } from "./api";
 import styles from "./context.module.css";
@@ -32,18 +31,17 @@ import {
   streakText,
 } from "./funding-model";
 import { sideOf, symbolOf } from "./labels";
+import { MIN_SPAN_DAYS, SpanBrush } from "./span-brush";
 import { Stat, Stats, StatsSample } from "./stat";
 
 /** How many markets each end of the list shows. */
 const LIST_EACH = 6;
 
-/** The chart's spans and the hours each of its points averages. */
-const SPANS = [
-  { days: 7, hours: 1, label: "7D" },
-  { days: 30, hours: 4, label: "30D" },
-  { days: 90, hours: 12, label: "90D" },
-] as const;
-type SpanDays = (typeof SPANS)[number]["days"];
+/** Spans one click away on the chart's strip. */
+const SPAN_MARKS: readonly number[] = [90, 30, 7];
+
+/** The hours each of the chart's points averages, so a span stays near a few hundred points. */
+const pointHours = (days: number) => (days <= 10 ? 1 : days <= 45 ? 4 : 12);
 
 // Settlements are hourly, so points read in the viewer's time zone.
 const pointDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
@@ -286,28 +284,34 @@ const RATE_SERIES: LineChartSeries[] = [
   { key: "apr", label: "Funding a year", color: "var(--series-1)", area: true },
 ];
 
-/** The rates over 7, 30 or 90 days, annualized, around zero. */
+/** The rates over the span picked on the strip below, annualized, around zero. The strip holds the
+ *  whole history, so the span is picked against it. */
 function RateChart({ history }: { history: FundingHistory }) {
-  const [days, setDays] = useState<SpanDays>(30);
-  const data = useMemo(() => {
-    const span = SPANS.find((each) => each.days === days)!;
-    return bucketRates(history, span.days, span.hours).map((point) => ({
-      key: String(point.at),
-      label: pointMoment.format(point.at),
-      axisLabel: pointDay.format(point.at),
-      values: { apr: point.value },
-    }));
-  }, [history, days]);
+  const totalDays = Math.max(
+    MIN_SPAN_DAYS,
+    Math.round((history.apr_pct.length * Math.max(1, history.step_ms)) / DAY_MS),
+  );
+  const [picked, setDays] = useState(30);
+  const days = Math.min(picked, totalDays);
+  const data = useMemo(
+    () =>
+      bucketRates(history, days, pointHours(days)).map((point) => ({
+        key: String(point.at),
+        label: pointMoment.format(point.at),
+        axisLabel: pointDay.format(point.at),
+        values: { apr: point.value },
+      })),
+    [history, days],
+  );
+  const strip = useMemo(() => bucketRates(history, totalDays, 12), [history, totalDays]);
+  // While the history fills, its start is a mark of its own, and marks too near it give way.
+  const marks = SPAN_MARKS.filter((mark) => mark === totalDays || mark <= totalDays * 0.85);
+  if (!marks.includes(totalDays)) marks.unshift(totalDays);
   return (
     <div className={styles.chart}>
       <div className={styles.chartHead}>
         <h3 className={styles.chartTitle}>Funding a year</h3>
-        <SegmentedControl
-          label="Span"
-          options={SPANS.map((span) => ({ value: String(span.days), label: span.label }))}
-          value={String(days)}
-          onValueChange={(next) => setDays(Number(next) as SpanDays)}
-        />
+        <span className={styles.chartValue}>Last {days} days</span>
       </div>
       <LineChart
         data={data}
@@ -321,6 +325,14 @@ function RateChart({ history }: { history: FundingHistory }) {
         categoryLabel="Time"
         formatValue={(value) => formatSignedPercent(value)}
         formatTick={(value) => `${Math.round(value)}%`}
+      />
+      <SpanBrush
+        points={strip}
+        totalDays={totalDays}
+        days={days}
+        marks={marks}
+        named={SPAN_MARKS}
+        onChange={setDays}
       />
     </div>
   );

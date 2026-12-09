@@ -222,9 +222,34 @@ test("Funding lists who pays most, charts one market's rates and says when one i
   await expect(detail.getByRole("img", { name: /percentile of \d+ days$/ })).toBeVisible();
   const chart = detail.getByRole("figure", { name: "BTC funding, annualized" });
   await expect(chart).toBeVisible();
+  // The span is a window over the whole history: a mark snaps it, the keys nudge its start and
+  // dragging across the strip sets it.
   const span = detail.getByRole("group", { name: "Span" });
-  await span.getByRole("button", { name: "7D" }).click();
-  await expect(span.getByRole("button", { name: "7D" })).toHaveAttribute("aria-pressed", "true");
+  const days = detail.getByRole("slider", { name: "Days shown" });
+  await expect(days).toHaveAttribute("aria-valuenow", "30");
+  await span.getByRole("button", { name: "Last 7 days" }).click();
+  await expect(span.getByRole("button", { name: "Last 7 days" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(days).toHaveAttribute("aria-valuetext", "Last 7 days");
+  await expect(detail.getByText("Last 7 days", { exact: true })).toBeVisible();
+  await days.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(days).toHaveAttribute("aria-valuenow", "8");
+  await expect(span.getByRole("button", { name: "Last 7 days" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.keyboard.press("PageUp");
+  await expect(days).toHaveAttribute("aria-valuenow", "30");
+  const strip = (await days.locator("xpath=../..").boundingBox())!;
+  const middle = strip.y + strip.height / 2;
+  await page.mouse.move(strip.x + strip.width * 0.6, middle);
+  await page.mouse.down();
+  await page.mouse.move(strip.x + 2, middle, { steps: 4 });
+  await page.mouse.up();
+  await expect(days).toHaveAttribute("aria-valuenow", await days.getAttribute("aria-valuemax"));
   await expect(chart).toBeVisible();
   // The mock's rates are this hour's, so nothing is out of date.
   await expect(detail.getByText("Out of date")).toHaveCount(0);

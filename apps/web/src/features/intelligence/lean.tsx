@@ -207,13 +207,10 @@ export function LeanCard({
         aria-label={`Conviction ${confidence.word.toLowerCase()}, ${outlook.confidence} of ${maxConfidence}`}
       >
         <span>Conviction</span>
-        <span className={styles.convictionValue} aria-hidden="true">
-          <span className={styles.pips}>
-            {[1, 2, 3].map((pip) => (
-              <span key={pip} data-on={pip <= confidence.pips || undefined} />
-            ))}
-          </span>
-          {confidence.word}
+        <span className={styles.pips} aria-hidden="true">
+          {[1, 2, 3].map((pip) => (
+            <span key={pip} data-on={pip <= confidence.pips || undefined} />
+          ))}
         </span>
       </div>
     </div>
