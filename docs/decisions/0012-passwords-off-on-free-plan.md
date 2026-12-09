@@ -1,14 +1,14 @@
 # ADR 0012: Passwords are off on the Workers free plan
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
-Status: accepted on 2026-11-29 by the owner's request. Suspends the password parts of
+Status: superseded by [ADR 0024](0024-passwords-back-on.md) on 2026-12-09. Accepted on 2026-11-29 by
+the owner's request, it suspended the password parts of
 [ADR 0008](0008-usernames-and-passwords.md); usernames stay.
 
-Amended on 2026-12-09: the account is on Workers Paid ([ADR 0022](0022-workers-paid.md)), whose CPU
-ceiling (750 ms set on the API) fits a hash, so the reason below no longer holds. Passwords stay off
-until the owner decides to turn them on; that change follows the steps under Consequences and
-measures a hash's CPU in production.
+Superseded on 2026-12-09 by [ADR 0024](0024-passwords-back-on.md): on Workers Paid
+([ADR 0022](0022-workers-paid.md)) the owner turned passwords back on, following the steps under
+Consequences. The switch it introduced stays. What follows is the record of why they were off.
 
 ## Context
 

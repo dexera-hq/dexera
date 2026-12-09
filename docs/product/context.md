@@ -55,8 +55,9 @@ unique username and a password, sign in with an email code or a username or addr
 password, and profile pictures stored in R2; a settings page changes names and
 pictures ([ADR 0014](../decisions/0014-account-settings.md)). On 2026-11-29 the owner turned passwords off for now, because the free plan's CPU limit
 does not fit a hash ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). Workers Paid
-lifted that limit on 2026-12-09 ([ADR 0022](../decisions/0022-workers-paid.md)); passwords stay off
-until the owner turns them on. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
+lifted that limit on 2026-12-09 ([ADR 0022](../decisions/0022-workers-paid.md)), and the owner turned
+passwords back on the same day; accounts made meanwhile set one in settings with an emailed code
+([ADR 0024](../decisions/0024-passwords-back-on.md)). See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/completed/usernames-passwords-pictures.md).
 

@@ -1,11 +1,9 @@
 import type { Page } from "@playwright/test";
 import { CHART_STORAGE_KEY } from "../../apps/web/src/features/terminal/chart-storage";
 import {
-  codeCount,
   expect,
   fitsViewport,
   hydrated,
-  latestCode,
   openTerminal,
   PHONE,
   settled,
@@ -18,23 +16,15 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
   request,
   baseURL,
 }) => {
-  test.setTimeout(90_000);
   // Signed up in another context, so this page is still signed out.
   const account = await signUp(request, baseURL, "gate");
   await page.goto("/dashboard/terminal?instrument=ETH-PERP&interval=4h");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
   await hydrated(page);
-  // A code signs in once the sign-up code's resend cooldown has passed.
-  await page.getByRole("button", { name: "Use email instead" }).click();
-  await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
-  const sent = codeCount(account.email);
-  await expect(async () => {
-    await page.getByRole("button", { name: "Send code" }).click();
-    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible({
-      timeout: 2_000,
-    });
-  }).toPass({ timeout: 45_000, intervals: [5_000] });
-  await page.keyboard.type(await latestCode(account.email, sent));
+  await page.getByRole("button", { name: "Use your password instead" }).click();
+  await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
 

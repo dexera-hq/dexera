@@ -52,7 +52,9 @@ import type {
   NotificationList,
   NotificationUpdate,
   OutlookOverview,
+  PasswordChangeRequest,
   PasswordSessionRequest,
+  PasswordStatus,
   PlatformActionRequest,
   PlatformPerson,
   PortfolioSnapshot,
@@ -145,7 +147,9 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validateOutlookOverview,
+  validatePasswordChangeRequest,
   validatePasswordSessionRequest,
+  validatePasswordStatus,
   validatePlatformActionRequest,
   validatePlatformPerson,
   validatePortfolioSnapshot,
@@ -331,6 +335,8 @@ export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccount: Guard<Account> = validateAccount;
 export const isUsername: Guard<Username> = validateUsername;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
+export const isPasswordChangeRequest: Guard<PasswordChangeRequest> = validatePasswordChangeRequest;
+export const isPasswordStatus: Guard<PasswordStatus> = validatePasswordStatus;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isWallet: Guard<Wallet> = validateWallet;
@@ -816,6 +822,65 @@ export async function changeUsername(
     200 satisfies Status<"change_username">,
     validateAccount,
     "account response",
+  );
+}
+
+/** Whether the session's account has a password. */
+export async function getPasswordStatus(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<PasswordStatus>> {
+  const response = await send(transport, "GET", "/v1/account/password", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    200 satisfies Status<"password_status">,
+    validatePasswordStatus,
+    "password status",
+  );
+}
+
+/** Emails the session's own address a code that proves a password change. */
+export async function requestPasswordCode(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<EmailCodeAccepted>> {
+  const response = await send(transport, "POST", "/v1/account/password/email-code", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    202 satisfies Status<"request_password_code">,
+    validateEmailCodeAccepted,
+    "code response",
+  );
+}
+
+/**
+ * Sets or changes the session's password. Every session of the account ends, and the response
+ * carries the one that replaces them.
+ */
+export async function changePassword(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: PasswordChangeRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "PUT", "/v1/account/password", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"change_password">,
+    validateSessionCreated,
+    "session response",
   );
 }
 

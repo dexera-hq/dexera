@@ -68,8 +68,8 @@ included. The free plan's 50 queries and 50 subrequests an invocation no longer 
 bounds (`sse::QUERIES`, `sse::FETCHES`) are Dexera's own, kept short so each invocation's CPU stays
 far under its ceiling. The ingester's cron multiplexing stays (one job an invocation, spread over the
 hour). Market history stays `lean` until the market migration and backfill, whose worst case the
-budget would stop. Passwords stay off until the owner decides and a hash is measured under the
-ceiling.
+budget would stop. Passwords stayed off until the owner decided; they are back on since
+[ADR 0024](0024-passwords-back-on.md), whose hash measured well under the ceiling.
 
 The tightest allowance is CPU. A tab that keeps the alert stream open uses about 2.7 ms a second,
 about 233,000 ms a day, so about three and a half tabs open all day spend a day's CPU budget. An

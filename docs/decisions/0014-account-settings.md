@@ -1,10 +1,10 @@
 # ADR 0014: Changing usernames
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 Status: accepted on 2026-11-29 by the owner's request. Extends
-[ADR 0008](0008-usernames-and-passwords.md). Passwords are off
-([ADR 0012](0012-passwords-off-on-free-plan.md)), so settings have none.
+[ADR 0008](0008-usernames-and-passwords.md). The password setting that came after is
+[ADR 0024](0024-passwords-back-on.md).
 
 ## Decision
 

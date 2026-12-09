@@ -32,9 +32,9 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /healthz`                                                              | Liveness only                                                                |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                   |
 | `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited. Checks a new `username`         |
-| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off). Returns a session (201)     |
+| `POST /v1/auth/accounts`                                                    | Signs up: code, username and password. Returns a session (201)               |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                            |
-| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                  |
+| `POST /v1/auth/password-session`                                            | Signs in with a username or address and the password (201), limited          |
 | `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                       |
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                      |
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source. Requires a session               |
@@ -54,6 +54,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/outlook`                                              | Each tracked market's lean and weighted factors from every context source    |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session  |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
+| `GET, PUT /v1/account/password`                                             | Whether one is set; sets or changes it with a proof, new session (ADR 0024)  |
+| `POST /v1/account/password/email-code`                                      | Emails the session's own address a code that proves a password change (202)  |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good. `nosniff`, sandboxed             |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                  |
@@ -474,13 +476,21 @@ memory adapters share one `MemoryNotificationStore`, so tests see the same behav
 ## Accounts and pictures
 
 Sign up checks the username, then the emailed code, then stores the account; a code signs in only
-to an existing account. Passwords are off (`auth::password::PASSWORDS_ENABLED`,
-[ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is hashed, sign up refuses a
-password and password sign in refuses everything, both with 403 `passwords_off`. While they are on,
-sign up also stores an Argon2id hash of the password, and password sign in counts
-each attempt per username or address and per client before checking it (10 and 30 per 15
-minutes, `password_attempts`; the daily cron removes old rows). See
-[ADR 0008](../decisions/0008-usernames-and-passwords.md).
+to an existing account. Sign up also stores an Argon2id hash of the password, and password sign in
+counts each attempt per username or address and per client before checking it (10 and 30 per 15
+minutes, `password_attempts`; the daily cron removes old rows). It starts its session only while the
+hash it checked is still the account's. See [ADR 0008](../decisions/0008-usernames-and-passwords.md).
+`auth::password::PASSWORDS_ENABLED` can turn passwords off again
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is then hashed, and sign up
+with a password, password sign in and the password settings answer 403 `passwords_off`.
+
+`auth::account_password` sets or changes the session's password
+([ADR 0024](../decisions/0024-passwords-back-on.md)). The proof is the current password or a fresh
+emailed code, and only a code sets a first one (403 `email_code_required` otherwise). Ten tries per
+account in 15 minutes (`Exact::ChangePassword`), apart from sign in's. One D1 batch stores the hash,
+spends the code, ends every session of the account and starts the request's replacement, and does
+nothing unless the session is live, the hash is the one checked and the code is unspent; a lost race
+answers 409 `password_changed`.
 
 `avatar` stores profile pictures in R2 through the `PictureStore` port (`avatars/<id>`, memory in
 tests) and keeps which picture an account shows in `accounts.avatar_id`. An upload writes the new

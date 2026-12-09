@@ -126,7 +126,7 @@ answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` an
 | Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
 Identity has its first slice (accounts with a username confirmed by email,
-code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
+code or password sign in, passwords set in settings, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
@@ -153,7 +153,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
 - [ADR 0014](docs/decisions/0014-account-settings.md): changing usernames.
 - [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
-- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
+- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan (superseded).
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
 - [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
@@ -161,5 +161,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0019](docs/decisions/0019-news-ingestion.md): news ingestion, its licence and later sources.
 - [ADR 0020](docs/decisions/0020-market-context-sources.md): positioning, seasonality, the calendar and an outlook.
 - [ADR 0022](docs/decisions/0022-workers-paid.md): Workers Paid, within what it includes, and the guards that keep it so.
+- [ADR 0024](docs/decisions/0024-passwords-back-on.md): passwords back on, and setting one in settings.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

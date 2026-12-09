@@ -1,15 +1,17 @@
 //! Sign up, sign in with an email code or a password, and server-side sessions.
 //!
-//! Signing up takes an address and a unique username, and an emailed code proves the address
-//! before the account exists. People then sign in with a code sent to their address. With
-//! `Services::passwords` on, sign up also takes a password, and people may sign in with it and
-//! their username or address; it is off for now (`password::PASSWORDS_ENABLED`).
+//! Signing up takes an address, a unique username and a password, and an emailed code proves the
+//! address before the account exists. People then sign in with a code sent to their address, or
+//! with the password and their username or address. `Services::passwords` can turn passwords off
+//! (`password::PASSWORDS_ENABLED`, ADR 0012): sign up then takes no password and password sign in
+//! is refused. Signed-in people set or change their password in settings (`account_password`).
 //!
 //! Codes and session tokens are stored only as digests and passwords only as Argon2id hashes.
 //! Codes are bound to one address, expire after ten minutes, allow five attempts and are rate
 //! limited per address and client. Password attempts are limited per username or address and
 //! per client. Limits are enforced by the store in the same atomic step that counts a request.
 
+pub mod account_password;
 pub mod credentials;
 pub mod password;
 pub(crate) mod stream;
@@ -30,7 +32,7 @@ use crate::{
     clock::{DAY, Timestamp, days, whole_seconds},
     error::{ApiError, ErrorResponse},
     limits::{Exact, Window},
-    mail::sign_in_code_email,
+    mail::{CodePurpose, code_email},
     moderation::PlatformRole,
     store::{
         AccountId, AccountRecord, Attempt, AvatarId, CodeId, CodeLimits, Login, NewAccount,
@@ -182,8 +184,19 @@ pub async fn request_code(
     if let Some(username) = &username {
         ensure_available(services, username).await?;
     }
+    send_code(services, &headers, email, CodePurpose::SignIn).await
+}
+
+/// Emails a new code to the address, within the code limits. Shared by sign in, sign up and
+/// password settings, so a code from any of them supersedes the others.
+async fn send_code(
+    services: &Services,
+    headers: &HeaderMap,
+    email: EmailAddress,
+    purpose: CodePurpose,
+) -> Result<(StatusCode, Json<EmailCodeAccepted>), ApiError> {
     let now = services.clock.now();
-    let client = client_digest(services, &headers);
+    let client = client_digest(services, headers);
 
     let id = CodeId::new();
     let code = EmailCode::generate()?;
@@ -206,7 +219,7 @@ pub async fn request_code(
         .await?
         .admitted(now)?;
 
-    let message = sign_in_code_email(&email, &code, CODE_TTL, id);
+    let message = code_email(&email, &code, CODE_TTL, id, purpose);
     if services.mailer.send(&message).await.is_err() {
         // The code stays stored: it counts toward the limits (a timed-out send may still have
         // been delivered) and keeps superseding older codes, but it can no longer be used.
@@ -390,7 +403,38 @@ pub async fn create_password_session(
         tracing::info!("password_sign_in_refused");
         return Err(ApiError::InvalidCredentials);
     }
-    start_session(services, account, false, "password").await
+    let now = services.clock.now();
+    let token = SessionToken::generate()?;
+    let expires_at = now + SESSION_TTL;
+    let session = NewSession {
+        token: token.digest(),
+        account: account.id,
+        created_at: now,
+        expires_at,
+    };
+    // A password changed since it was read ended every session, so it starts none either.
+    if !services
+        .store
+        .insert_password_session(&session, &hash)
+        .await?
+    {
+        tracing::info!("password_sign_in_refused");
+        return Err(ApiError::InvalidCredentials);
+    }
+    tracing::info!(
+        account_created = false,
+        method = "password",
+        "session_created"
+    );
+    Ok((
+        StatusCode::CREATED,
+        Json(SessionCreated {
+            token,
+            expires_at_ms: expires_at,
+            account: account.into(),
+            account_created: false,
+        }),
+    ))
 }
 
 /// Refuses a username that another account has, or one reserved for Dexera.
