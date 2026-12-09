@@ -230,7 +230,8 @@ deploy token's permissions).
   ```
 
   The switches are `PAUSE_ALERTS`, `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`,
-  `PAUSE_STATISTICS` and `PAUSE_CLEANUP`. Pausing alerts stops every alert from firing until it
+  `PAUSE_STATISTICS`, `PAUSE_FUNDING`, `PAUSE_MEETINGS`, `PAUSE_WALLET_HISTORY` and
+  `PAUSE_CLEANUP` (`budget::Job::switch`). Pausing alerts stops every alert from firing until it
   resumes, and nobody is told: the panel still lists them as running. Expiries still show, since
   tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
   until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in

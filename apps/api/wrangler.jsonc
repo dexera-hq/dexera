@@ -19,7 +19,9 @@
   // history backfill every ten, each in its own invocation. Fourteen minutes an hour of the market
   // cron run the context sources instead (ADR 0020). Each run is a job that a PAUSE_* variable or
   // secret stops without a deploy (`budget::Job::switch`, docs/engineering/deployment.md).
-  "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/1 * * * *", "*/5 * * * *", "*/10 * * * *"] },
+  "triggers": {
+    "crons": ["17 3 * * *", "* * * * *", "*/1 * * * *", "*/5 * * * *", "*/10 * * * *"]
+  },
   "d1_databases": [
     {
       "binding": "DB",

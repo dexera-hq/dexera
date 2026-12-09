@@ -503,6 +503,16 @@ mod tests {
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Some(Job::MarketSync));
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Some(Job::Positioning));
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Some(Job::Statistics));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 8), Some(Job::Funding));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 7), Some(Job::Meetings));
+        assert_eq!(
+            Job::scheduled(wallets::BACKFILL_CRON, 10),
+            Some(Job::WalletHistory)
+        );
+        // Each job has a switch of its own.
+        let switches: std::collections::HashSet<&str> =
+            Job::ALL.iter().map(|job| job.switch()).collect();
+        assert_eq!(switches.len(), Job::ALL.len());
         // A schedule this build does not know runs nothing, rather than a job it was not for.
         assert_eq!(Job::scheduled("0 * * * *", 0), None);
         // Alerts run every minute on a cron of their own, and on no other.
