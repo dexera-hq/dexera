@@ -9,7 +9,7 @@
     "cache_seconds": 600,
     "positioning_read_rows": 4000,
     "positioning_rows_per_day": 1500,
-    "positioning_rows_per_run": 100,
+    "positioning_rows_per_run": 300,
     "stats_read_rows": 200,
     "stats_rows_per_run": 2
   },

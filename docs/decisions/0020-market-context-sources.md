@@ -67,7 +67,7 @@ when a report comes out (`positioning::release_of`): the Friday after its Tuesda
 York time, or the Monday after when that Friday is a fixed federal holiday, as observed. The
 ingester, the summaries' release times, reads as of a past day and the calendar all use it. A run
 reads only once a report is out, asks for the weeks after the latest stored, oldest first, at most
-100 rows, and writes them with the state in one batch. A
+300 rows (100 until Workers Paid, ADR 0022), and writes them with the state in one batch. A
 report dated any day of the expected week counts, since a holiday can move it off Tuesday. When
 only that report is missing six hours after it was due, it is late, and a run asks for it every
 six hours rather than every hour. Every

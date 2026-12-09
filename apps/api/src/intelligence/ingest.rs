@@ -23,9 +23,11 @@ use super::{
 use crate::clock::Timestamp;
 
 /// New articles one run stores, at most, which bounds its CPU time: reading an item costs about
-/// 0.15 ms natively, a few times that in the Worker. A busy hour adds a handful a run; a first
-/// run takes the newest ten and the next runs the rest.
-pub const MAX_NEW_PER_RUN: usize = 10;
+/// 0.15 ms natively, a few times that in the Worker, and a run that stored a few used about 30 ms
+/// in production. Ten fitted the free plan's 10 ms; twenty stay far under the API's 750 ms
+/// ceiling (ADR 0022). A busy hour adds a handful a run; a first run, or one after an outage,
+/// takes the newest twenty and the next runs the rest.
+pub const MAX_NEW_PER_RUN: usize = 20;
 
 /// Articles one source stores in a UTC day, at most. investingLive publishes about 100 to 200 on
 /// a weekday; the cap stops a feed whose ids keep changing from filling D1's daily writes.
