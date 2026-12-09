@@ -1,6 +1,6 @@
 # Intelligence and news
 
-Owner: Dexera maintainers | Reviewed: 2026-12-07
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Objective
 
@@ -54,7 +54,12 @@ the assistant citing stored news, and any use of impact in trading.
    has its own Markets menu and a switch for quiet markets and draws only the cards near the view,
    and Topics becomes stat tiles and a topic by hour heatmap. The day strip becomes one control
    that steps a day, opens a calendar with jumps, and offers a way back to today. Done.
-7. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
+7. Confirm the Worker's CPU per run from production. Done on 2026-12-09
+   ([figures](../active/stream-reads.md#production-reading-2026-12-09)): 289 runs since the deployment,
+   P50 13.8 ms, P90 23.9 ms, maximum 93 ms, 72% over the free plan's 10 ms and none cut or failed.
+   Runs answered 304 used 2 to 32 ms and runs that stored stories 28 to 31 ms, so most of a run is the
+   invocation, not the feed. News wrote about 1,100 to 1,500 rows a day (1.1 to 1.5%), its source row included. Cutting the per-run cost is
+   tracked in [technical debt](../tech-debt.md).
 
 ## Decisions
 
@@ -80,6 +85,7 @@ the assistant citing stored news, and any use of impact in trading.
 
 ## Risks
 
-- The Worker's CPU for a run is measured natively only. Watch `news_ingested` in production.
+- A run exceeds 10 ms of CPU most of the time (P50 13.8 ms in production). Cloudflare has not cut
+  one; if it does, the run retries five minutes later. Watch `news_ingested` and the scheduled cuts.
 - investingLive may change its feed or object to headline use. Unsetting `NEWS` stops it.
 - Keyword classification misreads some stories. The page labels it as a first reading.
