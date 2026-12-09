@@ -45,6 +45,25 @@ pub const STREAM_RETRY: Duration = Duration::from_secs(2);
 /// on Hyperliquid and on the simulated market. `PerpetualTicker::funding_rate` is per interval.
 pub const FUNDING_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// The most settlements one `MarketData::funding_history` read returns: Hyperliquid's page.
+pub const FUNDING_PAGE: u32 = 500;
+
+/// One funding settlement of a perpetual, as the provider reported it: when, and the rate for its
+/// interval as a ratio (`0.0001` is 0.01%; positive, longs pay shorts).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FundingPoint {
+    pub time_ms: Timestamp,
+    pub rate: f64,
+}
+
+/// One read of funding settlements, oldest first, and how many of the provider's rows could not
+/// be read.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FundingPage {
+    pub points: Vec<FundingPoint>,
+    pub invalid: usize,
+}
+
 /// The first funding settlement after `now`.
 pub fn next_funding(now: Timestamp) -> Timestamp {
     let every = FUNDING_INTERVAL.as_millis() as i64;
@@ -424,6 +443,18 @@ pub trait MarketData: Send + Sync {
     ) -> Result<Option<Vec<Candle>>, ProviderError>;
 
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError>;
+
+    /// The funding settlements of a listed perpetual from `start` to `end`, both included, oldest
+    /// first, at most `FUNDING_PAGE`. None when it is not a listed perpetual, or the provider has
+    /// no funding history.
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<FundingPage>, ProviderError> {
+        Ok(None)
+    }
 
     /// The ticker of each of `ids` that is listed and could be read. One market's failure
     /// leaves out only that market. Adapters may override this to share reads, and to leave out

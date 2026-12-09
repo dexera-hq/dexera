@@ -27,6 +27,8 @@ use dexera_api::{
     intelligence::{
         IntelligenceServices,
         fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        funding::store::MemoryFundingStore,
+        meetings::store::MemoryMeetingStore,
         positioning::store::MemoryPositioningStore,
         stats::store::MemoryStatsStore,
         store::MemoryNewsStore,
@@ -322,6 +324,8 @@ pub struct TestApp {
     pub news: Arc<MemoryNewsStore>,
     pub positioning: Arc<MemoryPositioningStore>,
     pub stats: Arc<MemoryStatsStore>,
+    pub funding: Arc<MemoryFundingStore>,
+    pub meetings: Arc<MemoryMeetingStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -373,6 +377,8 @@ impl TestApp {
         let news = Arc::new(MemoryNewsStore::default());
         let positioning = Arc::new(MemoryPositioningStore::default());
         let stats = Arc::new(MemoryStatsStore::default());
+        let funding = Arc::new(MemoryFundingStore::default());
+        let meetings = Arc::new(MemoryMeetingStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -429,7 +435,9 @@ impl TestApp {
             IntelligenceServices::new(clock.clone())
                 .with_news(news.clone())
                 .with_positioning(positioning.clone())
-                .with_stats(stats.clone()),
+                .with_stats(stats.clone())
+                .with_funding(funding.clone())
+                .with_meetings(meetings.clone()),
         );
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
@@ -453,6 +461,8 @@ impl TestApp {
             news,
             positioning,
             stats,
+            funding,
+            meetings,
             mailer,
             clock,
         }

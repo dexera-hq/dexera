@@ -1,5 +1,5 @@
-//! Every Intelligence source's state, positioning weeks and market statistics, in the market
-//! database. The statements are in `intelligence::sql`.
+//! Every Intelligence source's state, positioning weeks, market statistics, funding and the banks'
+//! meetings, in the market database. The statements are in `intelligence::sql`.
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -10,6 +10,8 @@ use crate::{
     clock::{CivilDate, Timestamp},
     intelligence::{
         SourceId, SourceStatus,
+        funding::{FundingSeries, FundingSummary, store::FundingStore},
+        meetings::{CentralBank, Meeting, store::MeetingStore},
         positioning::{
             CotMarket, GROUPS, Position, ReportRow,
             store::{MAX_ROWS, PositioningStore},
@@ -19,6 +21,7 @@ use crate::{
         stats::{MarketStats, store::MAX_MARKETS, store::StatsStore},
         store::SourceStore,
     },
+    market::InstrumentId,
     store::{StoreError, StoreResult},
 };
 
@@ -198,5 +201,132 @@ impl StatsStore for D1Store {
             .all::<StatsRow>("stats_all", sql::ALL_STATS, vec![number(MAX_MARKETS)])
             .await?;
         Ok(rows.into_iter().filter_map(StatsRow::into_stats).collect())
+    }
+}
+
+#[derive(Deserialize)]
+struct FundingRow {
+    instrument: String,
+    summary: String,
+    #[serde(default)]
+    series: Option<String>,
+}
+
+impl FundingRow {
+    /// The summary, when it reads and is the row's market's. A row of an older shape is left out
+    /// until the market is read again.
+    fn summary(&self) -> Option<FundingSummary> {
+        serde_json::from_str::<FundingSummary>(&self.summary)
+            .ok()
+            .filter(|summary| summary.instrument.as_str() == self.instrument)
+    }
+
+    fn history(&self) -> Option<(FundingSeries, FundingSummary)> {
+        let series = serde_json::from_str::<FundingSeries>(self.series.as_deref()?)
+            .ok()
+            .filter(|series| series.instrument.as_str() == self.instrument && series.is_whole())?;
+        Some((series, self.summary()?))
+    }
+}
+
+#[async_trait]
+impl FundingStore for D1Store {
+    async fn history(
+        &self,
+        instrument: &InstrumentId,
+    ) -> StoreResult<Option<(FundingSeries, FundingSummary)>> {
+        Ok(self
+            .first::<FundingRow>(
+                "funding_history",
+                sql::FUNDING,
+                vec![text(instrument.as_str())],
+            )
+            .await?
+            .as_ref()
+            .and_then(FundingRow::history))
+    }
+
+    async fn save(
+        &self,
+        state: &SourceState,
+        record: Option<(&FundingSeries, &FundingSummary)>,
+    ) -> StoreResult<()> {
+        let mut statements = Vec::new();
+        if let Some((series, summary)) = record {
+            let summary_json = serde_json::to_string(summary).map_err(|_| StoreError)?;
+            let series_json = serde_json::to_string(series).map_err(|_| StoreError)?;
+            statements.push((
+                sql::SAVE_FUNDING,
+                vec![
+                    text(series.instrument.as_str()),
+                    time(summary.computed_at_ms),
+                    text(&summary_json),
+                    text(&series_json),
+                ],
+            ));
+        }
+        statements.push((sql::SAVE_STATE, state_values(state)));
+        self.batch("funding_save", statements).await.map(drop)
+    }
+
+    async fn summaries(&self) -> StoreResult<Vec<FundingSummary>> {
+        let rows = self
+            .all::<FundingRow>(
+                "funding_summaries",
+                sql::FUNDING_SUMMARIES,
+                vec![number(crate::intelligence::funding::store::MAX_MARKETS)],
+            )
+            .await?;
+        Ok(rows.iter().filter_map(FundingRow::summary).collect())
+    }
+}
+
+#[derive(Deserialize)]
+struct ScheduleRow {
+    source: String,
+    detail: String,
+}
+
+#[async_trait]
+impl MeetingStore for D1Store {
+    async fn save(
+        &self,
+        state: &SourceState,
+        bank: CentralBank,
+        meetings: Option<&[Meeting]>,
+    ) -> StoreResult<()> {
+        let mut statements = Vec::new();
+        if let Some(meetings) = meetings {
+            let detail = serde_json::to_string(meetings).map_err(|_| StoreError)?;
+            statements.push((
+                sql::SAVE_MEETINGS,
+                vec![
+                    text(bank.as_str()),
+                    optional_time(state.checked_at),
+                    text(&detail),
+                ],
+            ));
+        }
+        statements.push((sql::SAVE_STATE, state_values(state)));
+        self.batch("meetings_save", statements).await.map(drop)
+    }
+
+    async fn meetings(&self) -> StoreResult<Vec<Meeting>> {
+        let rows = self
+            .all::<ScheduleRow>("meetings_all", sql::MEETINGS, vec![])
+            .await?;
+        // A bank's row that does not read, or holds another bank's meetings, is left out.
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let bank = CentralBank::parse(&row.source)?;
+                let meetings: Vec<Meeting> = serde_json::from_str(&row.detail).ok()?;
+                meetings
+                    .iter()
+                    .all(|meeting| meeting.bank == bank)
+                    .then_some(meetings)
+            })
+            .flatten()
+            .collect())
     }
 }

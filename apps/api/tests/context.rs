@@ -455,7 +455,7 @@ async fn the_outlook_combines_every_source_per_market() {
     fill(&app).await;
     let (status, outlook) = app.get_json("/v1/intelligence/outlook").await;
     assert_eq!(status, 200);
-    assert_eq!(outlook["model"], "context-1");
+    assert_eq!(outlook["model"], "context-2");
     assert_eq!(outlook["sources"]["news"], true);
     assert_eq!(outlook["sources"]["positioning"], true);
     let markets = outlook["markets"].as_array().unwrap();

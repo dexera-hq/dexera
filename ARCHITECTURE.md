@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Current runtime
 
@@ -14,6 +14,7 @@ flowchart LR
   API -->|HTTPS| Resend[Resend email]
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
   API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
+  API -->|"HTTPS, about daily"| Banks[ECB and BoJ meeting pages]
   API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
@@ -35,7 +36,9 @@ catalog and closed candles into a separate D1 database so history outlasts Hyper
 feed every five minutes, classifies each story and stores its headline, link and Dexera's reading
 in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). Minutes of the market cron
 read the CFTC's weekly positioning reports and compute each market's seasonality and volatility
-from its candles, beside a calendar kept in code and an outlook per market
+from its candles, read each perpetual's funding history from Hyperliquid and the ECB's and BoJ's
+meeting dates from their sites, beside a calendar kept in code and an outlook per market whose lean
+the page shows with its weighted factors
 ([ADR 0020](docs/decisions/0020-market-context-sources.md)). The other adapters are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
@@ -56,7 +59,7 @@ loads and unresolvable relative imports are rejected; Next checks server/client 
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
 sidebar), `features/terminal`, `features/portfolio`, `features/intelligence` (news by story, market
-and topic, positioning, seasonality and the calendar) and `features/alerts` (alerts, notifications and the control
+and topic, positioning, funding, seasonality and the calendar) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
@@ -128,7 +131,7 @@ public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alert
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
 with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)), futures
-positioning, seasonality, a calendar and an outlook per market
+positioning, funding history, seasonality, a calendar and an outlook per market
 ([ADR 0020](docs/decisions/0020-market-context-sources.md)), and cited
 answers that refuse signals, served by a mock provider. Portfolio has read-only
 Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later

@@ -16,13 +16,16 @@
 //!   (<https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm>); later
 //!   releases are tentative until the 2027 schedule is out.
 //!
+//! - European and Japanese rate decisions: read from each bank's site (`meetings`), 14:15
+//!   Frankfurt time for the ECB, about noon in Tokyo for the BoJ, which sets no time.
+//!
 //! Computed: monthly crypto options expiry (the month's last Friday, 08:00 UTC, quarterly in
 //! March, June, September and December) and monthly bitcoin futures expiry (the month's last
 //! Friday, 16:00 London time).
 //!
 //! [ADR 0020]: ../../../../docs/decisions/0020-market-context-sources.md
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Json,
@@ -35,6 +38,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::{
     SourceId,
     lexicon::{MacroRole, TRACKED},
+    meetings::{CentralBank, Meeting},
     positioning::{CotMarket, release_of},
     source::{Licence, SourceDescriptor},
 };
@@ -67,7 +71,7 @@ pub const CALENDAR: SourceDescriptor = SourceDescriptor {
 wire_enum! {
     /// What a scheduled event is.
     EventKind {
-        /// A US central bank rate decision.
+        /// A central bank's rate decision; `bank` says whose.
         RateDecision = "rate_decision",
         /// US consumer prices.
         Inflation = "inflation",
@@ -124,6 +128,11 @@ pub struct CalendarEvent {
     pub note: Option<EventNote>,
     /// Not confirmed yet: computed from the usual rule, or marked tentative by its publisher.
     pub tentative: bool,
+    /// Whose rate decision; only on rate decisions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank: Option<CentralBank>,
+    /// The publisher sets no time: `at_ms` is when it usually comes.
+    pub approximate_time: bool,
 }
 
 /// The events of a span, in time order.
@@ -134,6 +143,8 @@ pub struct CalendarPage {
     pub events: Vec<CalendarEvent>,
     /// Published schedules are known to here; after it only computed events are listed.
     pub published_until_ms: Timestamp,
+    /// The banks' meetings could not be read: their decisions are missing.
+    pub partial: bool,
 }
 
 const fn date(year: i64, month: i64, day: i64) -> CivilDate {
@@ -223,49 +234,113 @@ struct Scheduled {
     movers: Movers,
     note: Option<EventNote>,
     tentative: bool,
+    bank: Option<CentralBank>,
+    approximate_time: bool,
+}
+
+impl Scheduled {
+    /// An event at an exact time, not a rate decision.
+    const fn exact(
+        kind: EventKind,
+        importance: EventImportance,
+        at: Timestamp,
+        movers: Movers,
+        note: Option<EventNote>,
+        tentative: bool,
+    ) -> Self {
+        Self {
+            kind,
+            importance,
+            at,
+            movers,
+            note,
+            tentative,
+            bank: None,
+            approximate_time: false,
+        }
+    }
+
+    /// A rate decision a bank's page lists: the ECB's at 14:15 in Frankfurt, the BoJ's about
+    /// noon in Tokyo.
+    fn meeting(meeting: &Meeting) -> Self {
+        let (at, approximate_time) = match meeting.bank {
+            CentralBank::Boj => (Zone::Tokyo.at(meeting.day, 12, 0), true),
+            CentralBank::Ecb | CentralBank::Fed => (Zone::Frankfurt.at(meeting.day, 14, 15), false),
+        };
+        Self {
+            kind: EventKind::RateDecision,
+            importance: EventImportance::Medium,
+            at,
+            movers: Movers::Macro,
+            note: meeting.projections.then_some(EventNote::Projections),
+            tentative: false,
+            bank: Some(meeting.bank),
+            approximate_time,
+        }
+    }
 }
 
 impl From<Scheduled> for CalendarEvent {
     fn from(event: Scheduled) -> Self {
+        let id = match event.bank {
+            Some(bank) => format!(
+                "{}-{}-{}",
+                event.kind.as_str(),
+                bank.as_str(),
+                event.at.unix_ms()
+            ),
+            None => format!("{}-{}", event.kind.as_str(), event.at.unix_ms()),
+        };
         Self {
-            id: format!("{}-{}", event.kind.as_str(), event.at.unix_ms()),
+            id,
             kind: event.kind,
             importance: event.importance,
             at_ms: event.at,
             markets: event.movers.markets(),
             note: event.note,
             tentative: event.tentative,
+            bank: event.bank,
+            approximate_time: event.approximate_time,
         }
     }
 }
 
-/// Every event in `span`, in time order, as known at `now`.
-pub fn events(span: Span, now: Timestamp) -> Vec<CalendarEvent> {
+/// Every event in `span`, in time order, as known at `now`, with the banks' `meetings`.
+pub fn events(span: Span, now: Timestamp, meetings: &[Meeting]) -> Vec<CalendarEvent> {
     let mut events: Vec<Scheduled> = Vec::new();
     let mut previous: Option<Timestamp> = None;
     for (day, projections) in RATE_DECISIONS {
         let at = Zone::NewYork.at(*day, 14, 0);
         events.push(Scheduled {
-            kind: EventKind::RateDecision,
-            importance: EventImportance::High,
-            at,
-            movers: Movers::Macro,
-            note: projections.then_some(EventNote::Projections),
-            // Each date is confirmed at the meeting before it; the first listed already was.
-            tentative: previous.is_some_and(|before| before > now),
+            bank: Some(CentralBank::Fed),
+            ..Scheduled::exact(
+                EventKind::RateDecision,
+                EventImportance::High,
+                at,
+                Movers::Macro,
+                projections.then_some(EventNote::Projections),
+                // Each date is confirmed at the meeting before it; the first listed already was.
+                previous.is_some_and(|before| before > now),
+            )
         });
         previous = Some(at);
     }
+    events.extend(
+        meetings
+            .iter()
+            .filter(|meeting| meeting.bank != CentralBank::Fed)
+            .map(Scheduled::meeting),
+    );
     for (list, kind) in [(INFLATION, EventKind::Inflation), (JOBS, EventKind::Jobs)] {
         for day in list {
-            events.push(Scheduled {
+            events.push(Scheduled::exact(
                 kind,
-                importance: EventImportance::High,
-                at: Zone::NewYork.at(*day, 8, 30),
-                movers: Movers::Macro,
-                note: None,
-                tentative: false,
-            });
+                EventImportance::High,
+                Zone::NewYork.at(*day, 8, 30),
+                Movers::Macro,
+                None,
+                false,
+            ));
         }
     }
     // From the Tuesday whose release a holiday may move into the span.
@@ -274,44 +349,50 @@ pub fn events(span: Span, now: Timestamp) -> Vec<CalendarEvent> {
     let mut tuesday = first.next(Weekday::Tuesday);
     while tuesday <= last {
         let release = release_of(tuesday);
-        events.push(Scheduled {
-            kind: EventKind::PositioningRelease,
-            importance: EventImportance::Low,
-            at: release.at,
-            movers: Movers::Positioned,
-            note: release.delayed.then_some(EventNote::Delayed),
-            tentative: release.at.date() > POSITIONING_PUBLISHED_UNTIL,
-        });
+        events.push(Scheduled::exact(
+            EventKind::PositioningRelease,
+            EventImportance::Low,
+            release.at,
+            Movers::Positioned,
+            release.delayed.then_some(EventNote::Delayed),
+            release.at.date() > POSITIONING_PUBLISHED_UNTIL,
+        ));
         tuesday = tuesday.add_days(7);
     }
     let mut month = first.first_of_month();
     while month <= last {
         let friday = month.last_of_month().last(Weekday::Friday);
         let quarterly = month.month % 3 == 0;
-        events.push(Scheduled {
-            kind: EventKind::OptionsExpiry,
-            importance: if quarterly {
+        events.push(Scheduled::exact(
+            EventKind::OptionsExpiry,
+            if quarterly {
                 EventImportance::High
             } else {
                 EventImportance::Medium
             },
-            at: Zone::Utc.at(friday, 8, 0),
-            movers: Movers::Expiring,
-            note: quarterly.then_some(EventNote::Quarterly),
-            tentative: false,
-        });
-        events.push(Scheduled {
-            kind: EventKind::FuturesExpiry,
-            importance: EventImportance::Low,
-            at: Zone::London.at(friday, 16, 0),
-            movers: Movers::Expiring,
-            note: quarterly.then_some(EventNote::Quarterly),
-            tentative: false,
-        });
+            Zone::Utc.at(friday, 8, 0),
+            Movers::Expiring,
+            quarterly.then_some(EventNote::Quarterly),
+            false,
+        ));
+        events.push(Scheduled::exact(
+            EventKind::FuturesExpiry,
+            EventImportance::Low,
+            Zone::London.at(friday, 16, 0),
+            Movers::Expiring,
+            quarterly.then_some(EventNote::Quarterly),
+            false,
+        ));
         month = month.next_month();
     }
     events.retain(|event| span.contains(event.at));
-    events.sort_by_key(|event| (event.at, event.kind as usize));
+    events.sort_by_key(|event| {
+        (
+            event.at,
+            event.kind as usize,
+            event.bank.map(|bank| bank as usize),
+        )
+    });
     events.into_iter().map(CalendarEvent::from).collect()
 }
 
@@ -322,9 +403,10 @@ pub fn next_for(
     now: Timestamp,
     within: Duration,
     floor: EventImportance,
+    meetings: &[Meeting],
 ) -> Option<CalendarEvent> {
     let span = Span::new(now, now + within)?;
-    events(span, now)
+    events(span, now, meetings)
         .into_iter()
         .find(|event| event.importance.rank() >= floor.rank() && event.markets.contains(instrument))
 }
@@ -363,12 +445,33 @@ pub async fn calendar(
     let span = Span::new(query.start_ms, query.end_ms)
         .filter(|span| span.length() <= MAX_SPAN && span.start.unix_ms() >= 0)
         .ok_or(ApiError::InvalidRequest)?;
+    let (meetings, partial) = read_meetings(&state, now).await;
     Ok(Json(CalendarPage {
         start_ms: span.start,
         end_ms: span.end,
-        events: events(span, now),
+        events: events(span, now, &meetings),
         published_until_ms: PUBLISHED_UNTIL.midnight(),
+        partial,
     }))
+}
+
+/// The banks' meetings, and whether they could not be read. Without a meeting source (no
+/// `MEETINGS`), there are none to miss.
+pub async fn read_meetings(state: &AppState, now: Timestamp) -> (Arc<[Meeting]>, bool) {
+    let Some(meetings) = state
+        .intelligence()
+        .ok()
+        .and_then(super::IntelligenceServices::meetings)
+    else {
+        return (Arc::from([]), false);
+    };
+    match meetings.all(now).await {
+        Ok(all) => (all, false),
+        Err(_) => {
+            tracing::error!("calendar_meetings_unreadable");
+            (Arc::from([]), true)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -387,7 +490,11 @@ mod tests {
     #[test]
     fn times_follow_new_york_and_london_clocks() {
         let now = utc(2026, 12, 8, 12, 0);
-        let events = events(span(utc(2026, 12, 1, 0, 0), utc(2027, 4, 1, 0, 0)), now);
+        let events = events(
+            span(utc(2026, 12, 1, 0, 0), utc(2027, 4, 1, 0, 0)),
+            now,
+            &[],
+        );
         let find = |kind: EventKind, at: Timestamp| {
             events
                 .iter()
@@ -419,7 +526,7 @@ mod tests {
             .unwrap();
         assert_eq!(march.note, Some(EventNote::Quarterly));
         // London is on summer time from 2027-03-28; the April expiry is at 15:00 UTC.
-        let april = super::events(span(utc(2027, 4, 1, 0, 0), utc(2027, 5, 1, 0, 0)), now);
+        let april = super::events(span(utc(2027, 4, 1, 0, 0), utc(2027, 5, 1, 0, 0)), now, &[]);
         assert!(
             april
                 .iter()
@@ -432,10 +539,14 @@ mod tests {
     #[test]
     fn published_releases_are_confirmed_and_later_ones_tentative() {
         let now = utc(2026, 12, 8, 12, 0);
-        let releases: Vec<_> = events(span(utc(2026, 12, 1, 0, 0), utc(2027, 1, 12, 0, 0)), now)
-            .into_iter()
-            .filter(|event| event.kind == EventKind::PositioningRelease)
-            .collect();
+        let releases: Vec<_> = events(
+            span(utc(2026, 12, 1, 0, 0), utc(2027, 1, 12, 0, 0)),
+            now,
+            &[],
+        )
+        .into_iter()
+        .filter(|event| event.kind == EventKind::PositioningRelease)
+        .collect();
         let at = |day: CivilDate| {
             releases
                 .iter()
@@ -456,7 +567,7 @@ mod tests {
         assert_eq!(monday.note, Some(EventNote::Delayed));
         assert!(monday.tentative);
         // A span starting on the weekend still holds the Monday release.
-        let weekend = events(span(utc(2027, 1, 2, 0, 0), utc(2027, 1, 5, 0, 0)), now);
+        let weekend = events(span(utc(2027, 1, 2, 0, 0), utc(2027, 1, 5, 0, 0)), now, &[]);
         assert!(
             weekend
                 .iter()
@@ -469,10 +580,10 @@ mod tests {
     fn the_next_event_for_a_market() {
         let now = utc(2026, 12, 8, 12, 0);
         let btc = InstrumentId::parse("BTC-PERP").unwrap();
-        let next = next_for(&btc, now, days(3), EventImportance::High).unwrap();
+        let next = next_for(&btc, now, days(3), EventImportance::High, &[]).unwrap();
         assert_eq!(next.kind, EventKind::RateDecision);
         let doge = InstrumentId::parse("DOGE-PERP").unwrap();
-        assert!(next_for(&doge, now, days(3), EventImportance::Low).is_none());
+        assert!(next_for(&doge, now, days(3), EventImportance::Low, &[]).is_none());
     }
 
     #[test]
@@ -487,7 +598,7 @@ mod tests {
     #[test]
     fn a_rate_decision_is_confirmed_once_the_meeting_before_it_is_over() {
         let tentative = |now: Timestamp| {
-            events(span(utc(2027, 1, 1, 0, 0), utc(2027, 2, 1, 0, 0)), now)
+            events(span(utc(2027, 1, 1, 0, 0), utc(2027, 2, 1, 0, 0)), now, &[])
                 .into_iter()
                 .find(|event| event.kind == EventKind::RateDecision)
                 .unwrap()

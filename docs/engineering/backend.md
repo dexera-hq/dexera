@@ -48,8 +48,10 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/positioning`                                          | Every futures market's positioning this week against its last three years    |
 | `GET /v1/intelligence/positioning/{market}`                                 | Three years of each trader group's net for one futures market                |
 | `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed     |
-| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days                                |
-| `GET /v1/intelligence/outlook`                                              | Each tracked market's outlook from news, positioning, season and calendar    |
+| `GET /v1/intelligence/funding`                                              | Every tracked market's funding read so far: latest rate against its history  |
+| `GET /v1/intelligence/funding/{instrument}`                                 | A tracked market's hourly funding over 90 days. 404 until read               |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days, with each bank's decisions    |
+| `GET /v1/intelligence/outlook`                                              | Each tracked market's lean and weighted factors from every context source    |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session  |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
@@ -210,12 +212,16 @@ stories older than 90 days. Trigger a run locally with
 Market context ([ADR 0020](../decisions/0020-market-context-sources.md)) takes minutes of the
 per-minute market cron (`intelligence::slots`): minute 3 reads the CFTC's financial positioning
 report, minute 33 its commodities report (`positioning::ingest`, at most one fetch and two
-statements, nothing when no report is due), and minutes 13, 23, 43 and 53 compute the next tracked
-market's statistics from two candle reads (`stats::ingest`). Every source keeps its state in
-`intel_sources`. The calendar (`intelligence::calendar`) and the outlook (`intelligence::outlook`)
-are computed on read. Trigger a slot locally with
-`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33 or 13>"`.
-`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead.
+statements, nothing when no report is due), minutes 13, 23, 43 and 53 compute the next tracked
+market's statistics from two candle reads (`stats::ingest`), minutes 8, 18, 28, 38, 48 and 58 read
+the next tracked market's funding (`funding::ingest`, at most three requests and two rows), and
+minutes 7 and 37 read the ECB's and BoJ's meeting pages (`meetings::ingest`, nothing within a day of
+the last read). Every source keeps its state in `intel_sources`. The calendar
+(`intelligence::calendar`) and the outlook (`intelligence::outlook`) are computed on read. Trigger a
+slot locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33, 13, 8 or 7>"`.
+`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead, and `DEXERA_MEETINGS=mock` made-up
+bank pages.
 
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
@@ -245,6 +251,9 @@ are computed on read. Trigger a slot locally with
   20 minutes gets 304.
 - `mock::positioning`: made-up weekly positioning reports for every futures market Dexera follows,
   answering the same dataset queries as the CFTC's API, so a run fills and then rests like the real one.
+- `mock::meetings`: made-up ECB and BoJ schedule pages in the shape each bank publishes, so a run
+  reads and parses them like the real ones. `mock::market` also answers funding history, at the rate
+  its tickers show.
 - `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.

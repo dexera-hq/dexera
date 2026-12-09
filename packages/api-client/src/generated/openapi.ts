@@ -723,6 +723,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intelligence/funding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tracked market's funding: its latest rate against its history. */
+        get: operations["funding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/funding/{instrument}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tracked market's funding over the last 90 days, hour by hour, with its summary. */
+        get: operations["funding_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/intelligence/outlook": {
         parameters: {
             query?: never;
@@ -1450,7 +1484,10 @@ export interface components {
         };
         /** @description One scheduled event. */
         CalendarEvent: {
+            /** @description The publisher sets no time: `at_ms` is when it usually comes. */
+            approximate_time: boolean;
             at_ms: components["schemas"]["Timestamp"];
+            bank?: components["schemas"]["CentralBank"] | null;
             /** @description Its kind and time, unique in the calendar. */
             id: string;
             importance: components["schemas"]["EventImportance"];
@@ -1465,6 +1502,8 @@ export interface components {
         CalendarPage: {
             end_ms: components["schemas"]["Timestamp"];
             events: components["schemas"]["CalendarEvent"][];
+            /** @description The banks' meetings could not be read: their decisions are missing. */
+            partial: boolean;
             /** @description Published schedules are known to here; after it only computed events are listed. */
             published_until_ms: components["schemas"]["Timestamp"];
             start_ms: components["schemas"]["Timestamp"];
@@ -1493,6 +1532,11 @@ export interface components {
         };
         /** @description Category names, comma separated; an article in any of them matches */
         CategorySet: string;
+        /**
+         * @description A central bank whose rate decisions the calendar lists.
+         * @enum {string}
+         */
+        CentralBank: "fed" | "ecb" | "boj";
         ChainId: number;
         ChallengeId: string;
         ChatAuthor: {
@@ -1654,17 +1698,142 @@ export interface components {
          * @description Which source a factor comes from.
          * @enum {string}
          */
-        FactorKind: "news" | "positioning" | "seasonality" | "volatility" | "catalyst";
+        FactorKind: "news" | "positioning" | "seasonality" | "volatility" | "catalyst" | "funding";
         /**
          * @description Why a factor leans the way it does. The page words each one.
          * @enum {string}
          */
-        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead";
+        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead" | "funding_crowded_long" | "funding_crowded_short" | "funding_falling_price_rising" | "funding_rising_price_falling";
         /**
          * @description A news feed an article comes from (ADR 0019).
          * @enum {string}
          */
         FeedId: "investinglive" | "simulated";
+        /** @description Where a market's funding stands, from its summary. */
+        FundingBrief: {
+            crowding: components["schemas"]["Crowding"];
+            divergence: components["schemas"]["FundingDivergence"];
+            /** Format: double */
+            latest_apr_pct: number;
+            latest_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description The last 30 days' mean, when there are any.
+             */
+            mean_30d_apr_pct?: number | null;
+            /**
+             * Format: int32
+             * @description Where the latest sits in the last 90 days (or the history there is), 0 to 100.
+             */
+            percentile: number;
+            stale: boolean;
+            streak: components["schemas"]["FundingStreak"];
+        };
+        /**
+         * @description Whether funding moved against the price over the last week.
+         * @enum {string}
+         */
+        FundingDivergence: "none" | "price_up_funding_down" | "price_down_funding_up";
+        /** @description One market's funding hour by hour, for its chart. */
+        FundingHistory: {
+            /** @description Annualized percent, two decimals; null for an hour without a settlement. */
+            apr_pct: (number | null)[];
+            stale: boolean;
+            /** @description The hour of the first value. */
+            start_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description Milliseconds between values: an hour.
+             */
+            step_ms: number;
+            summary: components["schemas"]["FundingSummary"];
+        };
+        /** @description Every tracked market's funding read so far, in the tracked order. */
+        FundingOverview: {
+            markets: components["schemas"]["MarketFunding"][];
+            read_at_ms: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description Which side has been paying.
+         * @enum {string}
+         */
+        FundingSide: "positive" | "negative" | "flat";
+        /** @description How long funding has been the sign it is now. */
+        FundingStreak: {
+            /** Format: int32 */
+            hours: number;
+            side: components["schemas"]["FundingSide"];
+        };
+        /** @description One market's funding, summarized when it was read. */
+        FundingSummary: {
+            computed_at_ms: components["schemas"]["Timestamp"];
+            /** @description Whether the crowd pays a lot to be one side, from the latest rate against 90 days. */
+            crowding: components["schemas"]["Crowding"];
+            /**
+             * @description The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest
+             *     first: the overview's sparkline.
+             */
+            daily_apr_pct: number[];
+            divergence: components["schemas"]["FundingDivergence"];
+            /** @description The first settlement held. */
+            first_ms: components["schemas"]["Timestamp"];
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: double */
+            latest_apr_pct: number;
+            /** @description The hour of the latest settlement. */
+            latest_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description The latest hourly rate, as a ratio.
+             */
+            latest_rate: number;
+            model: string;
+            /**
+             * Format: double
+             * @description The price's change over the last seven days, when the provider had it.
+             */
+            price_change_7d_pct?: number | null;
+            streak: components["schemas"]["FundingStreak"];
+            /**
+             * Format: double
+             * @description The last week's mean against the last month's, annualized percentage points.
+             */
+            trend_apr_pct: number;
+            /** @description 7, 30 and 90 days, those with any history. */
+            windows: components["schemas"]["FundingWindow"][];
+        };
+        /** @description The latest rate against one window of history before it. */
+        FundingWindow: {
+            /**
+             * Format: int32
+             * @description 7, 30 or 90.
+             */
+            days: number;
+            /**
+             * Format: int32
+             * @description Settlements in it; fewer than `days * 24` while the history fills.
+             */
+            hours: number;
+            /** Format: double */
+            max_apr_pct: number;
+            /**
+             * Format: double
+             * @description Annualized, in percent.
+             */
+            mean_apr_pct: number;
+            /** Format: double */
+            min_apr_pct: number;
+            /**
+             * Format: int32
+             * @description Where the latest rate sits among the window's, 0 to 100.
+             */
+            percentile: number;
+            /**
+             * Format: int32
+             * @description Share of its hours longs paid, 0 to 100.
+             */
+            positive_share: number;
+        };
         /** @description One group in one week. */
         GroupPosition: {
             /**
@@ -1799,6 +1968,12 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description One market's summary as the page reads it. */
+        MarketFunding: {
+            /** @description No settlement stored for `STALE_AFTER`: the page marks it late. */
+            stale: boolean;
+            summary: components["schemas"]["FundingSummary"];
+        };
         /** @description How an item may influence one market. Context, not a signal. */
         MarketImpact: {
             channel: components["schemas"]["ImpactChannel"];
@@ -1821,6 +1996,7 @@ export interface components {
              */
             confidence: number;
             factors: components["schemas"]["OutlookFactor"][];
+            funding?: components["schemas"]["FundingBrief"] | null;
             instrument: components["schemas"]["InstrumentId"];
             /** @description Which way the factors lean together; unclear when they do not. */
             lean: components["schemas"]["ImpactDirection"];
@@ -1828,6 +2004,11 @@ export interface components {
             news: components["schemas"]["ImpactTally"];
             next_event?: components["schemas"]["CalendarEvent"] | null;
             positioning?: components["schemas"]["PositioningBrief"] | null;
+            /**
+             * Format: int32
+             * @description The factors' weights added up: at least 2 leans up, at most -2 down.
+             */
+            score: number;
             seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
             volatility?: components["schemas"]["Volatility"] | null;
         };
@@ -2032,6 +2213,12 @@ export interface components {
             kind: components["schemas"]["FactorKind"];
             reason: components["schemas"]["FactorReason"];
             strength: components["schemas"]["ImpactStrength"];
+            /**
+             * Format: int32
+             * @description What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it
+             *     says how much rather than which way.
+             */
+            weight: number;
         };
         /** @description Every tracked market's outlook, in the tracked order. */
         OutlookOverview: {
@@ -2046,6 +2233,7 @@ export interface components {
         };
         /** @description Whether each source answered. */
         OutlookSources: {
+            funding: boolean;
             news: boolean;
             positioning: boolean;
             statistics: boolean;
@@ -6111,6 +6299,112 @@ export interface operations {
             };
             /** @description Too many requests; retry after `retry_after_seconds` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    funding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every tracked market's funding read so far */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingOverview"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Funding is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    funding_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A tracked perpetual */
+                instrument: components["schemas"]["InstrumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The market's funding history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingHistory"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a tracked market, or not read yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Funding is not configured or cannot be read */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

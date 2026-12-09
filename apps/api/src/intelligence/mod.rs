@@ -23,9 +23,11 @@ pub mod cache;
 pub mod calendar;
 pub mod classify;
 pub mod fetch;
+pub mod funding;
 pub mod impact;
 pub mod ingest;
 pub mod lexicon;
+pub mod meetings;
 pub mod numbers;
 pub mod outlook;
 pub mod positioning;
@@ -57,7 +59,9 @@ use utoipa::{IntoParams, ToSchema};
 
 use self::{
     classify::Classifier,
+    funding::FundingServices,
     impact::ImpactModel,
+    meetings::MeetingServices,
     outlook::{ContextOutlook, OutlookCache, OutlookModel},
     positioning::PositioningServices,
     rewrite::Rewriter,
@@ -152,6 +156,12 @@ wire_enum! {
         Candles = "candles",
         /// Scheduled releases and meetings Dexera keeps, and the expiries it computes.
         Calendar = "calendar",
+        /// Hourly funding settlements of Dexera's perpetuals, from the market data provider.
+        Funding = "funding",
+        /// The European Central Bank's meeting calendar, read from its site.
+        Ecb = "ecb",
+        /// The Bank of Japan's meeting schedule, read from its site.
+        Boj = "boj",
     }
 }
 
@@ -632,6 +642,8 @@ pub struct IntelligenceServices {
     news: Option<Arc<dyn NewsStore>>,
     positioning: Option<PositioningServices>,
     stats: Option<StatsServices>,
+    funding: Option<FundingServices>,
+    meetings: Option<MeetingServices>,
     overviews: OverviewCache,
     outlook_model: Arc<dyn OutlookModel>,
     outlook: OutlookCache,
@@ -645,6 +657,8 @@ impl IntelligenceServices {
             news: None,
             positioning: None,
             stats: None,
+            funding: None,
+            meetings: None,
             overviews: OverviewCache::default(),
             outlook_model: Arc::new(ContextOutlook),
             outlook: OutlookCache::default(),
@@ -677,6 +691,27 @@ impl IntelligenceServices {
     pub fn with_stats(mut self, store: Arc<dyn stats::store::StatsStore>) -> Self {
         self.stats = Some(StatsServices::new(store));
         self
+    }
+
+    #[must_use]
+    pub fn with_funding(mut self, store: Arc<dyn funding::store::FundingStore>) -> Self {
+        self.funding = Some(FundingServices::new(store));
+        self
+    }
+
+    #[must_use]
+    pub fn with_meetings(mut self, store: Arc<dyn meetings::store::MeetingStore>) -> Self {
+        self.meetings = Some(MeetingServices::new(store));
+        self
+    }
+
+    pub fn funding(&self) -> Result<&FundingServices, ApiError> {
+        self.funding.as_ref().ok_or(ApiError::ContextUnavailable)
+    }
+
+    /// The banks' meetings read from their sites, where configured.
+    pub fn meetings(&self) -> Option<&MeetingServices> {
+        self.meetings.as_ref()
     }
 
     /// Stored news, or 503 where no news source is configured.

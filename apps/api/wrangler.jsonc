@@ -44,7 +44,9 @@
     // investingLive's public RSS feed; headline, link, time, byline and section only (ADR 0019).
     "NEWS": "investinglive",
     // The CFTC's public Commitments of Traders reports; public domain figures (ADR 0020).
-    "POSITIONING": "cftc"
+    "POSITIONING": "cftc",
+    // The ECB's and BoJ's published meeting pages; decision days only (ADR 0020).
+    "MEETINGS": "banks"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
   // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.

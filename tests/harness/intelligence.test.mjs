@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { localD1 } from "./d1.mjs";
 
-/** The positioning, statistics and source statements the Worker runs (ADR 0020), over the real
+/** The positioning, statistics, funding, meeting and source statements the Worker runs (ADR 0020), over the real
  *  market migrations in a local D1. Every figure here is made up. */
 const { statements, context } = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../contracts/reads.json"), "utf8"),
@@ -52,7 +52,13 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ["cot_reports", "intel_market_stats", "intel_sources"])
+  for (const table of [
+    "cot_reports",
+    "intel_market_stats",
+    "intel_funding",
+    "intel_schedules",
+    "intel_sources",
+  ])
     await db.prepare(`DELETE FROM ${table}`).run();
 });
 
@@ -105,4 +111,46 @@ test("a statistics run replaces one row and records its state", async () => {
   const all = await bind("stats_all", context.stats_read_rows).all();
   assert.equal(all.results.length, 1);
   assert.equal(all.results[0].instrument, "BTC-PERP");
+});
+
+test("a funding run replaces one market's row, and the overview reads summaries only", async () => {
+  const summary = JSON.stringify({ instrument: "BTC-PERP" });
+  // 90 days of hourly rates, about the size a full market stores.
+  const series = JSON.stringify({
+    instrument: "BTC-PERP",
+    start_ms: 0,
+    rates: Array.from({ length: 2160 }, () => 0.0000125),
+  });
+  const results = await db.batch([
+    bind("funding_save", "BTC-PERP", NOW, summary, series),
+    bind("intel_save_state", ...state("funding", "BTC-PERP", 1)),
+  ]);
+  const written = results.reduce((sum, { meta }) => sum + meta.rows_written, 0);
+  assert.ok(written <= context.funding_rows_per_run, `${written}`);
+  const again = await bind("funding_save", "BTC-PERP", NOW + 1, summary, series).run();
+  assert.equal(again.meta.rows_written, 1, "the market's row is replaced in place");
+
+  const summaries = await bind("funding_summaries", context.funding_read_rows).all();
+  assert.equal(summaries.results.length, 1);
+  assert.equal(summaries.results[0].series, undefined, "the rates are not read for the overview");
+  const history = await bind("funding_history", "BTC-PERP").first();
+  assert.equal(JSON.parse(history.series).rates.length, 2160);
+  assert.equal(await bind("funding_history", "ETH-PERP").first(), null);
+});
+
+test("a meeting run replaces one bank's row and records its state", async () => {
+  const meetings = JSON.stringify([{ bank: "ecb", day: "2026-12-17", projections: true }]);
+  const results = await db.batch([
+    bind("meetings_save", "ecb", NOW, meetings),
+    bind("intel_save_state", ...state("ecb", null, 1)),
+  ]);
+  const written = results.reduce((sum, { meta }) => sum + meta.rows_written, 0);
+  assert.ok(written <= context.meetings_rows_per_run, `${written}`);
+  await bind("meetings_save", "ecb", NOW + 1, meetings).run();
+  await bind("meetings_save", "boj", NOW, "[]").run();
+  const all = await bind("meetings_all").all();
+  assert.deepEqual(
+    all.results.map((row) => row.source),
+    ["boj", "ecb"],
+  );
 });

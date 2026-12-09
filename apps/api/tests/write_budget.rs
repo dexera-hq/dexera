@@ -9,7 +9,8 @@
 //! the minutes of its cron that are its own (`intelligence::slots`); the news ingester's articles,
 //! which `ingest::MAX_ARTICLES_PER_DAY` caps per source and day, with its source row once a run;
 //! each positioning family's weeks, which `positioning::MAX_ROWS_PER_DAY` caps, with its state row
-//! a run; and the statistics runs' two rows each (ADR 0020).
+//! a run; the statistics and funding runs' two rows each; and each bank's meeting page, two rows a
+//! reading run, which reads at most every `meetings::ingest::RETRY` (ADR 0020).
 //! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
@@ -19,9 +20,9 @@
 use dexera_api::limits::Exact;
 use dexera_api::{
     clock::DAY,
-    config::{self, NewsProvider, PositioningProvider, Setting},
+    config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
     intelligence::{
-        ingest, positioning,
+        funding, ingest, meetings, positioning,
         positioning::ReportFamily,
         slots::{self, MarketSlot},
         source, stats,
@@ -136,8 +137,21 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
         })
         .sum();
     let statistics = stats::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Statistics));
-    let worst_case =
-        ingester_runs * HistoryMode::Lean.row_budget() + news + positioning + statistics;
+    let funding = funding::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Funding));
+    // Each bank (`MEETINGS`) has a slot an hour but reads only when due.
+    let meetings: usize = meetings::page::SOURCES
+        .iter()
+        .map(|source| {
+            assert!(slots::runs_per_day(MarketSlot::Meetings(source.bank)) > 0);
+            meetings::ingest::rows_per_day()
+        })
+        .sum();
+    let worst_case = ingester_runs * HistoryMode::Lean.row_budget()
+        + news
+        + positioning
+        + statistics
+        + funding
+        + meetings;
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
         "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
@@ -158,6 +172,14 @@ fn production_reads_the_cftc_positioning_reports() {
     assert_eq!(
         wrangler()["vars"][Setting::Positioning.name()].as_str(),
         Some(PositioningProvider::CFTC),
+    );
+}
+
+#[test]
+fn production_reads_the_banks_meeting_pages() {
+    assert_eq!(
+        wrangler()["vars"][Setting::Meetings.name()].as_str(),
+        Some(MeetingsProvider::BANKS),
     );
 }
 

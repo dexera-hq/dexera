@@ -1,12 +1,14 @@
 # ADR 0020: Market context sources: positioning, seasonality, the calendar and an outlook
 
-Owner: Dexera maintainers | Reviewed: 2026-12-08
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 Status: accepted on 2026-12-08 by the owner's request for Intelligence's second phase: sources
 beyond news, starting with futures positioning and seasonality, then the best one or two more from
 a survey, each behind the source abstraction of [ADR 0019](0019-news-ingestion.md). Resolves the
 "More intelligence sources" row of [open decisions](open.md) for these sources. It grants no
-execution authority: everything here is untrusted context, never a trading signal.
+execution authority: everything here is untrusted context, never a trading signal. Amended on
+2026-12-09 by the owner's decisions on crediting, the ECB and BoJ calendars, the combined lean and
+funding history ([phase three](#phase-three-2026-12-09)).
 
 ## Context
 
@@ -23,19 +25,19 @@ provider. A source whose terms require attribution is either excluded or raised 
 Each candidate was judged on what it adds to a perpetuals trader's decision, whether its terms let
 Dexera keep and show derived figures without attribution, its cost, and its budget.
 
-| Candidate                                                    | Value                                               | Terms and cost                                                                                    | Verdict                       |
-| ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------- |
-| CFTC Commitments of Traders (TFF and Disaggregated)          | Crowding of large speculators, weekly, three years  | US government work, public domain. The CFTC asks to be acknowledged, it does not require it. Free | **Built** (positioning)       |
-| Seasonality and volatility from Dexera's candles             | Usual behaviour by month, weekday, hour, vol regime | Derived from Hyperliquid candles Dexera already serves (ADR 0011). Free                           | **Built** (statistics)        |
-| Published schedules: Fed meetings, CPI, jobs, CoT releases   | What is coming and when, in the reader's time       | Fed and BLS dates are public domain facts. Expiries are computed from exchange rules. Free        | **Built** (calendar)          |
-| ECB and BoJ meeting calendars                                | Two more rate decisions                             | Their terms ask reusers to cite them as the source                                                | Excluded, raised to the owner |
-| Funding and open interest history across Hyperliquid markets | Leverage build up, crowding on the venue itself     | Dexera's market data provider (ADR 0011). Free                                                    | Future, first                 |
-| Options implied volatility and skew                          | The market's own expectation of moves               | Exchange public APIs. Terms of reuse to check before use                                          | Future                        |
-| Stablecoin supply and exchange flows                         | Liquidity entering or leaving crypto                | Open aggregators. Licence and attribution to check                                                | Future                        |
-| Spot ETF flows                                               | Institutional demand for BTC and ETH                | Published per issuer. Aggregators are scraped pages with unclear terms                            | Future, from issuers only     |
-| Rates and the dollar series (yields, DXY)                    | Macro backdrop                                      | Some series are third-party copyright and require attribution                                     | Future, series by series      |
-| Pipelines, flights, shipping                                 | Physical commodity flows                            | Mostly paid feeds. Little bearing on the perpetuals Dexera lists                                  | Not now                       |
-| Search and social trends                                     | Retail attention                                    | No official free API; scraping is out                                                             | Not now                       |
+| Candidate                                                    | Value                                               | Terms and cost                                                                                    | Verdict                      |
+| ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------- |
+| CFTC Commitments of Traders (TFF and Disaggregated)          | Crowding of large speculators, weekly, three years  | US government work, public domain. The CFTC asks to be acknowledged, it does not require it. Free | **Built** (positioning)      |
+| Seasonality and volatility from Dexera's candles             | Usual behaviour by month, weekday, hour, vol regime | Derived from Hyperliquid candles Dexera already serves (ADR 0011). Free                           | **Built** (statistics)       |
+| Published schedules: Fed meetings, CPI, jobs, CoT releases   | What is coming and when, in the reader's time       | Fed and BLS dates are public domain facts. Expiries are computed from exchange rules. Free        | **Built** (calendar)         |
+| ECB and BoJ meeting calendars                                | Two more rate decisions                             | Their terms ask reusers to cite them as the source. The owner chose to show them without credit   | **Built** (phase three)      |
+| Funding and open interest history across Hyperliquid markets | Leverage build up, crowding on the venue itself     | Dexera's market data provider (ADR 0011). Free                                                    | **Built** (funding, phase 3) |
+| Options implied volatility and skew                          | The market's own expectation of moves               | Exchange public APIs. Terms of reuse to check before use                                          | Future                       |
+| Stablecoin supply and exchange flows                         | Liquidity entering or leaving crypto                | Open aggregators. Licence and attribution to check                                                | Future                       |
+| Spot ETF flows                                               | Institutional demand for BTC and ETH                | Published per issuer. Aggregators are scraped pages with unclear terms                            | Future, from issuers only    |
+| Rates and the dollar series (yields, DXY)                    | Macro backdrop                                      | Some series are third-party copyright and require attribution                                     | Future, series by series     |
+| Pipelines, flights, shipping                                 | Physical commodity flows                            | Mostly paid feeds. Little bearing on the perpetuals Dexera lists                                  | Not now                      |
+| Search and social trends                                     | Retail attention                                    | No official free API; scraping is out                                                             | Not now                      |
 
 ## Decision
 
@@ -153,11 +155,13 @@ for two candle documents and the computation, so a few ms in the Worker. Product
 
 - **CFTC.** US government data in the public domain. Dexera keeps the figures and computes the
   rest. The CFTC asks users to acknowledge it as the source but does not require it, so the page
-  shows the figures as Dexera's Intelligence. Whether to credit it anyway is an open decision.
+  shows the figures as Dexera's Intelligence. The owner decided on 2026-12-09 not to credit it, like
+  the news.
 - **Fed and BLS schedules.** Public domain facts, kept as dates only.
 - **Exchange expiries.** Computed from published contract rules. No data is copied.
-- **ECB and BoJ calendars.** Their reuse terms ask for the source to be cited, so they are left out
-  until the owner decides.
+- **ECB and BoJ calendars.** Their reuse terms ask for the source to be cited. The owner decided on
+  2026-12-09 to read their pages and show the dates without credit (phase three).
+- **Funding history.** Read from Hyperliquid under ADR 0011's terms, like the candles.
 - **Statistics.** Derived from Hyperliquid candles under ADR 0011's terms.
 
 ## Alternatives
@@ -183,5 +187,93 @@ for two candle documents and the computation, so a few ms in the Worker. Product
   how many years stand behind each figure and marks stale data.
 - The published schedules end on 2027-12-01 and must be extended in code once the next year's dates
   are out (`PUBLISHED_UNTIL`).
-- Open for the owner: crediting the CFTC, the ECB and BoJ calendars, whether to show a combined
-  outlook direction at all, and the future sources above.
+- Open for the owner: the remaining future sources above. Crediting, the bank calendars and the
+  combined lean were decided in phase three.
+
+## Phase three (2026-12-09)
+
+The owner decided four things on 2026-12-09.
+
+1. **Positioning stays uncredited**, like the news. The CFTC asks for acknowledgement and does not
+   require it.
+2. **ECB and BoJ meeting dates are shown, with no credit.** The owner first asked for them to be
+   kept in code, then decided that Dexera reads each bank's published page regardless, since a
+   credit adds nothing for a meeting date, which is a public fact. Their terms still ask for the
+   source to be cited, and Dexera knowingly does not.
+3. **A lean per market is shown** on Markets and wherever the per-market outlook appears, from the
+   outlook's existing rules plus funding, with its direction, confidence and every factor with its
+   weight. The copy states what the factors add up to ("Leans up"), never an instruction. Risk
+   controls come later, as there are no users yet. **Revisit when trading or risk controls arrive**:
+   before any order path exists, decide whether the lean may appear beside order entry at all, and
+   keep it out of every execution input regardless.
+4. **Funding history is the next source**, the first of the ranked future sources.
+
+**Funding** (`intelligence::funding`, model `funding-1`). A source of kind `funding` read from the
+market data provider through a new `MarketData::funding_history` (Hyperliquid's `fundingHistory`,
+at most 500 settlements a request, and `mock::market` in development). One tracked market a run, in
+turn, on six minutes an hour of the market cron (8, 18, 28, 38, 48, 58), so each of the 73 markets
+is read about every 12 hours. A run asks for the hours after the latest stored (the latest 500 on a
+first run) and, until 90 days are held, the 500 before the first stored: the first visit holds about
+42 days and the fourth all 90. It also reads eight daily candles for the week's price change. Each
+settlement is checked (finite, at most 4% an hour, inside the hours asked for, not ahead of now)
+and a bad one is counted and left out, which marks the run partial. A market's hourly rates (at most
+2,160, about 25 to 50 KB of JSON) and its summary are one row of `intel_funding`, replaced each run,
+in separate columns so the overview and the outlook read summaries only. The summary holds the
+latest rate and its annualized figure, the 7, 30 and 90 day mean, extremes, percentile of the latest
+(ties count half, so a rate that never moves sits at the 50th) and share of hours longs paid, the
+current streak of one sign, crowding (`Crowding`, shared with positioning: crowded long from the
+95th percentile of 90 days and 30% a year, long from the 80th and 15%, crowded short from the 5th and
+-10%, short from the 20th below zero, read only with a week of history), the last week's mean
+against the month's, and whether that trend runs against a price move of 3% or more (two points of
+annualized funding). A market with no settlement stored for 36 hours is stale. Routes, each `read`
+limit: `GET /v1/intelligence/funding` (summaries, kept per isolate for `CONTEXT_TTL`) and
+`GET /v1/intelligence/funding/{instrument}` (the hourly series as annualized percentages). A
+provider that cannot be read leaves what was stored. Nothing is deleted: a run replaces its
+market's row and drops hours older than 90 days.
+
+**Bank meetings** (`intelligence::meetings`). One source per bank (`ecb`, `boj`), each with a slot
+an hour (minutes 7 and 37) that reads only when a day has passed since the last healthy read, or
+six hours since a failed one: a conditional GET of the bank's page, a strict reader for its marks
+(`meetings::page`), and one `intel_schedules` row per bank holding its decisions from today on as
+the page lists them beside the past year already known. The ECB's decision is the second day of a
+monetary policy meeting at 14:15 Frankfurt time, with projections in March, June, September and
+December; the BoJ's the last day of its meeting, about noon in Tokyo (the event says its time is
+approximate), with projections when it releases an Outlook Report. A page that cannot be read, is
+oversized or holds no meeting keeps what was stored. `MEETINGS` (`banks`, `mock` locally, or unset)
+selects the source. The calendar route reads the stored meetings (`MeetingServices`, kept for
+`CONTEXT_TTL`), tags each rate decision with its `bank`, and says `partial` when they could not be
+read. Both banks' decisions are of medium importance and move the markets the news rules treat as
+risk assets or havens, so they count as catalysts in the outlook.
+
+**The lean** (`outlook`, model `context-2`). Each factor now carries its `weight`, its strength
+signed by its direction (0 for one that says how much, not which way), and each market its `score`,
+their sum. Funding adds four factors: crowded long (down) and crowded short (up), low, medium after
+three days of the same sign, and funding falling while the price rises (up, low) or rising while it
+falls (down, low). The lean, confidence and cap are unchanged. The outlook is read by the page and
+nothing else, and no order or execution path may import it.
+
+**Scheduling.** Fourteen minutes an hour now go to context sources, each in an invocation of its
+own: per-run CPU of the market ingester and of every earlier source is unchanged, but the ingester
+runs 46 minutes an hour instead of 54 (1,104 runs a day instead of 1,296), still about three times
+what it needs. A production measurement of CPU per job taken before this change counts ingester
+runs at the old cadence.
+
+### Budget of phase three
+
+| Measure            | Funding (per run)                                                              | Meetings (per bank)                                     |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Runs a day         | 144 (each market about twice a day)                                            | 24 slots, of which one reads (four while it fails)      |
+| Rows written a day | 2 a run: 288                                                                   | Typical 1 to 2. Cap: 2 a reading run, 8                 |
+| Rows read          | A run: 2. A read: 73 summaries per isolate per 10 minutes, or one market's row | A run: 1, or 2 when it reads. A read: 2 rows per 10 min |
+| Subrequests        | 3 at most: two `fundingHistory` (weight 20 + 25 each) and one `candleSnapshot` | 0, or 1 page                                            |
+| D1 statements      | 3 (state, market, one batch)                                                   | 1, or 3 when it reads                                   |
+| CPU a run (native) | 0.53 ms for two 500-row replies, a full stored series, merge, summary and JSON | 0.06 ms to parse a real page (100 KB)                   |
+
+Hyperliquid weight: at most about 110 a funding run, one run every 10 minutes, about 11 a minute
+against the 1,200 an IP may use. Worst case for every scheduled job: market ingester 1,104 runs × 30
+= 33,120, news 6,588, positioning 3,048, statistics 192, funding 288, meetings 16, so 43,252 of the
+50,000 `tests/write_budget.rs` allows. Production's `funding_ingested` and `meetings_read` logs
+confirm the Worker's CPU; the native figures were measured on 2026-12-09 with a release build.
+Production ran statistics at about 44 ms against about 2 ms natively, twenty times over. At that
+ratio a funding run would use about 11 ms, near the free plan's 10 ms, and a bank page about 1 ms.
+If funding runs are cut, the backfill page is halved first.

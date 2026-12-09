@@ -20,7 +20,7 @@ pnpm dev
 
 Open the URL printed by the runner; the dashboard is at `/dashboard`, opening on the trading terminal. Market data comes
 from Hyperliquid's free public API (set `DEXERA_MARKET_DATA=mock` to work offline on the
-simulated market), news from investingLive's feed (`DEXERA_NEWS=mock` for the simulated wire) and futures positioning from the CFTC's reports (`DEXERA_POSITIONING=mock` for made-up ones). The assistant and Portfolio records come from the API's local-only mock providers.
+simulated market), news from investingLive's feed (`DEXERA_NEWS=mock` for the simulated wire) futures positioning from the CFTC's reports (`DEXERA_POSITIONING=mock` for made-up ones) and the ECB's and BoJ's meeting dates from their sites (`DEXERA_MEETINGS=mock` for made-up ones). The assistant and Portfolio records come from the API's local-only mock providers.
 Connect wallet lists a Demo wallet, whose accounts read a simulated Hyperliquid, beside your own. The API runs in `wrangler dev` with a local D1 database;
 the first start compiles it to WebAssembly. Service logs stream to the terminal, and sign-in
 codes appear there (and in the run's `api.log`) instead of being emailed. Ports derive from the checkout path, so each worktree can run

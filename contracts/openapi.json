@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -4074,6 +4074,141 @@
         "x-dexera-limit": "read"
       }
     },
+    "/v1/intelligence/funding": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Every tracked market's funding: its latest rate against its history.",
+        "operationId": "funding",
+        "responses": {
+          "200": {
+            "description": "Every tracked market's funding read so far",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Funding is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/funding/{instrument}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "One tracked market's funding over the last 90 days, hour by hour, with its summary.",
+        "operationId": "funding_history",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "path",
+            "description": "A tracked perpetual",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The market's funding history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a tracked market, or not read yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Funding is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/intelligence/outlook": {
       "get": {
         "tags": [
@@ -7527,11 +7662,27 @@
           "importance",
           "at_ms",
           "markets",
-          "tentative"
+          "tentative",
+          "approximate_time"
         ],
         "properties": {
+          "approximate_time": {
+            "type": "boolean",
+            "description": "The publisher sets no time: `at_ms` is when it usually comes."
+          },
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "bank": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CentralBank",
+                "description": "Whose rate decision; only on rate decisions."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -7573,7 +7724,8 @@
           "start_ms",
           "end_ms",
           "events",
-          "published_until_ms"
+          "published_until_ms",
+          "partial"
         ],
         "properties": {
           "end_ms": {
@@ -7584,6 +7736,10 @@
             "items": {
               "$ref": "#/components/schemas/CalendarEvent"
             }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The banks' meetings could not be read: their decisions are missing."
           },
           "published_until_ms": {
             "$ref": "#/components/schemas/Timestamp",
@@ -7665,6 +7821,15 @@
         "type": "string",
         "description": "Category names, comma separated; an article in any of them matches",
         "pattern": "^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"
+      },
+      "CentralBank": {
+        "type": "string",
+        "description": "A central bank whose rate decisions the calendar lists.",
+        "enum": [
+          "fed",
+          "ecb",
+          "boj"
+        ]
       },
       "ChainId": {
         "type": "integer",
@@ -8187,7 +8352,8 @@
           "positioning",
           "seasonality",
           "volatility",
-          "catalyst"
+          "catalyst",
+          "funding"
         ]
       },
       "FactorReason": {
@@ -8204,7 +8370,11 @@
           "seasonally_weak",
           "volatility_compressed",
           "volatility_elevated",
-          "event_ahead"
+          "event_ahead",
+          "funding_crowded_long",
+          "funding_crowded_short",
+          "funding_falling_price_rising",
+          "funding_rising_price_falling"
         ]
       },
       "FeedId": {
@@ -8214,6 +8384,288 @@
           "investinglive",
           "simulated"
         ]
+      },
+      "FundingBrief": {
+        "type": "object",
+        "description": "Where a market's funding stands, from its summary.",
+        "required": [
+          "latest_apr_pct",
+          "percentile",
+          "crowding",
+          "streak",
+          "divergence",
+          "latest_ms",
+          "stale"
+        ],
+        "properties": {
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding"
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/FundingDivergence"
+          },
+          "latest_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "latest_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "mean_30d_apr_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The last 30 days' mean, when there are any."
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the latest sits in the last 90 days (or the history there is), 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/FundingStreak"
+          }
+        }
+      },
+      "FundingDivergence": {
+        "type": "string",
+        "description": "Whether funding moved against the price over the last week.",
+        "enum": [
+          "none",
+          "price_up_funding_down",
+          "price_down_funding_up"
+        ]
+      },
+      "FundingHistory": {
+        "type": "object",
+        "description": "One market's funding hour by hour, for its chart.",
+        "required": [
+          "summary",
+          "stale",
+          "start_ms",
+          "step_ms",
+          "apr_pct"
+        ],
+        "properties": {
+          "apr_pct": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "Annualized percent, two decimals; null for an hour without a settlement."
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "start_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The hour of the first value."
+          },
+          "step_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds between values: an hour."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FundingSummary"
+          }
+        }
+      },
+      "FundingOverview": {
+        "type": "object",
+        "description": "Every tracked market's funding read so far, in the tracked order.",
+        "required": [
+          "markets",
+          "read_at_ms"
+        ],
+        "properties": {
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketFunding"
+            }
+          },
+          "read_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "FundingSide": {
+        "type": "string",
+        "description": "Which side has been paying.",
+        "enum": [
+          "positive",
+          "negative",
+          "flat"
+        ]
+      },
+      "FundingStreak": {
+        "type": "object",
+        "description": "How long funding has been the sign it is now.",
+        "required": [
+          "side",
+          "hours"
+        ],
+        "properties": {
+          "hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "side": {
+            "$ref": "#/components/schemas/FundingSide"
+          }
+        }
+      },
+      "FundingSummary": {
+        "type": "object",
+        "description": "One market's funding, summarized when it was read.",
+        "required": [
+          "instrument",
+          "model",
+          "computed_at_ms",
+          "latest_ms",
+          "latest_rate",
+          "latest_apr_pct",
+          "windows",
+          "streak",
+          "crowding",
+          "trend_apr_pct",
+          "divergence",
+          "first_ms",
+          "daily_apr_pct"
+        ],
+        "properties": {
+          "computed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding",
+            "description": "Whether the crowd pays a lot to be one side, from the latest rate against 90 days."
+          },
+          "daily_apr_pct": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest\nfirst: the overview's sparkline."
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/FundingDivergence"
+          },
+          "first_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The first settlement held."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "latest_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "latest_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The hour of the latest settlement."
+          },
+          "latest_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "The latest hourly rate, as a ratio."
+          },
+          "model": {
+            "type": "string"
+          },
+          "price_change_7d_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The price's change over the last seven days, when the provider had it."
+          },
+          "streak": {
+            "$ref": "#/components/schemas/FundingStreak"
+          },
+          "trend_apr_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "The last week's mean against the last month's, annualized percentage points."
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundingWindow"
+            },
+            "description": "7, 30 and 90 days, those with any history."
+          }
+        }
+      },
+      "FundingWindow": {
+        "type": "object",
+        "description": "The latest rate against one window of history before it.",
+        "required": [
+          "days",
+          "hours",
+          "mean_apr_pct",
+          "min_apr_pct",
+          "max_apr_pct",
+          "percentile",
+          "positive_share"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "7, 30 or 90.",
+            "minimum": 0
+          },
+          "hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Settlements in it; fewer than `days * 24` while the history fills.",
+            "minimum": 0
+          },
+          "max_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "mean_apr_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "Annualized, in percent."
+          },
+          "min_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the latest rate sits among the window's, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "positive_share": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Share of its hours longs paid, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
       },
       "GroupPosition": {
         "type": "object",
@@ -8567,6 +9019,23 @@
         ],
         "description": "One server-sent event of `GET /v1/market/stream`."
       },
+      "MarketFunding": {
+        "type": "object",
+        "description": "One market's summary as the page reads it.",
+        "required": [
+          "summary",
+          "stale"
+        ],
+        "properties": {
+          "stale": {
+            "type": "boolean",
+            "description": "No settlement stored for `STALE_AFTER`: the page marks it late."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FundingSummary"
+          }
+        }
+      },
       "MarketImpact": {
         "type": "object",
         "description": "How an item may influence one market. Context, not a signal.",
@@ -8616,6 +9085,7 @@
         "required": [
           "instrument",
           "lean",
+          "score",
           "confidence",
           "factors",
           "news"
@@ -8633,6 +9103,16 @@
             "items": {
               "$ref": "#/components/schemas/OutlookFactor"
             }
+          },
+          "funding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FundingBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "instrument": {
             "$ref": "#/components/schemas/InstrumentId"
@@ -8665,6 +9145,11 @@
                 "type": "null"
               }
             ]
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The factors' weights added up: at least 2 leans up, at most -2 down."
           },
           "seasonality": {
             "oneOf": [
@@ -9303,7 +9788,8 @@
           "kind",
           "reason",
           "direction",
-          "strength"
+          "strength",
+          "weight"
         ],
         "properties": {
           "direction": {
@@ -9319,6 +9805,11 @@
           },
           "strength": {
             "$ref": "#/components/schemas/ImpactStrength"
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it\nsays how much rather than which way."
           }
         }
       },
@@ -9364,9 +9855,13 @@
         "required": [
           "news",
           "positioning",
-          "statistics"
+          "statistics",
+          "funding"
         ],
         "properties": {
+          "funding": {
+            "type": "boolean"
+          },
           "news": {
             "type": "boolean"
           },
@@ -12636,7 +13131,7 @@
     },
     {
       "name": "intelligence",
-      "description": "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal"
+      "description": "News Dexera ingests, classifies and links to markets, futures positioning, funding history, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them into a lean with its weighted factors, with their provenance; context, never a trading signal"
     }
   ],
   "x-dexera": {
@@ -12897,7 +13392,14 @@
       "calendar_max_days": 92,
       "candles": 1000,
       "default_candles": 300,
+      "funding_crowded_percentile": 95,
       "funding_interval_seconds": 3600,
+      "funding_kept_days": 90,
+      "funding_windows_days": [
+        7,
+        30,
+        90
+      ],
       "news_default_page": 30,
       "news_markets": [
         "BTC-PERP",

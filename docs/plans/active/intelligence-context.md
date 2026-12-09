@@ -11,8 +11,11 @@ that puts them beside the day's news. Each source is an adapter behind the sourc
 [ADR 0019](../../decisions/0019-news-ingestion.md), generalized in place
 ([ADR 0020](../../decisions/0020-market-context-sources.md)).
 
-Out of scope: paid sources, models, sources whose terms require attribution, and any use of the
-outlook in trading.
+Phase three (2026-12-09) records the owner's decisions on crediting, the ECB and BoJ calendars and a
+lean per market, adds those calendars read from the banks' sites, funding history, and the lean
+with its weighted factors on the page (ADR 0020, phase three).
+
+Out of scope: paid sources, models, and any use of the outlook or its lean in trading.
 
 ## Acceptance criteria
 
@@ -51,9 +54,18 @@ outlook in trading.
    maximum 71 ms, every run over the free plan's 10 ms (about 2 ms natively), none cut or failed.
    Positioning runs used P50 8.4 ms, maximum 25 ms, and its first fill wrote 1,731 report rows in
    the first 15 hours; one CFTC read was unreachable (16:03 on 2026-12-08) and the next succeeded.
-6. Open: show that the first positioning fill is complete (both families to the latest week; an
-   analytics token cannot read the rows), and bring a statistics run under 10 ms or record why it
-   may exceed it, then move this plan to `completed/`.
+6. Phase three, API (first pull request): `MarketData::funding_history` (Hyperliquid, mock),
+   `funding` (adapter, compute, ingester, store, two routes), `meetings` (ECB and BoJ readers,
+   ingester, store, `MEETINGS`, `mock::meetings`), the calendar's bank decisions and `partial`,
+   the outlook's funding factors, weights and score (`context-2`), slots, migration
+   `market-migrations/0005_funding_and_meetings.sql`, tests. Done.
+7. Phase three, web (stacked pull request): the lean on every Markets card with its factor
+   breakdown, a Funding tab with its chart, funding in the market detail, the banks' decisions in
+   the calendar, browser tests. In progress.
+8. Open: show that the first positioning fill is complete (both families to the latest week; an
+   analytics token cannot read the rows), bring a statistics run under 10 ms or record why it may
+   exceed it, read a funding run's CPU from `funding_ingested` in production, then move this plan
+   to `completed/`.
 
 ## Decisions
 
@@ -62,8 +74,12 @@ outlook in trading.
 - Positioning stores raw weekly figures and computes nets, percentiles and crowding on read.
 - At most 1,500 positioning rows a family a day, enough for a first fill in one day.
 - Statistics one market a run: two candle requests fit an invocation, 73 markets do not.
-- The calendar lives in code until 2027-12-01. ECB and BoJ dates are excluded (their terms ask for
-  attribution).
+- The calendar lives in code until 2027-12-01. ECB and BoJ dates are read from their sites and
+  shown without credit (owner, 2026-12-09).
+- Funding: one market a run on six minutes an hour, the latest 500 hours then 500 older a visit up
+  to 90 days, one compact row per market with its summary beside it.
+- The lean is shown with its factors and weights. Nothing outside the page reads it; revisit when
+  trading or risk controls arrive.
 - Explained rules for the outlook, contrarian on crowding, capped at 60.
 
 ## Validation
@@ -79,10 +95,25 @@ outlook in trading.
   to 2026-12-01 once the daily cap was raised, and statistics were computed for the first markets
   in turn.
 
+Phase three (2026-12-09): `cargo test --workspace`, including `tests/funding_meetings.rs` (funding
+fills in bounded runs and backfills to 90 days, bad settlements are left out, an outage keeps the
+stored rates, routes and staleness, the banks' pages read once a day and kept through rejected,
+malformed and oversized pages, the calendar's bank decisions and its partial flag, the lean's
+weights adding up to its score) and `tests/write_budget.rs` (43,252 of 50,000 rows a day).
+`node --test tests/harness/intelligence.test.mjs` covers the new statements. Native timing (release
+build): a full funding run 0.53 ms, a real bank page 0.06 ms. At the 20 times ratio production
+showed for statistics, a funding run would use about 11 ms in the Worker. The real ECB and BoJ pages read on
+2026-12-09 parse into 18 and 16 decisions, including one first day the ECB's page leaves unmarked.
+
 ## Risks
 
 - A statistics run uses about 44 ms of CPU in production, four times the free plan's limit, against
   about 2 ms natively. Cloudflare has not cut one yet. Fewer candles per run is the first cut.
 - The CFTC may change a dataset's columns. Rows that fail the checks are counted and skipped, and
   the source's status shows it.
-- The published schedules need a yearly update in code.
+- The published schedules need a yearly update in code. The banks' pages may change their markup:
+  a page that yields no meeting is recorded as malformed and the last meetings stay.
+- Funding runs take eight minutes an hour from the market ingester; a CPU measurement of the old
+  cadence counts more ingester runs. A funding run may use about 11 ms in the Worker, near the
+  free plan's 10 ms, if it scales as statistics did. Watch `funding_ingested` for its CPU, and
+  halve the backfill page first if it is cut.

@@ -15,10 +15,16 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/icon/icon";
 import { formatSignedPercent, ordinal } from "@/lib/market-format";
-import { formatTime, startOfDay, timeLeft } from "@/lib/time";
+import { startOfDay, timeLeft } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { Track } from "./context-charts";
-import { CROWDING_LABELS, CROWDING_SIDE, EVENT_LABELS, REGIME_LABELS } from "./context-labels";
+import {
+  CROWDING_LABELS,
+  CROWDING_SIDE,
+  eventLabel,
+  eventTime,
+  REGIME_LABELS,
+} from "./context-labels";
 import { MONTH_LONG_NAMES, MONTH_NAMES, weekdayName } from "./day";
 import { DIRECTION_ICONS } from "./direction";
 import { HourAxis } from "./hour-axis";
@@ -256,7 +262,7 @@ function EventTicket({
       type="button"
       className={styles.ticket}
       data-kind={event.kind}
-      aria-label={`Next: ${EVENT_LABELS[event.kind]}, ${weekdayName(at)} at ${formatTime(event.at_ms)}, in ${left}. Show it in the calendar.`}
+      aria-label={`Next: ${eventLabel(event)}, ${weekdayName(at)} at ${eventTime(event)}, in ${left}. Show it in the calendar.`}
       onClick={() => onCalendar(startOfDay(at))}
     >
       <span className={styles.stub} aria-hidden="true">
@@ -264,9 +270,9 @@ function EventTicket({
         <span className={styles.stubDay}>{at.getDate()}</span>
       </span>
       <span className={styles.ticketBody} aria-hidden="true">
-        <span className={styles.ticketTitle}>{EVENT_LABELS[event.kind]}</span>
+        <span className={styles.ticketTitle}>{eventLabel(event)}</span>
         <span className={styles.ticketWhen}>
-          {weekdayName(at)} at {formatTime(event.at_ms)}
+          {weekdayName(at)} at {eventTime(event)}
         </span>
       </span>
       <span className={styles.ticketLeft} aria-hidden="true">

@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-12-08
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 | Decision                       | Evidence required before choosing                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -21,10 +21,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-08
 | Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                      |
 | JEV classification             | What JEV is, its inputs and outputs, and how it replaces `KeywordClassifier` (ADR 0019)                                  |
 | Rewriting news with a model    | A source's written consent to rewrite its text, a model, its cost and what it may read (ADR 0019)                        |
-| More intelligence sources      | Licences, cadence and rows a day for the ranked future sources of ADR 0020 (funding history first)                       |
-| Crediting positioning's source | Whether to acknowledge the CFTC on the page, which it asks for but does not require (ADR 0020)                           |
-| ECB and BoJ calendar dates     | Their terms ask to be cited as the source: show them with a credit, or keep them out (ADR 0020)                          |
-| Combined outlook direction     | Whether Markets shows a lean per market from the outlook's rules, or its factors only (ADR 0020)                         |
+| More intelligence sources      | Licences, cadence and rows a day for the ranked future sources of ADR 0020 after funding (open interest, options first)  |
 
 Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), Arc for UI
 ([ADR 0004](0004-ui-library.md)) and email code sign in ([ADR 0005](0005-email-code-auth.md))
@@ -41,6 +38,9 @@ on 2026-11-29 because a hash exceeds that plan's CPU limit
 ([ADR 0013](0013-skullet-loading.md)), changing usernames ([ADR 0014](0014-account-settings.md)) and
 market logos ([ADR 0015](0015-market-logos.md)). News ingestion, starting with investingLive's
 feed, was decided on 2026-12-07 ([ADR 0019](0019-news-ingestion.md)), and positioning, seasonality, the calendar and
-an outlook per market on 2026-12-08 ([ADR 0020](0020-market-context-sources.md)). Queues, KV and Python remain candidates. No job
+an outlook per market on 2026-12-08 ([ADR 0020](0020-market-context-sources.md)). On 2026-12-09 the
+owner decided not to credit positioning's source, to show the ECB's and BoJ's meeting dates read
+from their sites without credit, to show a lean per market with its weighted factors until trading
+or risk controls arrive, and to add funding history (ADR 0020, phase three). Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.
