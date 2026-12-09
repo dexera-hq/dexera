@@ -3,6 +3,7 @@
 //! its own database), R2 picture storage, Resend delivery and Hyperliquid.
 
 mod d1;
+mod feed;
 mod hyperliquid;
 mod pictures;
 mod resend;
@@ -18,6 +19,7 @@ use worker::{
 
 use self::{
     d1::D1Store,
+    feed::WorkerFeed,
     hyperliquid::WorkerHyperliquid,
     pictures::{R2Pictures, WebPictures},
     resend::ResendMailer,
@@ -28,10 +30,20 @@ use crate::{
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
     chat::{self, ChatServices, ChatSimulation},
-    clock::{Clock, SystemClock, Timer},
+    clock::{Clock, SystemClock, Timer, Timestamp},
+    config::PositioningProvider,
     config::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
-        MarketProvider, PICTURES_BINDING, Provider, Providers, Setting,
+        MarketProvider, NewsProvider, PICTURES_BINDING, Provider, Providers, Setting,
+    },
+    intelligence::{
+        self, IntelligenceServices, Pipeline,
+        fetch::SourceTransport,
+        positioning::{self, report::ReportSource, store::PositioningStore},
+        slots::{self, MarketSlot},
+        source::{FeedSource, INVESTINGLIVE, SIMULATED},
+        stats::{self, store::StatsStore},
+        store::NewsStore,
     },
     mail::{LogMailer, Mailer},
     market::{
@@ -43,6 +55,8 @@ use crate::{
         assistant::MockAssistant,
         chat::{MockChat, spam::Moderation},
         market::MockMarket,
+        news::MockFeed,
+        positioning::MockReports,
         prices::DemoPrices,
         venue::{LocalVenue, MockVenue},
     },
@@ -65,13 +79,57 @@ async fn fetch(
     Ok(app(&env).call(request).await?)
 }
 
-/// The ingester's schedule in `wrangler.jsonc`; the other schedule is the daily cleanup.
+/// The ingester's schedule in `wrangler.jsonc`; the other schedules are news and the daily
+/// cleanup. Six of its minutes an hour run the positioning and statistics sources instead
+/// (`intelligence::slots`), each in its own invocation.
 const MARKET_SYNC_CRON: &str = "* * * * *";
+/// The news ingester's schedule: its own invocation, so its CPU time is its own. It reads every
+/// source at `source::CADENCE`.
+const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
+    if event.cron() == NEWS_SYNC_CRON {
+        if let Some(news) = news_source(&env) {
+            intelligence::ingest::run(
+                news.descriptor,
+                &*news.transport,
+                &*news.store,
+                &Pipeline::deterministic(),
+                SystemClock.now(),
+            )
+            .await;
+        }
+        return;
+    }
     if event.cron() == MARKET_SYNC_CRON {
+        let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
+        match slots::market_slot(scheduled.minute()) {
+            MarketSlot::Market => {}
+            MarketSlot::Positioning(family) => {
+                if let Some(source) = positioning_source(&env) {
+                    positioning::ingest::run(
+                        ReportSource::of(family),
+                        &*source.transport,
+                        &*source.store,
+                        SystemClock.now(),
+                    )
+                    .await;
+                }
+                return;
+            }
+            MarketSlot::Statistics => {
+                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+                if let (Some(market), Some(store)) = (
+                    configured_market(&env, clock.clone(), Arc::new(WorkerTimer)),
+                    stats_store(&env),
+                ) {
+                    stats::ingest::run(&*market, &*store, clock.now()).await;
+                }
+                return;
+            }
+        }
         if let Some(market) = stored_hyperliquid(&env) {
             // An invalid setting falls back to the mode that fits every plan.
             let mode = config::market_history(|setting| setting_value(&env, setting))
@@ -95,6 +153,24 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         match history::expire(&*store, SystemClock.now()).await {
             Ok(()) => tracing::info!("expired_market_candles_deleted"),
             Err(_) => tracing::error!("market_candle_cleanup_failed"),
+        }
+    }
+    if let Some(store) = news_store(&env) {
+        match store
+            .expire(SystemClock.now() - intelligence::RETENTION)
+            .await
+        {
+            Ok(()) => tracing::info!("expired_news_deleted"),
+            Err(_) => tracing::error!("news_cleanup_failed"),
+        }
+    }
+    if let Some(store) = positioning_store(&env) {
+        match store
+            .expire((SystemClock.now() - positioning::KEPT).date())
+            .await
+        {
+            Ok(()) => tracing::info!("expired_positioning_deleted"),
+            Err(_) => tracing::error!("positioning_cleanup_failed"),
         }
     }
     match services(&env) {
@@ -139,6 +215,77 @@ fn market_store(env: &Env) -> Option<Arc<dyn MarketStore>> {
             None
         }
     }
+}
+
+/// The market database, which stores news, positioning and statistics beside the market data.
+fn market_database(env: &Env) -> Option<Arc<D1Store>> {
+    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
+    Some(Arc::new(D1Store(SendWrapper(database))))
+}
+
+fn news_store(env: &Env) -> Option<Arc<dyn NewsStore>> {
+    Some(market_database(env)?)
+}
+
+fn positioning_store(env: &Env) -> Option<Arc<dyn PositioningStore>> {
+    Some(market_database(env)?)
+}
+
+fn stats_store(env: &Env) -> Option<Arc<dyn StatsStore>> {
+    Some(market_database(env)?)
+}
+
+/// The configured positioning reports: how to fetch them and where they are stored.
+struct PositioningSource {
+    transport: Arc<dyn SourceTransport>,
+    store: Arc<dyn PositioningStore>,
+}
+
+/// The configured positioning source; None without `POSITIONING` or the market database.
+fn positioning_source(env: &Env) -> Option<PositioningSource> {
+    let provider = match PositioningProvider::from_settings(|setting| setting_value(env, setting)) {
+        Ok(provider) => provider?,
+        Err(error) => {
+            tracing::error!(reason = %error, "positioning_unconfigured");
+            return None;
+        }
+    };
+    let transport: Arc<dyn SourceTransport> = match provider {
+        PositioningProvider::Cftc => Arc::new(WorkerFeed),
+        PositioningProvider::Mock => Arc::new(MockReports::new(Arc::new(SystemClock))),
+    };
+    Some(PositioningSource {
+        transport,
+        store: positioning_store(env)?,
+    })
+}
+
+/// A configured news source, how to fetch it and where it is stored.
+struct NewsSource {
+    descriptor: &'static FeedSource,
+    transport: Arc<dyn SourceTransport>,
+    store: Arc<dyn NewsStore>,
+}
+
+/// The configured news source; None without `NEWS` or the market database.
+fn news_source(env: &Env) -> Option<NewsSource> {
+    let provider = match NewsProvider::from_settings(|setting| setting_value(env, setting)) {
+        Ok(provider) => provider?,
+        Err(error) => {
+            tracing::error!(reason = %error, "news_unconfigured");
+            return None;
+        }
+    };
+    let store = news_store(env)?;
+    let (descriptor, transport): (_, Arc<dyn SourceTransport>) = match provider {
+        NewsProvider::Investinglive => (&INVESTINGLIVE, Arc::new(WorkerFeed)),
+        NewsProvider::Mock => (&SIMULATED, Arc::new(MockFeed::new(Arc::new(SystemClock)))),
+    };
+    Some(NewsSource {
+        descriptor,
+        transport,
+        store,
+    })
 }
 
 /// Hyperliquid over the stored market data, when it is the configured provider and the store is
@@ -271,25 +418,30 @@ fn app(env: &Env) -> axum::Router {
     APP.with(|cell| cell.get_or_init(|| router(state_from(env))).clone())
 }
 
-fn state_from(env: &Env) -> AppState {
-    let providers = Providers::from_settings(|setting| setting_value(env, setting));
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
-    let market: Option<Arc<dyn MarketData>> = match providers.market {
-        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(hyperliquid_market(
-            env,
-            clock.clone(),
-            timer.clone(),
-        ))),
-        Ok(Some(MarketProvider::Mock)) => {
-            Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
+/// The configured market data provider, if any.
+fn configured_market(
+    env: &Env,
+    clock: Arc<dyn Clock>,
+    timer: Arc<dyn Timer>,
+) -> Option<Arc<dyn MarketData>> {
+    match Providers::from_settings(|setting| setting_value(env, setting)).market {
+        Ok(Some(MarketProvider::Hyperliquid)) => {
+            Some(Arc::new(hyperliquid_market(env, clock, timer)))
         }
+        Ok(Some(MarketProvider::Mock)) => Some(Arc::new(MockMarket::new(clock, timer))),
         Ok(None) => None,
         Err(error) => {
             tracing::error!(reason = %error, "market_data_unconfigured");
             None
         }
-    };
+    }
+}
+
+fn state_from(env: &Env) -> AppState {
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
+    let market = configured_market(env, clock.clone(), timer.clone());
     // The simulations' prices, read once per isolate for both of them.
     let prices = Arc::new(DemoPrices::new(market.clone()));
     let mut simulated = None;
@@ -354,13 +506,28 @@ fn state_from(env: &Env) -> AppState {
     match (providers.assistant, &market) {
         (Ok(Some(Provider::Mock)), Some(market)) => {
             state = state.with_assistant(Arc::new(
-                MockAssistant::new(market.clone(), clock, timer).with_portfolio(simulated),
+                MockAssistant::new(market.clone(), clock.clone(), timer).with_portfolio(simulated),
             ));
         }
         (Err(error), _) => tracing::error!(reason = %error, "assistant_unconfigured"),
         // Unset; `Providers` already refused an assistant without market data.
         (Ok(_), _) => {}
     }
+    // The calendar needs nothing; each stored source joins where it is configured. Statistics
+    // come from the market data provider's candles.
+    let mut intelligence = IntelligenceServices::new(clock);
+    if let Some(news) = news_source(env) {
+        intelligence = intelligence.with_news(news.store);
+    }
+    if let Some(positioning) = positioning_source(env) {
+        intelligence = intelligence.with_positioning(positioning.store);
+    }
+    if market.is_some()
+        && let Some(store) = stats_store(env)
+    {
+        intelligence = intelligence.with_stats(store);
+    }
+    state = state.with_intelligence(intelligence);
     if let Some(market) = market {
         state = state.with_market(market);
     }

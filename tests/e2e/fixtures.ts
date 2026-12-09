@@ -7,6 +7,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { portsFor } from "../../scripts/runtime.mjs";
 
 export { expect };
 
@@ -52,6 +53,8 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/moderation/")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
+            // A new filter or window cancels the news it was loading.
+            (request.method() === "GET" && url.pathname.startsWith("/api/intelligence/")) ||
             // Every dashboard page streams alerts, and leaving the page ends the stream.
             url.pathname === "/api/alerts/stream");
         if (cancelled) return;
@@ -202,3 +205,43 @@ export async function watchShift(page: Page) {
 
 export const shiftSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __shift: { shift: number } }).__shift.shift);
+
+/** Runs the API's scheduled handler for `cron` (spaces written as "+"), at `time` when given. */
+async function runCron(cron: string, time?: number) {
+  const { api } = portsFor(resolve(import.meta.dirname, "../.."));
+  const at = time === undefined ? "" : `&time=${time}`;
+  const response = await fetch(
+    `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=${cron}${at}`,
+  );
+  expect(response.ok).toBe(true);
+}
+
+/** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */
+export async function ingestNews() {
+  for (let run = 0; run < 3; run += 1) await runCron("*/5+*+*+*+*");
+}
+
+/**
+ * Fills positioning and statistics from the mocks: the financial and commodity reports (minutes
+ * 3 and 33, a page of a hundred rows a run, until each reaches this week), then Bitcoin's and
+ * Ether's statistics (minute 13, one market a run in tracked order). Each runs the per-minute
+ * cron at that minute past the hour, which picks the job that minute is for.
+ */
+export async function ingestContext() {
+  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13];
+  for (const minute of runs) await runCron("*+*+*+*+*", hour + minute * 60_000);
+}
+
+/** Signs a new account up and opens Intelligence on `tab`, ready for input. */
+export async function openIntelligence(
+  page: Page,
+  baseURL: string | undefined,
+  label: string,
+  tab?: string,
+) {
+  await signUp(page.request, baseURL, label);
+  await page.goto("/dashboard/intelligence");
+  await hydrated(page);
+  if (tab) await page.getByRole("tab", { name: tab }).click();
+}

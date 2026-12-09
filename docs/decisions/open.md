@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-08
 
 | Decision                       | Evidence required before choosing                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -19,7 +19,12 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | AI provider and context policy | Source quality, privacy, data transmission/retention, latency and budget for `Assistant`                                 |
 | Repository license             | Whether and how to license the public repository; it has no license file                                                 |
 | Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                      |
-| News ingestion                 | Sources, licences and storage for evidence the assistant cites                                                           |
+| JEV classification             | What JEV is, its inputs and outputs, and how it replaces `KeywordClassifier` (ADR 0019)                                  |
+| Rewriting news with a model    | A source's written consent to rewrite its text, a model, its cost and what it may read (ADR 0019)                        |
+| More intelligence sources      | Licences, cadence and rows a day for the ranked future sources of ADR 0020 (funding history first)                       |
+| Crediting positioning's source | Whether to acknowledge the CFTC on the page, which it asks for but does not require (ADR 0020)                           |
+| ECB and BoJ calendar dates     | Their terms ask to be cited as the source: show them with a credit, or keep them out (ADR 0020)                          |
+| Combined outlook direction     | Whether Markets shows a lean per market from the outlook's rules, or its factors only (ADR 0020)                         |
 
 Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), Arc for UI
 ([ADR 0004](0004-ui-library.md)) and email code sign in ([ADR 0005](0005-email-code-auth.md))
@@ -34,6 +39,8 @@ plan, which caps D1 at 100,000 rows written a day for the whole account. Passwor
 on 2026-11-29 because a hash exceeds that plan's CPU limit
 ([ADR 0012](0012-passwords-off-on-free-plan.md)). Also on 2026-11-29 came Skullet for loading states
 ([ADR 0013](0013-skullet-loading.md)), changing usernames ([ADR 0014](0014-account-settings.md)) and
-market logos ([ADR 0015](0015-market-logos.md)). Queues, KV and Python remain candidates. No job
+market logos ([ADR 0015](0015-market-logos.md)). News ingestion, starting with investingLive's
+feed, was decided on 2026-12-07 ([ADR 0019](0019-news-ingestion.md)), and positioning, seasonality, the calendar and
+an outlook per market on 2026-12-08 ([ADR 0020](0020-market-context-sources.md)). Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.

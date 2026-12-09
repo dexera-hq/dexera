@@ -42,11 +42,15 @@ says there are users.
 ## UI
 
 - Use Arc first: follow the skill in [.claude/skills/arc/SKILL.md](.claude/skills/arc/SKILL.md)
-  and install with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`. Use another registry
-  only for a pre-made component Arc lacks.
+  and install with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`. Rare UI wins for toasts,
+  the dashboard sidebar, the assistant's working states and any Rare UI component that clearly
+  improves a place ([ADR 0021](docs/decisions/0021-rare-ui.md)). Use another registry only for a
+  pre-made component neither has.
 - Icons come only from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`).
 - Keep surfaces and controls neutral on Arc's semantic tokens; use meaningful portfolio colors
   for gains, losses, fees and series (ADR 0004). Style with CSS modules; never hard-code colors.
+- No meta subtitles: never narrate update cadence, as-of dates, method, samples or freshness in
+  headings, ledes or notes. Default to none and mark late data with a badge (frontend guide, Copy).
 - Record registry source and deliberate changes in [UI sources](apps/web/UI-SOURCES.md).
   Read [the frontend guide](docs/engineering/frontend.md).
 

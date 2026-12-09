@@ -5,7 +5,11 @@
 //! the deployed `wrangler.jsonc`, so a change to the cron, the mode or its row budget fails here
 //! first.
 //!
-//! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run.
+//! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, on
+//! the minutes of its cron that are its own (`intelligence::slots`); the news ingester's articles,
+//! which `ingest::MAX_ARTICLES_PER_DAY` caps per source and day, with its source row once a run;
+//! each positioning family's weeks, which `positioning::MAX_ROWS_PER_DAY` caps, with its state row
+//! a run; and the statistics runs' two rows each (ADR 0020).
 //! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
@@ -14,7 +18,14 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
-    config::{self, Setting},
+    clock::DAY,
+    config::{self, NewsProvider, PositioningProvider, Setting},
+    intelligence::{
+        ingest, positioning,
+        positioning::ReportFamily,
+        slots::{self, MarketSlot},
+        source, stats,
+    },
     market::history::HistoryMode,
 };
 use serde_json::Value;
@@ -29,6 +40,8 @@ const SCHEDULED_WRITE_BUDGET: usize = FREE_PLAN_ROWS_WRITTEN_PER_DAY / 2;
 
 /// The ingester's schedule, as `worker_entry::MARKET_SYNC_CRON` matches it.
 const MARKET_SYNC_CRON: &str = "* * * * *";
+/// The news ingester's schedule, as `worker_entry::NEWS_SYNC_CRON` matches it.
+const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 
 const WRANGLER: &str = include_str!("../wrangler.jsonc");
 
@@ -52,23 +65,31 @@ fn crons(config: &Value) -> Vec<&str> {
 }
 
 /// How many times a day `cron` fires. Only the forms Dexera uses are understood: minute and hour
-/// each `*` or one number, every other field `*`. Anything else fails, so a new schedule has to
-/// be counted here before it deploys.
+/// each `*`, `*/n` with n dividing the range, or one number, every other field `*`. Anything
+/// else fails, so a new schedule has to be counted here before it deploys.
 fn runs_per_day(cron: &str) -> usize {
     let fields: Vec<&str> = cron.split_whitespace().collect();
     let [minute, hour, "*", "*", "*"] = fields[..] else {
         panic!("count the runs of cron `{cron}` in this test");
     };
+    let step = |field: &str, range: usize| {
+        field
+            .strip_prefix("*/")?
+            .parse::<usize>()
+            .ok()
+            .filter(|step| *step > 0 && range.is_multiple_of(*step))
+    };
     let count = |field: &str, range: usize| match field {
         "*" => range,
+        every if step(every, range).is_some() => range / step(every, range).unwrap_or(1),
         number if number.parse::<usize>().is_ok_and(|value| value < range) => 1,
         _ => panic!("count the runs of cron `{cron}` in this test"),
     };
     count(minute, 60) * count(hour, 24)
 }
 
-/// Ingester runs a day, from the deployed cron triggers.
-fn ingester_runs_per_day() -> usize {
+/// Runs of the market cron a day, from the deployed cron triggers.
+fn market_cron_runs_per_day() -> usize {
     crons(&wrangler())
         .into_iter()
         .filter(|cron| *cron == MARKET_SYNC_CRON)
@@ -76,16 +97,67 @@ fn ingester_runs_per_day() -> usize {
         .sum()
 }
 
-#[test]
-fn the_ingester_writes_well_under_the_free_plan_limit() {
-    let ingester_runs = ingester_runs_per_day();
-    assert_eq!(ingester_runs, 24 * 60, "the ingester runs once a minute");
+/// Ingester runs a day: the market cron's minutes that are its own.
+fn ingester_runs_per_day() -> usize {
+    assert_eq!(
+        market_cron_runs_per_day(),
+        24 * 60,
+        "the market cron runs once a minute"
+    );
+    slots::runs_per_day(MarketSlot::Market)
+}
 
-    let worst_case = ingester_runs * HistoryMode::Lean.row_budget();
+/// News runs a day, from the deployed cron triggers.
+fn news_runs_per_day() -> usize {
+    crons(&wrangler())
+        .into_iter()
+        .filter(|cron| *cron == NEWS_SYNC_CRON)
+        .map(runs_per_day)
+        .sum()
+}
+
+#[test]
+fn the_ingesters_write_well_under_the_free_plan_limit() {
+    let ingester_runs = ingester_runs_per_day();
+    let news_runs = news_runs_per_day();
+    assert_eq!(
+        news_runs as u64,
+        DAY.as_secs() / source::CADENCE.as_secs(),
+        "news is read at its sources' cadence"
+    );
+
+    // One news source is configured (`NEWS`); each more adds its own daily cap.
+    let news = ingest::rows_per_day(news_runs);
+    // Both positioning families (`POSITIONING`), on their slots.
+    let positioning: usize = ReportFamily::ALL
+        .iter()
+        .map(|family| {
+            positioning::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Positioning(*family)))
+        })
+        .sum();
+    let statistics = stats::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Statistics));
+    let worst_case =
+        ingester_runs * HistoryMode::Lean.row_budget() + news + positioning + statistics;
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
-        "lean writes up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
+        "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
          of the free plan's {FREE_PLAN_ROWS_WRITTEN_PER_DAY}",
+    );
+}
+
+#[test]
+fn production_reads_investinglive() {
+    assert_eq!(
+        wrangler()["vars"][Setting::News.name()].as_str(),
+        Some(NewsProvider::INVESTINGLIVE),
+    );
+}
+
+#[test]
+fn production_reads_the_cftc_positioning_reports() {
+    assert_eq!(
+        wrangler()["vars"][Setting::Positioning.name()].as_str(),
+        Some(PositioningProvider::CFTC),
     );
 }
 
@@ -95,9 +167,13 @@ fn every_schedule_is_counted() {
     let config = wrangler();
     let others: Vec<_> = crons(&config)
         .into_iter()
-        .filter(|cron| *cron != MARKET_SYNC_CRON)
+        .filter(|cron| *cron != MARKET_SYNC_CRON && *cron != NEWS_SYNC_CRON)
         .collect();
-    assert_eq!(others.len(), 1, "one cleanup schedule besides the ingester");
+    assert_eq!(
+        others.len(),
+        1,
+        "one cleanup schedule besides the ingesters"
+    );
     assert_eq!(runs_per_day(others[0]), 1, "the cleanup runs once a day");
 }
 
@@ -122,13 +198,17 @@ fn full_history_does_not_fit_the_free_plan() {
     assert!(
         ingester_runs_per_day() * HistoryMode::Full.row_budget() > FREE_PLAN_ROWS_WRITTEN_PER_DAY
     );
+    // Lean still has room for the minutes the context sources take: about 11,000 rows a day
+    // are needed (ADR 0011), and the slots leave far more.
+    assert!(ingester_runs_per_day() * HistoryMode::Lean.row_budget() >= 3 * 11_000);
 }
 
 #[test]
 fn unknown_schedules_are_refused() {
     assert_eq!(runs_per_day("17 3 * * *"), 1);
     assert_eq!(runs_per_day("0 * * * *"), 24);
-    assert!(std::panic::catch_unwind(|| runs_per_day("*/5 * * * *")).is_err());
+    assert_eq!(runs_per_day("*/5 * * * *"), 288);
+    assert!(std::panic::catch_unwind(|| runs_per_day("*/7 * * * *")).is_err());
     assert!(std::panic::catch_unwind(|| runs_per_day("0 0 * * 1")).is_err());
 }
 

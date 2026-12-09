@@ -1,7 +1,9 @@
 import {
   type AccountId,
   type AlertId,
+  type ArticleId,
   type AvatarId,
+  type CotMarket,
   type EmailCodeAccepted,
   type InstrumentId,
   isEmailCodeAccepted,
@@ -40,6 +42,22 @@ export const WEB_API = {
   avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",
   portfolio: "/api/portfolio",
+  /** GET `NewsQuery`: `NewsPage`, newest first. */
+  newsArticles: "/api/intelligence/articles",
+  /** GET: `NewsArticle`. */
+  newsArticle: (article: ArticleId) => `/api/intelligence/articles/${article}` as const,
+  /** GET `NewsOverviewQuery`: `NewsOverview`. */
+  newsOverview: "/api/intelligence/overview",
+  /** GET: `PositioningOverview`. */
+  positioning: "/api/intelligence/positioning",
+  /** GET: `PositioningHistory`. */
+  positioningHistory: (market: CotMarket) => `/api/intelligence/positioning/${market}` as const,
+  /** GET: `MarketStats`. */
+  seasonality: (instrument: InstrumentId) => `/api/intelligence/seasonality/${instrument}` as const,
+  /** GET `CalendarQuery`: `CalendarPage`. */
+  calendar: "/api/intelligence/calendar",
+  /** GET: `OutlookOverview`. */
+  outlook: "/api/intelligence/outlook",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
   /** GET: the market's logo (SVG), for markets `MarketLogo` carries none for. Cached for a day. */

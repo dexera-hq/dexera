@@ -7,7 +7,9 @@
     "DEXERA_ENVIRONMENT": "local",
     "EMAIL_DELIVERY": "log",
     "MARKET_DATA": "hyperliquid",
-    "PORTFOLIO_DATA": "mock"
+    "NEWS": "investinglive",
+    "PORTFOLIO_DATA": "mock",
+    "POSITIONING": "cftc"
   },
   "market_database_binding": "MARKET_DB",
   "pictures_binding": "PICTURES",
@@ -25,6 +27,8 @@
     "PORTFOLIO_DATA",
     "ASSISTANT",
     "CHAT_SIMULATION",
-    "SITE_ORIGIN"
+    "SITE_ORIGIN",
+    "NEWS",
+    "POSITIONING"
   ]
 }

@@ -41,6 +41,15 @@ pub const MAX_CANDLES: u32 = 1000;
 /// reconnect. Bounded streams keep a forgotten tab from holding a connection forever.
 pub const MAX_STREAM_UPDATES: usize = 600;
 pub const STREAM_RETRY: Duration = Duration::from_secs(2);
+/// How often perpetual funding settles, at multiples of it since the Unix epoch (each hour, UTC)
+/// on Hyperliquid and on the simulated market. `PerpetualTicker::funding_rate` is per interval.
+pub const FUNDING_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// The first funding settlement after `now`.
+pub fn next_funding(now: Timestamp) -> Timestamp {
+    let every = FUNDING_INTERVAL.as_millis() as i64;
+    Timestamp::from_unix_ms((now.unix_ms().div_euclid(every) + 1) * every)
+}
 
 /// A market symbol such as `BTC-PERP` or `ETH-USDC`: base, a hyphen, then quote or `PERP`.
 /// Requests that carry one are refused unless it parses.
@@ -79,6 +88,14 @@ impl InstrumentId {
         Self::parse(&format!("{base}-{}", Self::suffix(quote, kind)))
     }
 
+    /// Whether the id names a perpetual (`BTC-PERP`) or a spot market (`BTC-USDC`).
+    pub fn kind(&self) -> InstrumentKind {
+        match self.0.split_once('-') {
+            Some((_, Self::PERPETUAL)) => InstrumentKind::Perpetual,
+            _ => InstrumentKind::Spot,
+        }
+    }
+
     /// True when this is the id `of(base, quote, kind)` builds, without building it.
     pub fn is(&self, base: &str, quote: &str, kind: InstrumentKind) -> bool {
         self.0.split_once('-') == Some((base, Self::suffix(quote, kind)))
@@ -92,11 +109,22 @@ impl InstrumentId {
         }
     }
 
+    /// The characters of one part, without anchors.
+    fn part_pattern(length: RangeInclusive<usize>) -> String {
+        format!("[A-Z0-9]{{{},{}}}", length.start(), length.end())
+    }
+
     fn pattern() -> String {
-        let part = |length: RangeInclusive<usize>| {
-            format!("[A-Z0-9]{{{},{}}}", length.start(), length.end())
-        };
-        format!("^{}-{}$", part(Self::BASE_LEN), part(Self::QUOTE_LEN))
+        format!(
+            "^{}-{}$",
+            Self::part_pattern(Self::BASE_LEN),
+            Self::part_pattern(Self::QUOTE_LEN)
+        )
+    }
+
+    /// The pattern of a perpetual's id, without anchors, for patterns that list several.
+    pub fn perpetual_pattern() -> String {
+        format!("{}-{}", Self::part_pattern(Self::BASE_LEN), Self::PERPETUAL)
     }
 
     pub fn as_str(&self) -> &str {
@@ -241,6 +269,29 @@ pub struct Candle {
     pub volume: f64,
 }
 
+/// A perpetual's contract statistics at the ticker's `time_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct PerpetualTicker {
+    /// Mark price, which margin and liquidations use.
+    #[schema(exclusive_minimum = 0)]
+    pub mark: f64,
+    /// The venue's index price, from spot markets.
+    #[schema(exclusive_minimum = 0)]
+    pub oracle: f64,
+    /// Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a
+    /// ratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs.
+    pub funding_rate: f64,
+    /// When the next funding settles.
+    pub next_funding_ms: Timestamp,
+    /// Open interest in USD, valued at the mark price.
+    #[schema(minimum = 0)]
+    pub open_interest: f64,
+    /// The most leverage the venue allows, such as `40` for 40x; absent when it does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1)]
+    pub max_leverage: Option<u32>,
+}
+
 /// Rolling 24 hour statistics at `time_ms`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
 pub struct Ticker {
@@ -252,6 +303,10 @@ pub struct Ticker {
     pub low_24h: f64,
     #[schema(minimum = 0)]
     pub volume_24h: f64,
+    /// A perpetual's contract statistics. Absent on spot markets, and on a perpetual while the
+    /// venue does not report them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub perpetual: Option<PerpetualTicker>,
 }
 
 impl Ticker {

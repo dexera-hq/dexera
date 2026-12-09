@@ -24,6 +24,9 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Rate limits by default](decisions/0016-rate-limits.md)
 - [Roles and moderation in chat](decisions/0017-chat-moderation.md)
 - [Read-only wallets and real portfolio data](decisions/0018-read-only-wallets.md)
+- [News ingestion and later intelligence sources](decisions/0019-news-ingestion.md)
+- [Market context sources: positioning, seasonality, the calendar and an outlook](decisions/0020-market-context-sources.md)
+- [Rare UI where it is preferred over Arc](decisions/0021-rare-ui.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -84,6 +87,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed: Market logos](plans/completed/market-logos.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
+- [Completed: Intelligence and news](plans/completed/intelligence-news.md)
+- [Active: Intelligence market context](plans/active/intelligence-context.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product

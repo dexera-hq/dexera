@@ -14,6 +14,7 @@ pub mod clock;
 pub mod config;
 mod error;
 mod health;
+pub mod intelligence;
 pub mod limits;
 pub mod mail;
 pub mod market;
@@ -58,6 +59,7 @@ use crate::{
     chat::ChatServices,
     clock::Clock,
     config::AuthSecret,
+    intelligence::{calendar, outlook, positioning, stats as statistics},
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
@@ -90,6 +92,7 @@ pub struct AppState {
     pictures: Option<Arc<dyn PictureStore>>,
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
+    intelligence: Option<Arc<intelligence::IntelligenceServices>>,
     limiter: Arc<limits::Limiter>,
 }
 
@@ -117,6 +120,22 @@ impl AppState {
         self.wallets
             .as_deref()
             .ok_or(error::ApiError::WalletsUnavailable)
+    }
+
+    /// Stored news, positioning and statistics, and the sources this deployment reads.
+    #[must_use]
+    pub fn with_intelligence(
+        mut self,
+        intelligence: impl Into<Arc<intelligence::IntelligenceServices>>,
+    ) -> Self {
+        self.intelligence = Some(intelligence.into());
+        self
+    }
+
+    fn intelligence(&self) -> Result<&intelligence::IntelligenceServices, error::ApiError> {
+        self.intelligence
+            .as_deref()
+            .ok_or(error::ApiError::ContextUnavailable)
     }
 
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
@@ -355,6 +374,14 @@ api!(
     wallets::rename_wallet[WRITE],
     wallets::unlink_wallet[WRITE],
     wallets::sync_wallet[EXPENSIVE],
+    intelligence::list_articles[READ],
+    intelligence::get_article[READ],
+    intelligence::overview[READ],
+    positioning::positioning[READ],
+    positioning::positioning_history[READ],
+    statistics::seasonality[READ],
+    calendar::calendar[READ],
+    outlook::outlook[READ],
 );
 
 pub fn router(state: AppState) -> Router {
@@ -369,9 +396,14 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
-    components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
+    components(schemas(
+        portfolio::PortfolioOutcome,
+        avatar::AvatarType,
+        intelligence::CategorySet,
+        intelligence::MarketSet
+    )),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
@@ -385,7 +417,8 @@ pub fn router(state: AppState) -> Router {
         (name = "chat", description = "Public and private rooms where people chat"),
         (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
         (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
-        (name = "notifications", description = "Alerts that triggered and chat messages that mention the person")
+        (name = "notifications", description = "Alerts that triggered and chat messages that mention the person"),
+        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal")
     )
 )]
 struct ApiDoc;
@@ -411,7 +444,8 @@ impl Modify for SessionSecurity {
 }
 
 /// Values clients need beyond the schemas, under the document's `x-dexera` extension:
-/// `passwords_enabled`, `limits` they enforce before sending, and the `errors` the web application answers with
+/// `passwords_enabled`, `limits` they enforce before sending, each alert metric's markets and
+/// levels (`alert_metrics`), and the `errors` the web application answers with
 /// itself, in the API's wording.
 fn client_constants() -> Value {
     json!({
@@ -440,14 +474,21 @@ fn client_constants() -> Value {
             "time_out_minutes": moderation::TimeOutMinutes::MAX,
             "suspension_days": moderation::SuspensionDays::MAX,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),
+            "news_page": intelligence::MAX_PAGE,
+            "news_default_page": intelligence::DEFAULT_PAGE,
+            "news_retention_days": intelligence::RETENTION.as_secs() / clock::DAY.as_secs(),
+            "news_max_confidence": intelligence::impact::MAX_CONFIDENCE,
+            // The markets news is matched against, in the order the page lists them.
+            "news_markets": intelligence::lexicon::tracked_instruments(),
+            "outlook_max_confidence": intelligence::outlook::MAX_CONFIDENCE,
+            "positioning_history_weeks": intelligence::positioning::HISTORY_WEEKS,
+            "positioning_crowded_percentile": intelligence::positioning::CROWDED,
+            "calendar_max_days": intelligence::calendar::MAX_SPAN.as_secs() / clock::DAY.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),
             "alert_refire_seconds": alerts::REFIRE_INTERVAL.as_secs(),
-            // Whole numbers, exported as integers so the document reads back the same.
-            "alert_level_max": alerts::MAX_LEVEL as u64,
-            "alert_change_min": *alerts::CHANGE_LEVELS.start() as i64,
-            "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
+            "funding_interval_seconds": market::FUNDING_INTERVAL.as_secs(),
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
             "password_min_chars": auth::password::AccountPassword::MIN_CHARS,
@@ -457,6 +498,8 @@ fn client_constants() -> Value {
             "room_password_min_chars": auth::credentials::RoomPassword::MIN_CHARS,
             "room_password_max_chars": auth::credentials::RoomPassword::MAX_CHARS,
         },
+        // Where each alert metric can be watched and the levels it takes.
+        "alert_metrics": alerts::AlertMetric::client_rules(),
         // Every rate limit by name: its words, and allowances of so many in so many seconds.
         "rate_limits": limits::client_table(),
         "errors": error::ApiError::shared(),

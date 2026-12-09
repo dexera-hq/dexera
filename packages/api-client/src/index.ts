@@ -9,6 +9,7 @@ import type {
   AlertNotification,
   AlertRequest,
   AlertSelection,
+  ArticleId,
   AssistantEvent,
   AssistantRequest,
   AuditLog,
@@ -16,8 +17,11 @@ import type {
   AvatarType,
   AvatarUpload,
   BlockList,
+  CalendarPage,
   CandleSeries,
+  CategorySet,
   ChatRoom,
+  CotMarket,
   CreateRoomRequest,
   DelistingNotification,
   EmailCodeAccepted,
@@ -30,19 +34,28 @@ import type {
   Interval,
   JoinRoomRequest,
   MarketEvent,
+  MarketSeasonality,
+  MarketSet,
   MentionNotification,
   MessageId,
   MessageRemoval,
+  NewsArticle,
+  NewsCursor,
+  NewsOverview,
+  NewsPage,
   Notification,
   NotificationId,
   NotificationKinds,
   NotificationKindsUpdate,
   NotificationList,
   NotificationUpdate,
+  OutlookOverview,
   PasswordSessionRequest,
   PlatformActionRequest,
   PlatformPerson,
   PortfolioSnapshot,
+  PositioningHistory,
+  PositioningOverview,
   Reaction,
   RegistrationRequest,
   Report,
@@ -93,13 +106,16 @@ import {
   validateAlertNotification,
   validateAlertRequest,
   validateAlertSelection,
+  validateArticleId,
   validateAssistantEvent,
   validateAssistantRequest,
   validateAuditLog,
   validateAvatarId,
   validateAvatarUpload,
   validateBlockList,
+  validateCalendarPage,
   validateCandleSeries,
+  validateCategorySet,
   validateChatRoom,
   validateCreateRoomRequest,
   validateDelistingNotification,
@@ -111,17 +127,26 @@ import {
   validateInstrumentList,
   validateJoinRoomRequest,
   validateMarketEvent,
+  validateMarketSeasonality,
+  validateMarketSet,
   validateMentionNotification,
   validateMessageRemoval,
+  validateNewsArticle,
+  validateNewsCursor,
+  validateNewsOverview,
+  validateNewsPage,
   validateNotification,
   validateNotificationKinds,
   validateNotificationKindsUpdate,
   validateNotificationList,
   validateNotificationUpdate,
+  validateOutlookOverview,
   validatePasswordSessionRequest,
   validatePlatformActionRequest,
   validatePlatformPerson,
   validatePortfolioSnapshot,
+  validatePositioningHistory,
+  validatePositioningOverview,
   validateRegistrationRequest,
   validateReport,
   validateReportActionRequest,
@@ -217,6 +242,9 @@ export const ALERT_METRICS = API_ENUMS.AlertMetric;
 export const ALERT_CONDITIONS = API_ENUMS.AlertCondition;
 export const ALERT_FREQUENCIES = API_ENUMS.AlertFrequency;
 
+/** Dexera's news categories, in the contract's order. */
+export const NEWS_CATEGORIES = API_ENUMS.NewsCategory;
+
 /** The API reads the visitor's IP address from this header on every request, for rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
   operations["request_code"]["parameters"]["header"]
@@ -274,6 +302,18 @@ export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
 export const isPortfolioSnapshot: Guard<PortfolioSnapshot> = validatePortfolioSnapshot;
+export const isArticleId: Guard<ArticleId> = validateArticleId;
+export const isNewsArticle: Guard<NewsArticle> = validateNewsArticle;
+export const isNewsCursor: Guard<NewsCursor> = validateNewsCursor;
+export const isNewsOverview: Guard<NewsOverview> = validateNewsOverview;
+export const isNewsPage: Guard<NewsPage> = validateNewsPage;
+export const isCategorySet: Guard<CategorySet> = validateCategorySet;
+export const isMarketSet: Guard<MarketSet> = validateMarketSet;
+export const isPositioningOverview: Guard<PositioningOverview> = validatePositioningOverview;
+export const isPositioningHistory: Guard<PositioningHistory> = validatePositioningHistory;
+export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeasonality;
+export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
+export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1618,6 +1658,133 @@ export const getPortfolio = (
     ["GET", "/v1/portfolio", 200 satisfies Status<"portfolio_snapshot">],
     isPortfolioSnapshot,
     { ...options, query },
+  );
+
+export type NewsQuery = QueryOf<"list_articles">;
+export type NewsOverviewQuery = QueryOf<"overview">;
+
+/** Stored news stories, newest first; `next` continues the page. */
+export const getNewsArticles = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: NewsQuery,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/articles", 200 satisfies Status<"list_articles">],
+    isNewsPage,
+    { ...options, query },
+  );
+
+/** One stored story with Dexera's reading of it. */
+export const getNewsArticle = (
+  transport: ApiTransport,
+  token: SessionToken,
+  article: ArticleId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/articles/{article}", 200 satisfies Status<"get_article">],
+    isNewsArticle,
+    { ...options, params: { article } },
+  );
+
+/** Stories per tracked market and category over a span of at most a day, an hour a bucket. */
+export const getNewsOverview = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: NewsOverviewQuery,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/overview", 200 satisfies Status<"overview">],
+    isNewsOverview,
+    { ...options, query },
+  );
+
+export type CalendarQuery = QueryOf<"calendar">;
+
+export type PositioningQuery = QueryOf<"positioning">;
+
+/** Every followed futures market's latest week of positioning, now or as of a past moment. */
+export const getPositioning = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: PositioningQuery = {},
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/positioning", 200 satisfies Status<"positioning">],
+    isPositioningOverview,
+    { ...options, query },
+  );
+
+/** One futures market's stored weeks, every trader group, now or as of a past moment. */
+export const getPositioningHistory = (
+  transport: ApiTransport,
+  token: SessionToken,
+  market: CotMarket,
+  query: PositioningQuery = {},
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/positioning/{market}", 200 satisfies Status<"positioning_history">],
+    isPositioningHistory,
+    { ...options, params: { market }, query },
+  );
+
+/** One tracked market's seasonality, volatility and range. */
+export const getSeasonality = (
+  transport: ApiTransport,
+  token: SessionToken,
+  instrument: InstrumentId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/seasonality/{instrument}", 200 satisfies Status<"seasonality">],
+    isMarketSeasonality,
+    { ...options, params: { instrument } },
+  );
+
+/** Scheduled events over a span of at most a quarter. */
+export const getCalendar = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: CalendarQuery,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/calendar", 200 satisfies Status<"calendar">],
+    isCalendarPage,
+    { ...options, query },
+  );
+
+/** Every tracked market's outlook: news, positioning, seasonality, volatility and events. */
+export const getOutlook = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/outlook", 200 satisfies Status<"outlook">],
+    isOutlookOverview,
+    options,
   );
 
 /** The wallets linked to the person's account. */

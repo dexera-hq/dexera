@@ -10,7 +10,7 @@ use sha3::{Digest, Keccak256};
 use utoipa::openapi::{ObjectBuilder, Type};
 
 use crate::{
-    clock::{DAY, Timestamp},
+    clock::Timestamp,
     schema::{self, named_schema},
 };
 
@@ -189,25 +189,12 @@ impl OwnershipMessage<'_> {
     }
 }
 
-/// RFC 3339 in UTC, from days since 1970 (Howard Hinnant's `civil_from_days`).
+/// RFC 3339 in UTC.
 fn iso(at: Timestamp) -> String {
-    let time = at.unix_ms().rem_euclid(DAY.as_millis() as i64);
-    let z = at.day() + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let time = at.time_of_day();
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        "{}T{:02}:{:02}:{:02}.{:03}Z",
+        at.date(),
         time / 3_600_000,
         time / 60_000 % 60,
         time / 1_000 % 60,

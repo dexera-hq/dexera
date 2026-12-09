@@ -45,13 +45,19 @@
 
 .header {
   display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.headerMain {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-6);
   box-sizing: border-box;
   min-height: var(--terminal-bar);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
 }
 
 .market {
@@ -90,24 +96,128 @@
   color: var(--text-secondary);
 }
 
+/* The statistics under the header bar: label over value, in groups a hairline apart. */
 .stats {
+  --stat-gap: var(--space-4);
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--stat-gap);
   margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
   font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.stats div {
+.stat {
   display: grid;
+  gap: 1px;
+  min-width: 0;
 }
 
-.stats dt {
+.stat[data-group]:not(:first-child) {
+  padding-left: var(--stat-gap);
+  border-left: 1px solid var(--border);
+}
+
+.stat dt {
   color: var(--text-muted);
 }
 
-.stats dd {
+.stat dd {
   margin: 0;
+  /* As tall as the loading skeleton it replaces, so the chart below does not move. */
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+/* A label that explains itself: dotted, as a term with a definition. */
+.statLabel {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.statLabel:hover {
   color: var(--text-secondary);
+}
+
+.funding {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.clock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+}
+
+/* The time left in the funding interval, as a ring that empties. */
+.clockRing {
+  width: 0.75rem;
+  height: 0.75rem;
+  transform: rotate(-90deg);
+}
+
+.clockRing circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.clockRing circle:first-child {
+  stroke: var(--border);
+}
+
+.clockRing circle:last-child {
+  stroke: currentColor;
+  stroke-dasharray: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clockRing circle:last-child {
+    transition: stroke-dashoffset 1s linear;
+  }
+}
+
+/* Low, a track with the price's place in the day, high. */
+.range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rangeTrack {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.rangeTrack::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--position) * 100%);
+  width: 2px;
+  height: 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  transform: translate(-50%, -50%);
 }
 
 .tools {
@@ -205,9 +315,42 @@
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
-/* The 24 hour statistics show only where the header keeps them on one row. */
-@container chart (max-width: 64rem) {
+/* Narrower columns keep one row and drop the statistics read least, widest first, so the bar
+   never wraps, scrolls or changes height. Groups lose their hairlines once the row is spread. */
+@container chart (max-width: 48rem) {
   .stats {
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+
+  /* A perpetual's row spreads across the column; a spot market's two stay together. */
+  .stats:has(> .stat:nth-child(3)) {
+    justify-content: space-between;
+  }
+
+  .stat[data-group]:not(:first-child) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .stat[data-hide="narrow"] {
+    display: none;
+  }
+}
+
+@container chart (max-width: 40rem) {
+  .stat[data-hide="medium"] {
+    display: none;
+  }
+}
+
+/* A phone: what matters most, so the tool panel stays in view below the chart. */
+@container chart (max-width: 32rem) {
+  .stats {
+    padding-block: var(--space-1);
+  }
+
+  .stat[data-hide="phone"] {
     display: none;
   }
 }
@@ -222,7 +365,7 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .header {
+  .headerMain {
     gap: var(--space-3);
   }
 
@@ -237,7 +380,7 @@
   }
 
   .chartPane {
-    height: min(60dvh, 32rem);
+    height: min(52dvh, 30rem);
     min-height: 18rem;
   }
 

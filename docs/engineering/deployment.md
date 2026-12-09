@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -89,6 +89,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
   plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
+- **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
+  (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
+  and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
+  [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
 - **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
   100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
   write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
@@ -109,14 +113,19 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   [stream reads](../plans/active/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
   about 62,000 rows an hour to about 3,700 after #190, in line with the 2% estimate, and daily writes
   stayed under 14%. Too few people used it to show what many tabs cost.
+- **Read again on 2026-12-09** ([figures](../plans/active/stream-reads.md#production-reading-2026-12-09)):
+  five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
+  writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
 - **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
   ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
   16 ms locally, so watch the API's CPU time and `exceededResources` outcomes (the status
-  Cloudflare reports; it does not name the resource). 58 `dexera-api` invocations were cut on
-  2026-11-29, none since (the last about 22 hours before #190, which is not shown to be the cause); most streams and pages use far more than 10 ms, so this holds only while Cloudflare tolerates it.
+  Cloudflare reports; Workers Logs name it, `exceededCpu`). 58 `dexera-api` invocations were cut on
+  2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the alert stream after a tab kept it
+  open back to back (110 to 270 ms a stream). Scheduled runs are not cut although most exceed 10 ms:
+  the catalog minute and the statistics job use about 40 ms at P50, news 14 ms.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
-  than 90 days. Picture objects whose delete failed are logged
+  than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
 

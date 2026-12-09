@@ -1,6 +1,6 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-07
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
@@ -18,50 +18,62 @@ output), with the digests that represent them at rest. `store` holds record ids 
 and `NotificationId` from 1, `Revision` from 0; named in the contract and refused below their
 minimum in bodies, queries and paths), `Login` (a username or an address) and records;
 `chat::AuthorName` is how a person appears as an author, in messages, typing lists and mentions;
-`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic; auth limits are `Duration`
+`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic (`HOUR`, `DAY`, `WEEK` and
+`hours`, `days`, `weeks` build them), `clock::Span` a stretch of time, and `clock::CivilDate` is
+the one calendar conversion every written or read date goes through: weekdays (`Weekday`), month
+and week steps, ISO `YYYY-MM-DD` both ways, and civil times in New York, London or UTC
+(`Zone`). Date arithmetic does not count milliseconds by hand. Auth limits are `Duration`
 constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
 function, so the Worker entry only supplies the lookup and the parsing is tested natively.
 Refusals are typed (`ConfigError`) and name the setting and what it accepts, never the value.
 
-| Route                                                                       | Meaning                                                                    |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `GET /healthz`                                                              | Liveness only                                                              |
-| `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                 |
-| `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited; checks a new `username`       |
-| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off); returns a session (201)   |
-| `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                          |
-| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                |
-| `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                     |
-| `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                    |
-| `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session             |
-| `GET /v1/market/candles`                                                    | Candle history, oldest first; `before_ms` pages back; session              |
-| `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session |
-| `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
-| `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
-| `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
-| `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                     |
-| `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
-| `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed           |
-| `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                |
-| `POST /v1/chat/rooms`                                                       | Creates a room (201); a password makes it private                          |
-| `DELETE /v1/chat/rooms/{room}`                                              | Deletes a room its creator owns (204), with members and messages           |
-| `POST /v1/chat/memberships`                                                 | Joins a room by name and password; one refusal for any mismatch            |
-| `GET /v1/chat/rooms/{room}/messages`                                        | A page of 50 messages, oldest first; `before` pages back                   |
-| `POST /v1/chat/rooms/{room}/messages`                                       | Posts a plain-text message (201), 30 a minute; `reply_to` answers one      |
-| `PATCH /v1/chat/rooms/{room}/messages/{message}`                            | Edits the person's own message                                             |
-| `DELETE /v1/chat/rooms/{room}/messages/{message}`                           | Deletes the person's own message (204)                                     |
-| `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                      |
-| `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                      |
-| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; a minute   |
-| `GET, POST /v1/alerts`                                                      | The person's alerts, newest first; or create one (201), armed              |
-| `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it; or delete it (204)           |
-| `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert; 409 once its expiration passed       |
-| `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write; every listed alert         |
-| `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                            |
-| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second; alerts, notifications after `after`     |
-| `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind; mark every one of the listed kinds (204)   |
-| `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                    |
-| `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                |
+| Route                                                                       | Meaning                                                                      |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /healthz`                                                              | Liveness only                                                                |
+| `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                   |
+| `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited. Checks a new `username`         |
+| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off). Returns a session (201)     |
+| `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                            |
+| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                  |
+| `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                       |
+| `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                      |
+| `GET /v1/market/instruments`                                                | The instrument catalog and its data source. Requires a session               |
+| `GET /v1/market/candles`                                                    | Candle history, oldest first. `before_ms` pages back. Session                |
+| `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day. Session   |
+| `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second. Session           |
+| `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters   |
+| `GET /v1/intelligence/articles`                                             | Stored stories, newest first. Category, market, source and time-span filters |
+| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance. 404 once expired       |
+| `GET /v1/intelligence/overview`                                             | Stories per tracked market and category, by hour, over a span of up to 25 h  |
+| `GET /v1/intelligence/positioning`                                          | Every futures market's positioning this week against its last three years    |
+| `GET /v1/intelligence/positioning/{market}`                                 | Three years of each trader group's net for one futures market                |
+| `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed     |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days                                |
+| `GET /v1/intelligence/outlook`                                              | Each tracked market's outlook from news, positioning, season and calendar    |
+| `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session  |
+| `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
+| `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
+| `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good. `nosniff`, sandboxed             |
+| `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                  |
+| `POST /v1/chat/rooms`                                                       | Creates a room (201). A password makes it private                            |
+| `DELETE /v1/chat/rooms/{room}`                                              | Deletes a room its creator owns (204), with members and messages             |
+| `POST /v1/chat/memberships`                                                 | Joins a room by name and password. One refusal for any mismatch              |
+| `GET /v1/chat/rooms/{room}/messages`                                        | A page of 50 messages, oldest first. `before` pages back                     |
+| `POST /v1/chat/rooms/{room}/messages`                                       | Posts a plain-text message (201), 30 a minute. `reply_to` answers one        |
+| `PATCH /v1/chat/rooms/{room}/messages/{message}`                            | Edits the person's own message                                               |
+| `DELETE /v1/chat/rooms/{room}/messages/{message}`                           | Deletes the person's own message (204)                                       |
+| `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                        |
+| `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                        |
+| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats. A minute     |
+| `GET, POST /v1/alerts`                                                      | The person's alerts, newest first. Or create one (201), armed                |
+| `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it. Or delete it (204)             |
+| `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert. 409 once its expiration passed         |
+| `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write. Every listed alert           |
+| `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                              |
+| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second. Alerts, notifications after `after`       |
+| `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind. Mark every one of the listed kinds (204)     |
+| `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                      |
+| `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                  |
 
 Errors share one shape: `{ "error": { "code", "message", "retry_after_seconds"? } }`; messages
 are safe to show to people. The responses the web application answers with itself (invalid
@@ -138,6 +150,7 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                           |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms         |
+| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503            |
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -183,6 +196,27 @@ Local dev runs no cron; trigger one ingester run with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
 
+`intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A feed is a
+`FeedSource` (its descriptor and licence, what it keeps, feed URL, hosts) and `ingest::run` reads
+it on the `*/5` cron:
+one conditional GET through `SourceTransport` (`worker_entry::feed`), a strict RSS reader, dedup by
+id, then the `Classifier`, `ImpactModel` and `Rewriter` stages on at most 10 new stories, saved
+with the source's state in one batch (`NewsStore`, D1 adapter in `worker_entry::d1::news`). It
+keeps the headline, link, time, byline and section, never the story's text. The daily cron deletes
+stories older than 90 days. Trigger a run locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`.
+`DEXERA_NEWS=mock pnpm dev` reads the simulated wire instead.
+
+Market context ([ADR 0020](../decisions/0020-market-context-sources.md)) takes minutes of the
+per-minute market cron (`intelligence::slots`): minute 3 reads the CFTC's financial positioning
+report, minute 33 its commodities report (`positioning::ingest`, at most one fetch and two
+statements, nothing when no report is due), and minutes 13, 23, 43 and 53 compute the next tracked
+market's statistics from two candle reads (`stats::ingest`). Every source keeps its state in
+`intel_sources`. The calendar (`intelligence::calendar`) and the outlook (`intelligence::outlook`)
+are computed on read. Trigger a slot locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33 or 13>"`.
+`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead.
+
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
 - `mock::market`: fourteen spot and perpetual instruments on a venue named `Simulated`. Log price is ten octaves of value noise
@@ -190,7 +224,8 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   per-second jitter, so any candle at any interval is computed on demand, history agrees with
   the stream, and history starts on 2024-01-01. The stream wakes after each whole second.
 - `mock::assistant`: reads candles and the ticker through `MarketData`, picks a topic from the
-  question (overview, levels, volatility, news, or a declined buy/sell request), cites the
+  question (overview, levels, volatility, news, or a declined buy/sell request, which emits one
+  `declined` event with reason `trade_signal` before its text), cites the
   market data and simulated headlines it used, and streams like a model with tools: its plan
   as reasoning, one tool call per piece of evidence with realistic pauses, a short analysis,
   then the cited text in paced deltas. Questions may attach account data by kind
@@ -205,6 +240,11 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   simulation. Live quotes of ten perpetuals come from `MarketData::last_prices` at most every five
   seconds (Hyperliquid's override reuses its cached catalog and mid prices). A failed read keeps the
   last good values and reports their time. No provider read per message, no D1 write.
+- `mock::news`: a simulated wire, a made-up story every 20 minutes picked from 24 that exercise
+  every category and impact channel, the latest 25 as RSS with an ETag, so a run within the same
+  20 minutes gets 304.
+- `mock::positioning`: made-up weekly positioning reports for every futures market Dexera follows,
+  answering the same dataset queries as the CFTC's API, so a run fills and then rests like the real one.
 - `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.
@@ -297,10 +337,16 @@ services; without it the routes answer 503 in alerts' words, and creating, resta
 editing also need market data. The stream opens without it, so notifications still arrive;
 armed alerts then only expire. Every store operation names the owner, so another
 account's alert answers 404 like an unknown id. An alert watches a ticker value (`price`, `change_24h` in percent, `volume_24h`
-in the base asset) against a level with a condition (`crossing`, `crossing_up`,
+in the base asset, and on perpetuals `funding_rate` in percent of one hour and `open_interest` in USD
+at the mark price) against a level with a condition (`crossing`, `crossing_up`,
 `crossing_down`, `above`, `below`) and fires `once` (then `triggered`) or `every_time` (at most
 once a minute: a move that would fire it again within the minute is held back, its side left
-as it was, so it fires once the minute is up if the value is still there), until an optional expiration at most 365 days ahead. Messages are trimmed, one
+as it was, so it fires once the minute is up if the value is still there), until an optional expiration at most 365 days ahead. `AlertMetric::rule` is the one table of which
+markets each metric is watched on and which levels it takes (an amount above zero up to a trillion,
+a change from -100% to 10,000%, a funding rate from -10% to 10%); requests are checked against it
+and the contract exports it as `x-dexera.alert_metrics`. A funding or open interest alert on a spot
+market is refused with 400 `unsupported_alert_metric` before any market read; on a perpetual whose
+venue briefly stops reporting them, the alert stays armed and waits for a value. Messages are trimmed, one
 line, at most 200 characters. An account keeps at most 100 alerts, counted in the insert.
 
 Each alert stores the side of its level the value was last seen on. Crossings are armed from
@@ -431,7 +477,8 @@ Worker goes live, so a migration must work with the previous Worker version stil
 request bodies and session tokens. Every component schema gets a TypeScript type and a
 validator; validators are compiled to standalone code at generation time because Workers forbid
 runtime code generation. `generated/contract.ts` also holds `API_ENUMS` (every enum's values),
-`API_LIMITS` and `API_ERRORS` from the document's `x-dexera` extension. CI regenerates in memory
+`API_LIMITS`, `API_ALERT_METRICS` (each alert metric's markets and level bounds) and `API_ERRORS`
+from the document's `x-dexera` extension. CI regenerates in memory
 and detects drift.
 
 Future monetary values need explicit decimal units and rounding; UTC time, calculation versions,

@@ -174,6 +174,14 @@ pub enum ToolStatus {
     Failed,
 }
 
+/// Why the assistant declined part of a question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeclineReason {
+    /// The question asked whether to buy or sell, or where to enter or exit.
+    TradeSignal,
+}
+
 /// One server-sent event of `POST /v1/assistant/replies`.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -194,6 +202,11 @@ pub enum AssistantEvent {
     },
     Citation {
         citation: Citation,
+    },
+    /// The assistant declined part of the question and answers the rest with evidence. Sent
+    /// before the reply text, at most once.
+    Declined {
+        reason: DeclineReason,
     },
     /// The next piece of reply text. Concatenate deltas in order.
     Delta {

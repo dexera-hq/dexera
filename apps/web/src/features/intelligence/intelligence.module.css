@@ -1,0 +1,1547 @@
+/* Sized by its own width, since the dashboard's sidebar collapses beside it. */
+.frame {
+  container-type: inline-size;
+  --radius-control: 10px;
+  --radius-surface: 12px;
+  --radius-small: 6px;
+}
+
+.marketDialog.marketDialog {
+  width: min(calc(100vw - var(--space-8)), 34rem);
+}
+
+/* Meaningful colors (ADR 0004), set once for the page and for a market's dialog, which opens
+   outside it: which way a figure leans, the series after the fourth, and each kind of event's
+   series, the same wherever the event appears. */
+.frame,
+.marketDialog {
+  --lean-up: var(--success);
+  --lean-down: var(--danger);
+  --lean-even: var(--text-muted);
+  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
+}
+
+:is(.frame, .marketDialog) [data-kind="rate_decision"] {
+  --kind: var(--series-1);
+}
+
+:is(.frame, .marketDialog) [data-kind="inflation"] {
+  --kind: var(--series-2);
+}
+
+:is(.frame, .marketDialog) [data-kind="jobs"] {
+  --kind: var(--series-3);
+}
+
+:is(.frame, .marketDialog) [data-kind="positioning_release"] {
+  --kind: var(--series-4);
+}
+
+:is(.frame, .marketDialog) [data-kind="options_expiry"],
+:is(.frame, .marketDialog) [data-kind="futures_expiry"] {
+  --kind: var(--series-neutral);
+}
+
+.page {
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: var(--space-10) var(--space-8) var(--space-16);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+
+.heading {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+}
+
+.lede,
+.panelLede {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* The day: a step either way, its name opening a calendar, and a way back to today. */
+.dayPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: var(--space-2);
+}
+
+.dayControl {
+  display: inline-flex;
+  align-items: stretch;
+  height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.dayStep {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dayStep:first-child {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
+.dayStep:last-child {
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.dayStep:disabled {
+  color: var(--text-muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.dayButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 11rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-inline: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.dayIcon {
+  color: var(--text-secondary);
+}
+
+.dayLabel {
+  flex: 1;
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.dayButton[data-state="open"] .filterCaret {
+  rotate: 180deg;
+}
+
+@media (hover: hover) {
+  .dayStep:not(:disabled):hover,
+  .dayButton:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.dayToday {
+  height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .dayToday:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+/* Wide enough for Arc's calendar at its full 328px, so its month arrows stay beside the month. */
+.calendar {
+  display: grid;
+  gap: var(--space-2);
+  width: min(calc(328px + 2 * var(--space-3)), calc(100vw - var(--space-6)));
+  padding: var(--space-3);
+}
+
+.dayJumps {
+  display: flex;
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.dayJump {
+  flex: 1;
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dayJump[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .dayJump:not([aria-pressed="true"]):hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.tabs {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* The tab list keeps its own width and scrolls sideways when the page is narrower. The padding
+   leaves room for the keyboard focus ring inside the scroller. */
+.viewNav {
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.viewNav::-webkit-scrollbar {
+  display: none;
+}
+
+.viewNav > [data-slot="gooey-nav"] {
+  max-width: none;
+}
+
+.viewNav[data-left] {
+  mask-image: linear-gradient(to right, transparent, black 32px);
+}
+
+.viewNav[data-right] {
+  mask-image: linear-gradient(to left, transparent, black 32px);
+}
+
+.viewNav[data-left][data-right] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 32px,
+    black calc(100% - 32px),
+    transparent
+  );
+}
+
+/* While a tab's height eases from the last one's, its rows keep their size at the top. */
+.panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Feed: one card holding the day's heading, its filters and its stories; the chosen story
+   beside it. */
+.feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.feed[data-split] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+}
+
+.feedColumn {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.feedList {
+  min-width: 0;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.feedHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.feedHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.feedState {
+  padding: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* A view with nothing in it says so in the middle of the room below its tools, both ways, as the
+   Portfolio page does. The feed's card and the other tabs' surface end at the same height. */
+.feedEmpty,
+.panelEmpty {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  min-height: max(16rem, calc(100dvh - 24rem));
+}
+
+.panelEmpty {
+  min-height: max(20rem, calc(100dvh - 22rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+/* Rows: with their topics and markets, or a headline a line. */
+.rowToggle {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.rowToggleButton {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rowToggleButton[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--foreground);
+}
+
+/* Topic and market: a button naming the choice, a list of the day's values, a cross to clear. */
+.feedTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.filter[data-active] {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  background: color-mix(in oklab, var(--accent) 10%, var(--surface));
+  color: var(--foreground);
+}
+
+.filterButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filterButton:has(.filterIcons) {
+  padding-inline-start: var(--space-1);
+}
+
+/* The chosen markets' logos, overlapping. */
+.filterIcons {
+  display: inline-flex;
+}
+
+.filterIcons > * + * {
+  margin-inline-start: -6px;
+}
+
+.filterIcons > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.filterMore {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter[data-active] .filterButton {
+  padding-inline-end: var(--space-1);
+}
+
+.filterCaret {
+  color: var(--text-muted);
+  transition: rotate var(--duration-fast) ease;
+}
+
+.filterButton[data-state="open"] .filterCaret {
+  rotate: 180deg;
+}
+
+.filterClear {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 100%;
+  padding: 0 var(--space-1) 0 0;
+  border: 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .filter:not([data-active]):hover {
+    border-color: var(--border-strong);
+    color: var(--foreground);
+  }
+
+  .filterClear:hover {
+    color: var(--foreground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filterCaret {
+    transition: none;
+  }
+}
+
+.filterMenu {
+  width: min(20rem, calc(100vw - var(--space-6)));
+  padding: var(--space-1);
+}
+
+/* The search a long list opens on, above a rule. */
+.filterSearch {
+  margin-block-end: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.filterNone {
+  padding: var(--space-3) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.filterOptions {
+  display: grid;
+  max-height: min(24rem, 60dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.filterOption {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) 4.5rem 2ch;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.filterOption:focus-visible,
+.filterOption:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.filterOption[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+/* A box that ticks: any number may be chosen. */
+.filterCheck {
+  display: grid;
+  grid-column: 1;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.filterOption[aria-pressed="true"] .filterCheck {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* "All": a tick where the boxes are, and a rule under it. */
+.filterTick {
+  grid-column: 1;
+  color: var(--foreground);
+  visibility: hidden;
+}
+
+.filterOption[data-every][aria-pressed="true"] .filterTick {
+  visibility: visible;
+}
+
+.filterOptions > li:first-child {
+  margin-block-end: var(--space-1);
+  padding-block-end: var(--space-1);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.filterOptionLabel {
+  display: inline-flex;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterShare {
+  grid-column: 3;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-subtle);
+}
+
+.filterShare > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-muted);
+}
+
+.filterOption[aria-pressed="true"] .filterShare > span {
+  background: var(--accent);
+}
+
+.filterCount {
+  grid-column: 4;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row[data-rows="scan"] {
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--surface-muted);
+  }
+}
+
+.row[aria-current="true"] {
+  background: var(--accent-subtle);
+}
+
+.row[aria-current="true"]::before {
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  content: "";
+}
+
+.rowTime {
+  padding-top: 1px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rowBody {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.rowHeadline {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.row[data-rows="scan"] .rowHeadline {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.row[data-rows="scan"] .rowMeta {
+  display: none;
+}
+
+.rowLeans {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--space-1);
+  max-width: 15rem;
+}
+
+.row[data-rows="scan"] .rowLeans {
+  flex-wrap: nowrap;
+}
+
+.lean {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px var(--space-2) 1px var(--space-1);
+  border-radius: var(--radius-small);
+  background: color-mix(in oklab, var(--lean) 12%, transparent);
+  color: color-mix(in oklab, var(--lean) 80%, var(--foreground));
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  --lean: var(--lean-even);
+}
+
+.lean[data-direction="up"],
+.direction[data-direction="up"] {
+  --lean: var(--lean-up);
+}
+
+.lean[data-direction="down"],
+.direction[data-direction="down"] {
+  --lean: var(--lean-down);
+}
+
+/* Words and counts that lean take its color, a touch toward the text so they stay readable. */
+.filterCount[data-direction="up"],
+.cardLean [data-direction="up"] {
+  color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
+}
+
+.filterCount[data-direction="down"],
+.cardLean [data-direction="down"] {
+  color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
+}
+
+.leanMore {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.more {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+
+.quiet {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+/* The chosen story, beside the list. */
+.detailPane {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - var(--space-8));
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  overscroll-behavior: contain;
+}
+
+.sheet {
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+
+.sheet .detailHead,
+.sheet .detailSection {
+  padding-inline: 0;
+}
+
+.detail {
+  display: grid;
+}
+
+.detailHead,
+.detailSection {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.detailSection {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.detailTitle a {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .detailTitle a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 4px;
+  }
+}
+
+.detailTitleIcon {
+  display: inline;
+  margin-inline-start: var(--space-1);
+  color: var(--text-muted);
+  vertical-align: -2px;
+}
+
+.detailTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.detailLabel {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.terminalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.summary {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.impacts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.impact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "market direction link"
+    "facts facts facts"
+    "confidence confidence confidence";
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.impactMarket {
+  display: inline-flex;
+  grid-area: market;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.impactSymbol {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.direction {
+  display: inline-flex;
+  grid-area: direction;
+  align-items: center;
+  gap: var(--space-1);
+  color: color-mix(in oklab, var(--lean) 85%, var(--foreground));
+  font-size: var(--text-sm);
+  --lean: var(--lean-even);
+}
+
+.terminalLink {
+  grid-area: link;
+  font-size: var(--text-xs);
+}
+
+.impactFacts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: facts;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.confidence {
+  display: grid;
+  grid-area: confidence;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.confidenceTrack {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.confidenceFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.confidenceValue {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Markets and Topics: the day by the hour. */
+.pulse {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.hours {
+  display: grid;
+  /* A column per bucket the day has, 23 to 25 when the clocks change. */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: end;
+  gap: 2px;
+  height: 2.5rem;
+}
+
+.hour {
+  height: calc(3px + var(--height, 0) * (100% - 3px));
+  border-radius: 2px;
+  background: var(--border);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+  --tone: var(--lean-even);
+}
+
+.hour[data-tone="up"] {
+  --tone: var(--lean-up);
+}
+
+.hour[data-tone="down"] {
+  --tone: var(--lean-down);
+}
+
+.hour[data-tone]:not([data-tone="empty"]) {
+  background: color-mix(in oklab, var(--tone) 75%, transparent);
+}
+
+.hours[data-scrubbing] .hour:not([data-active]) {
+  opacity: 0.4;
+}
+
+.hours[data-scrubbing] .hour[data-active] {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.hour[data-future] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+/* Midnight, 6, noon and 18, each at the start of its quarter of the day. */
+.axis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.marketCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marketCard {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-standard) var(--ease-standard),
+    translate var(--duration-standard) var(--ease-standard),
+    scale var(--duration-fast) var(--ease-standard);
+}
+
+/* A market with no stories: the same card, quieter, and inert without an outlook. */
+div.marketCard[data-quiet] {
+  cursor: default;
+}
+
+.marketCard[data-quiet] > :not(.cardLean) {
+  opacity: 0.7;
+}
+
+/* Today's outlook in a word, at the card's foot. */
+.cardOutlook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+@media (hover: hover) {
+  button.marketCard:hover {
+    border-color: var(--border-strong);
+    background: color-mix(in oklab, var(--surface) 92%, var(--foreground));
+    box-shadow: var(--shadow-raised);
+    translate: 0 -2px;
+  }
+}
+
+button.marketCard:active {
+  scale: 0.99;
+  translate: 0 0;
+}
+
+.cardGo {
+  color: var(--text-muted);
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    translate var(--duration-standard) var(--ease-standard);
+}
+
+button.marketCard:hover .cardGo,
+button.marketCard:focus-visible .cardGo {
+  color: var(--foreground);
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketCard,
+  .cardGo,
+  .leanBar,
+  .hour {
+    transition: none;
+  }
+
+  button.marketCard:hover,
+  button.marketCard:active,
+  .cardGo {
+    translate: none;
+    scale: none;
+  }
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cardSymbol {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.cardCount {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.leanBar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  transition: height var(--duration-standard) var(--ease-standard);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+@media (hover: hover) {
+  button.marketCard:hover .leanBar {
+    height: 8px;
+  }
+}
+
+.leanBar > span {
+  min-width: 0;
+  border-radius: var(--radius-pill);
+}
+
+.leanBar > [data-direction="up"] {
+  background: var(--lean-up);
+}
+
+.leanBar > [data-direction="down"] {
+  background: var(--lean-down);
+}
+
+.leanBar > [data-direction="even"] {
+  background: var(--lean-even);
+}
+
+.cardLean {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* Topics: four numbers, then the day as a topic by hour grid on one scale. */
+.map {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.mapHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 1.5rem;
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mapHint {
+  color: var(--text-muted);
+}
+
+.mapReadout {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapReadoutTopic {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.mapLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mapLegend > .mapCell {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.mapLegend > .mapCell:first-of-type {
+  margin-inline-start: var(--space-1);
+}
+
+.mapLegend > .mapCell:last-of-type {
+  margin-inline-end: var(--space-1);
+}
+
+.mapRows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapRow,
+.mapFoot {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mapRow {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mapRow[data-quiet] {
+  cursor: default;
+}
+
+.mapRow[data-quiet] > * {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  button.mapRow:hover {
+    background: var(--surface-muted);
+  }
+}
+
+.mapName {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.mapCount {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapCells,
+.mapTotals {
+  position: relative;
+  display: grid;
+  /* A column per bucket the day has, 23 to 25 when the clocks change. */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.mapCell {
+  height: 1.5rem;
+  border-radius: 3px;
+  background: var(--surface-muted);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+/* One hue, light to dark: how many stories the hour held. */
+.mapCell[data-level="1"] {
+  background: color-mix(in oklab, var(--series-1) 28%, var(--surface-muted));
+}
+
+.mapCell[data-level="2"] {
+  background: color-mix(in oklab, var(--series-1) 52%, var(--surface-muted));
+}
+
+.mapCell[data-level="3"] {
+  background: color-mix(in oklab, var(--series-1) 76%, var(--surface-muted));
+}
+
+.mapCell[data-level="4"] {
+  background: var(--series-1);
+}
+
+.mapCell[data-future] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.map[data-scrubbing] .mapRow:not([data-lit]) .mapCell:not([data-column]) {
+  opacity: 0.45;
+}
+
+.mapCell[data-column] {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.mapCell[data-active] {
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+
+.mapShare {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.mapShare > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.mapFoot {
+  grid-template-areas: "label totals ." ". axis now";
+  row-gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 0;
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mapFootLabel {
+  grid-area: label;
+  align-self: end;
+}
+
+.mapTotals {
+  grid-area: totals;
+  align-items: end;
+  height: 2rem;
+}
+
+.mapTotals > span {
+  height: calc(2px + var(--height, 0) * (100% - 2px));
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.mapTotals > [data-future] {
+  background: var(--border-subtle);
+}
+
+.mapTotals > [data-column] {
+  background: var(--foreground);
+}
+
+.mapFoot > .axis {
+  grid-area: axis;
+}
+
+.mapNow {
+  grid-area: now;
+  color: var(--series-1);
+}
+
+/* Where the day is now, across the grid and the totals. */
+.map[data-now] .mapCells::after,
+.map[data-now] .mapTotals::after {
+  position: absolute;
+  inset-block: -1px;
+  inset-inline-start: calc(var(--now) * 100%);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--series-1);
+  content: "";
+  pointer-events: none;
+}
+
+.panelBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapRow,
+  .mapCell {
+    transition: none;
+  }
+}
+
+@container (max-width: 959px) {
+  .feed[data-split] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 640px) {
+  /* The day control and the tab's tools stack above, leaving less room. */
+  .feedEmpty {
+    min-height: max(14rem, calc(100dvh - 30rem));
+  }
+
+  .panelEmpty {
+    min-height: max(16rem, calc(100dvh - 24rem));
+  }
+
+  .page {
+    gap: var(--space-5);
+    padding: var(--space-6) var(--space-4) var(--space-12);
+  }
+
+  .dayPicker {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .dayControl {
+    flex: 1;
+  }
+
+  .dayButton {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dayToday {
+    order: 1;
+  }
+
+  .feedHead {
+    padding-inline: var(--space-3);
+  }
+
+  .row {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    padding-inline: var(--space-3);
+  }
+
+  .rowLeans {
+    grid-column: 2;
+    justify-content: start;
+    max-width: none;
+  }
+
+  .row[data-rows="scan"] .rowLeans {
+    display: none;
+  }
+
+  .mapRow,
+  .mapFoot {
+    grid-template-columns: minmax(0, 1fr) 4rem;
+    row-gap: var(--space-2);
+  }
+
+  .mapCells {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .mapCell {
+    height: 1.125rem;
+  }
+
+  .mapFoot {
+    grid-template-areas: "label label" "totals totals" "axis axis";
+  }
+
+  .mapNow {
+    display: none;
+  }
+
+  .mapCells,
+  .mapTotals {
+    gap: 1px;
+  }
+
+  .hours {
+    gap: 1px;
+  }
+}
+
+/* A line under a tab's tools when part of what it shows could not be read. */
+.panelNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A story settles in beside the list as it is picked. */
+.detailPane > .detail {
+  animation: settle var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detailPane > .detail {
+    animation: none;
+  }
+}

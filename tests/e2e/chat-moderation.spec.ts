@@ -122,6 +122,21 @@ test(
     await ban.click();
     await expect(ban).toBeVisible();
     await expect(guestPanel.getByRole("button", { name: "Choose another room" })).toHaveCount(0);
+    // A hold long enough counts even when the page is too busy to draw the end of it: here the
+    // owner's page stalls from just after the press until after the release.
+    await ban.evaluate(
+      (button, stall) =>
+        button.addEventListener(
+          "pointerdown",
+          () =>
+            setTimeout(() => {
+              const end = performance.now() + stall;
+              while (performance.now() < end) {}
+            }, 50),
+          { once: true },
+        ),
+      HOLD_MS + 200,
+    );
     await ban.click({ delay: HOLD_MS });
     await expect(guestPanel.getByRole("button", { name: "Choose another room" })).toBeVisible({
       timeout: 15_000,

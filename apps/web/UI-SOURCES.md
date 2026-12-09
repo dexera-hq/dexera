@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-07
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -11,7 +11,7 @@ registry item and its dependencies before installing it, and record it here.
 
 Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `dropdown-menu`,
 `inline-edit`, `dialog`, `input`, `button`, `tooltip`, `alert`, `badge`, `empty-state`,
-`scroll-area` and `toast-stack`, with Dexera's market search, `components/rows` (shared with
+`scroll-area` and Rare UI's `toast`, with Dexera's market search, `components/rows` (shared with
 Alerts), `components/swap` and `components/loading`. Nothing was installed. The one Arc edit is
 `dropdown-menu`: items are 44px tall with a coarse pointer, in every menu; with a mouse they are
 unchanged. `select` and `sortable-data-table` are as they were before watchlists. Free Hugeicons
@@ -55,7 +55,6 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `popover`               | `5bfaa4af94c78364` | `popover/`                         |
 | `mention-input`         | `b2a9bfc61e00144b` | `mention-input/`                   |
 | `inline-edit`           | `7040d60275c468ae` | `inline-edit/`                     |
-| `toast-stack`           | `77a9ed73a6fc7a4f` | `toast-stack/`                     |
 | `notification-center`   | `f0e63cd57d4a5db9` | `notification-center/`             |
 | `select`                | `7c70286e13eb3932` | `select/`                          |
 | `switch`                | `bc3b514941718cf6` | `switch/`                          |
@@ -81,7 +80,7 @@ was removed the same way. The CLI stopped to ask about overwriting `tooltip`, wh
 Dexera's changes, so the floating button group's two files were written from its registry item
 and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
-`user-menu`. For alerts, `toast-stack`, `notification-center` and `select` (again, for the alert
+`user-menu`. For alerts, `toast-stack` (removed on 2026-12-08 for Rare UI's `toast`, ADR 0021), `notification-center` and `select` (again, for the alert
 form) were added on 2026-10-10 with `@radix-ui/react-select` 2.3.8 pinned and the
 `lucide-react` the CLI added removed. The CLI stopped to ask about overwriting `avatar`, so
 `notification-center`'s files and then `switch`'s (with `@radix-ui/react-switch` 1.2.6 pinned)
@@ -119,7 +118,7 @@ rebuilt. Its states (asking, cancelled, locked, not installed, signing as its ow
 RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
-`switch`, `toast-stack` and `tooltip`. The pen on the
+`switch`, `tooltip` and Rare UI's `toast`. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
 blocks were not used or rebuilt.
@@ -194,7 +193,7 @@ empty state and button. Adaptations to the new items:
 Each change is marked with a `Dexera:` comment in the source, except two kinds recorded here
 instead: the removed custom property casts below, which `src/types/css-custom-properties.d.ts`
 stands for, and corners moved onto the radius tokens, recorded in the "Corners stop at 10px"
-entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-input`,
+entry or in the component's own (`switch`, `select`, `mention-input`,
 `notification-center`).
 
 - Every component: styles that set CSS custom properties (`"--i"`, `"--index"`, `"--picker-color"`)
@@ -470,9 +469,6 @@ Motion was additionally checked on the local implementation through frame sample
   still closing (a popover's exit) claims the key first; before, an Escape that did not reach
   the menu left the phone's sheet open over the page. The email is marked `data-sensitive`
   (blurred while streaming) and has no `title`, whose tooltip would show it unblurred.
-- `toast-stack`: the action and close buttons' pill corners became `--radius-control` and
-  `--radius-small`. A toast's `icon` replaces its type's icon (an alert's shows its market's
-  logo), and such a toast centers its copy and close on it.
 - `select`: the menu's corner reads `--radius-control` instead of 2px more. `options` is read only, so a
   caller passes a constant list (such as a chart option's choices) without copying it.
 - `switch`: the track's corners read `--radius-control`.
@@ -545,7 +541,11 @@ Motion was additionally checked on the local implementation through frame sample
   of a toggle's `aria-pressed`, which also keeps its tooltip away while the panel is open, with
   the pressed tint meanwhile. A tip's shortcut hint reads `--text-muted`: upstream mixed it for Arc's
   inverted bubble, which on the app's dark tooltip left it about 2.4:1.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
+- `tabs`: the panel's height morph animates a plain number and writes the height itself. Upstream
+  animated the panel node, which left `height` among its `motion.div`'s values, so any later
+  render of a panel whose content changed height (the Intelligence Markets cards, after a filter)
+  wrote the stale height back and clipped the panel.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
   `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
   dependency.
@@ -589,23 +589,29 @@ and record its source, hash and changes here.
 
 ### Rare UI
 
-[Rare UI](https://rareui.com) items that Arc has no equivalent for, ported on 2026-10-09 from
-`github.com/swamimalode07/rare-ui` at `b4de46efe4eb` into `src/components/rare/`. Licence: MIT
+[Rare UI](https://rareui.com) items ported into `src/components/rare/`: first, on 2026-10-09
+from `github.com/swamimalode07/rare-ui` at `b4de46efe4eb`, ones that Arc has no equivalent for;
+since 2026-12-08, from `93fd24e62ac8` (the same source as the `rareui.com/r/<id>.json` registry
+items, which a bot check keeps from scripts), the places where
+[ADR 0021](../../docs/decisions/0021-rare-ui.md) prefers Rare UI over Arc. Licence: MIT
 with the Commons Clause and an attribution condition (`src/components/rare/LICENSE`). Using them
 in the product is allowed; selling or redistributing the components themselves is not, each file
 keeps the copyright header, and a visible link to rareui.com must stay where people can find it
 (the README credits it).
 
-| Item               | SHA-256 (first 16) | Used for                              |
-| ------------------ | ------------------ | ------------------------------------- |
-| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded) |
-| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range  |
-| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter   |
-| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message       |
+| Item                 | SHA-256 (first 16) | Used for                                                |
+| -------------------- | ------------------ | ------------------------------------------------------- |
+| `bounce-sidebar`     | `400b6a99bd14ace0` | Dashboard sidebar sections, expanded and collapsed      |
+| `animated-counter`   | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
+| `gooey-nav`          | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
+| `delete-button`      | `04fb156b78724760` | Deleting a chat room or message                         |
+| `toast`              | `722a38460cf914b0` | Every toast, through `components/toast`                 |
+| `ai-status`          | `58d1a6ac343bc0d5` | Era's status line above each reply                      |
+| `web-search`         | `76c3f8f633b6f764` | Era's evidence panel and `[n]` citation chips           |
+| `streaming-response` | `be351000be186e60` | Era's answer text, copy and retry                       |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
-`hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
-and gives rows 44px touch targets. `gooey-nav` has tab semantics (`role="tablist"`, roving focus,
+`gooey-nav` has tab semantics (`role="tablist"`, roving focus,
 arrow keys, `gooeyTabId` and `gooeyPanelId` for panels) and no links; `semantics="radios"`
 makes it a single-choice radio group that controls no panel, for the market search's type
 filter; the `md` and `lg` sizes keep `sm`'s 10px radius. `delete-button` (from the
@@ -618,7 +624,52 @@ leaves a clicked button unfocused), and while open, Escape with focus inside clo
 confirmation: it is caught on the window in the capture phase, ahead of a Radix dialog's or
 popover's document listener. The root takes its own ref, so `ref` is not a prop, and the check
 mark's path is one constant. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
-bloub replaced it.
+bloub replaced it. `hook-sidebar` (`8082e8ebdbd2a34f`) drew the sidebar's sections from
+2026-10-09 until `bounce-sidebar` replaced it on 2026-12-08 (ADR 0021).
+
+`toast` (2026-12-08) replaced Arc's `toast-stack`. It runs on Sonner 2.0.8 and figma-squircle
+1.1.0, pinned, its only new dependencies; `scripts/check-architecture.mjs` lets only
+`components/rare/toast` import `sonner`, and only `components/toast` import it, so features call
+`showToast`, `dismissToast` or `useOutcome`. Changes: the card's corner is `--radius-panel`
+(10px) and the tile's `--radius-small` (6px), upstream's 21px and 11px being past Dexera's 10px
+limit, with an 8px inset and a 32px tile. The status tiles read `--success`, `--danger` and
+`--warning` with `--background` ink, information is `--foreground` (the neutral theme has no
+blue) and loading `--surface-muted`. A toast's `icon` (an alert's market logo) takes the tile's
+place on `--surface-muted`. The card's shadow is `--shadow-floating` on an unclipped layer behind
+the squircle, instead of hard-coded drop-shadows, and its hairline is `--border`. Titles are
+weight 500, not 600, as Arc keeps to regular and medium. The action is 44px tall on touch
+screens. Focus rings come from Arc's shared `:focus-visible` rule. `showToast` keeps
+`toast-stack`'s lifetimes: six seconds, warnings and errors 1.6 times longer, loading until
+updated. Sonner pauses timers on hover and while the tab is hidden, fans the stack out on hover
+or focus, dismisses on a swipe, focuses the stack on Alt+T and drops its transitions under
+reduced motion. Upstream's `toast.promise` is not ported, as nothing waits on one.
+
+`bounce-sidebar` (2026-12-08) is the dashboard's sections, in the sidebar, the collapsed rail and
+the phone drawer. Changes: items are Next links with an icon, the current one set by the caller's
+`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; `onNavigate` runs after a click
+(the drawer closes), `iconOnly` keeps only the icons and leaves the labels to assistive
+technology for the collapsed rail, and `wrapLink` lets the shell put a tooltip on each. Upstream's
+headings and its buttons without links are not ported, as nothing uses them. The dot is
+`--foreground` instead of orange and sits beside the list in its own box, not inside the `ul`. It
+snaps without a hop to the current row when the rows' layout changes (a font loading, the rail
+collapsing, the sidebar resizing), and under reduced motion it moves without the arc. Rows are
+36px, 44px on touch screens and in the rail, and labels are weight 500 in `--text-secondary`,
+`--foreground` when current or hovered.
+
+`ai-status`, `web-search` and `streaming-response` (2026-12-08) are Era's working states, replacing
+AI Elements' `chain-of-thought` and `message`. `ai-status` measures its width with a
+`ResizeObserver` instead of `react-use-measure`, is typed by its state names so a misnamed state
+fails to compile, takes custom `states` (the terminal adds stopped, declined and refused, with
+Hugeicons), and its shimmer and error glyph read `--text-muted`, `--foreground` and `--danger`.
+`web-search` takes Dexera's sources (`title`, `site`, an optional `url` that becomes a link only
+for http(s) addresses, a snippet and an icon); the grid is two columns, four from 520px of
+container width; the citation chip's preview is portaled to the body and kept inside the window,
+opens on hover, keyboard focus or a first tap (a second tap follows a link) and closes on Escape or
+scroll. `WebSearchAnswer` is not ported. `streaming-response` keeps the word reveal (WAAPI blur and
+opacity, skipped under reduced motion) and the light markdown, draws `[n]` markers through a `cite`
+prop, and keeps only a markdown link's text, as replies are untrusted. Headings are medium-weight
+paragraphs, the feedback thumbs are dropped (no backend), and copy and retry use Hugeicons with the
+caller's labels. Hover handlers are stable so the preview's placement effect runs once per opening.
 
 ### bloub (assistant avatar)
 
@@ -662,8 +713,7 @@ live prices and token ids, and compare the drawing with the venue's own. Leave o
 
 [AI Elements](https://elements.ai-sdk.dev) (Apache-2.0, Vercel) components adapted into
 `src/components/ai-elements/`; see its README for the list and changes. The reasoning trigger
-uses Hugeicons' `Brain03Icon`, `ChainOfThoughtHeader` takes an `icon` (the terminal passes
-`FolderLibraryIcon`) and sizes to its label.
+uses Hugeicons' `Brain03Icon`.
 
 ## Agent support
 
@@ -805,11 +855,95 @@ the value shows large nearby:
 | `hold-to-confirm` | `0a92cc7e0e937c1b` | `hold-to-confirm/`                |
 | `timeline`        | `7c8ecf8f2c668101` | `timeline/`                       |
 
+`hold-to-confirm` times a hold from the press's and release's event timestamps (2026-12-09): the
+fill only shows it, and a timer finishes it while held. Before, only the end of the fill completed a
+hold, so on a busy page the release could be handled before the fill drew its last frame and a full
+hold was dropped.
+
 `dialog` takes `leading`, a control before the title, for `components/steps`: the dialog that asks one
 thing at a time, its rows, portraits and lists. `text-morph` shows the dial's value.
 
 Built from them in `components/moderation`: the standing dial (a scale from taking part to banned,
 colored by how serious the stop is), the commit panel (what a change means, then a press, or a hold
 for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
-`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
-delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.
+`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, and Rare UI's
+delete button and `toast`. The form dialog moved from `features/terminal` to `components/form-dialog`.
+
+## Intelligence (2026-12-07)
+
+Nothing was installed. The page reuses Arc's `tabs`, `calendar`, `popover`, `tooltip`, `button`,
+`alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`, `market-logo` and
+`icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, `ArrowLeft01Icon`,
+`ArrowRight01Icon`, `ArrowDown01Icon`, `Calendar03Icon`, `Cancel01Icon`, `Tick02Icon`,
+`TextAlignJustifyLeftIcon`, `Menu01Icon`, arrows,
+`HelpCircleIcon` and `ChartCandlestickIcon`. Dexera's own pieces, on Arc's tokens in CSS modules:
+the day control (`day-picker.tsx`: previous and next day arrows with Arc `tooltip`s around a
+button naming the day, which opens Arc's `calendar` in a `popover` with three jump pills above it,
+and a Back to today button off today), the topic and market menus and the
+two-icon row toggle (`filters.tsx`): each menu is a pill naming the choice with a cross to clear
+it, opening an Arc `popover` that lists the day's values busiest first with a checkbox (any number
+may be picked, and "All" clears), a share bar, a count and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
+options only) cannot show. Arc's segmented control takes text labels only, hence the toggle. The others are the feed rows,
+the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`, where a
+market card lifts on hover with `--shadow-raised`, shows an arrow, and reads out the hour under the
+pointer, none of it moving under reduced motion). The cards render through `virtual-grid.tsx`, which
+draws only the rows near the viewport (73 cards, about 20 drawn). A Markets menu of its own
+narrows them and an Arc `switch` hides quiet markets. Topics (`topics.tsx`) is four stat tiles and
+a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), the hour totals under
+it and a line at now. Nine topics are too many for categorical hues, so color carries magnitude
+only and the names label the rows.
+Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
+
+The tab list is Rare UI's `gooey-nav` (2026-12-08), with Arc's `Tabs` and `TabsContent` still
+drawing the panels. Two small changes make them meet: Arc's `tabs` exposes `useTabsSelect()`, which
+selects a tab as a trigger would (so panels slide the right way and morph from the last height),
+and each `gooey-nav` tab carries `data-value`, from which Arc's `tabs` reads the tab order. The
+panels take `gooeyPanelId` and `gooeyTabId` as `id` and `aria-labelledby`. The list is `md`, `sm`
+below 900px, inside a sideways scroller with edge fades that keeps the chosen tab in view.
+
+## Intelligence market context (2026-12-08)
+
+Nothing was installed. Positioning, Seasonality and Calendar and the outlook on Markets reuse Arc's
+`tabs`, `dialog` (a market card's detail), `button`, `tooltip`, `badge` (crowding, volatility,
+stale data, event notes), `empty-state` (`context-empty.tsx`, with the free Hugeicon
+`ChartLineData02Icon`) and `line-chart` (net contracts by trader group, colored `--series-1`
+onward, the speculators first and the smaller groups hidden until picked in its legend), with
+`components/loading`, `fetched-view` and `market-logo`. The day control of the Feed serves every
+tab, and Seasonality picks its market with the Feed's market menu in single select, so no
+`select` or `segmented-control` is used. Dexera's own pieces, on Arc's tokens in
+`context.module.css` (`context-charts.tsx`): one track for a figure from 0 to 100 in three looks
+(a percentile rail with the three year range and a dot at this week, crowded ends tinted; a thin
+gauge filled up to its dot, from the middle when centered, in the color its signal pulls; the
+year's range from the low's color to the high's with a line at the price), a small net line around zero, signed bars (by month,
+weekday and UTC hour, each a focusable item that reads out under the bars) and the year chart, an
+SVG of the typical year's path as a tinted area with this year's line over it, a dashed line at
+the chosen week and a readout under the pointer. Arc's `line-chart` was tried for the year and
+dropped: it draws a missing value as zero, so this year's line fell to zero after this week. The
+calendar (`calendar.module.css`) is Dexera's own: countdown tiles for the next major events, a
+month board of buttons with roving focus, chips per event and dots on a phone, and a day rail
+where the mark's fill and halo carry importance. Each kind of event keeps one `--series-N` color
+on the tiles' dot, chips, dots, rail and the market detail's ticket, with no legend, and the
+expiries share `--series-neutral`, which also colors the positioning chart's fifth group on. Both
+are set once in `intelligence.module.css`. Arc's `calendar` stays in the day picker only, since its
+cells cannot carry events. Market cards are minimal (lean bar, hours, the outlook's direction) and
+open the detail in Arc's `dialog` (`market-detail.tsx`, `market-detail.module.css`): a verdict
+tinted by its lean with confidence as three pips, signal rows with a small picture each (the day's
+hours, or the shared track as a gauge marked at its middle) that lead to their tabs, and the next
+event as a ticket with a date stub. The dialog portals outside the page, so the page's lean, kind
+and neutral colors are declared for both in one rule. The figures heading Positioning, Seasonality
+and Topics are one `Stat` (`stat.tsx`, `stat.module.css`), as tiles on Seasonality and Topics. Up
+and down, long and short use `--success` and `--danger` as gains and losses do (ADR 0004).
+Neutral readings stay on the text tokens.
+
+## Market statistics (2026-12-07)
+
+The terminal header's statistics (`features/terminal/market-header.tsx`) are Dexera's own CSS on
+Arc tokens, composed with Arc's `tooltip` (`openOnPress`, so a tap explains a label on phones) and
+Skullet's `LoadingValue`. Arc's `countdown` was considered for the time to the next funding
+payment and left out: it is a launch timer with rolling digits, too large for a statistic beside
+its rate, and digits rolling every second would pull the eye. The clock is a 12px ring drawn in
+SVG that empties over the hour, with a linear one second step only without reduced motion. The 24
+hour range is a 3.5rem track with a mark at the price's place, in the foreground color: position,
+not a gain or loss. Narrow columns keep the statistics on one row and hide the least read ones by
+priority (`data-hide` on each, at 48rem, 40rem and 32rem container widths) instead of a grid,
+which split related statistics across rows.

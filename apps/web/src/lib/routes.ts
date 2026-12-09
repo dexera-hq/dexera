@@ -8,6 +8,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   terminal: "/dashboard/terminal",
   portfolio: "/dashboard/portfolio",
+  intelligence: "/dashboard/intelligence",
   moderation: "/dashboard/moderation",
   settings: "/dashboard/settings",
 } as const satisfies Record<string, Route>;

@@ -4,6 +4,7 @@ export const PREFERENCE_COOKIES = {
   controls: "dexera_controls",
   sidebar: "dexera_sidebar",
   tools: "dexera_tools",
+  intelligence: "dexera_intelligence",
 } as const;
 export type PreferenceCookie = keyof typeof PREFERENCE_COOKIES;
 

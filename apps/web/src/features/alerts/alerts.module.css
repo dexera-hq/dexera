@@ -380,7 +380,7 @@
   align-items: start;
 }
 
-/* Holds Use current price under the level, at its edge; keeps its line while empty. */
+/* Holds Use current under the level, at its edge; keeps its line while empty. */
 .levelActions {
   display: flex;
   justify-content: flex-end;

@@ -76,6 +76,7 @@ enum ErrorCode {
     InvalidAvatar,
     UnknownAvatar,
     InvalidAlertLevel,
+    UnsupportedAlertMetric,
     InvalidAlertExpiry,
     InvalidAlertMessage,
     AlertLimitReached,
@@ -89,6 +90,8 @@ enum ErrorCode {
     WalletLimitReached,
     UnknownWallet,
     VenueUnavailable,
+    UnknownArticle,
+    UnknownMarket,
     Unavailable,
 }
 
@@ -156,6 +159,7 @@ pub enum ApiError {
     PicturesUnavailable,
     ChatUnavailable,
     InvalidAlertLevel,
+    UnsupportedAlertMetric,
     InvalidAlertExpiry,
     InvalidAlertMessage,
     AlertLimitReached,
@@ -172,6 +176,10 @@ pub enum ApiError {
     UnknownWallet,
     WalletsUnavailable,
     VenueUnavailable,
+    UnknownArticle,
+    NewsUnavailable,
+    UnknownMarket,
+    ContextUnavailable,
 }
 
 impl ApiError {
@@ -430,7 +438,12 @@ impl ApiError {
             Self::InvalidAlertLevel => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAlertLevel,
-                "Enter a level above zero, or a 24h change from -100% to 10,000%.",
+                "Enter a level above zero, a 24h change from -100% to 10,000%, or a funding rate from -10% to 10%.",
+            ),
+            Self::UnsupportedAlertMetric => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::UnsupportedAlertMetric,
+                "Funding rate and open interest alerts are available on perpetual markets only.",
             ),
             Self::InvalidAlertExpiry => (
                 StatusCode::BAD_REQUEST,
@@ -512,6 +525,26 @@ impl ApiError {
                 ErrorCode::VenueUnavailable,
                 "Hyperliquid can't be read right now. What was read before stays.",
             ),
+            Self::UnknownArticle => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownArticle,
+                "That story isn't here any more.",
+            ),
+            Self::NewsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "News is unavailable right now. Try again later.",
+            ),
+            Self::UnknownMarket => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownMarket,
+                "There is nothing for that market yet.",
+            ),
+            Self::ContextUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "This part of Intelligence is unavailable right now. Try again later.",
+            ),
         }
     }
 
@@ -553,6 +586,10 @@ impl ApiError {
             ("notifications_unavailable", Self::NotificationsUnavailable),
             ("wallets_unavailable", Self::WalletsUnavailable),
             ("unknown_wallet", Self::UnknownWallet),
+            ("unknown_article", Self::UnknownArticle),
+            ("news_unavailable", Self::NewsUnavailable),
+            ("unknown_market", Self::UnknownMarket),
+            ("context_unavailable", Self::ContextUnavailable),
         ]
         .into_iter()
         .map(|(name, error)| {

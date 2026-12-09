@@ -3,6 +3,7 @@
 pub mod person;
 
 use std::{
+    collections::VecDeque,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -23,6 +24,13 @@ use dexera_api::{
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
+    intelligence::{
+        IntelligenceServices,
+        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        positioning::store::MemoryPositioningStore,
+        stats::store::MemoryStatsStore,
+        store::MemoryNewsStore,
+    },
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
@@ -141,11 +149,13 @@ impl PictureSource for PixelPictures {
     }
 }
 
-/// One perpetual whose price follows a script: each step holds from its offset after `START`
-/// until the next. Alert tests drive crossings with it.
+/// One perpetual whose price, funding rate and open interest follow a script: each step holds
+/// from its offset after `START` until the next. Alert tests drive crossings with it.
 pub struct ScriptedMarket {
     clock: Arc<FixedClock>,
     steps: Mutex<Vec<(Duration, f64)>>,
+    funding_steps: Mutex<Vec<(Duration, f64)>>,
+    oi_steps: Mutex<Vec<(Duration, f64)>>,
     unavailable: AtomicBool,
     logo: Mutex<Option<LogoImage>>,
 }
@@ -154,11 +164,15 @@ impl ScriptedMarket {
     pub const INSTRUMENT: &str = "BTC-PERP";
     /// Priced like `INSTRUMENT`, with a one letter symbol.
     pub const ONE_LETTER: &str = "S-PERP";
+    /// A spot instrument with no perpetual metrics.
+    pub const SPOT: &str = "BTC-USDC";
 
     pub fn new(clock: Arc<FixedClock>, price: f64) -> Self {
         Self {
             clock,
             steps: Mutex::new(vec![(Duration::ZERO, price)]),
+            funding_steps: Mutex::new(vec![(Duration::ZERO, 0.0001)]),
+            oi_steps: Mutex::new(vec![(Duration::ZERO, 1_000_000_000.0)]),
             unavailable: AtomicBool::new(false),
             logo: Mutex::new(None),
         }
@@ -180,14 +194,32 @@ impl ScriptedMarket {
         steps.sort_by_key(|(at, _)| *at);
     }
 
-    fn price(&self) -> f64 {
+    /// From `at` after `START`, the hourly funding rate (ratio, e.g. `0.0001` for `0.01%`) is `rate`.
+    pub fn set_funding(&self, at: Duration, rate: f64) {
+        let mut steps = self.funding_steps.lock().unwrap();
+        steps.push((at, rate));
+        steps.sort_by_key(|(at, _)| *at);
+    }
+
+    /// From `at` after `START`, the USD open interest is `open_interest`.
+    pub fn set_open_interest(&self, at: Duration, open_interest: f64) {
+        let mut steps = self.oi_steps.lock().unwrap();
+        steps.push((at, open_interest));
+        steps.sort_by_key(|(at, _)| *at);
+    }
+
+    fn current(&self, steps: &Mutex<Vec<(Duration, f64)>>) -> f64 {
         let elapsed = START.until(self.clock.now());
-        let steps = self.steps.lock().unwrap();
+        let steps = steps.lock().unwrap();
         steps
             .iter()
             .take_while(|(at, _)| *at <= elapsed)
             .last()
-            .map_or(steps[0].1, |(_, price)| *price)
+            .map_or(steps[0].1, |(_, value)| *value)
+    }
+
+    fn price(&self) -> f64 {
+        self.current(&self.steps)
     }
 }
 
@@ -198,15 +230,26 @@ impl MarketData for ScriptedMarket {
     }
 
     async fn instruments(&self) -> Result<Vec<Instrument>, ProviderError> {
-        Ok(vec![Instrument {
-            id: InstrumentId::parse(Self::INSTRUMENT).unwrap(),
-            base: "BTC".into(),
-            name: "Bitcoin".into(),
-            quote: "USDC".into(),
-            kind: InstrumentKind::Perpetual,
-            price_decimals: 1,
-            venue: "Simulated".into(),
-        }])
+        Ok(vec![
+            Instrument {
+                id: InstrumentId::parse(Self::INSTRUMENT).unwrap(),
+                base: "BTC".into(),
+                name: "Bitcoin".into(),
+                quote: "USDC".into(),
+                kind: InstrumentKind::Perpetual,
+                price_decimals: 1,
+                venue: "Simulated".into(),
+            },
+            Instrument {
+                id: InstrumentId::parse(Self::SPOT).unwrap(),
+                base: "BTC".into(),
+                name: "Bitcoin".into(),
+                quote: "USDC".into(),
+                kind: InstrumentKind::Spot,
+                price_decimals: 1,
+                venue: "Simulated".into(),
+            },
+        ])
     }
 
     async fn candles(
@@ -223,17 +266,29 @@ impl MarketData for ScriptedMarket {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(ProviderError);
         }
-        if ![Self::INSTRUMENT, Self::ONE_LETTER].contains(&id.as_str()) {
+        if ![Self::INSTRUMENT, Self::ONE_LETTER, Self::SPOT].contains(&id.as_str()) {
             return Ok(None);
         }
+        let now = self.clock.now();
         let last = self.price();
+        let perpetual = (id.as_str() != Self::SPOT).then(|| dexera_api::market::PerpetualTicker {
+            mark: last,
+            oracle: last,
+            funding_rate: self.current(&self.funding_steps),
+            next_funding_ms: Timestamp::from_unix_ms(
+                Interval::OneHour.open_of(now.unix_ms()) + Interval::OneHour.millis(),
+            ),
+            open_interest: self.current(&self.oi_steps),
+            max_leverage: Some(40),
+        });
         Ok(Some(Ticker {
-            time_ms: self.clock.now(),
+            time_ms: now,
             last,
             open_24h: 100.0,
             high_24h: last.max(100.0),
             low_24h: last.min(100.0),
             volume_24h: 1_000.0,
+            perpetual,
         }))
     }
 
@@ -264,6 +319,9 @@ pub struct TestApp {
     pub venue: Arc<MockVenue>,
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
+    pub news: Arc<MemoryNewsStore>,
+    pub positioning: Arc<MemoryPositioningStore>,
+    pub stats: Arc<MemoryStatsStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -312,6 +370,9 @@ impl TestApp {
         let watchlists = Arc::new(MemoryWatchlistStore::default());
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
+        let news = Arc::new(MemoryNewsStore::default());
+        let positioning = Arc::new(MemoryPositioningStore::default());
+        let stats = Arc::new(MemoryStatsStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -363,7 +424,13 @@ impl TestApp {
             store: watchlists.clone(),
             timer: timer.clone(),
         })
-        .with_wallets(services.clone());
+        .with_wallets(services.clone())
+        .with_intelligence(
+            IntelligenceServices::new(clock.clone())
+                .with_news(news.clone())
+                .with_positioning(positioning.clone())
+                .with_stats(stats.clone()),
+        );
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
@@ -383,6 +450,9 @@ impl TestApp {
             venue,
             wallets,
             watchlists,
+            news,
+            positioning,
+            stats,
             mailer,
             clock,
         }
@@ -510,6 +580,12 @@ impl TestApp {
     }
 
     /// One signed-in session per app, for routes that only need any account.
+    /// A GET as the signed-in person.
+    pub async fn get_json(&self, path: &str) -> (u16, Value) {
+        let token = self.session_token().await;
+        self.authorized_json("GET", path, &token, None).await
+    }
+
     pub async fn session_token(&self) -> String {
         if let Some(token) = self.session.lock().unwrap().clone() {
             return token;
@@ -584,4 +660,33 @@ impl LiveStream {
 pub async fn body_json(response: Response<Body>) -> Value {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&body).unwrap()
+}
+
+/// Answers each fetch with the next scripted reply, then as unreachable, and remembers the
+/// validators it was sent.
+#[derive(Default)]
+pub struct ScriptedFeed {
+    replies: Mutex<VecDeque<Fetched>>,
+    pub sent: Mutex<Vec<Validators>>,
+}
+
+impl ScriptedFeed {
+    pub fn with(replies: impl IntoIterator<Item = Fetched>) -> Self {
+        Self {
+            replies: Mutex::new(replies.into_iter().collect()),
+            sent: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl SourceTransport for ScriptedFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
+        self.sent.lock().unwrap().push(request.validators.clone());
+        self.replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Fetched::Unreachable)
+    }
 }
