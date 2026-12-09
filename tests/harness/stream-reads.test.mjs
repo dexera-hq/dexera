@@ -207,14 +207,26 @@ test("a day of the alert job at 100 accounts of 100 alerts reads under 3% of the
   // Each due alert is read in its index, in its table and again where they are sorted, beside
   // the entry that ends each index range.
   const near = ({ read, results }) => read <= 3 * results.length + 10;
-  const due = (bounds) =>
-    rows(db, "due_alerts", "active", JSON.stringify(bounds), 1_000_000, READS.alerts.job_due);
+  // Alerts with no side are read only on markets with a value: BTC has one, ETH none.
+  const valued = [["BTC-PERP", "price"]];
+  const due = (bounds, markets = valued) =>
+    rows(
+      db,
+      "due_alerts",
+      "active",
+      JSON.stringify(bounds),
+      1_000_000,
+      READS.alerts.job_due,
+      JSON.stringify(markets),
+    );
   // A quiet minute: no market reached a level. It reads only the other owners' alerts, which have
   // no side yet, whatever the job's accounts hold.
   const quiet = await due([]);
   assert.equal(quiet.results.length, ALERTS);
   assert.ok(quiet.results.every(({ side }) => side === null));
   assert.ok(near(quiet), `${quiet.read} rows`);
+  // With no value on their market, they are not returned, so they never fill a run.
+  assert.equal((await due([], [])).results.length, 0);
   // BTC reached 10.5: the five levels from 2 to 10 it crossed on BTC, and no other.
   const reached = await due([["BTC-PERP", "price", 0.5, 10.5]]);
   const crossed = reached.results.filter(({ owner_id }) => owner_id === "job-1");
@@ -223,6 +235,9 @@ test("a day of the alert job at 100 accounts of 100 alerts reads under 3% of the
     [2, 4, 6, 8],
   );
   assert.ok(near(reached), `${reached.read} rows`);
+  // Alerts with no side come after those that may fire.
+  const sides = reached.results.map(({ side }) => side === null);
+  assert.ok(sides.indexOf(true) > sides.lastIndexOf(false), "unsided last");
   const share = ((groups.read + quiet.read) * (DAY / 60)) / READS.rows_read_per_day;
   assert.ok(share < 0.03, `${groups.read} rows a run: ${share * 100}%`);
   // A trigger's write at its most: an alert with no side yet and an expiry leaves all three of

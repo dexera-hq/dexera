@@ -223,13 +223,13 @@ async function runCron(cron: string, time?: number) {
  * runs no schedule of its own), then has `page` check at once, as a tab does when it is focused.
  */
 export async function evaluateAlerts(page: Page) {
-  await runMinuteCron();
+  await runAlertCron();
   await checkNow(page);
 }
 
-/** Runs the per-minute cron now: alerts, then the minute's own job. */
-export async function runMinuteCron() {
-  await runCron("*+*+*+*+*");
+/** Runs the alert job's own per-minute cron now. */
+export async function runAlertCron() {
+  await runCron("*/1+*+*+*+*");
 }
 
 /** Has `page` check for new alerts and notifications at once, as focusing the tab does. */

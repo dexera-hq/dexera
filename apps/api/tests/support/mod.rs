@@ -254,14 +254,15 @@ impl MarketData for ScriptedMarket {
         ])
     }
 
-    /// The latest closed 1 minute candle before `before`, from the script: its high and low are
-    /// the prices the script held during that minute. No other interval.
+    /// Up to `limit` closed 1 minute candles before `before`, oldest first, from the script and
+    /// none before it starts: their highs and lows are the prices the script held during each
+    /// minute. No other interval.
     async fn candles(
         &self,
         id: &InstrumentId,
         interval: Interval,
         before: Option<Timestamp>,
-        _limit: u32,
+        limit: u32,
     ) -> Result<Option<Vec<Candle>>, ProviderError> {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(ProviderError);
@@ -275,34 +276,42 @@ impl MarketData for ScriptedMarket {
             .unwrap_or(self.clock.now())
             .unix_ms()
             .min(self.clock.now().unix_ms());
-        let open = Interval::OneMinute.open_of(end - 1);
-        let (from, to) = (
-            START.until(Timestamp::from_unix_ms(open)),
-            START.until(Timestamp::from_unix_ms(open + Interval::OneMinute.millis())),
-        );
+        let step = Interval::OneMinute.millis();
+        let newest = Interval::OneMinute.open_of(end - 1);
         let steps = self.steps.lock().unwrap();
-        let first = steps
-            .iter()
-            .take_while(|(at, _)| *at <= from)
-            .last()
-            .map_or(steps[0].1, |(_, price)| *price);
-        let mut prices = vec![first];
-        prices.extend(
-            steps
+        let candle = |open: i64| {
+            let (from, to) = (
+                START.until(Timestamp::from_unix_ms(open)),
+                START.until(Timestamp::from_unix_ms(open + step)),
+            );
+            let first = steps
                 .iter()
-                .filter(|(at, _)| *at > from && *at < to)
-                .map(|(_, price)| *price),
-        );
-        let high = prices.iter().copied().fold(f64::MIN, f64::max);
-        let low = prices.iter().copied().fold(f64::MAX, f64::min);
-        Ok(Some(vec![Candle {
-            time_ms: Timestamp::from_unix_ms(open),
-            open: first,
-            high,
-            low,
-            close: *prices.last().unwrap(),
-            volume: 1.0,
-        }]))
+                .take_while(|(at, _)| *at <= from)
+                .last()
+                .map_or(steps[0].1, |(_, price)| *price);
+            let mut prices = vec![first];
+            prices.extend(
+                steps
+                    .iter()
+                    .filter(|(at, _)| *at > from && *at < to)
+                    .map(|(_, price)| *price),
+            );
+            Candle {
+                time_ms: Timestamp::from_unix_ms(open),
+                open: first,
+                high: prices.iter().copied().fold(f64::MIN, f64::max),
+                low: prices.iter().copied().fold(f64::MAX, f64::min),
+                close: *prices.last().unwrap(),
+                volume: 1.0,
+            }
+        };
+        let candles = (0..i64::from(limit))
+            .rev()
+            .map(|back| newest - back * step)
+            .filter(|open| *open >= START.unix_ms())
+            .map(candle)
+            .collect();
+        Ok(Some(candles))
     }
 
     async fn funding_history(

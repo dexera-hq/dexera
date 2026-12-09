@@ -37,7 +37,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
-| Alerts past their ledger      | Backend owner | `dexera-alerts` at its day's budget stops every alert until 00:00 UTC    |
+| Alerts past their ledger      | Backend owner | `dexera-alerts` at its budget stops alerts to 00:00 UTC; logged, no UI   |
 | Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)  |
 | Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once     |
 | Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers  |

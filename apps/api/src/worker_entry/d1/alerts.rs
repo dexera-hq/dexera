@@ -243,9 +243,18 @@ impl AlertStore for D1Store {
     async fn due(
         &self,
         bounds: &[LevelBounds],
+        valued: &[(InstrumentId, AlertMetric)],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>> {
+        let valued = serde_json::Value::Array(
+            valued
+                .iter()
+                .map(|(instrument, metric)| {
+                    serde_json::json!([instrument.as_str(), metric.as_str()])
+                })
+                .collect(),
+        );
         let bounds = serde_json::Value::Array(
             bounds
                 .iter()
@@ -268,6 +277,7 @@ impl AlertStore for D1Store {
                     text(&bounds.to_string()),
                     time(now),
                     number(limit),
+                    text(&valued.to_string()),
                 ],
             )
             .await?;

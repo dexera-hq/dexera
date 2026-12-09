@@ -40,8 +40,8 @@ import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib
 import { recordOf } from "@/lib/records";
 import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, type RequestFailed, webJson } from "@/lib/web-client";
-import { alertSnapshot, newestAlert } from "./alert-state";
+import { failureMessage, isRefused, webJson } from "@/lib/web-client";
+import { alertSnapshot, lapsedAlerts, newestAlert } from "./alert-state";
 import {
   clearNotifications,
   createAlert,
@@ -287,12 +287,13 @@ function AlertsRuntime({
       passed: () => {
         setConnection("live");
         setProblem(null);
+        // An expiry changes nothing stored until the job writes it, so the check returns nothing.
+        setAlerts((current) => current && lapsedAlerts(current, Date.now()));
       },
       failed: (error) => {
         setConnection("reconnecting");
         tell(error);
       },
-      final: (error): error is RequestFailed => isRefused(error) && !loaded,
     }).then((end) => {
       if (end.kind === "refused") tell(end.error);
     });

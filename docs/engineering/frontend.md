@@ -143,7 +143,9 @@ catalog, then keeps them current by checking `/api/alerts/changes` (`lib/checks.
 15 seconds while the tab is visible, every minute while hidden, and at once on focus or when the tab
 shows again. A check that finds the version unchanged reads only the session and the version; a moved one brings the alerts
 and every new notification. The API's per-minute job evaluates the alerts with or without a tab
-(ADR 0023); a failed check backs off with jitter. Each new notification is a
+(ADR 0023); an alert past its expiration shows as expired from its own time after each check,
+before the job writes it. A failed check backs off with jitter, except a refusal (a 4xx but 429),
+which stops checking and says so. Each new notification is a
 toast (Rare UI's `toast`, through `showToast`; an alert's shows its market's logo and, under its title, only the person's message,
 when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
 Audio at the alert volume), as `delivery` in `lib/controls.ts` decides: a kind turned off
@@ -877,7 +879,7 @@ Surfaces and controls are black and white: `<html data-theme="dark" data-accent=
 `--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. Meaningful color appears on
 the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cyan, with
 `--assistant-eye`), so the AI's presence stands out; the chart's `--market-up` green and
-`--market-down` red candles and its muted lines for indicators and drawings (`--chart-line-1` to `-5`); Arc's status tokens (`--success` for the alert stream's live dot); the hue of each kind of attached account data
+`--market-down` red candles and its muted lines for indicators and drawings (`--chart-line-1` to `-5`); Arc's status tokens (`--success` for the alerts' live dot); the hue of each kind of attached account data
 (`--attachment-trade`, `--attachment-positions`, `--attachment-orders`,
 `--attachment-portfolio`), on its chip's icon and border only; and asset logos, which keep their brand colors. Corners stop at 10px
 (`--radius-control`, the tool tabs' radius): use `--radius-control` or `--radius-small`, and keep

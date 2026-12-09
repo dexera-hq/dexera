@@ -89,14 +89,16 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (ADR 0011). Production
   keeps `lean` until the [market history](../plans/active/market-history.md) migration and backfill.
-- **Alert job:** every minute, first in the market cron's invocation, the job evaluates every
-  armed alert of every account ([ADR 0023](../decisions/0023-alerts-every-minute.md)): one indexed
-  read of the armed alerts by market, the shared ticker read, at most 20 closed 1m candles for the
-  minute's high and low, then only the alerts a level was reached for, at most 250 writes
+- **Alert job:** every minute, on a cron of its own (`*/1 * * * *`) so its invocation is apart from
+  the ingester's, the job evaluates every armed alert of every account
+  ([ADR 0023](../decisions/0023-alerts-every-minute.md)): one indexed read of the armed alerts by
+  market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
+  highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
   (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
-  be read, `alert_job_failed`, `alert_job_write_failed`, and `alert_job_due_full` when more than
-  1,000 alerts were due). Tabs only check for changes. `PAUSE_ALERTS` stops it; armed alerts then
-  wait, and fire on the first run after it resumes if their level is still crossed.
+  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
+  an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
+  the first run after it resumes if their level is still crossed.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
   (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
   and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
@@ -121,10 +123,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
   A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
-- **Scheduled jobs:** each run is one job (market sync, news, positioning, statistics, funding,
-  meetings, wallet history, cleanup), and the every-minute run is the alert job first, then market
-  sync. Each job runs only while its switches are off and its ledgers are within the day's budget
-  (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`, `write_budget_warning` (75% of the
+- **Scheduled jobs:** each run is one job in its own invocation (alerts, market sync, news,
+  positioning, statistics, funding, meetings, wallet history, cleanup). Each job runs only while its switches are off and its ledgers
+  are within the day's budget (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`,
+  `scheduled_job_over_budget` (each run a used-up ledger skips), `write_budget_warning` (75% of the
   day's or the cycle's budget), `write_budget_reached` (the day's; the job waits for 00:00 UTC) and
   `write_budget_unreadable` (the count failed; the job does not run). See
   [cost incidents](#cost-incidents).
@@ -179,7 +181,7 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-The alert job shares the every-minute invocation, so it adds no request. Measured locally at 100
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
 accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
 30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
 ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
@@ -189,8 +191,8 @@ watchlist adds at most 1,728 requests a day. Read the figures again each cycle, 
 public launch.
 
 **Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
-twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms), which a
-firing alert minute shares with market sync (about 120 ms in production terms at 250 writes); 1,000 ms
+twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); a firing
+alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
 for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
 only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
 picture saves at their day's budget and fail closed. The Workers spend limit is the account's
@@ -227,7 +229,9 @@ deploy token's permissions).
 
   The switches are `PAUSE_ALERTS`, `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`,
   `PAUSE_STATISTICS` and `PAUSE_CLEANUP`. Pausing alerts stops every alert from firing until it
-  resumes. Use secrets, not `vars` in `wrangler.jsonc`: a deploy keeps secrets but resets
+  resumes, and nobody is told: the panel still lists them as running. Expiries still show, since
+  tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
+  until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in `wrangler.jsonc`: a deploy keeps secrets but resets
   vars. Any value but empty, `0`, `false` or `off` pauses.
 
 - Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger

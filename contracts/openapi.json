@@ -9639,7 +9639,7 @@
             "$ref": "#/components/schemas/DelistingNotification"
           }
         ],
-        "description": "A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.",
+        "description": "A notification, as the notification center lists it and an alert check returns it. `kind`\ntells which.",
         "discriminator": {
           "propertyName": "kind",
           "mapping": {
@@ -9678,7 +9678,7 @@
       "NotificationId": {
         "type": "integer",
         "format": "int64",
-        "description": "Increases with every notification of any kind; the alert stream resumes after one.",
+        "description": "Increases with every notification of any kind; a tab's alert check resumes after one.",
         "minimum": 1
       },
       "NotificationKind": {

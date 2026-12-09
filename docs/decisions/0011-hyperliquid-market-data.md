@@ -53,7 +53,8 @@ environment, including local development by default.
   values only: the catalog with its contexts for a minute (2 × 20 weight), mid prices for a
   second (2 weight), and each market's day range for five minutes. The alert job (ADR 0023)
   reads every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
-  and mid price read, and the closed minute's candle of at most 20 of them (400 weight). Workers
+  and mid price read, and the last five closed minutes' candles of at most 20 of them, one request
+  each (400 weight). Workers
   refuse to share a pending request between requests, so pending reads are not shared.
 - **Validation.** Replies are untrusted. Numbers must be finite. Prices and marks must be
   positive, and candles must be consistent (low ≤ open/close ≤ high, volume ≥ 0). A

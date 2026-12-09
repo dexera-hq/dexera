@@ -141,14 +141,17 @@ pub trait AlertStore: Send + Sync {
     /// The armed alerts of every owner by market, metric and side, at most `limit` groups: what
     /// the per-minute job reads tickers and ranges for. Only the job calls it.
     async fn armed_groups(&self, limit: u32) -> StoreResult<Vec<ArmedGroup>>;
-    /// The armed alerts of every owner whose state may change at `now`, at most `limit`, least
-    /// recently changed first: those with no side yet, those past their expiry, and those whose
-    /// level lies within their market and metric's `bounds` on the side they could cross to.
-    /// Every alert the job's rules would change is among them; the job evaluates each. Only the
-    /// job calls it.
+    /// The armed alerts of every owner whose state may change at `now`, at most `limit`: those
+    /// past their expiry, those whose level lies within their market and metric's `bounds` on the
+    /// side they could cross to, and those with no side yet on a market and metric in `valued`,
+    /// the ones with a value. Every alert the job's rules would change is among them; the job
+    /// evaluates each. The least recently changed come first, except that an alert with no side
+    /// and no expiry comes after every other: one whose value sits on its level stays unchanged,
+    /// so it never crowds out alerts that can fire. Only the job calls it.
     async fn due(
         &self,
         bounds: &[LevelBounds],
+        valued: &[(InstrumentId, AlertMetric)],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>>;
@@ -352,9 +355,12 @@ impl AlertStore for MemoryAlertStore {
     async fn due(
         &self,
         bounds: &[LevelBounds],
+        valued: &[(InstrumentId, AlertMetric)],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>> {
+        let expiring =
+            |alert: &AlertRecord| alert.definition.expires_at.is_some_and(|at| at <= now);
         let mut due: Vec<AlertRecord> = self
             .available()?
             .alerts
@@ -362,8 +368,11 @@ impl AlertStore for MemoryAlertStore {
             .filter(|alert| {
                 let definition = &alert.definition;
                 alert.status == AlertStatus::Active
-                    && (alert.side.is_none()
-                        || definition.expires_at.is_some_and(|at| at <= now)
+                    && ((alert.side.is_none()
+                        && valued.iter().any(|(instrument, metric)| {
+                            *instrument == definition.instrument && *metric == definition.metric
+                        }))
+                        || expiring(alert)
                         || bounds.iter().any(|bounds| {
                             bounds.instrument == definition.instrument
                                 && bounds.metric == definition.metric
@@ -374,7 +383,7 @@ impl AlertStore for MemoryAlertStore {
             })
             .cloned()
             .collect();
-        due.sort_by_key(|alert| alert.updated_at);
+        due.sort_by_key(|alert| (alert.side.is_none() && !expiring(alert), alert.updated_at));
         due.truncate(limit as usize);
         Ok(due)
     }

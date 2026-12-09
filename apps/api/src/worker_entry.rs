@@ -83,11 +83,11 @@ async fn fetch(
     Ok(app(&env).call(request).await?)
 }
 
-/// Every scheduled run is one job (`budget::Job::scheduled`): the market ingester each minute,
+/// Every scheduled run is one job (`budget::Job::scheduled`), in its own invocation so one job's
+/// CPU time or panic never stops another: the alerts each minute, the market ingester each minute
 /// except the minutes the context sources take (`intelligence::slots`), news every five minutes
-/// and the daily cleanup, each in its own invocation. Every minute of the market cron runs the
-/// alerts first (`budget::Job::every_minute`). A job runs only while its switches are off and its
-/// ledgers are within their daily write budget, and adds what it wrote to the count.
+/// and the daily cleanup. A job runs only while its switches are off and its ledgers are within
+/// their daily write budget, and adds what it wrote to the count.
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
@@ -96,16 +96,12 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     let budget = write_budget(&env);
     let budget = budget.as_deref();
     let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
-    let jobs = Job::every_minute(&cron)
-        .into_iter()
-        .chain([Job::scheduled(&cron, scheduled.minute())]);
-    for job in jobs {
-        if !budget::may_run(job, setting, budget, SystemClock.now()).await {
-            continue;
-        }
-        let written = run_job(job, scheduled, &env).await;
-        budget::record(job.name(), budget, SystemClock.now(), &written).await;
+    let job = Job::scheduled(&cron, scheduled.minute());
+    if !budget::may_run(job, setting, budget, SystemClock.now()).await {
+        return;
     }
+    let written = run_job(job, scheduled, &env).await;
+    budget::record(job.name(), budget, SystemClock.now(), &written).await;
 }
 
 /// Runs `job` and returns the rows it wrote to each database, as its report gives them.

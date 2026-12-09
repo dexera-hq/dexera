@@ -5,7 +5,7 @@ import {
   expect,
   hydrated,
   PHONE,
-  runMinuteCron,
+  runAlertCron,
   signUp,
   test,
 } from "./fixtures";
@@ -553,7 +553,7 @@ test("two tabs hear of one trigger once each, on their own checks", async ({
     },
   });
   expect(created.status()).toBe(201);
-  await Promise.all([runMinuteCron(), runMinuteCron()]);
+  await Promise.all([runAlertCron(), runAlertCron()]);
   // Each tab hears of it from its own check within its interval, and only once.
   for (const tab of tabs) {
     await expect(tab.getByText("Across tabs")).toBeVisible({ timeout: 25_000 });

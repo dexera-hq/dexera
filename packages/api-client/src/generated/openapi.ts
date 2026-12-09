@@ -2166,7 +2166,7 @@ export interface components {
             next?: components["schemas"]["NewsCursor"] | null;
         };
         /**
-         * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
+         * @description A notification, as the notification center lists it and an alert check returns it. `kind`
          *     tells which.
          */
         Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"] | components["schemas"]["DelistingNotification"];
@@ -2181,7 +2181,7 @@ export interface components {
         };
         /**
          * Format: int64
-         * @description Increases with every notification of any kind; the alert stream resumes after one.
+         * @description Increases with every notification of any kind; a tab's alert check resumes after one.
          */
         NotificationId: number;
         /**

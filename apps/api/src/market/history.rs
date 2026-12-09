@@ -48,7 +48,7 @@ pub enum HistoryMode {
     Lean,
     /// Every interval, about 360,000 rows a day and never more than 1.44 million, plus as many
     /// deleted by `expire` once the short intervals' 90 days fill. Its worst case is more than the
-    /// market database's daily write budget (`jobs::Database::daily_budget`).
+    /// market database's daily write budget (`budget::Ledger::daily_budget`).
     Full,
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Alert } from "@dexera/api-client";
-import { alertSnapshot, newestAlert } from "../src/features/alerts/alert-state";
+import { alertSnapshot, lapsedAlerts, newestAlert } from "../src/features/alerts/alert-state";
 
 const restarted: Alert = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -51,4 +51,17 @@ test("snapshots keep server membership and ordering without rolling back newer l
   assert.deepEqual(alertSnapshot([triggered, another], [restarted]), [triggered]);
   assert.deepEqual(alertSnapshot([triggered], []), []);
   assert.deepEqual(alertSnapshot(null, [restarted]), [restarted]);
+});
+
+test("a running alert past its expiration reads as expired before the job writes it", () => {
+  const expiresAt = restarted.updated_at + 60_000;
+  const expiring: Alert = { ...restarted, expires_at: expiresAt };
+  const alerts = [expiring, triggered];
+  assert.equal(lapsedAlerts(alerts, expiresAt - 1), alerts);
+  const lapsed = lapsedAlerts(alerts, expiresAt);
+  assert.deepEqual(
+    lapsed.map(({ status }) => status),
+    ["expired", "triggered"],
+  );
+  assert.equal(lapsed[1], triggered);
 });

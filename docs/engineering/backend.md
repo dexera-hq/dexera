@@ -205,7 +205,8 @@ rows. Reads combine
 stored candles with Hyperliquid's, and stored candles stand in when Hyperliquid fails. The
 daily cron applies the retention to every market (`history::expire`). Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
 Local dev runs no cron; trigger one ingester run with
-`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`, and one alert job
+run with `?cron=*/1+*+*+*+*`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
 
 `intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A feed is a
@@ -393,19 +394,21 @@ whatever it matched, D1's change count (which includes the `ON DELETE SET NULL` 
 read. Both are static paths, which the router matches before `/v1/alerts/{alert}`.
 
 The alert job (`alerts::job`, [ADR 0023](../decisions/0023-alerts-every-minute.md)) evaluates
-every armed alert of every account once a minute, first in the market cron's invocation. It reads
-the armed alerts grouped by market, metric and side from a covering index
-(`AlertStore::armed_groups`), the tickers of those markets in one read, and the closed previous
-minute's 1m candle of at most `MAX_RANGE_READS` markets, those whose nearest price level is
-closest to the price. It then reads only the alerts whose state may change (`AlertStore::due`): a
-level the minute reached on the side the alert could cross to, no side yet, or an expiry. A quiet
-minute reads no alert row. `evaluate_minute` walks each price alert through the minute's far
-extreme, when it was armed (`armed_at`) before the minute opened, then the current price, so a
-spike that crosses and comes back within the minute fires at its extreme. Other markets' price
-alerts and the metrics with no high or low use the current value. A run writes at most `MAX_WRITES`
-alerts, the least recently changed first; the rest wait a minute. With no ticker at all while
-alerts are armed the run writes nothing (`alert_job_blind`); a ticker that cannot be read, or an
-instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
+every armed alert of every account once a minute, in an invocation of its own
+(`budget::ALERTS_CRON`, `*/1 * * * *`). It reads the armed alerts grouped by market, metric and
+side from a covering index (`AlertStore::armed_groups`), the tickers of those markets in one read,
+and the last `RANGE_MINUTES` closed 1m candles of at most `MAX_RANGE_READS` markets, one request
+each, those whose nearest price level is closest to the price. It then reads only the alerts whose
+state may change (`AlertStore::due`): a level those minutes reached on the side the alert could
+cross to, an expiry, or no side yet on a market and metric with a value; alerts with no side and
+no expiry come last, so ones that cannot change never fill a run. A quiet stretch reads no alert
+row. `evaluate_minute` walks each price alert through the far extreme of the minutes that opened
+after it was last written (and after an every-time alert's cooldown), then the current price, so a
+spike that crosses and comes back fires at its extreme, and an alert a run could not write fires
+on the next from the minute it missed. Other markets' price alerts and the metrics with no high or
+low use the current value. A run writes at most `MAX_WRITES` alerts, the ones that fired first; the
+rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); a
+ticker that cannot be read, or an instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
 which writes only the evaluation state) requires the revision it was computed from, and the
 notification is inserted in the same batch only if the alert carries that write's claim, so two
 runs, or a run and an edit, record a trigger once. A row the job cannot read is skipped and logged

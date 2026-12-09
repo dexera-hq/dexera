@@ -96,11 +96,14 @@ pub const ARMED_GROUPS: &str = "SELECT instrument, metric, side, MIN(level) AS l
      MAX(level) AS highest, COUNT(*) AS count FROM alerts INDEXED BY alerts_armed \
      WHERE status = ?1 GROUP BY instrument, metric, side LIMIT ?2";
 
-/// Up to `?4` armed alerts (status `?1`) whose state may change at `?3`, least recently changed
-/// first: below their level and the level at most the high of their market and metric's bounds,
-/// above it and the level at least the low, with no side yet, or expired. `?2` holds the bounds as
-/// a JSON array of `[instrument, metric, low, high]`, only of the markets and metrics that may
-/// have crossed a level, so a quiet minute reads no alert row.
+/// Up to `?4` armed alerts (status `?1`) whose state may change at `?3`: below their level and
+/// the level at most the high of their market and metric's bounds, above it and the level at
+/// least the low, expired, or with no side yet on a market and metric that has a value. `?2` holds
+/// the bounds as a JSON array of `[instrument, metric, low, high]`, only of the markets and
+/// metrics that may have crossed a level, so a quiet minute reads no alert row; `?5` the markets
+/// and metrics with a value, as `[instrument, metric]`. The least recently changed come first,
+/// after every alert that has a side or expires: one with no side that stays unchanged (its
+/// value on the level) never crowds out the rest.
 pub const DUE_ALERTS: &str = concat!(
     "SELECT ",
     alert_columns!(),
@@ -114,10 +117,12 @@ pub const DUE_ALERTS: &str = concat!(
          AND a.side = 'above' AND a.level >= j.value ->> 2 \
        UNION \
        SELECT * FROM alerts INDEXED BY alerts_unsided WHERE status = ?1 AND side IS NULL \
+         AND EXISTS (SELECT 1 FROM json_each(?5) AS v \
+           WHERE v.value ->> 0 = alerts.instrument AND v.value ->> 1 = alerts.metric) \
        UNION \
        SELECT * FROM alerts INDEXED BY alerts_expiring \
        WHERE status = ?1 AND expires_at IS NOT NULL AND expires_at <= ?3\
-     ) ORDER BY updated_at LIMIT ?4"
+     ) ORDER BY side IS NULL AND (expires_at IS NULL OR expires_at > ?3), updated_at LIMIT ?4"
 );
 
 /// Up to `?3` of account `?1`'s notifications after `?2`, of the kinds in `?4`, a JSON array.

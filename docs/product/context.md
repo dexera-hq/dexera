@@ -73,7 +73,8 @@ firing once or every time, with or without an expiration and with a custom messa
 Triggered views with create, edit, copy, restart and delete, one at a time or all at once; toasts, a notification center beside
 the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
 received, Streaming and the alert volume). Alerts are evaluated on the server every minute, with or
-without a Dexera tab open, a price alert against the minute's high and low
+without a Dexera tab open, a price alert against the high and low of the minutes since it was
+last checked
 ([ADR 0023](../decisions/0023-alerts-every-minute.md)); an open tab hears of a trigger within about
 15 seconds of that minute's run. See [the plan](../plans/completed/alerts.md).
 

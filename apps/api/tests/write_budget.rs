@@ -20,7 +20,7 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
-    budget::{Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
+    budget::{ALERTS_CRON, Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
     clock::DAY,
     config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
     intelligence::{
@@ -193,15 +193,29 @@ fn backfill_runs_per_day() -> usize {
 }
 
 #[test]
+fn the_alerts_run_every_minute_in_an_invocation_of_their_own() {
+    let runs: usize = crons(&wrangler())
+        .into_iter()
+        .filter(|cron| *cron == ALERTS_CRON)
+        .map(runs_per_day)
+        .sum();
+    assert_eq!(runs, 24 * 60);
+}
+
+#[test]
 fn every_schedule_is_counted() {
     // The daily cleanup is the only other schedule; its deletes are not bounded (see above).
     let config = wrangler();
     let others: Vec<_> = crons(&config)
         .into_iter()
         .filter(|cron| {
-            *cron != MARKET_SYNC_CRON
-                && *cron != NEWS_SYNC_CRON
-                && *cron != dexera_api::wallets::BACKFILL_CRON
+            ![
+                MARKET_SYNC_CRON,
+                NEWS_SYNC_CRON,
+                ALERTS_CRON,
+                dexera_api::wallets::BACKFILL_CRON,
+            ]
+            .contains(cron)
         })
         .collect();
     assert_eq!(

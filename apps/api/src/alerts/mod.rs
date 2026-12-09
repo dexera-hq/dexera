@@ -9,13 +9,13 @@
 //!
 //! Alerts are evaluated by a scheduled job (`job`, ADR 0023), whether or not anyone has Dexera
 //! open: once a minute, every armed alert of every account, against one shared read of the tickers
-//! of the markets they watch. A price alert also sees the minute's high and low, so a spike that
-//! crosses its level and comes back within the minute still fires (`evaluate_minute`); the other
+//! of the markets they watch. A price alert also sees the highs and lows of the minutes since it was
+//! last written, so a spike that crosses its level and comes back still fires (`evaluate_minute`); the other
 //! metrics have no high or low and are evaluated at their current value. The job writes only when
 //! a value moves to the other side of a level or an alert expires. Writes require the revision
 //! they were computed from, and a notification is stored only with its write, so two runs record a
 //! trigger once. A ticker that cannot be read holds back only its own alerts; with none at all the
-//! run writes nothing.
+//! run writes expiries alone.
 //!
 //! Open tabs learn of what changed with a cheap check (`alert_changes`): one row, the account's
 //! alert version, which every change to its alerts and every new notification (chat mentions too)
@@ -332,13 +332,14 @@ pub fn evaluate(alert: &AlertRecord, value: Option<f64>, now: Timestamp) -> Opti
     })
 }
 
-/// What an alert's metric did over the minute before a run, and what it is now.
+/// What an alert's metric did over the minutes before a run, and what it is now.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Reading {
+pub struct Reading<'a> {
     /// The current value; none when the market cannot be read.
     pub value: Option<f64>,
-    /// The minute's high and low, when the metric has them (price alone) and they were read.
-    pub range: Option<MinuteRange>,
+    /// The highs and lows of the closed minutes before the run, oldest first, when the metric
+    /// has them (price alone) and they were read.
+    pub minutes: &'a [MinuteRange],
 }
 
 /// The highest and lowest value of one closed minute.
@@ -350,6 +351,20 @@ pub struct MinuteRange {
     pub low: f64,
 }
 
+/// The highest and lowest of `minutes` that opened at or after `since`, when there are any.
+pub fn range_since(minutes: &[MinuteRange], since: Timestamp) -> Option<(f64, f64)> {
+    minutes
+        .iter()
+        .filter(|minute| minute.open >= since)
+        .fold(None, |range, minute| {
+            Some(
+                range.map_or((minute.high, minute.low), |(high, low): (f64, f64)| {
+                    (high.max(minute.high), low.min(minute.low))
+                }),
+            )
+        })
+}
+
 /// An alert's evaluation over a minute, ready to write: the record as it should be stored, and
 /// the value that fired it, if one did.
 #[derive(Debug, Clone, PartialEq)]
@@ -358,21 +373,39 @@ pub struct Evaluated {
     pub fired: Option<f64>,
 }
 
-/// Evaluates an armed alert over the minute before `now`, with the rules of `evaluate`: first the
-/// minute's extreme on the far side of the level from where the value was last seen (its high when
-/// it was below, its low when it was above), then the current value. Both extremes happened
-/// before the current value, so the order is one the value really took, and a spike that crossed
-/// and came back within the minute fires at the extreme. The range counts only for an alert armed
-/// before the minute opened, so prices from before the person set it never fire it. Nothing when
-/// nothing changes.
+/// When the minutes that may still change an alert begin: the alert's side and status were last
+/// written at `updated_at` (from a value seen then, or as it was armed), so only a minute that
+/// opened after it happened after that value. A minute an every-time alert spent cooling down
+/// after firing never fires it later.
+fn unseen_since(alert: &AlertRecord) -> Timestamp {
+    let mut since = alert.updated_at;
+    if let Some(armed) = alert.armed_at {
+        since = since.max(armed);
+    }
+    if alert.definition.frequency == AlertFrequency::EveryTime
+        && let Some(at) = alert.last_triggered_at
+    {
+        since = since.max(at + REFIRE_INTERVAL);
+    }
+    since
+}
+
+/// Evaluates an armed alert over the minutes before `now`, with the rules of `evaluate`: first the
+/// extreme on the far side of the level from where the value was last seen (the high when it was
+/// below, the low when it was above), then the current value. Only the minutes that opened after
+/// the alert was last written count (`unseen_since`), so the extreme came after the side it is
+/// compared with and before the current value: the order is one the value really took, and a
+/// spike that crossed and came back fires at its extreme, even when the run that saw it could not
+/// write it. Prices from before the person armed the alert never fire it. Nothing when nothing
+/// changes.
 pub fn evaluate_minute(alert: &AlertRecord, reading: Reading, now: Timestamp) -> Option<Evaluated> {
-    let extreme = reading
-        .range
-        .filter(|range| alert.armed_at.is_none_or(|armed| armed <= range.open))
-        .and_then(|range| match (alert.side, alert.definition.condition) {
-            (Some(AlertSide::Below), _) | (None, AlertCondition::Above) => Some(range.high),
-            (Some(AlertSide::Above), _) | (None, AlertCondition::Below) => Some(range.low),
-            (None, _) => None,
+    let extreme =
+        range_since(reading.minutes, unseen_since(alert)).and_then(|(high, low)| {
+            match (alert.side, alert.definition.condition) {
+                (Some(AlertSide::Below), _) | (None, AlertCondition::Above) => Some(high),
+                (Some(AlertSide::Above), _) | (None, AlertCondition::Below) => Some(low),
+                (None, _) => None,
+            }
         });
     let mut record = alert.clone();
     let mut fired = None;
@@ -1189,14 +1222,15 @@ mod tests {
 
     const MINUTE_OPEN: Timestamp = Timestamp::from_unix_ms(900_000);
 
-    fn minute(high: f64, low: f64, value: f64) -> Reading {
+    fn minute(high: f64, low: f64, value: f64) -> Reading<'static> {
+        let minutes = Box::leak(Box::new([MinuteRange {
+            open: MINUTE_OPEN,
+            high,
+            low,
+        }]));
         Reading {
             value: Some(value),
-            range: Some(MinuteRange {
-                open: MINUTE_OPEN,
-                high,
-                low,
-            }),
+            minutes,
         }
     }
 
@@ -1249,9 +1283,66 @@ mod tests {
     }
 
     #[test]
+    fn a_minute_counts_only_after_the_side_it_is_compared_with_was_seen() {
+        // Seen below a second into the minute: its high may have come before that, so it says
+        // nothing about a move up, and the current value decides.
+        let mut up = alert(AlertCondition::CrossingUp, AlertFrequency::Once);
+        up.updated_at = MINUTE_OPEN + Duration::from_secs(1);
+        assert_eq!(evaluate_minute(&up, minute(101.0, 99.0, 99.0), NOW), None);
+        up.updated_at = MINUTE_OPEN;
+        assert!(evaluate_minute(&up, minute(101.0, 99.0, 99.0), NOW).is_some());
+    }
+
+    #[test]
+    fn a_spike_left_unwritten_fires_from_the_minutes_after_it() {
+        // A run that saw the spike could not write it; the next reads that minute again.
+        let up = alert(AlertCondition::CrossingUp, AlertFrequency::Once);
+        let minutes = [
+            MinuteRange {
+                open: MINUTE_OPEN,
+                high: 104.0,
+                low: 97.0,
+            },
+            MinuteRange {
+                open: MINUTE_OPEN + Duration::from_secs(60),
+                high: 99.0,
+                low: 97.0,
+            },
+        ];
+        let reading = Reading {
+            value: Some(98.0),
+            minutes: &minutes,
+        };
+        let evaluated = evaluate_minute(&up, reading, NOW).unwrap();
+        assert_eq!(evaluated.fired, Some(104.0));
+        assert_eq!(
+            range_since(&minutes, MINUTE_OPEN + Duration::from_secs(1)),
+            Some((99.0, 97.0))
+        );
+        assert_eq!(range_since(&minutes, NOW), None);
+    }
+
+    #[test]
+    fn a_move_while_cooling_down_never_fires_later() {
+        // Fired up at the minute's open; the dip below came within the minute it cools down.
+        let mut every = alert(AlertCondition::Crossing, AlertFrequency::EveryTime);
+        every.side = Some(AlertSide::Above);
+        every.last_triggered_at = Some(MINUTE_OPEN - Duration::from_secs(30));
+        every.updated_at = MINUTE_OPEN - Duration::from_secs(30);
+        let later = MINUTE_OPEN + Duration::from_secs(120);
+        assert_eq!(
+            evaluate_minute(&every, minute(103.0, 97.0, 102.0), later),
+            None
+        );
+    }
+
+    #[test]
     fn without_a_range_the_current_value_decides_and_expiry_needs_no_value() {
         let up = alert(AlertCondition::CrossingUp, AlertFrequency::Once);
-        let current = |value| Reading { value, range: None };
+        let current = |value| Reading {
+            value,
+            minutes: &[],
+        };
         assert_eq!(evaluate_minute(&up, current(Some(98.0)), NOW), None);
         let evaluated = evaluate_minute(&up, current(Some(101.0)), NOW).unwrap();
         assert_eq!(evaluated.fired, Some(101.0));

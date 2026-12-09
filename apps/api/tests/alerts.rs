@@ -1630,7 +1630,7 @@ async fn a_storage_failure_stops_a_run_and_the_next_resumes() {
 }
 
 #[tokio::test]
-async fn a_run_that_reads_no_price_writes_nothing() {
+async fn a_run_that_reads_no_price_writes_expiries_alone() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     let expiring = with(
@@ -1644,12 +1644,23 @@ async fn a_run_that_reads_no_price_writes_nothing() {
     market.set_unavailable(true);
     let report = app.minute().await;
     assert!(report.blind);
-    assert_eq!((report.triggered, report.changed, report.rows()), (0, 0, 0));
+    // The expiry needs no price, so a tab sees it even while prices are down.
+    assert_eq!((report.triggered, report.changed), (0, 1));
+    assert_eq!(report.rows(), dexera_api::budget::ROWS_PER_CHANGE);
     assert_eq!(app.notifications.count(), 0);
-    // Once prices return, the run catches up: the expiry and the crossing.
+    assert_eq!(
+        person
+            .alerts()
+            .await
+            .iter()
+            .filter(|alert| alert["status"] == "expired")
+            .count(),
+        1
+    );
+    // Once prices return, the run catches up on the crossing.
     market.set_unavailable(false);
     let report = app.minute().await;
-    assert_eq!((report.triggered, report.changed), (1, 1));
+    assert_eq!((report.triggered, report.changed), (1, 0));
     // With nothing armed, prices do not matter.
     let app = TestApp::scripted(100.0).0;
     assert_eq!(app.minute().await, job::Report::default());
@@ -1731,4 +1742,73 @@ async fn funding_rate_and_open_interest_alerts_fire_on_perpetuals_and_refuse_spo
     assert_eq!(oi_notice["metric"], "open_interest");
     assert_eq!(oi_notice["value"], 1_750_000_000.0);
     assert_eq!(oi_notice["message"], "OI breakout");
+}
+
+#[tokio::test]
+async fn a_spike_a_run_could_not_write_fires_on_the_next() {
+    let (app, market) = TestApp::scripted(100.0);
+    let people = [
+        Person::new(&app, "ada@example.com").await,
+        Person::new(&app, "bob@example.com").await,
+        Person::new(&app, "grace@example.com").await,
+    ];
+    for person in &people {
+        for _ in 0..MAX_ALERTS {
+            person.created(crossing_up(105.0)).await;
+        }
+    }
+    // A greater than alert below the price only records its side: it waits for the fires.
+    Person::new(&app, "linus@example.com")
+        .await
+        .created(with(crossing_up(95.0), "condition", json!("below")))
+        .await;
+    let armed = 3 * MAX_ALERTS as usize;
+    // Up through every level and back within the minute.
+    market.set(at(20), 110.0);
+    market.set(at(40), 100.0);
+    let first = app.minute().await;
+    assert_eq!(first.triggered, MAX_WRITES as u64);
+    assert_eq!(first.changed, 0);
+    assert_eq!(first.deferred, armed + 1 - MAX_WRITES);
+    // The price is back under the level, but the minute that crossed it still counts for the
+    // alerts left unwritten.
+    let second = app.minute().await;
+    assert_eq!(second.triggered, (armed - MAX_WRITES) as u64);
+    assert_eq!(second.changed, 1);
+    assert_eq!(app.notifications.count(), armed);
+}
+
+#[tokio::test]
+async fn alerts_that_cannot_change_never_crowd_out_one_that_fires() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    // Greater than, exactly at the volume, which holds: no side, and none until it moves.
+    let on_level = with(crossing_up(1_000.0), "condition", json!("above"));
+    person
+        .created(with(on_level, "metric", json!("volume_24h")))
+        .await;
+    let owner = owner_of(&app, "ada@example.com").await;
+    let template = app.alerts.alerts(owner).await.unwrap().remove(0);
+    assert_eq!(template.side, None);
+    let delisted = InstrumentId::parse("ETH-PERP").unwrap();
+    for index in 0..2 * job::MAX_DUE {
+        let mut copy = template.clone();
+        copy.id = dexera_api::store::AlertId::new();
+        // Half on a market with no value at all, half sitting on their level.
+        if index % 2 == 0 {
+            copy.definition.instrument = delisted.clone();
+        }
+        assert!(app.alerts.insert_alert(&copy, u32::MAX).await.unwrap());
+    }
+    app.clock.advance(at(60));
+    Person::new(&app, "bob@example.com")
+        .await
+        .created(crossing_up(105.0))
+        .await;
+    market.set(at(60 + 30), 106.0);
+    let report = app.minute().await;
+    assert_eq!(report.triggered, 1);
+    // The ones on a market with no value are not read at all.
+    assert!(report.due <= job::MAX_DUE as usize);
+    assert_eq!(app.notifications.count(), 1);
 }

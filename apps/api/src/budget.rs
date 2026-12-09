@@ -33,10 +33,12 @@ use crate::{
 };
 
 /// The market ingester's schedule in `wrangler.jsonc`. Some of its minutes run the context sources
-/// instead (`intelligence::slots`), each in its own invocation. Every one of its invocations runs
-/// the alerts first (`Job::every_minute`). The wallet history backfill has its own
-/// (`wallets::BACKFILL_CRON`).
+/// instead (`intelligence::slots`), each in its own invocation. The wallet history backfill has its
+/// own (`wallets::BACKFILL_CRON`).
 pub const MARKET_SYNC_CRON: &str = "* * * * *";
+/// The alert job's schedule: every minute too, written apart from the market cron so Cloudflare
+/// runs it as an invocation of its own, whose CPU time and failures never touch the ingester's.
+pub const ALERTS_CRON: &str = "*/1 * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own.
 pub const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 /// The switch that pauses every scheduled job.
@@ -84,6 +86,9 @@ impl Job {
         if cron == NEWS_SYNC_CRON {
             return Self::News;
         }
+        if cron == ALERTS_CRON {
+            return Self::Alerts;
+        }
         if cron == wallets::BACKFILL_CRON {
             return Self::WalletHistory;
         }
@@ -97,13 +102,6 @@ impl Job {
             MarketSlot::Funding => Self::Funding,
             MarketSlot::Meetings(_) => Self::Meetings,
         }
-    }
-
-    /// The job that runs before `scheduled`'s in the same invocation: the alerts, on every minute
-    /// of the market cron, whichever job the minute is for. Each is held to its own switches and
-    /// ledgers.
-    pub fn every_minute(cron: &str) -> Option<Self> {
-        (cron == MARKET_SYNC_CRON).then_some(Self::Alerts)
     }
 
     /// The name logs give it.
@@ -284,7 +282,8 @@ pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: 
 }
 
 /// Whether `job` may run now: its switches are off and each of its ledgers is within today's
-/// budget.
+/// budget. Each skipped run logs why, so a job that stopped for the day (the alerts, say, which
+/// then fire for nobody until midnight UTC) shows in the logs every minute it is not running.
 pub async fn may_run(
     job: Job,
     setting: impl Fn(&str) -> Option<String>,
@@ -297,6 +296,11 @@ pub async fn may_run(
     }
     for &ledger in job.ledgers() {
         if !within(ledger, budget, now).await {
+            tracing::warn!(
+                job = job.name(),
+                ledger = ledger.name(),
+                "scheduled_job_over_budget"
+            );
             return false;
         }
     }
@@ -492,17 +496,12 @@ mod tests {
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Job::MarketSync);
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Job::Positioning);
         assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Job::Statistics);
-        // Alerts run on every minute of the market cron, slots included, and on no other cron.
+        // Alerts run every minute on a cron of their own, and on no other.
+        assert_ne!(ALERTS_CRON, MARKET_SYNC_CRON);
         for minute in 0..60 {
-            assert_eq!(
-                Job::every_minute(MARKET_SYNC_CRON),
-                Some(Job::Alerts),
-                "{minute}"
-            );
+            assert_eq!(Job::scheduled(ALERTS_CRON, minute), Job::Alerts, "{minute}");
             assert_ne!(Job::scheduled(MARKET_SYNC_CRON, minute), Job::Alerts);
         }
-        assert_eq!(Job::every_minute(NEWS_SYNC_CRON), None);
-        assert_eq!(Job::every_minute("17 3 * * *"), None);
     }
 
     #[test]
