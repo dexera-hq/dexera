@@ -174,12 +174,12 @@ pub const FUNDING_SUMMARIES: &str =
     "SELECT instrument, summary FROM intel_funding ORDER BY instrument LIMIT ?1";
 
 /// Replaces bank `?1`'s meetings with the JSON array `?3`, read at `?2`.
-pub const SAVE_MEETINGS: &str = "INSERT INTO intel_schedules (source, updated_at, detail) \
+pub const SAVE_MEETINGS: &str = "INSERT INTO intel_meetings (bank, updated_at, detail) \
      VALUES (?1, ?2, ?3) \
-     ON CONFLICT (source) DO UPDATE SET updated_at = excluded.updated_at, detail = excluded.detail";
+     ON CONFLICT (bank) DO UPDATE SET updated_at = excluded.updated_at, detail = excluded.detail";
 
-/// Every bank's meetings.
-pub const MEETINGS: &str = "SELECT source, detail FROM intel_schedules ORDER BY source";
+/// Every bank's meetings, at most `?1` banks.
+pub const MEETINGS: &str = "SELECT bank, detail FROM intel_meetings ORDER BY bank LIMIT ?1";
 
 /// Articles published from `?1` and before `(?2, ?3)` (`ArticleFilter::page_end`), with the
 /// page filters, newest first, at most `?6`.

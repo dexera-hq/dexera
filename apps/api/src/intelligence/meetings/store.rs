@@ -1,5 +1,5 @@
 //! The `MeetingStore` port and an in-memory adapter for tests. The D1 adapter is in
-//! `worker_entry::d1::intelligence`, over `intel_schedules` in the market database: one row per
+//! `worker_entry::d1::intelligence`, over `intel_meetings` in the market database: one row per
 //! bank, its meetings as JSON.
 
 use async_trait::async_trait;

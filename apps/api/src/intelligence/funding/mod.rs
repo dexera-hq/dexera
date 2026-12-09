@@ -30,9 +30,9 @@ use self::store::FundingStore;
 use super::{CONTEXT_TTL, cache::Kept, lexicon, numbers::round2, positioning::Crowding};
 use crate::{
     AppState, auth,
-    clock::{Timestamp, hours},
+    clock::{DAY, Timestamp, hours},
     error::{ApiError, ErrorResponse},
-    market::{FUNDING_INTERVAL, InstrumentId},
+    market::{FUNDING_INTERVAL, InstrumentId, funding_floor},
     schema::wire_enum,
 };
 
@@ -40,12 +40,17 @@ use crate::{
 pub const MODEL_VERSION: &str = "funding-1";
 /// One settlement interval, in milliseconds: every hour on Hyperliquid.
 pub const STEP_MS: i64 = FUNDING_INTERVAL.as_millis() as i64;
-/// Days of hourly rates kept per market.
+/// Settlements in a day.
+pub const STEPS_PER_DAY: i64 = DAY.as_millis() as i64 / STEP_MS;
+/// The week and the month a market's funding is read by, and the days of rates kept per market,
+/// its longest window.
+pub const WEEK_DAYS: u16 = 7;
+pub const MONTH_DAYS: u16 = 30;
 pub const KEPT_DAYS: u16 = 90;
 /// Settlements kept per market.
-pub const KEPT_HOURS: usize = KEPT_DAYS as usize * 24;
-/// The windows the latest rate is weighed against, in days.
-pub const WINDOWS: [u16; 3] = [7, 30, KEPT_DAYS];
+pub const KEPT_HOURS: usize = KEPT_DAYS as usize * STEPS_PER_DAY as usize;
+/// The windows the latest rate is weighed against, in days, shortest first.
+pub const WINDOWS: [u16; 3] = [WEEK_DAYS, MONTH_DAYS, KEPT_DAYS];
 /// After this long without a new settlement stored, a market's funding is stale: a market is
 /// read about every 12 hours.
 pub const STALE_AFTER: Duration = hours(36);
@@ -63,7 +68,9 @@ pub const CROWDED_SHORT_APR: f64 = -10.0;
 /// Days of daily means a summary carries.
 pub const RECENT_DAYS: usize = 30;
 /// Hours of history before the crowding is read at all: a week.
-pub const MIN_CROWDING_HOURS: u32 = 7 * 24;
+pub const MIN_CROWDING_HOURS: u32 = WEEK_DAYS as u32 * STEPS_PER_DAY as u32;
+/// Hours on the crowded side from which the outlook weighs a crowding more: three days.
+pub const HELD_STREAK_HOURS: u32 = 3 * STEPS_PER_DAY as u32;
 /// A week's price change at least this large, in percent, either way...
 pub const DIVERGENCE_PRICE_PCT: f64 = 3.0;
 /// ...against a week's funding that moved at least this far from its month the other way, in
@@ -99,7 +106,12 @@ pub fn annualized(rate: f64) -> f64 {
 
 /// The settlement hour a provider's time falls in.
 pub const fn hour_of(time: Timestamp) -> i64 {
-    time.unix_ms().div_euclid(STEP_MS) * STEP_MS
+    funding_floor(time).unix_ms()
+}
+
+/// Whether an hourly rate can be believed: finite and within `MAX_RATE` either way.
+pub fn is_valid_rate(rate: f64) -> bool {
+    rate.is_finite() && rate.abs() <= MAX_RATE
 }
 
 /// A market's hourly rates as stored: from the hour `start_ms`, one a step, None for an hour the
@@ -112,33 +124,35 @@ pub struct FundingSeries {
 }
 
 impl FundingSeries {
+    /// The hour of the rate at `index`.
+    const fn hour_at(&self, index: usize) -> i64 {
+        self.start_ms.unix_ms() + index as i64 * STEP_MS
+    }
+
     /// The hour of the first and last settlement held.
     pub fn first_hour(&self) -> Option<i64> {
-        let index = self.rates.iter().position(Option::is_some)?;
-        Some(self.start_ms.unix_ms() + index as i64 * STEP_MS)
+        Some(self.hour_at(self.rates.iter().position(Option::is_some)?))
     }
 
     pub fn last_hour(&self) -> Option<i64> {
-        let index = self.rates.iter().rposition(Option::is_some)?;
-        Some(self.start_ms.unix_ms() + index as i64 * STEP_MS)
+        Some(self.hour_at(self.rates.iter().rposition(Option::is_some)?))
     }
 
     /// The latest settlement: its hour and rate.
     pub fn latest(&self) -> Option<(Timestamp, f64)> {
         let index = self.rates.iter().rposition(Option::is_some)?;
         Some((
-            Timestamp::from_unix_ms(self.start_ms.unix_ms() + index as i64 * STEP_MS),
+            Timestamp::from_unix_ms(self.hour_at(index)),
             self.rates[index]?,
         ))
     }
 
-    /// Every settlement held, by hour.
+    /// Every settlement held, by hour, oldest first.
     fn by_hour(&self) -> impl Iterator<Item = (i64, f64)> + '_ {
-        let start = self.start_ms.unix_ms();
         self.rates
             .iter()
             .enumerate()
-            .filter_map(move |(index, rate)| Some((start + index as i64 * STEP_MS, (*rate)?)))
+            .filter_map(|(index, rate)| Some((self.hour_at(index), (*rate)?)))
     }
 
     /// `previous`'s settlements with `points` (hour, rate) added, a later reading of an hour
@@ -172,11 +186,7 @@ impl FundingSeries {
     pub fn is_whole(&self) -> bool {
         self.start_ms.unix_ms().rem_euclid(STEP_MS) == 0
             && self.rates.len() <= KEPT_HOURS
-            && self
-                .rates
-                .iter()
-                .flatten()
-                .all(|rate| rate.is_finite() && rate.abs() <= MAX_RATE)
+            && self.rates.iter().flatten().all(|rate| is_valid_rate(*rate))
     }
 }
 
@@ -218,6 +228,7 @@ pub struct FundingSummary {
     pub latest_rate: f64,
     pub latest_apr_pct: f64,
     /// 7, 30 and 90 days, those with any history.
+    /// Shortest first; `FundingSummary::longest` is the history's whole.
     pub windows: Vec<FundingWindow>,
     pub streak: FundingStreak,
     /// Whether the crowd pays a lot to be one side, from the latest rate against 90 days.
@@ -241,8 +252,18 @@ impl FundingSummary {
     }
 
     pub fn window(&self, days: u16) -> Option<&FundingWindow> {
-        self.windows.iter().find(|window| window.days == days)
+        window_of(&self.windows, days)
     }
+
+    /// The longest window there is: `KEPT_DAYS` once the history is full.
+    pub fn longest(&self) -> Option<&FundingWindow> {
+        self.windows.last()
+    }
+}
+
+/// The window over `days` among `windows`, if the history holds one.
+fn window_of(windows: &[FundingWindow], days: u16) -> Option<&FundingWindow> {
+    windows.iter().find(|window| window.days == days)
 }
 
 /// One market's summary as the page reads it.

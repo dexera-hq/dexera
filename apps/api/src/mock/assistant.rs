@@ -791,7 +791,7 @@ mod tests {
     use super::*;
     use crate::{
         assistant::{AssistantAttachment, ChatMessage, ChatRole},
-        market::{InstrumentId, MarketUpdate, ProviderError},
+        market::{FundingPage, InstrumentId, MarketUpdate, ProviderError},
         mock::market::MockMarket,
         store::AccountId,
     };
@@ -841,6 +841,15 @@ mod tests {
 
         async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
             self.0.ticker(id).await
+        }
+
+        async fn funding_history(
+            &self,
+            id: &InstrumentId,
+            start: Timestamp,
+            end: Timestamp,
+        ) -> Result<Option<FundingPage>, ProviderError> {
+            self.0.funding_history(id, start, end).await
         }
 
         fn updates(

@@ -38,6 +38,8 @@ wire_enum! {
     }
 }
 
+/// Banks a read returns at most: every bank read from a page, with room.
+pub const MAX_BANKS: u32 = 8;
 /// The most meetings a bank keeps: two years of eight, with room.
 pub const MAX_MEETINGS: usize = 40;
 /// Past meetings are kept this many days.

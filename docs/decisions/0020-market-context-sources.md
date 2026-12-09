@@ -120,7 +120,8 @@ both taking `as_of_ms` to read the weeks released by a past day as they stood th
 `GET /v1/intelligence/seasonality/{instrument}` (404 `unknown_market` when not computed yet),
 `GET /v1/intelligence/calendar?start_ms&end_ms` and `GET /v1/intelligence/outlook`. Positioning
 and statistics are the same for everyone, so each isolate keeps them `CONTEXT_TTL` (10 minutes,
-through one `cache::Kept`), and the outlook five, or 30 seconds when a source was missing from it.
+through one `cache::Kept`, which keeps no empty read, so a source's first rows show at once), and
+the outlook five, or 30 seconds when a source was missing from it.
 The seasonality route serves the statistics with whether they are stale, which the API decides
 as it does for positioning. The outlook's news and each market's news pulse are one
 `ImpactTally`. A 503 is `unavailable`.
@@ -234,7 +235,7 @@ market's row and drops hours older than 90 days.
 **Bank meetings** (`intelligence::meetings`). One source per bank (`ecb`, `boj`), each with a slot
 an hour (minutes 7 and 37) that reads only when a day has passed since the last healthy read, or
 six hours since a failed one: a conditional GET of the bank's page, a strict reader for its marks
-(`meetings::page`), and one `intel_schedules` row per bank holding its decisions from today on as
+(`meetings::page`), and one `intel_meetings` row per bank holding its decisions from today on as
 the page lists them beside the past year already known. The ECB's decision is the second day of a
 monetary policy meeting at 14:15 Frankfurt time, with projections in March, June, September and
 December; the BoJ's the last day of its meeting, about noon in Tokyo (the event says its time is

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { API_ERRORS, type NewsArticle, type NewsCursor } from "@dexera/api-client";
-import { crowdedSide, historyText } from "../src/features/intelligence/context-model";
+import {
+  crowdedSide,
+  historyText,
+  percentileText,
+  weekStreakText,
+} from "../src/features/intelligence/context-model";
 import {
   bucketAt,
   dayHeading,
@@ -16,7 +21,16 @@ import {
   weekName,
   YESTERDAY,
 } from "../src/features/intelligence/day";
+import { bucketRates, fundingStreakText } from "../src/features/intelligence/funding-model";
 import { sideOf, sideOfDirection, storyCount } from "../src/features/intelligence/labels";
+import {
+  convictionOf,
+  LEAN_SCORE,
+  MAX_WEIGHT,
+  reasonLabel,
+  sidesOf,
+  signedWeight,
+} from "../src/features/intelligence/lean-model";
 import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
 import {
@@ -31,7 +45,7 @@ import { addMonths, HOUR_MS, startOfWeek } from "../src/lib/time";
 
 test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
   const view: IntelligenceView = {
-    tab: "positioning",
+    tab: "funding",
     categories: ["central_banks", "macro"],
     markets: ["PAXG-PERP", "BTC-PERP"],
     rows: "read",
@@ -39,6 +53,7 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
     hideQuiet: true,
     futures: "gold",
     seasonal: "ETH-PERP",
+    funded: "SOL-PERP",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -49,18 +64,18 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "6~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
+  for (const value of [undefined, "", "7~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("7~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP"),
+    parseIntelligenceView("8~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~PURR-PERP"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("7~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("8~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("7~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("8~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
 });
@@ -258,4 +273,62 @@ test("a refresh adds the newest stories and keeps the older pages loaded", () =>
   // An empty day takes the first page as it is.
   const empty = withNewest({ articles: [], next: null }, { articles: [1].map(story), next: NEWER });
   assert.deepEqual([ids(empty.articles), empty.next], [[1], NEWER]);
+});
+
+test("funding streaks read in hours, then days, and name who pays", () => {
+  assert.equal(fundingStreakText({ side: "positive", hours: 1 }), "Longs paid 1 hour");
+  assert.equal(fundingStreakText({ side: "negative", hours: 30 }), "Shorts paid 30 hours");
+  assert.equal(fundingStreakText({ side: "positive", hours: 75 }), "Longs paid 3 days");
+  assert.equal(fundingStreakText({ side: "flat", hours: 4 }), "Nobody paid");
+});
+
+test("positioning words its percentile and its run of weeks", () => {
+  assert.equal(percentileText(82, "3 years"), "82nd percentile of 3 years");
+  assert.equal(weekStreakText(3), "Rising 3 weeks");
+  assert.equal(weekStreakText(-1), "Falling 1 week");
+  assert.equal(weekStreakText(0), "Flat");
+});
+
+test("a lean's factors split by the way they pull, strongest first, and its conviction in bars", () => {
+  assert.deepEqual([LEAN_SCORE, MAX_WEIGHT], [2, 3]);
+  const factor = (kind: "news" | "funding" | "catalyst", weight: number) => ({
+    kind,
+    reason: "news_leaning" as const,
+    direction: weight > 0 ? ("up" as const) : weight < 0 ? ("down" as const) : ("unclear" as const),
+    strength: "low" as const,
+    weight,
+  });
+  const sides = sidesOf([
+    factor("news", 1),
+    factor("funding", 3),
+    factor("news", -2),
+    factor("catalyst", 0),
+  ]);
+  assert.deepEqual(
+    sides.up.map((each) => each.weight),
+    [3, 1],
+  );
+  assert.deepEqual([sides.upTotal, sides.downTotal, sides.shaping.length], [4, 2, 1]);
+  assert.equal(reasonLabel(factor("news", -2)), "Today's stories lean down");
+  assert.equal(signedWeight(2), "+2");
+  assert.equal(signedWeight(-1), "-1");
+  assert.deepEqual(convictionOf(60, 60), { from: 2 / 3, bars: 3, word: "Firm" });
+  assert.equal(convictionOf(20, 60).bars, 2);
+  assert.equal(convictionOf(1, 60).word, "Weak");
+  assert.deepEqual(convictionOf(0, 60), { bars: 0, word: "None" });
+});
+
+test("funding's chart averages whole buckets back from the latest hour, skipping gaps", () => {
+  const history = { start_ms: 0, step_ms: HOUR_MS, apr_pct: [1, 2, null, 4, 5, 6, null, null] };
+  // Two days asked of eight hours: all of them, in fours ending at the latest.
+  assert.deepEqual(bucketRates(history, 2, 4), [
+    { at: 0, value: 7 / 3 },
+    { at: 4 * HOUR_MS, value: 5.5 },
+  ]);
+  // Hourly, the empty hours drop out.
+  assert.equal(bucketRates(history, 2, 1).length, 5);
+  // A bucket of nothing but gaps is left out, and a span never reaches before the first hour.
+  assert.deepEqual(bucketRates({ ...history, apr_pct: [null, null, 3] }, 1, 2), [
+    { at: HOUR_MS, value: 3 },
+  ]);
 });

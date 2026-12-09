@@ -7,27 +7,16 @@ use super::{
     CROWDED_LONG_APR, CROWDED_PERCENTILE, CROWDED_SHORT_APR, DIVERGENCE_FUNDING_APR,
     DIVERGENCE_PRICE_PCT, FundingDivergence, FundingSeries, FundingSide, FundingStreak,
     FundingSummary, FundingWindow, LEANING_LONG_APR, LEANING_PERCENTILE, MIN_CROWDING_HOURS,
-    MODEL_VERSION, RECENT_DAYS, STEP_MS, WINDOWS, annualized,
+    MODEL_VERSION, MONTH_DAYS, RECENT_DAYS, STEP_MS, WEEK_DAYS, WINDOWS, annualized, window_of,
 };
 use crate::{
-    clock::Timestamp,
+    clock::{DAY, Timestamp},
     intelligence::{
-        numbers::{count, mean, round2},
+        numbers::{count, mean, mid_rank, round2},
         positioning::Crowding,
     },
     market::Candle,
 };
-
-/// Where `value` sits among `values`, 0 to 100, ties counted half: a rate that never moves is in
-/// the middle of its history, not at its top.
-fn mid_rank(values: &[f64], value: f64) -> u8 {
-    if values.is_empty() {
-        return 50;
-    }
-    let below = values.iter().filter(|other| **other < value).count();
-    let equal = values.iter().filter(|other| **other == value).count();
-    u8::try_from((below * 2 + equal) * 50 / values.len()).unwrap_or(100)
-}
 
 fn side(rate: f64) -> FundingSide {
     if rate > 0.0 {
@@ -58,17 +47,11 @@ pub fn summarize(
     let (latest_ms, latest_rate) = series.latest()?;
     let first_ms = Timestamp::from_unix_ms(series.first_hour()?);
     let latest_apr = annualized(latest_rate);
-    let start = series.start_ms.unix_ms();
-    let held: Vec<(i64, f64)> = series
-        .rates
-        .iter()
-        .enumerate()
-        .filter_map(|(index, rate)| Some((start + index as i64 * STEP_MS, (*rate)?)))
-        .collect();
+    let held: Vec<(i64, f64)> = series.by_hour().collect();
     let windows: Vec<FundingWindow> = WINDOWS
         .iter()
         .filter_map(|days| {
-            let from = latest_ms.unix_ms() - (i64::from(*days) * 24 - 1) * STEP_MS;
+            let from = latest_ms.unix_ms() + STEP_MS - i64::from(*days) * DAY.as_millis() as i64;
             let rates: Vec<f64> = held
                 .iter()
                 .filter(|(hour, _)| *hour >= from)
@@ -97,7 +80,7 @@ pub fn summarize(
         .rev()
         .take_while(|(_, rate)| side(*rate) == now_side)
         .count();
-    // The longest window there is: 90 days once the history is full.
+    // The longest window there is: `KEPT_DAYS` once the history is full.
     let longest = windows.last()?;
     let crowding = if longest.hours < MIN_CROWDING_HOURS {
         Crowding::Neutral
@@ -112,14 +95,11 @@ pub fn summarize(
     } else {
         Crowding::Neutral
     };
-    let mean_of = |days: u16| {
-        windows
-            .iter()
-            .find(|window| window.days == days)
-            .map(|window| window.mean_apr_pct)
-    };
-    let trend = match (mean_of(7), mean_of(30)) {
-        (Some(week), Some(month)) => round2(week - month),
+    let trend = match (
+        window_of(&windows, WEEK_DAYS),
+        window_of(&windows, MONTH_DAYS),
+    ) {
+        (Some(week), Some(month)) => round2(week.mean_apr_pct - month.mean_apr_pct),
         _ => 0.0,
     };
     let divergence = match price_change_7d_pct {
@@ -134,7 +114,7 @@ pub fn summarize(
     // Each UTC day's mean, the last `RECENT_DAYS` days that have one.
     let mut days: Vec<(i64, f64, usize)> = Vec::new();
     for (hour, rate) in &held {
-        let day = hour.div_euclid(24 * STEP_MS);
+        let day = Timestamp::from_unix_ms(*hour).day();
         match days.last_mut() {
             Some((last, sum, count)) if *last == day => {
                 *sum += rate;

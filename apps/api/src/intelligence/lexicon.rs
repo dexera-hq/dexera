@@ -496,9 +496,41 @@ pub fn tracked_instruments() -> Vec<&'static str> {
     TRACKED.iter().map(|market| market.instrument).collect()
 }
 
+/// Rows a read of one row per tracked market returns at most: every tracked one, with room.
+pub const MAX_MARKET_ROWS: u32 = 200;
+
+/// The tracked market after `last`, in `TRACKED` order; the first without one, or when `last` is
+/// no longer tracked. Runs that read one market at a time take turns with it.
+pub fn next_tracked(last: Option<&InstrumentId>) -> InstrumentId {
+    let index = last
+        .and_then(|last| {
+            TRACKED
+                .iter()
+                .position(|market| market.instrument == last.as_str())
+        })
+        .map_or(0, |last| (last + 1) % TRACKED.len());
+    TRACKED[index].id()
+}
+
 /// Whether news is matched against `id`.
 pub fn is_tracked(id: &InstrumentId) -> bool {
     TRACKED
         .iter()
         .any(|market| market.instrument == id.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markets_take_turns_in_tracked_order() {
+        let first = next_tracked(None);
+        assert_eq!(first, TRACKED[0].id());
+        assert_eq!(next_tracked(Some(&first)), TRACKED[1].id());
+        let last = TRACKED[TRACKED.len() - 1].id();
+        assert_eq!(next_tracked(Some(&last)), first);
+        let untracked = InstrumentId::parse("NOPE-PERP").unwrap();
+        assert_eq!(next_tracked(Some(&untracked)), first);
+    }
 }

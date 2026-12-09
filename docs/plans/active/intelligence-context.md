@@ -61,7 +61,7 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
    `market-migrations/0005_funding_and_meetings.sql`, tests. Done.
 7. Phase three, web (stacked pull request): the lean on every Markets card with its factor
    breakdown, a Funding tab with its chart, funding in the market detail, the banks' decisions in
-   the calendar, browser tests. In progress.
+   the calendar and a badge when some dates are missing, browser tests. Done.
 8. Open: show that the first positioning fill is complete (both families to the latest week; an
    analytics token cannot read the rows), bring a statistics run under 10 ms or record why it may
    exceed it, read a funding run's CPU from `funding_ingested` in production, then move this plan

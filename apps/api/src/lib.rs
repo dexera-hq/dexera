@@ -483,6 +483,8 @@ fn client_constants() -> Value {
             // The markets news is matched against, in the order the page lists them.
             "news_markets": intelligence::lexicon::tracked_instruments(),
             "outlook_max_confidence": intelligence::outlook::MAX_CONFIDENCE,
+            "outlook_lean_score": intelligence::outlook::LEAN_SCORE,
+            "outlook_max_weight": intelligence::ImpactStrength::MAX_WEIGHT,
             "positioning_history_weeks": intelligence::positioning::HISTORY_WEEKS,
             "positioning_crowded_percentile": intelligence::positioning::CROWDED,
             "funding_kept_days": intelligence::funding::KEPT_DAYS,

@@ -447,8 +447,8 @@ export const API_ENUMS = {
     "event_ahead",
     "funding_crowded_long",
     "funding_crowded_short",
-    "funding_falling_price_rising",
-    "funding_rising_price_falling"
+    "price_up_funding_down",
+    "price_down_funding_up"
   ],
   "FeedId": [
     "investinglive",
@@ -762,7 +762,9 @@ export const API_LIMITS = {
   "news_max_confidence": 70,
   "news_page": 50,
   "news_retention_days": 90,
+  "outlook_lean_score": 2,
   "outlook_max_confidence": 60,
+  "outlook_max_weight": 3,
   "password_max_chars": 128,
   "password_min_chars": 8,
   "portfolio_search_chars": 100,

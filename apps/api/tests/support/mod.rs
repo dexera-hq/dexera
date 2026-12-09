@@ -264,6 +264,15 @@ impl MarketData for ScriptedMarket {
         Ok(None)
     }
 
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<dexera_api::market::FundingPage>, ProviderError> {
+        Ok(None)
+    }
+
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(ProviderError);

@@ -15,9 +15,6 @@ use crate::{
     store::StoreResult,
 };
 
-/// Markets a read returns at most: every tracked one, with room.
-pub const MAX_MARKETS: u32 = 200;
-
 #[async_trait]
 pub trait FundingStore: SourceStore {
     /// The market's rates and summary, when it was read.
@@ -32,7 +29,7 @@ pub trait FundingStore: SourceStore {
         state: &SourceState,
         record: Option<(&FundingSeries, &FundingSummary)>,
     ) -> StoreResult<()>;
-    /// Every market's summary, at most `MAX_MARKETS`.
+    /// Every market's summary, at most `MAX_MARKET_ROWS`.
     async fn summaries(&self) -> StoreResult<Vec<FundingSummary>>;
 }
 

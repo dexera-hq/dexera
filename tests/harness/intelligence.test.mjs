@@ -56,7 +56,7 @@ beforeEach(async () => {
     "cot_reports",
     "intel_market_stats",
     "intel_funding",
-    "intel_schedules",
+    "intel_meetings",
     "intel_sources",
   ])
     await db.prepare(`DELETE FROM ${table}`).run();
@@ -148,9 +148,9 @@ test("a meeting run replaces one bank's row and records its state", async () => 
   assert.ok(written <= context.meetings_rows_per_run, `${written}`);
   await bind("meetings_save", "ecb", NOW + 1, meetings).run();
   await bind("meetings_save", "boj", NOW, "[]").run();
-  const all = await bind("meetings_all").all();
+  const all = await bind("meetings_all", context.meetings_read_rows).all();
   assert.deepEqual(
-    all.results.map((row) => row.source),
+    all.results.map((row) => row.bank),
     ["boj", "ecb"],
   );
 });

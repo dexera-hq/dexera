@@ -10,12 +10,14 @@
 //! in one batch: two rows a run. A provider that cannot be read leaves the stored rates as they
 //! are, and the next run moves on.
 
-use super::{FundingSeries, KEPT_HOURS, MAX_RATE, STEP_MS, compute, hour_of, store::FundingStore};
+use super::{
+    FundingSeries, KEPT_HOURS, STEP_MS, compute, hour_of, is_valid_rate, store::FundingStore,
+};
 use crate::{
     clock::Timestamp,
     intelligence::{
         SourceId, SourceStatus,
-        lexicon::TRACKED,
+        lexicon::next_tracked,
         source::{Licence, SourceDescriptor, SourceState},
     },
     market::{FUNDING_PAGE, FundingPage, InstrumentId, Interval, MarketData},
@@ -56,19 +58,6 @@ pub struct FundingReport {
     pub stored: bool,
 }
 
-/// The market after `last`, in `TRACKED` order; the first without one, or when `last` is no
-/// longer tracked.
-fn next_market(last: Option<&InstrumentId>) -> InstrumentId {
-    let index = last
-        .and_then(|last| {
-            TRACKED
-                .iter()
-                .position(|market| market.instrument == last.as_str())
-        })
-        .map_or(0, |last| (last + 1) % TRACKED.len());
-    TRACKED[index].id()
-}
-
 /// The settlements of `page` inside `[start, end]` and not after `now`, by hour; the rest counted.
 fn checked(
     page: FundingPage,
@@ -81,11 +70,7 @@ fn checked(
     let mut points = Vec::with_capacity(page.points.len());
     for point in page.points {
         let hour = hour_of(point.time_ms);
-        if point.rate.is_finite()
-            && point.rate.abs() <= MAX_RATE
-            && (start..=end).contains(&hour)
-            && point.time_ms <= now
-        {
+        if is_valid_rate(point.rate) && (start..=end).contains(&hour) && point.time_ms <= now {
             points.push((hour, point.rate));
         } else {
             report.invalid += 1;
@@ -107,7 +92,7 @@ pub async fn run(
         return report;
     };
     let mut state = SourceState::starting(previous, SourceId::Funding, now);
-    let instrument = next_market(state.cursor::<InstrumentId>().as_ref());
+    let instrument = next_tracked(state.cursor::<InstrumentId>().as_ref());
     report.instrument = Some(instrument.clone());
     state.set_cursor(&instrument);
     let Ok(stored) = store.history(&instrument).await else {
@@ -225,18 +210,4 @@ pub async fn run(
         );
     }
     report
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn markets_are_read_in_turn() {
-        let first = next_market(None);
-        assert_eq!(first, TRACKED[0].id());
-        assert_eq!(next_market(Some(&first)), TRACKED[1].id());
-        let last = TRACKED[TRACKED.len() - 1].id();
-        assert_eq!(next_market(Some(&last)), first);
-    }
 }

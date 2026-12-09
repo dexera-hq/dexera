@@ -11,14 +11,15 @@ use crate::{
     intelligence::{
         SourceId, SourceStatus,
         funding::{FundingSeries, FundingSummary, store::FundingStore},
-        meetings::{CentralBank, Meeting, store::MeetingStore},
+        lexicon::MAX_MARKET_ROWS,
+        meetings::{CentralBank, MAX_BANKS, MAX_MEETINGS, Meeting, store::MeetingStore},
         positioning::{
             CotMarket, GROUPS, Position, ReportRow,
             store::{MAX_ROWS, PositioningStore},
         },
         source::{MAX_CURSOR_BYTES, SourceState},
         sql,
-        stats::{MarketStats, store::MAX_MARKETS, store::StatsStore},
+        stats::{MarketStats, store::StatsStore},
         store::SourceStore,
     },
     market::InstrumentId,
@@ -198,7 +199,7 @@ impl StatsStore for D1Store {
 
     async fn all(&self) -> StoreResult<Vec<MarketStats>> {
         let rows = self
-            .all::<StatsRow>("stats_all", sql::ALL_STATS, vec![number(MAX_MARKETS)])
+            .all::<StatsRow>("stats_all", sql::ALL_STATS, vec![number(MAX_MARKET_ROWS)])
             .await?;
         Ok(rows.into_iter().filter_map(StatsRow::into_stats).collect())
     }
@@ -274,7 +275,7 @@ impl FundingStore for D1Store {
             .all::<FundingRow>(
                 "funding_summaries",
                 sql::FUNDING_SUMMARIES,
-                vec![number(crate::intelligence::funding::store::MAX_MARKETS)],
+                vec![number(MAX_MARKET_ROWS)],
             )
             .await?;
         Ok(rows.iter().filter_map(FundingRow::summary).collect())
@@ -282,8 +283,8 @@ impl FundingStore for D1Store {
 }
 
 #[derive(Deserialize)]
-struct ScheduleRow {
-    source: String,
+struct MeetingsRow {
+    bank: String,
     detail: String,
 }
 
@@ -313,18 +314,17 @@ impl MeetingStore for D1Store {
 
     async fn meetings(&self) -> StoreResult<Vec<Meeting>> {
         let rows = self
-            .all::<ScheduleRow>("meetings_all", sql::MEETINGS, vec![])
+            .all::<MeetingsRow>("meetings_all", sql::MEETINGS, vec![number(MAX_BANKS)])
             .await?;
         // A bank's row that does not read, or holds another bank's meetings, is left out.
         Ok(rows
             .into_iter()
             .filter_map(|row| {
-                let bank = CentralBank::parse(&row.source)?;
+                let bank = CentralBank::parse(&row.bank)?;
                 let meetings: Vec<Meeting> = serde_json::from_str(&row.detail).ok()?;
-                meetings
-                    .iter()
-                    .all(|meeting| meeting.bank == bank)
-                    .then_some(meetings)
+                (meetings.len() <= MAX_MEETINGS
+                    && meetings.iter().all(|meeting| meeting.bank == bank))
+                .then_some(meetings)
             })
             .flatten()
             .collect())
