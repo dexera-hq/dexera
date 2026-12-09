@@ -940,15 +940,18 @@ Neutral readings stay on the text tokens.
 ## Intelligence lean and funding (2026-12-09)
 
 Nothing was installed. A market card's lean is a chip on Arc's `hover-card` (`lean.tsx`,
-`lean.module.css`), which opens on hover or keyboard focus and toggles on a tap, holding the
-factor breakdown: each factor's source, its reason in words and its signed weight, then the score,
-the confidence and the rule that turns a score into a lean. The card now opens through a button
-stretched over it, so the chip stays its own control. The breakdown also folds out under the
-signals in the market's dialog, on a native `details` with a free Hugeicon chevron. The card
-portals outside the page, so `lean.module.css` sets the lean colors (`--success`, `--danger`) for
-itself. The Funding tab (`funding.tsx`) reuses Positioning's list, rows, track, net line, `Stat`
-pairs and `badge`, and Arc's `line-chart` for the annualized rates around zero with Arc's
-`segmented-control` for 7, 30 or 90 days. The calendar's `badge` says when some dates are missing.
+`lean.module.css`), which opens on hover or keyboard focus and toggles on a tap. It is the only
+thing at the card's foot, so the news words there give way to it. Its hover card leads with the lean
+and the score, then draws the factors as a tug of war (down grows left from the middle, up right, a
+block per factor as wide as its weight, marks at plus and minus 2 where a lean begins and a knot on
+the score), then lists them as pulling up, pulling down and shaping conviction, each with its
+reason, source and weight in ticks out of three, and ends with conviction in pips. All of it is
+Dexera's own CSS. The card now opens through a button stretched over it, so the chip stays its own
+control. The market's dialog keeps its signal rows without a breakdown. The card portals outside the
+page, so `lean.module.css` sets the lean colors (`--success`, `--danger`) for itself. The Funding
+tab (`funding.tsx`) reuses Positioning's list, rows, track, net line, `Stat` pairs and `badge`, and
+Arc's `line-chart` for the annualized rates around zero with Arc's `segmented-control` for 7, 30 or
+90 days. The calendar's `badge` says when some dates are missing.
 
 ## Market statistics (2026-12-07)
 

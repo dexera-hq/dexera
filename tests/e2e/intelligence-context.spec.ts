@@ -155,14 +155,16 @@ test("A Markets card stays brief, shows its lean's factors and opens its market'
 
   // The lean is a fact about the signals, its factors one hover or tap away.
   const lean = card.getByRole("button", {
-    name: /^BTC (leans up|leans down|mixed|no lean), score [+-]?\d+\. Show the factors\.$/,
+    name: /^BTC (leans up|leans down|mixed|no lean), score [+-]?\d+\. Show why\.$/,
   });
   await expect(lean).toHaveText(/^(Leans up|Leans down|Mixed|No lean)$/);
+  // The footer says the lean once, as the chip.
+  await expect(card).not.toContainText("Outlook");
   await lean.hover();
-  const factors = page.getByRole("tooltip").getByTestId("factor-breakdown");
-  await expect(factors).toContainText("Score");
-  await expect(factors).toContainText("Confidence");
-  await expect(factors).not.toContainText(/buy|sell/i);
+  const why = page.getByRole("tooltip").getByTestId("lean-card");
+  await expect(why.getByLabel(/^Score [+-]?\d+$/)).toBeVisible();
+  await expect(why.getByRole("img", { name: /^Conviction / })).toBeVisible();
+  await expect(why).not.toContainText(/buy|sell|a score of/i);
   // Opening the chip does not open the card.
   await lean.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -175,9 +177,7 @@ test("A Markets card stays brief, shows its lean's factors and opens its market'
   await expect(signals).toContainText("Positioning");
   await expect(signals).toContainText("Volatility");
   await expect(signals).toContainText("Funding");
-  // The factors and their weights fold out under the signals.
-  await dialog.getByText(/^Why it (leans this way|has no lean)$/).click();
-  await expect(dialog.getByTestId("factor-breakdown")).toContainText("Score");
+  await expect(dialog.getByText(/^Why it/)).toHaveCount(0);
   // The next event opens its day in the calendar.
   const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
   if (await ticket.count()) {

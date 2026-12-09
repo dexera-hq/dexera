@@ -410,9 +410,9 @@ empty. On Markets, cards stay small: lean, hours and the outlook's direction. A 
 signal (news, positioning, the month, volatility) with a small picture, its word in the color it
 pulls and a way on to the feed, Positioning or Seasonality, and the next event as a ticket that
 opens its day in Calendar. Each card carries the outlook's lean as a chip ("Leans up", "Leans
-down", "Mixed", "No lean"; `lean.tsx`) whose hover card, opened by hover, focus or a tap, breaks it
-into factors with signed weights, the score and the confidence. The dialog adds a funding signal
-and folds the same breakdown out under the signals. The lean is factual copy, never advice, and
+down", "Mixed", "No lean"; `lean.tsx`) whose hover card, opened by hover, focus or a tap, shows the score, the factors as a tug
+of war between up and down, each factor with its weight, and the conviction. The chip is the only
+thing at the card's foot. The dialog adds a funding signal. The lean is factual copy, never advice, and
 nothing on the page wires it to an order (ADR 0020). Funding (`funding.tsx`) lists the markets
 where longs and where shorts pay most, with a percentile track, the annualized rate and 30 days
 of daily means, beside the chosen market's figures (latest, 7 and 30 day means, its place in 90

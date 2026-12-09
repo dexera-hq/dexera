@@ -66,13 +66,11 @@ function MarketCard({
       <LeanBar tally={tally} />
       <Hours buckets={market.buckets} busiest={busiest} start={overview.start_ms} now={now} />
       <span className={styles.cardLean}>
-        <span data-direction={sideOf(tally.net)}>{leanSummary(tally)}</span>
         {outlook ? (
-          <span className={styles.cardOutlook}>
-            Outlook
-            <LeanChip outlook={outlook} maxConfidence={maxConfidence} symbol={symbol} />
-          </span>
-        ) : null}
+          <LeanChip outlook={outlook} maxConfidence={maxConfidence} symbol={symbol} />
+        ) : (
+          <span data-direction={sideOf(tally.net)}>{leanSummary(tally)}</span>
+        )}
       </span>
     </div>
   );
@@ -192,7 +190,6 @@ export function MarketSample() {
           <span className={styles.hours} skullet-block="" />
           <span className={styles.cardLean}>
             <span>Leans</span>
-            <span>Outlook</span>
           </span>
         </li>
       ))}

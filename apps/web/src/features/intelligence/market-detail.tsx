@@ -10,7 +10,7 @@ import type {
   MarketPulse,
   NewsOverview,
 } from "@dexera/api-client";
-import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type ReactNode, useState } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -31,7 +31,7 @@ import { DIRECTION_ICONS } from "./direction";
 import { fundingDetail } from "./funding-model";
 import { HourAxis } from "./hour-axis";
 import { type Side, sideOf, sideOfDirection, storyCount } from "./labels";
-import { confidenceWord, FactorBreakdown, LEAN_LABELS } from "./lean";
+import { confidenceOf, LEAN_LABELS } from "./lean";
 import { Hours, hourLine, leanSummary } from "./market-day";
 import styles from "./market-detail.module.css";
 
@@ -48,15 +48,8 @@ export type MarketLinks = {
 /** What a month that leans one way has often been. */
 const SEASON_WORDS = { up: "Often strong", down: "Often weak" } satisfies Record<Side, string>;
 
-/** How sure the outlook is, as pips out of three and a word, from its share of the most it can say. */
-function confidenceOf(confidence: number, max: number) {
-  const word = confidenceWord(confidence, max);
-  const pips = ({ Firm: 3, Moderate: 2, Weak: 1 } as Record<string, number>)[word] ?? 0;
-  return { pips, word };
-}
-
 /** Everything about one market's day. With an outlook: the lean, each signal behind it on a row
- *  that leads to its tab, the factors and their weights, and the next event as a ticket into the
+ *  that leads to its tab, and the next event as a ticket into the
  *  calendar. Without one: the
  *  day's news by hour. */
 export function MarketDetail({
@@ -198,15 +191,6 @@ export function MarketDetail({
           action={{ label: "Open funding", run: () => links.funding(market.instrument) }}
         />
       </ul>
-
-      <details className={styles.factors}>
-        <summary>
-          Why it{" "}
-          {outlook.lean === "up" || outlook.lean === "down" ? "leans this way" : "has no lean"}
-          <Icon icon={ArrowDown01Icon} size={14} className={styles.factorsMark} />
-        </summary>
-        <FactorBreakdown outlook={outlook} maxConfidence={maxConfidence} />
-      </details>
 
       {outlook.next_event ? (
         <EventTicket event={outlook.next_event} onCalendar={links.calendar} />
