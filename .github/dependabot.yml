@@ -12,6 +12,10 @@ updates:
     groups:
       javascript:
         patterns: ["*"]
+      # Security fixes arrive together too, rather than one pull request (and one CI run) each.
+      javascript-security:
+        applies-to: security-updates
+        patterns: ["*"]
   # Each update pull request runs the full CI, so updates are grouped into one per ecosystem.
   - package-ecosystem: cargo
     directory: /

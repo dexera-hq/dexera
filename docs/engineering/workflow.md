@@ -102,7 +102,9 @@ compile, so its small cache is keyed on its version alone and saved from any bra
 that branch can read. Pull requests restore `main`'s entries, falling back to the newest older
 entry after a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota.
 Smoke shard 1 saves the `wasm` Cargo cache that the other shards, `bundles` and Deploy restore.
-Dependabot groups updates into one pull request per ecosystem.
+Dependabot groups updates into one pull request per ecosystem, and npm security fixes into one
+more. When a parent pins a vulnerable transitive version, an `overrides` entry in
+`pnpm-workspace.yaml` lifts it, with the advisory and the condition for removing it beside it.
 
 Each job uploads `.artifacts/` on failure. CI records no video,
 which costs the runners the most; traces and screenshots remain. When CI passes for a push to

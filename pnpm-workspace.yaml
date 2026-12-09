@@ -8,3 +8,8 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   workerd: true
+
+overrides:
+  # @node-minify/terser 10.x (through @opennextjs/aws) pins terser 5.46.0, which has
+  # GHSA-6jpm-p5cq-9q44. Drop this once @opennextjs/aws depends on a patched release.
+  "terser@<5.51.3": ^5.51.3
