@@ -120,7 +120,8 @@ both taking `as_of_ms` to read the weeks released by a past day as they stood th
 `GET /v1/intelligence/seasonality/{instrument}` (404 `unknown_market` when not computed yet),
 `GET /v1/intelligence/calendar?start_ms&end_ms` and `GET /v1/intelligence/outlook`. Positioning
 and statistics are the same for everyone, so each isolate keeps them `CONTEXT_TTL` (10 minutes,
-through one `cache::Kept`), and the outlook five, or 30 seconds when a source was missing from it.
+through one `cache::Kept`, which keeps no empty read, so a source's first rows show at once), and
+the outlook five, or 30 seconds when a source was missing from it.
 The seasonality route serves the statistics with whether they are stale, which the API decides
 as it does for positioning. The outlook's news and each market's news pulse are one
 `ImpactTally`. A 503 is `unavailable`.
