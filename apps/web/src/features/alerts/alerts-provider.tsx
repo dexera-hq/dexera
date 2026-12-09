@@ -2,8 +2,11 @@
 
 import {
   type Alert,
+  type AlertChanges,
+  type AlertChangesQuery,
   type AlertId,
   type AlertRequest,
+  API_LIMITS,
   type Instrument,
   type InstrumentId,
   isInstrumentList,
@@ -24,6 +27,7 @@ import {
 } from "react";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { showToast, Toaster } from "@/components/toast/toast";
+import { followChecks } from "@/lib/checks";
 import {
   type Controls,
   delivery,
@@ -31,23 +35,22 @@ import {
   NOTIFICATION_KINDS,
   rememberControls,
 } from "@/lib/controls";
-import { followStream, type StreamConnection } from "@/lib/live-stream";
+import type { Connection } from "@/lib/follow";
 import { leaveIfSignedOut } from "@/lib/login";
 import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
 import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, type RequestFailed, webJson } from "@/lib/web-client";
-import { alertSnapshot, newestAlert } from "./alert-state";
+import { failureMessage, isRefused, webJson } from "@/lib/web-client";
+import { alertSnapshot, lapsedAlerts, newestAlert } from "./alert-state";
 import {
-  alertEvents,
   clearNotifications,
   createAlert,
   deleteAlert,
   deleteAlerts,
   deleteNotification,
   editAlert,
-  fetchAlerts,
+  fetchAlertChanges,
   fetchNotifications,
   markNotification,
   markNotifications,
@@ -71,7 +74,7 @@ type AlertsContext = {
   alerts: readonly Alert[] | null;
   /** Why the alerts could not load, while they cannot. */
   problem: string | null;
-  connection: StreamConnection;
+  connection: Connection;
   /** Newest first, of the kinds the person receives. */
   notifications: readonly Notification[];
   /** Whether the notifications have loaded; until then an empty list says nothing. */
@@ -117,9 +120,14 @@ export function useAlerts(): AlertsContext {
   return context;
 }
 
+/** How often a shown tab checks for changes, and a hidden one. The server evaluates alerts every
+ *  minute whether or not a tab is open; these bound how late a tab hears of them. */
+const VISIBLE_CHECK_MS = API_LIMITS.alert_check_seconds * 1000;
+const HIDDEN_CHECK_MS = API_LIMITS.alert_hidden_check_seconds * 1000;
+
 /**
- * Keeps the person's alerts and notifications (alert triggers and chat mentions) current from
- * the alert stream (which also evaluates their alerts) on every dashboard page, and tells them
+ * Keeps the person's alerts and notifications (alert triggers and chat mentions) current with a
+ * cheap check on every dashboard page (`followChecks`: one row when nothing changed), and tells them
  * when one arrives with a toast and the chime, as the control center allows: kinds turned off
  * show nowhere, a pause holds toasts and the chime, a Focus session hides everything down to the
  * badges until it ends, and Streaming keeps private details out of toasts and blurs those marked
@@ -150,7 +158,7 @@ function AlertsRuntime({
 }) {
   const [alerts, setAlerts] = useState<readonly Alert[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [connection, setConnection] = useState<StreamConnection>("connecting");
+  const [connection, setConnection] = useState<Connection>("connecting");
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   /** Unread notifications of each kind older than the loaded page. */
@@ -159,7 +167,7 @@ function AlertsRuntime({
   const [openPanel, setOpenPanel] = useState<OpenPanel | null>(null);
   const [controls, setControlsState] = useState(initialControls);
 
-  // The stream reads these when a notification arrives, without restarting.
+  // Checks read these when a notification arrives, without restarting.
   const latest = useRef({ controls, catalog });
   latest.current = { controls, catalog };
 
@@ -225,58 +233,68 @@ function AlertsRuntime({
     );
   }, []);
 
-  // Alerts, notifications and the catalog load at once; the stream then keeps them current
-  // from the newest notification.
+  // The notification center's page and the catalog load at once; checks then keep the alerts and
+  // notifications current from the newest notification.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     let loaded = false;
-    // The newest notification sent so far, once there is one.
+    // The newest notification seen so far, once there is one.
     let cursor: NotificationId | undefined;
+    // The version the last check returned; none until a check read everything.
+    let version: AlertChangesQuery["version"];
     // Names and precision only; without the catalog, alerts read with their ids.
     void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
       .then(setCatalog)
       .catch(() => undefined);
 
-    const load = async () => {
-      const [list, page] = await Promise.all([fetchAlerts(signal), fetchNotifications(signal)]);
-      setAlerts(list.alerts);
-      showNotifications(page);
-      setProblem(null);
-      cursor = page.notifications[0]?.id;
-      loaded = true;
+    const receive = (changes: AlertChanges) => {
+      if (changes.alerts) {
+        const alerts = changes.alerts;
+        setAlerts((current) => alertSnapshot(current, alerts));
+      }
+      for (const notification of changes.notifications) {
+        cursor = Math.max(cursor ?? notification.id, notification.id);
+        setNotifications((current) =>
+          current.some((item) => item.id === notification.id)
+            ? current
+            : [notification, ...current],
+        );
+        announce(notification);
+      }
     };
-    // Without market data the stream is refused but the list may still load; say why.
     const tell = (error: unknown) =>
       setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
 
-    void followStream({
+    void followChecks({
       signal,
-      open: async function* () {
-        if (!loaded) await load();
-        yield* alertEvents(cursor, signal);
-      },
-      receive: (event) => {
-        setConnection("live");
-        setProblem(null);
-        if (event.type === "alerts") {
-          setAlerts((current) => alertSnapshot(current, event.alerts));
-        } else if (event.type === "notification") {
-          const { notification } = event;
-          cursor = Math.max(cursor ?? notification.id, notification.id);
-          setNotifications((current) =>
-            current.some((item) => item.id === notification.id)
-              ? current
-              : [notification, ...current],
-          );
-          announce(notification);
+      visibleMs: VISIBLE_CHECK_MS,
+      hiddenMs: HIDDEN_CHECK_MS,
+      check: async (signal) => {
+        if (!loaded) {
+          const page = await fetchNotifications(signal);
+          showNotifications(page);
+          cursor = page.notifications[0]?.id;
+          loaded = true;
+        }
+        // A full page leaves more behind: read on at once.
+        for (let more = true; more && !signal.aborted; ) {
+          const changes = await fetchAlertChanges({ after: cursor, version }, signal);
+          receive(changes);
+          more = changes.more;
+          version = more ? undefined : changes.version;
         }
       },
-      lost: (error) => {
-        setConnection("reconnecting");
-        if (error) tell(error);
+      passed: () => {
+        setConnection("live");
+        setProblem(null);
+        // An expiry changes nothing stored until the job writes it, so the check returns nothing.
+        setAlerts((current) => current && lapsedAlerts(current, Date.now()));
       },
-      final: (error): error is RequestFailed => isRefused(error) && !loaded,
+      failed: (error) => {
+        setConnection("reconnecting");
+        tell(error);
+      },
     }).then((end) => {
       if (end.kind === "refused") tell(end.error);
     });

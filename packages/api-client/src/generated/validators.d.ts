@@ -7,8 +7,8 @@ export declare const validateAccountAvatar: ValidateFunction<components["schemas
 export declare const validateAccountId: ValidateFunction<components["schemas"]["AccountId"]>;
 export declare const validateAccountPassword: ValidateFunction<components["schemas"]["AccountPassword"]>;
 export declare const validateAlert: ValidateFunction<components["schemas"]["Alert"]>;
+export declare const validateAlertChanges: ValidateFunction<components["schemas"]["AlertChanges"]>;
 export declare const validateAlertCondition: ValidateFunction<components["schemas"]["AlertCondition"]>;
-export declare const validateAlertEvent: ValidateFunction<components["schemas"]["AlertEvent"]>;
 export declare const validateAlertFrequency: ValidateFunction<components["schemas"]["AlertFrequency"]>;
 export declare const validateAlertId: ValidateFunction<components["schemas"]["AlertId"]>;
 export declare const validateAlertList: ValidateFunction<components["schemas"]["AlertList"]>;
@@ -18,6 +18,7 @@ export declare const validateAlertRequest: ValidateFunction<components["schemas"
 export declare const validateAlertSelection: ValidateFunction<components["schemas"]["AlertSelection"]>;
 export declare const validateAlertSide: ValidateFunction<components["schemas"]["AlertSide"]>;
 export declare const validateAlertStatus: ValidateFunction<components["schemas"]["AlertStatus"]>;
+export declare const validateAlertVersion: ValidateFunction<components["schemas"]["AlertVersion"]>;
 export declare const validateApiService: ValidateFunction<components["schemas"]["ApiService"]>;
 export declare const validateArticleId: ValidateFunction<components["schemas"]["ArticleId"]>;
 export declare const validateAssistantAttachment: ValidateFunction<components["schemas"]["AssistantAttachment"]>;

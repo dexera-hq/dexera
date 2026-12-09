@@ -17,6 +17,7 @@ import {
   assertPortAvailable,
   portsFor,
   runStep,
+  scheduleMinutes,
   startService,
   stopServices,
   waitForHttp,
@@ -215,6 +216,15 @@ try {
   console.log(
     `\n${style(["bold", "green"], "Ready")} in ${seconds}s ${style("dim", "·")} ${style("cyan", `http://127.0.0.1:${ports.web}`)}\n`,
   );
+  // `wrangler dev` runs no cron on its own, so the runner runs the per-minute ones: the alert job,
+  // and the ingester, which copies Hyperliquid's market data into the local D1 where it is used.
+  // DEXERA_SCHEDULE=0 leaves it to `/cdn-cgi/handler/scheduled` on the API's port.
+  if (process.env.DEXERA_SCHEDULE !== "0") {
+    scheduleMinutes(ports.api, {
+      signal: abort.signal,
+      report: (message) => console.error(style("yellow", `schedule: ${message}`)),
+    });
+  }
   if (production) {
     monitor = startMonitor({
       directory,

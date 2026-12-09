@@ -32,12 +32,27 @@ use crate::{
     wallets,
 };
 
-/// The market ingester's schedule in `wrangler.jsonc`. Some of its minutes run the context sources
-/// instead (`intelligence::slots`), each in its own invocation. The wallet history backfill has its
-/// own (`wallets::BACKFILL_CRON`).
+/// The market ingester's schedule. Some of its minutes run the context sources instead
+/// (`intelligence::slots`), each in its own invocation. The wallet history backfill has its own
+/// (`wallets::BACKFILL_CRON`).
 pub const MARKET_SYNC_CRON: &str = "* * * * *";
+/// The alert job's schedule: every minute too, written apart from the market cron so Cloudflare
+/// runs it as an invocation of its own, whose CPU time and failures never touch the ingester's.
+pub const ALERTS_CRON: &str = "*/1 * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own.
 pub const NEWS_SYNC_CRON: &str = "*/5 * * * *";
+/// The daily cleanup's schedule.
+pub const CLEANUP_CRON: &str = "17 3 * * *";
+/// Every schedule by the name the contract exports it under (`config::manifest`): exactly the
+/// crons of `wrangler.jsonc`, which `tests/harness/deploy.test.mjs` holds it to, and the ones the
+/// dev runner and the browser tests run.
+pub const CRONS: [(&str, &str); 5] = [
+    ("market_sync", MARKET_SYNC_CRON),
+    ("alerts", ALERTS_CRON),
+    ("news", NEWS_SYNC_CRON),
+    ("wallet_history", wallets::BACKFILL_CRON),
+    ("cleanup", CLEANUP_CRON),
+];
 /// The switch that pauses every scheduled job.
 pub const PAUSE_ALL: &str = "PAUSE_SCHEDULED_JOBS";
 
@@ -60,10 +75,13 @@ pub enum Job {
     WalletHistory,
     /// The daily cleanup.
     Cleanup,
+    /// Every running alert, evaluated each minute (ADR 0023).
+    Alerts,
 }
 
 impl Job {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
+        Self::Alerts,
         Self::MarketSync,
         Self::News,
         Self::Positioning,
@@ -75,24 +93,22 @@ impl Job {
     ];
 
     /// The job a scheduled event runs: its cron, and on the market cron the minute it was
-    /// scheduled for. Every other schedule is the cleanup.
-    pub fn scheduled(cron: &str, minute: u32) -> Self {
-        if cron == NEWS_SYNC_CRON {
-            return Self::News;
-        }
-        if cron == wallets::BACKFILL_CRON {
-            return Self::WalletHistory;
-        }
-        if cron != MARKET_SYNC_CRON {
-            return Self::Cleanup;
-        }
-        match slots::market_slot(minute) {
-            MarketSlot::Market => Self::MarketSync,
-            MarketSlot::Positioning(_) => Self::Positioning,
-            MarketSlot::Statistics => Self::Statistics,
-            MarketSlot::Funding => Self::Funding,
-            MarketSlot::Meetings(_) => Self::Meetings,
-        }
+    /// scheduled for. None for a schedule not in `CRONS`, which runs nothing.
+    pub fn scheduled(cron: &str, minute: u32) -> Option<Self> {
+        Some(match cron {
+            NEWS_SYNC_CRON => Self::News,
+            ALERTS_CRON => Self::Alerts,
+            CLEANUP_CRON => Self::Cleanup,
+            wallets::BACKFILL_CRON => Self::WalletHistory,
+            MARKET_SYNC_CRON => match slots::market_slot(minute) {
+                MarketSlot::Market => Self::MarketSync,
+                MarketSlot::Positioning(_) => Self::Positioning,
+                MarketSlot::Statistics => Self::Statistics,
+                MarketSlot::Funding => Self::Funding,
+                MarketSlot::Meetings(_) => Self::Meetings,
+            },
+            _ => return None,
+        })
     }
 
     /// The name logs give it.
@@ -106,6 +122,7 @@ impl Job {
             Self::Meetings => "meetings",
             Self::WalletHistory => "wallet_history",
             Self::Cleanup => "cleanup",
+            Self::Alerts => "alerts",
         }
     }
 
@@ -120,11 +137,13 @@ impl Job {
             Self::Meetings => "PAUSE_MEETINGS",
             Self::WalletHistory => "PAUSE_WALLET_HISTORY",
             Self::Cleanup => "PAUSE_CLEANUP",
+            Self::Alerts => "PAUSE_ALERTS",
         }
     }
 
     /// The ledgers of what it writes. The ingester also writes delisting notices to the account
-    /// database; the cleanup deletes from both.
+    /// database; the cleanup deletes from both. The alerts count apart, so a busy market can stop
+    /// its alerts for the day but never the ingester.
     pub const fn ledgers(self) -> &'static [Ledger] {
         match self {
             Self::MarketSync | Self::Cleanup => &[Ledger::MarketRows, Ledger::AccountRows],
@@ -132,6 +151,7 @@ impl Job {
                 &[Ledger::MarketRows]
             }
             Self::WalletHistory => &[Ledger::AccountRows],
+            Self::Alerts => &[Ledger::AlertRows],
         }
     }
 
@@ -162,30 +182,40 @@ pub enum Ledger {
     AccountRows,
     /// Rows the scheduled jobs write to `dexera-market`: market data, news and the context sources.
     MarketRows,
+    /// Rows the alert job writes to `dexera`: triggers, their notifications and expiries.
+    AlertRows,
     /// Pictures saved to the `dexera-pictures` R2 bucket, each one Class A operation.
     PictureWrites,
 }
 
 impl Ledger {
-    pub const ALL: [Self; 3] = [Self::AccountRows, Self::MarketRows, Self::PictureWrites];
+    pub const ALL: [Self; 4] = [
+        Self::AccountRows,
+        Self::MarketRows,
+        Self::AlertRows,
+        Self::PictureWrites,
+    ];
 
     /// The name it is counted under, and logged.
     pub const fn name(self) -> &'static str {
         match self {
             Self::AccountRows => "dexera",
             Self::MarketRows => "dexera-market",
+            Self::AlertRows => "dexera-alerts",
             Self::PictureWrites => "dexera-pictures",
         }
     }
 
     /// What a billing cycle may spend: nine tenths of the scheduled jobs' rows
-    /// (`plan::SCHEDULED_ROWS_WRITTEN`) to the market database and the rest to the other, and
-    /// R2's writes within their margin.
+    /// (`plan::SCHEDULED_ROWS_WRITTEN`) to the market database, and a twentieth each to the
+    /// alerts and the account database's other writers, and R2's writes within their margin.
     pub const fn cycle_budget(self) -> u64 {
         let market = plan::SCHEDULED_ROWS_WRITTEN / 10 * 9;
+        let alerts = plan::SCHEDULED_ROWS_WRITTEN / 20;
         match self {
             Self::MarketRows => market,
-            Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market,
+            Self::AlertRows => alerts,
+            Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - alerts,
             Self::PictureWrites => plan::R2_WRITES.cycle_budget(),
         }
     }
@@ -213,8 +243,16 @@ pub mod sql {
     ];
 }
 
-/// Rows one delisting notice writes: the notice, its five indexes and the account's alert version.
-pub const ROWS_PER_NOTICE: u64 = 7;
+/// Rows one delisting notice writes, as D1 counts a notification (tests/harness/stream-reads.test.mjs):
+/// the notice, its five indexes and the account's alert version.
+pub const ROWS_PER_NOTICE: u64 = 8;
+/// Rows an alert's trigger writes at most, as D1 counts them (tests/harness/stream-reads.test.mjs):
+/// the alert and the job's indexes it leaves or enters (3), then the notification with its five
+/// indexes and the account's alert version (8).
+pub const ROWS_PER_TRIGGER: u64 = 11;
+/// Rows any other change of an alert writes at most (its side moved, or it expired): the alert and
+/// the job's indexes it leaves or enters (4), and the account's alert version.
+pub const ROWS_PER_CHANGE: u64 = 5;
 /// Rows one step of the wallet history backfill writes at most: the step's wallet document and
 /// the account's step counter, and the queue's claim and clear with their indexes (six).
 pub const ROWS_PER_BACKFILL_STEP: u64 = 8;
@@ -251,7 +289,8 @@ pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: 
 }
 
 /// Whether `job` may run now: its switches are off and each of its ledgers is within today's
-/// budget.
+/// budget. Each skipped run logs why, so a job that stopped for the day (the alerts, say, which
+/// then fire for nobody until midnight UTC) shows in the logs every minute it is not running.
 pub async fn may_run(
     job: Job,
     setting: impl Fn(&str) -> Option<String>,
@@ -264,6 +303,11 @@ pub async fn may_run(
     }
     for &ledger in job.ledgers() {
         if !within(ledger, budget, now).await {
+            tracing::warn!(
+                job = job.name(),
+                ledger = ledger.name(),
+                "scheduled_job_over_budget"
+            );
             return false;
         }
     }
@@ -454,16 +498,38 @@ mod tests {
 
     #[test]
     fn schedules_name_their_jobs() {
-        assert_eq!(Job::scheduled(NEWS_SYNC_CRON, 5), Job::News);
-        assert_eq!(Job::scheduled("17 3 * * *", 17), Job::Cleanup);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Job::MarketSync);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Job::Positioning);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Job::Statistics);
+        assert_eq!(Job::scheduled(NEWS_SYNC_CRON, 5), Some(Job::News));
+        assert_eq!(Job::scheduled(CLEANUP_CRON, 17), Some(Job::Cleanup));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Some(Job::MarketSync));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Some(Job::Positioning));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Some(Job::Statistics));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 8), Some(Job::Funding));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 7), Some(Job::Meetings));
+        assert_eq!(
+            Job::scheduled(wallets::BACKFILL_CRON, 10),
+            Some(Job::WalletHistory)
+        );
+        // Each job has a switch of its own.
+        let switches: std::collections::HashSet<&str> =
+            Job::ALL.iter().map(|job| job.switch()).collect();
+        assert_eq!(switches.len(), Job::ALL.len());
+        // A schedule this build does not know runs nothing, rather than a job it was not for.
+        assert_eq!(Job::scheduled("0 * * * *", 0), None);
+        // Alerts run every minute on a cron of their own, and on no other.
+        for minute in 0..60 {
+            assert_eq!(Job::scheduled(ALERTS_CRON, minute), Some(Job::Alerts));
+            assert_ne!(Job::scheduled(MARKET_SYNC_CRON, minute), Some(Job::Alerts));
+        }
+        // Each schedule is distinct, so each is an invocation of its own.
+        let crons: std::collections::HashSet<&str> = CRONS.iter().map(|(_, cron)| *cron).collect();
+        assert_eq!(crons.len(), CRONS.len());
     }
 
     #[test]
     fn the_databases_share_the_scheduled_jobs_rows() {
-        let rows = Ledger::MarketRows.cycle_budget() + Ledger::AccountRows.cycle_budget();
+        let rows = Ledger::MarketRows.cycle_budget()
+            + Ledger::AccountRows.cycle_budget()
+            + Ledger::AlertRows.cycle_budget();
         assert_eq!(rows, plan::SCHEDULED_ROWS_WRITTEN);
         // What people write keeps the rest of the margin.
         assert!(rows < plan::ROWS_WRITTEN.cycle_budget());
@@ -508,6 +574,20 @@ mod tests {
         assert!(!may_run(Job::Cleanup, |_| None, Some(&store), now).await);
         assert!(!may_run(Job::MarketSync, |_| None, Some(&store), now).await);
         assert!(may_run(Job::News, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::Alerts, |_| None, Some(&store), now).await);
+    }
+
+    #[tokio::test]
+    async fn alerts_stop_at_their_own_budget_and_nothing_else_does() {
+        let store = MemoryWriteBudget::default();
+        let now = day(9);
+        let budget = Ledger::AlertRows.daily_budget(NOVEMBER_CYCLE);
+        record("alerts", Some(&store), now, &[(Ledger::AlertRows, budget)]).await;
+        assert!(!may_run(Job::Alerts, |_| None, Some(&store), now).await);
+        for job in Job::ALL.into_iter().filter(|job| *job != Job::Alerts) {
+            assert!(may_run(job, |_| None, Some(&store), now).await, "{job:?}");
+        }
+        assert!(may_run(Job::Alerts, |_| None, Some(&store), day(10)).await);
     }
 
     #[tokio::test]

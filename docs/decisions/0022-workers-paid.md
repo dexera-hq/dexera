@@ -75,7 +75,8 @@ The tightest allowance is CPU. A tab that keeps the alert stream open uses about
 about 233,000 ms a day, so about three and a half tabs open all day spend a day's CPU budget. An
 idle day spends about a tenth. When CPU passes about half, alert evaluation has to leave the
 per-tab stream (the always-on runtime in [open decisions](open.md)) or slow down, before the spend
-limit stops every Worker.
+limit stops every Worker. [ADR 0023](0023-alerts-every-minute.md) did so on 2026-12-09: a job evaluates
+alerts once a minute and tabs only check, at fourteen to fifty times less CPU than a stream.
 
 Data in D1 can be restored for 30 days rather than seven. Requests that Cloudflare blocks before a
 Worker runs (its DDoS protection, the edge rate limiting rule, any WAF rule) are not billed; every

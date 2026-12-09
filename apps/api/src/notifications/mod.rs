@@ -6,8 +6,8 @@
 //! causes it; this module owns the records, the `NotificationStore` port that reads and tidies
 //! them, the wire shapes and the routes.
 //!
-//! Every kind shares one increasing sequence of ids, so the alert stream sends each new
-//! notification after its cursor, whatever its kind, to every open tab. Notifications copy what
+//! Every kind shares one increasing sequence of ids, so a tab's alert check returns each new
+//! notification after its cursor, whatever its kind. Notifications copy what
 //! they describe when they are written (an alert's definition; a room's name, the author's name
 //! and picture and the start of the message), so they read the same after it changes. A deleted
 //! message takes its mentions with it, and a deleted room every mention in it. Every operation
@@ -146,7 +146,7 @@ pub struct MentionNotification {
     read: bool,
 }
 
-/// A notification, as the notification center lists it and the alert stream sends it. `kind`
+/// A notification, as the notification center lists it and an alert check returns it. `kind`
 /// tells which.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(untagged)]

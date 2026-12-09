@@ -5,10 +5,10 @@ use std::time::Duration;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     alerts::{
-        AlertSide, BLIND_READS, MAX_ALERTS, MAX_MESSAGE_CHARS, MAX_READS, REFIRE_INTERVAL,
-        SHORTEST_STREAM, notify_delisted,
-        store::AlertReads,
-        store::{AlertRecord, AlertStore, Restart},
+        AlertSide, CHECK_BATCH, MAX_ALERTS, MAX_MESSAGE_CHARS, REFIRE_INTERVAL,
+        job::{self, MAX_WRITES},
+        notify_delisted,
+        store::{AlertReads, AlertRecord, AlertStore, Restart},
     },
     auth::credentials::EmailAddress,
     clock::Clock,
@@ -17,9 +17,10 @@ use dexera_api::{
     store::{AccountId, AuthStore, Revision},
 };
 use serde_json::{Value, json};
-use support::{LiveStream, START, ScriptedMarket, TestApp, events};
+use support::{START, ScriptedMarket, TestApp};
 
 const ALERTS: &str = "/v1/alerts";
+const CHANGES: &str = "/v1/alerts/changes";
 const RESTART: &str = "/v1/alerts/restart";
 const DELETE: &str = "/v1/alerts/delete";
 const NOTIFICATIONS: &str = "/v1/notifications";
@@ -94,31 +95,40 @@ impl<'a> Person<'a> {
         body
     }
 
-    /// Runs the alert stream to its end (the stepping timer makes it instant) and returns its
-    /// events, heartbeats left out.
-    /// The stream after notification `after`, or from the start for 0.
-    async fn stream(&self, after: i64) -> Vec<Value> {
-        let query = if after == 0 {
-            String::new()
-        } else {
-            format!("?after={after}")
-        };
-        let response = self
-            .app
-            .send(
-                Request::get(format!("{ALERTS}/stream{query}"))
-                    .header("authorization", format!("Bearer {}", self.token))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+    /// What a tab's check returns after notification `after` (from the start for 0), since
+    /// `version` when given.
+    async fn changes(&self, after: i64, version: Option<i64>) -> Value {
+        let mut query = Vec::new();
+        if after != 0 {
+            query.push(format!("after={after}"));
+        }
+        if let Some(version) = version {
+            query.push(format!("version={version}"));
+        }
+        let (status, body) = self
+            .send("GET", &format!("{CHANGES}?{}", query.join("&")), None)
             .await;
-        assert_eq!(response.status(), 200);
-        let (retry, events) = events(response, usize::MAX).await;
-        assert_eq!(retry, Some(2000));
+        assert_eq!(status, 200, "{body}");
+        body
+    }
+
+    /// What a tab learns from one check after `after`, as events: the alerts, then each new
+    /// notification, oldest first.
+    async fn check(&self, after: i64) -> Vec<Value> {
+        let changes = self.changes(after, None).await;
+        let mut events = vec![json!({ "type": "alerts", "alerts": changes["alerts"] })];
+        events.extend(
+            changes["notifications"].as_array().unwrap().iter().map(
+                |notification| json!({ "type": "notification", "notification": notification }),
+            ),
+        );
         events
-            .into_iter()
-            .filter(|event| event["type"] != "heartbeat")
-            .collect()
+    }
+
+    /// A minute passes, the alert job runs, and a tab checks after `after`.
+    async fn minute(&self, after: i64) -> Vec<Value> {
+        self.app.minute().await;
+        self.check(after).await
     }
 }
 
@@ -130,13 +140,20 @@ fn of_type<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
 }
 
 #[tokio::test]
-async fn a_stream_resumes_only_after_a_notification_id() {
+async fn a_check_takes_only_a_notification_id_and_a_version() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
-    for query in ["?after=0", "?after=-1", "?after=x", "?before=1"] {
+    for query in [
+        "?after=0",
+        "?after=-1",
+        "?after=x",
+        "?before=1",
+        "?version=-1",
+        "?version=x",
+    ] {
         let response = app
             .send(
-                Request::get(format!("{ALERTS}/stream{query}"))
+                Request::get(format!("{CHANGES}{query}"))
                     .header("authorization", format!("Bearer {}", person.token))
                     .body(Body::empty())
                     .unwrap(),
@@ -151,7 +168,7 @@ async fn every_route_needs_a_session() {
     let (app, _) = TestApp::scripted(100.0);
     for (method, path) in [
         ("GET", ALERTS.to_owned()),
-        ("GET", format!("{ALERTS}/stream")),
+        ("GET", CHANGES.to_owned()),
         ("GET", NOTIFICATIONS.to_owned()),
         ("PATCH", NOTIFICATIONS.to_owned()),
         ("POST", CLEAR.to_owned()),
@@ -207,7 +224,7 @@ async fn an_alert_on_a_one_letter_market_fires_and_reads_back() {
     let request = |instrument: &str| with(crossing_up(110.0), "instrument", json!(instrument));
     ada.created(request(ScriptedMarket::ONE_LETTER)).await;
     market.set(at(1), 111.0);
-    ada.stream(0).await;
+    ada.minute(0).await;
     let alerts = ada.alerts().await;
     assert_eq!(alerts[0]["instrument"], ScriptedMarket::ONE_LETTER);
     assert_eq!(alerts[0]["trigger_count"], 1);
@@ -338,12 +355,13 @@ async fn a_once_alert_fires_on_its_crossing_and_stops() {
     let id = person
         .created(with(crossing_up(105.0), "message", json!("Take profit")))
         .await;
-    // A dip that stays under the level, the crossing, then a second crossing it no longer sees.
+    // Within the first minute: a dip that stays under the level, the crossing, back under, and a
+    // second crossing it no longer sees.
     market.set(at(3), 104.0);
     market.set(at(5), 110.0);
     market.set(at(10), 100.0);
     market.set(at(15), 110.0);
-    let events = person.stream(0).await;
+    let events = person.minute(0).await;
     let notifications = of_type(&events, "notification");
     assert_eq!(notifications.len(), 1, "{events:?}");
     let notification = &notifications[0]["notification"];
@@ -356,18 +374,16 @@ async fn a_once_alert_fires_on_its_crossing_and_stops() {
     assert_eq!(notification["read"], false);
     assert_eq!(
         notification["created_at"],
-        (START + at(5)).unix_ms(),
-        "fired on the first evaluation past the level"
+        (START + at(60)).unix_ms(),
+        "fired by the run at the end of the minute"
     );
-    // The alerts were sent first, then again once the alert stopped.
-    let lists = of_type(&events, "alerts");
+    // The check sends the alerts as the run left them.
     assert_eq!(events[0]["type"], "alerts");
-    assert_eq!(lists[0]["alerts"][0]["status"], "active");
-    let last = &lists.last().unwrap()["alerts"][0];
+    let last = &events[0]["alerts"][0];
     assert_eq!(last["status"], "triggered");
     assert_eq!(last["trigger_count"], 1);
     assert_eq!(last["last_value"], 110.0);
-    assert_eq!(last["last_triggered_at"], (START + at(5)).unix_ms());
+    assert_eq!(last["last_triggered_at"], (START + at(60)).unix_ms());
     let page = person.notifications().await;
     assert_eq!(
         page["unread"],
@@ -391,12 +407,12 @@ async fn an_every_time_alert_keeps_running_and_fires_at_most_once_a_minute() {
     market.set(at(20), 110.0);
     let refire = at(5) + REFIRE_INTERVAL;
     market.set(refire + at(5), 100.0);
-    // Two streams, one after the other, as a client opens them.
-    let mut events = person.stream(0).await;
+    // Two minutes: up through 105 in the first, back down in the second, a minute after it fired.
+    let mut events = person.minute(0).await;
     let seen = of_type(&events, "notification")[0]["notification"]["id"]
         .as_i64()
         .unwrap();
-    events.extend(person.stream(seen).await);
+    events.extend(person.minute(seen).await);
     let values: Vec<_> = of_type(&events, "notification")
         .iter()
         .map(|event| event["notification"]["value"].as_f64().unwrap())
@@ -415,12 +431,12 @@ async fn greater_than_fires_at_once_when_the_price_is_already_above() {
     person
         .created(with(crossing_up(90.0), "condition", json!("above")))
         .await;
-    let events = person.stream(0).await;
+    let events = person.minute(0).await;
     let notifications = of_type(&events, "notification");
     assert_eq!(notifications.len(), 1);
     assert_eq!(
         notifications[0]["notification"]["created_at"],
-        START.unix_ms()
+        (START + at(60)).unix_ms()
     );
 }
 
@@ -442,7 +458,7 @@ async fn alerts_on_the_24h_change_and_volume_read_the_ticker() {
     );
     person.created(with(volume, "level", json!(2_000))).await;
     market.set(at(4), 107.0);
-    let events = person.stream(0).await;
+    let events = person.minute(0).await;
     let mut metrics: Vec<_> = of_type(&events, "notification")
         .iter()
         .map(|event| {
@@ -469,12 +485,9 @@ async fn an_alert_expires_without_firing_and_must_be_edited_to_run_again() {
         .created(with(crossing_up(105.0), "expires_at", json!(expires_at)))
         .await;
     market.set(at(40), 110.0);
-    let events = person.stream(0).await;
+    let events = person.minute(0).await;
     assert!(of_type(&events, "notification").is_empty());
-    assert_eq!(
-        of_type(&events, "alerts").last().unwrap()["alerts"][0]["status"],
-        "expired"
-    );
+    assert_eq!(events[0]["alerts"][0]["status"], "expired");
     let (status, body) = person
         .send("POST", &format!("{ALERTS}/{id}/restart"), None)
         .await;
@@ -497,7 +510,7 @@ async fn an_alert_expires_without_firing_and_must_be_edited_to_run_again() {
 }
 
 #[tokio::test]
-async fn listing_reports_an_expiration_before_a_stream_records_it() {
+async fn listing_reports_an_expiration_before_the_job_records_it() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     let expires_at = (START + at(30)).unix_ms();
@@ -514,7 +527,7 @@ async fn a_triggered_alert_restarts_from_the_current_side() {
     let person = Person::new(&app, "ada@example.com").await;
     let id = person.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    person.stream(0).await;
+    person.minute(0).await;
     assert_eq!(person.alerts().await[0]["status"], "triggered");
     let restart = format!("{ALERTS}/{id}/restart");
     let (status, alert) = person.send("POST", &restart, None).await;
@@ -536,7 +549,7 @@ async fn people_cannot_see_or_change_each_others_alerts() {
     let grace = Person::new(&app, "grace@example.com").await;
     let id = ada.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    ada.stream(0).await;
+    ada.minute(0).await;
     let notification = ada.notifications().await["notifications"][0]["id"]
         .as_i64()
         .unwrap();
@@ -577,8 +590,8 @@ async fn people_cannot_see_or_change_each_others_alerts() {
         204
     );
     assert_eq!(ada.notifications().await["unread"]["alert"], 1);
-    // The other person's stream sends none of it.
-    let events = grace.stream(0).await;
+    // The other person's check sends none of it.
+    let events = grace.check(0).await;
     assert!(of_type(&events, "notification").is_empty());
     assert_eq!(events[0]["alerts"], json!([]));
     assert_eq!(ada.alerts().await.len(), 1);
@@ -630,7 +643,7 @@ async fn malformed_ids_name_nothing() {
     }
     let response = app
         .send(
-            Request::get(format!("{ALERTS}/stream?after=-1"))
+            Request::get(format!("{CHANGES}?after=-1"))
                 .header("authorization", format!("Bearer {}", person.token))
                 .body(Body::empty())
                 .unwrap(),
@@ -650,8 +663,8 @@ async fn notifications_are_marked_and_cleared_and_outlive_their_alert() {
     person.created(request).await;
     market.set(at(5), 110.0);
     market.set(at(70), 100.0);
-    person.stream(0).await;
-    person.stream(0).await;
+    person.minute(0).await;
+    person.minute(0).await;
     let page = person.notifications().await;
     // Both alerts fired crossing up; the crossing one fired again on the way down.
     assert_eq!(page["unread"]["alert"], 3);
@@ -715,20 +728,20 @@ async fn notifications_are_marked_and_cleared_and_outlive_their_alert() {
 }
 
 #[tokio::test]
-async fn every_stream_delivers_a_trigger_that_is_recorded_once() {
+async fn every_tab_hears_of_a_trigger_that_is_recorded_once() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     person.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    let first = person.stream(0).await;
+    let first = person.minute(0).await;
     // A second tab, opened later, still hears of it from its cursor.
-    let second = person.stream(0).await;
+    let second = person.check(0).await;
     assert_eq!(of_type(&first, "notification").len(), 1);
     assert_eq!(of_type(&second, "notification").len(), 1);
     let seen = of_type(&first, "notification")[0]["notification"]["id"]
         .as_i64()
         .unwrap();
-    assert!(of_type(&person.stream(seen).await, "notification").is_empty());
+    assert!(of_type(&person.check(seen).await, "notification").is_empty());
     assert_eq!(app.notifications.count(), 1);
 }
 
@@ -740,7 +753,7 @@ async fn a_write_computed_from_an_older_revision_records_nothing() {
     let owner = owner_of(&app, "ada@example.com").await;
     let alert = app.alerts.alerts(owner).await.unwrap().remove(0);
     let notification = alert.notice(110.0);
-    // Two streams evaluated revision 0; only the first write lands, with its notification.
+    // Two runs evaluated revision 0; only the first write lands, with its notification.
     for expected in [true, false] {
         let written = app
             .alerts
@@ -753,7 +766,7 @@ async fn a_write_computed_from_an_older_revision_records_nothing() {
 }
 
 #[tokio::test]
-async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
+async fn checks_and_the_notification_center_carry_mentions_with_alerts() {
     let (app, market) = TestApp::scripted(100.0);
     let ada = Person::new(&app, "ada@example.com").await;
     let bob = Person::new(&app, "bob@example.com").await;
@@ -772,8 +785,8 @@ async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
         .await;
     assert_eq!(status, 201, "{posted}");
     market.set(at(5), 110.0);
-    // One stream sends both kinds, in the order they happened, from one sequence of ids.
-    let events = ada.stream(0).await;
+    // One check sends both kinds, in the order they happened, from one sequence of ids.
+    let events = ada.minute(0).await;
     let sent: Vec<&Value> = of_type(&events, "notification")
         .into_iter()
         .map(|event| &event["notification"])
@@ -794,7 +807,7 @@ async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
     );
     assert!(first < second);
     // A tab that saw the mention hears only of the alert.
-    let later = ada.stream(first).await;
+    let later = ada.check(first).await;
     let later = of_type(&later, "notification");
     assert_eq!(later.len(), 1);
     assert_eq!(later[0]["notification"]["kind"], "alert");
@@ -904,7 +917,7 @@ async fn an_edit_keeps_triggers_recorded_around_it() {
     let owner = owner_of(&app, "ada@example.com").await;
     let read = app.alerts.alerts(owner).await.unwrap().remove(0);
     let now = app.clock.now();
-    // A stream records a trigger, then the person's edit (read before it) lands.
+    // The job records a trigger, then the person's edit (read before it) lands.
     let fired = AlertRecord {
         trigger_count: 1,
         last_triggered_at: Some(now),
@@ -928,7 +941,7 @@ async fn an_edit_keeps_triggers_recorded_around_it() {
     let edited = app.alerts.alerts(owner).await.unwrap().remove(0);
     assert_eq!(edited.definition.level, 120.0);
     assert_eq!((edited.trigger_count, edited.last_value), (1, Some(110.0)));
-    // A stream's write computed before the edit is refused, with its notification.
+    // A run's write computed before the edit is refused, with its notification.
     let stale = AlertRecord {
         revision: read.revision.next(),
         trigger_count: 2,
@@ -966,8 +979,10 @@ async fn a_market_outage_holds_back_alerts_but_not_mentions() {
     assert_eq!(status, 201, "{posted}");
     market.set(at(5), 110.0);
     market.set_unavailable(true);
-    let events = ada.stream(0).await;
-    assert!(of_type(&events, "error").is_empty(), "{events:?}");
+    let report = app.minute().await;
+    assert!(report.blind);
+    assert_eq!(report.rows(), 0);
+    let events = ada.check(0).await;
     let kinds: Vec<&Value> = of_type(&events, "notification")
         .iter()
         .map(|event| &event["notification"]["kind"])
@@ -979,7 +994,7 @@ async fn a_market_outage_holds_back_alerts_but_not_mentions() {
     let seen = of_type(&events, "notification")[0]["notification"]["id"]
         .as_i64()
         .unwrap();
-    let events = ada.stream(seen).await;
+    let events = ada.minute(seen).await;
     let kinds: Vec<&Value> = of_type(&events, "notification")
         .iter()
         .map(|event| &event["notification"]["kind"])
@@ -999,10 +1014,10 @@ async fn alerts_need_market_data_to_be_created_or_evaluated() {
         body["error"]["message"],
         "Market data is unavailable right now. Try again later."
     );
-    // The stream still opens, for notifications; the list does not need prices.
+    // Tabs still check, for notifications; the list does not need prices.
     let response = app
         .send(
-            Request::get(format!("{ALERTS}/stream"))
+            Request::get(CHANGES)
                 .header("authorization", format!("Bearer {token}"))
                 .body(Body::empty())
                 .unwrap(),
@@ -1051,8 +1066,7 @@ async fn listed_alerts_restart_together_from_the_current_side() {
     let unlisted = ada.created(crossing_up(106.0)).await;
     let theirs = grace.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    ada.stream(0).await;
-    grace.stream(0).await;
+    app.minute().await;
     let before = ada.alerts().await;
     let running_before = before.iter().find(|alert| alert["id"] == running).unwrap();
     let (status, body) = ada
@@ -1093,8 +1107,8 @@ async fn listed_alerts_restart_together_from_the_current_side() {
     let unlisted = after.iter().find(|alert| alert["id"] == unlisted).unwrap();
     assert_eq!(unlisted["status"], "triggered");
     assert_eq!(grace.alerts().await[0]["status"], "triggered");
-    // The stream sends the alerts as restarted.
-    let events = ada.stream(0).await;
+    // A check sends the alerts as restarted.
+    let events = ada.check(0).await;
     let sent = &of_type(&events, "alerts")[0]["alerts"];
     let restarted = sent
         .as_array()
@@ -1112,7 +1126,7 @@ async fn a_market_outage_restarts_nothing() {
     let first = person.created(crossing_up(105.0)).await;
     let second = person.created(crossing_up(106.0)).await;
     market.set(at(5), 110.0);
-    person.stream(0).await;
+    person.minute(0).await;
     let before = person.alerts().await;
     market.set_unavailable(true);
     let (status, body) = person
@@ -1143,7 +1157,7 @@ async fn a_restart_computed_from_an_older_revision_changes_nothing() {
     let person = Person::new(&app, "ada@example.com").await;
     person.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    person.stream(0).await;
+    person.minute(0).await;
     let owner = owner_of(&app, "ada@example.com").await;
     let alert = app.alerts.alerts(owner).await.unwrap().remove(0);
     let restart = |revision| Restart {
@@ -1184,7 +1198,7 @@ async fn listed_alerts_are_deleted_together_and_their_notifications_stay() {
     let kept = ada.created(crossing_up(107.0)).await;
     let theirs = grace.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    ada.stream(0).await;
+    ada.minute(0).await;
     let body = selection(&[
         &first,
         &second,
@@ -1208,8 +1222,8 @@ async fn listed_alerts_are_deleted_together_and_their_notifications_stay() {
     assert_eq!(linked, [&json!(kept)]);
     // Nothing left to delete is still done.
     assert_eq!(ada.send("POST", DELETE, Some(body)).await.0, 204);
-    // The stream sends what is left.
-    let events = ada.stream(0).await;
+    // A check sends what is left.
+    let events = ada.check(0).await;
     assert_eq!(
         of_type(&events, "alerts")[0]["alerts"]
             .as_array()
@@ -1226,7 +1240,7 @@ async fn people_cannot_restart_or_delete_each_others_alerts_together() {
     let grace = Person::new(&app, "grace@example.com").await;
     let id = ada.created(crossing_up(105.0)).await;
     market.set(at(5), 110.0);
-    ada.stream(0).await;
+    ada.minute(0).await;
     let before = ada.alerts().await;
     let (status, body) = grace.send("POST", RESTART, Some(selection(&[&id]))).await;
     assert_eq!((status, body), (200, json!({ "alerts": [] })));
@@ -1294,7 +1308,7 @@ async fn running_alerts_are_told_once_when_their_market_is_delisted() {
     // Bob's alert fires at once and stops: a stopped alert is not told.
     bob.created(with(crossing_up(90.0), "condition", json!("above")))
         .await;
-    bob.stream(0).await;
+    bob.minute(0).await;
     let btc = InstrumentId::parse("BTC-PERP").unwrap();
     let delisted_at = app.clock.now();
     let now = delisted_at + at(60);
@@ -1309,7 +1323,7 @@ async fn running_alerts_are_told_once_when_their_market_is_delisted() {
         Ok(0)
     );
 
-    let events = ada.stream(0).await;
+    let events = ada.check(0).await;
     let sent = of_type(&events, "notification");
     assert_eq!(sent.len(), 1);
     let notification = &sent[0]["notification"];
@@ -1342,196 +1356,314 @@ async fn running_alerts_are_told_once_when_their_market_is_delisted() {
     );
 }
 
-/// The person's alert stream after notification `after`, read one event at a time.
-async fn open(person: &Person<'_>, after: i64) -> LiveStream {
-    let query = match after {
-        0 => String::new(),
-        id => format!("?after={id}"),
-    };
-    let response = person
-        .app
-        .send(
-            Request::get(format!("{ALERTS}/stream{query}"))
-                .header("authorization", format!("Bearer {}", person.token))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-    assert_eq!(response.status(), 200);
-    LiveStream::new(response)
-}
-
-/// The next event that is not a heartbeat.
-async fn next(stream: &mut LiveStream) -> Option<Value> {
-    loop {
-        let event = stream.next().await?;
-        if event["type"] != "heartbeat" {
-            return Some(event);
-        }
-    }
-}
-
 #[tokio::test]
-async fn a_quiet_stream_reads_one_version_a_second_and_everything_once() {
+async fn a_quiet_check_reads_one_version_and_everything_only_when_it_moved() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     for _ in 0..20 {
         person.created(crossing_up(105.0)).await;
     }
-    let opened = app.clock.now();
-    person.stream(0).await;
-    let lasted = opened.until(app.clock.now());
-    let seconds = lasted.as_secs() as usize;
-    let AlertReads { versions, watches } = app.alerts.reads();
+    // The first check reads everything; quiet ones read the version alone.
+    let first = person.changes(0, None).await;
+    assert_eq!(first["alerts"].as_array().unwrap().len(), 20);
+    let version = first["version"].as_i64().unwrap();
+    for _ in 0..10 {
+        let quiet = person.changes(0, Some(version)).await;
+        assert_eq!(
+            quiet,
+            json!({ "version": version, "notifications": [], "more": false })
+        );
+    }
     // What each read costs in rows: tests/harness/stream-reads.test.mjs.
-    assert_eq!(watches, 1);
-    assert!(versions <= seconds, "{versions} in {seconds}s");
-    // It ends by itself, within its own bounds (`sse::QUERIES`, `sse::FETCHES`).
-    assert!(lasted >= SHORTEST_STREAM, "{seconds}s");
-    assert!(seconds <= MAX_READS, "{seconds}s");
+    assert_eq!(
+        app.alerts.reads(),
+        AlertReads {
+            versions: 10,
+            watches: 1
+        }
+    );
+    // A quiet minute of the job changes nothing a tab would read again.
+    app.minute().await;
+    assert!(
+        person
+            .changes(0, Some(version))
+            .await
+            .get("alerts")
+            .is_none()
+    );
 }
 
 #[tokio::test]
-async fn a_change_from_another_device_is_sent_and_evaluated_within_a_second() {
-    let (app, market) = TestApp::scripted(100.0);
-    let person = Person::new(&app, "ada@example.com").await;
-    let mut stream = open(&person, 0).await;
-    assert_eq!(next(&mut stream).await.unwrap()["alerts"], json!([]));
-    let soon = |since| app.clock.now() <= since + at(1);
+async fn a_change_from_another_device_moves_the_version() {
+    let (app, _) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    let version = ada.changes(0, None).await["version"].as_i64().unwrap();
 
-    let since = app.clock.now();
-    let alert = person.created(crossing_up(105.0)).await;
-    let event = next(&mut stream).await.unwrap();
-    assert_eq!(event["alerts"][0]["id"], json!(alert));
-    assert!(soon(since));
+    let alert = ada.created(crossing_up(105.0)).await;
+    let changed = ada.changes(0, Some(version)).await;
+    assert_eq!(changed["alerts"][0]["id"], json!(alert));
+    let version = changed["version"].as_i64().unwrap();
 
-    let since = app.clock.now();
     let path = format!("{ALERTS}/{alert}");
-    let edited = person.send("PUT", &path, Some(crossing_up(110.0))).await;
-    assert_eq!(edited.0, 200);
-    let event = next(&mut stream).await.unwrap();
-    assert_eq!(event["alerts"][0]["level"], 110.0);
-    assert!(soon(since));
+    assert_eq!(
+        ada.send("PUT", &path, Some(crossing_up(110.0))).await.0,
+        200
+    );
+    let changed = ada.changes(0, Some(version)).await;
+    assert_eq!(changed["alerts"][0]["level"], 110.0);
+    let version = changed["version"].as_i64().unwrap();
 
-    // The kept alert fires at its new level only, in the second its price passes it.
-    let since = app.clock.now();
-    market.set(START.until(since) + at(1), 107.0);
-    market.set(START.until(since) + at(3), 111.0);
-    let event = next(&mut stream).await.unwrap();
-    assert_eq!(event["alerts"][0]["status"], "triggered");
-    let event = next(&mut stream).await.unwrap();
-    assert_eq!(event["notification"]["value"], 111.0);
-    assert_eq!(app.clock.now(), since + at(3));
+    // A mention moves it too, and arrives with the alerts.
+    let (_, room) = bob
+        .send("POST", "/v1/chat/rooms", Some(json!({ "name": "Desk" })))
+        .await;
+    let messages = format!("/v1/chat/rooms/{}/messages", room["id"].as_str().unwrap());
+    bob.send("POST", &messages, Some(json!({ "body": "@ada look" })))
+        .await;
+    let changed = ada.changes(0, Some(version)).await;
+    assert_eq!(changed["notifications"][0]["kind"], "mention");
+    let version = changed["version"].as_i64().unwrap();
 
-    let since = app.clock.now();
-    assert_eq!(person.send("DELETE", &path, None).await.0, 204);
-    assert_eq!(next(&mut stream).await.unwrap()["alerts"], json!([]));
-    assert!(soon(since));
+    assert_eq!(ada.send("DELETE", &path, None).await.0, 204);
+    assert_eq!(ada.changes(0, Some(version)).await["alerts"], json!([]));
 }
 
 #[tokio::test]
-async fn open_streams_share_one_trigger_and_each_sends_it_once() {
+async fn two_runs_and_two_tabs_record_and_hear_of_one_trigger_once() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     let other = Person::new(&app, "grace@example.com").await;
     person.created(crossing_up(105.0)).await;
-    let mut tabs = [open(&person, 0).await, open(&person, 0).await];
-    let mut theirs = open(&other, 0).await;
-    for tab in &mut tabs {
-        assert_eq!(next(tab).await.unwrap()["type"], "alerts");
-    }
-    assert_eq!(next(&mut theirs).await.unwrap()["alerts"], json!([]));
-    market.set(START.until(app.clock.now()) + at(1), 110.0);
-    for tab in &mut tabs {
-        assert_eq!(next(tab).await.unwrap()["type"], "alerts");
-        assert_eq!(next(tab).await.unwrap()["type"], "notification");
-        assert_eq!(next(tab).await, None);
-    }
+    let tabs = [person.changes(0, None).await, person.changes(0, None).await];
+    let theirs = other.changes(0, None).await;
+    market.set(at(5), 110.0);
+    app.clock.advance(at(60));
+    // Two runs of the same minute, as a late run overlapping the next would: one records it.
+    let (first, second) = tokio::join!(app.run_alerts(), app.run_alerts());
+    assert_eq!(first.unwrap().triggered + second.unwrap().triggered, 1);
     assert_eq!(app.notifications.count(), 1);
-    assert_eq!(next(&mut theirs).await, None);
+    for tab in tabs {
+        let version = tab["version"].as_i64();
+        let changed = person.changes(0, version).await;
+        assert_eq!(changed["alerts"][0]["status"], "triggered");
+        let seen = changed["notifications"][0]["id"].as_i64().unwrap();
+        assert_eq!(changed["notifications"].as_array().unwrap().len(), 1);
+        let again = person.changes(seen, changed["version"].as_i64()).await;
+        assert_eq!(again["notifications"], json!([]));
+    }
+    let version = theirs["version"].as_i64();
+    assert_eq!(other.changes(0, version).await["notifications"], json!([]));
 }
 
 #[tokio::test]
-async fn every_trigger_is_delivered_once_however_many_streams_it_takes() {
+async fn a_backlog_arrives_a_page_at_a_time() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     for _ in 0..MAX_ALERTS {
         person.created(crossing_up(105.0)).await;
     }
     market.set(at(0), 110.0);
+    assert_eq!(app.minute().await.triggered, u64::from(MAX_ALERTS));
     let mut seen = Vec::new();
-    // A stream writes as many as its queries allow, ends, and the next goes on from there.
-    for _ in 0..5 {
-        let after = seen.last().copied().unwrap_or(0);
-        for event in of_type(&person.stream(after).await, "notification") {
-            seen.push(event["notification"]["id"].as_i64().unwrap());
+    let mut after = 0;
+    loop {
+        let page = person.changes(after, None).await;
+        let ids: Vec<i64> = page["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|notification| notification["id"].as_i64().unwrap())
+            .collect();
+        assert!(ids.len() <= CHECK_BATCH as usize);
+        seen.extend(&ids);
+        after = *seen.last().unwrap();
+        if page["more"] == false {
+            break;
         }
     }
     assert_eq!(seen.len(), MAX_ALERTS as usize);
     assert!(seen.windows(2).all(|pair| pair[0] < pair[1]));
-    assert_eq!(app.notifications.count(), MAX_ALERTS as usize);
-    // A backlog longer than one read's is sent in full by one stream, with no change to wait for.
-    assert_eq!(
-        of_type(&person.stream(0).await, "notification").len(),
-        MAX_ALERTS as usize
-    );
 }
 
 #[tokio::test]
-async fn a_stream_stops_within_fifteen_seconds_of_signing_out() {
+async fn a_run_writes_at_most_its_share_and_the_next_goes_on() {
+    let (app, market) = TestApp::scripted(100.0);
+    let people = [
+        Person::new(&app, "ada@example.com").await,
+        Person::new(&app, "bob@example.com").await,
+        Person::new(&app, "grace@example.com").await,
+    ];
+    for person in &people {
+        for _ in 0..MAX_ALERTS {
+            person.created(crossing_up(105.0)).await;
+        }
+    }
+    let armed = 3 * MAX_ALERTS as usize;
+    market.set(at(0), 110.0);
+    let first = app.minute().await;
+    assert_eq!(first.armed, armed as u64);
+    assert_eq!(first.due, armed);
+    assert_eq!(first.triggered, MAX_WRITES as u64);
+    assert_eq!(first.deferred, armed - MAX_WRITES);
+    assert_eq!(
+        first.rows(),
+        MAX_WRITES as u64 * dexera_api::budget::ROWS_PER_TRIGGER
+    );
+    let second = app.minute().await;
+    assert_eq!(second.triggered, (armed - MAX_WRITES) as u64);
+    assert_eq!(app.notifications.count(), armed);
+    assert_eq!(app.minute().await, job::Report::default());
+}
+
+#[tokio::test]
+async fn a_quiet_minute_reads_no_alert_and_a_reached_level_reads_its_side_alone() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    for level in [105.0, 110.0, 120.0] {
+        person.created(crossing_up(level)).await;
+    }
+    for level in [90.0, 95.0] {
+        person
+            .created(with(
+                crossing_up(level),
+                "condition",
+                json!("crossing_down"),
+            ))
+            .await;
+    }
+    market.set(at(0), 101.0);
+    let quiet = app.minute().await;
+    assert_eq!((quiet.armed, quiet.due, quiet.triggered), (5, 0, 0));
+    // Up to 110 within the minute: the two levels it reached are read, the rest are not.
+    market.set(at(60 + 20), 110.0);
+    market.set(at(60 + 40), 101.0);
+    let reached = app.minute().await;
+    assert_eq!((reached.armed, reached.due, reached.triggered), (5, 2, 1));
+}
+
+#[tokio::test]
+async fn a_spike_within_the_minute_fires_and_reports_its_extreme() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    // Up through the level and back within the minute: the run at its end sees only 100 now.
+    market.set(at(20), 107.5);
+    market.set(at(40), 100.0);
+    let events = person.minute(0).await;
+    let sent = of_type(&events, "notification");
+    assert_eq!(sent.len(), 1, "{events:?}");
+    assert_eq!(sent[0]["notification"]["value"], 107.5);
+    // Crossing down below 95 and back, on an alert of the other direction, the same.
+    person
+        .created(with(crossing_up(95.0), "condition", json!("crossing_down")))
+        .await;
+    app.clock.advance(at(60));
+    let now = START.until(app.clock.now());
+    market.set(now + at(10), 94.0);
+    market.set(now + at(20), 100.0);
+    let events = person.minute(0).await;
+    let values: Vec<_> = of_type(&events, "notification")
+        .iter()
+        .map(|event| event["notification"]["value"].as_f64().unwrap())
+        .collect();
+    assert_eq!(values, [107.5, 94.0]);
+}
+
+#[tokio::test]
+async fn prices_from_before_an_alert_was_set_never_fire_it() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    // A spike, then the person sets an alert half a minute in, back under its level.
+    market.set(at(10), 110.0);
+    market.set(at(20), 100.0);
+    app.clock.advance(at(30));
+    person.created(crossing_up(105.0)).await;
+    app.clock.advance(at(30));
+    let report = app.run_alerts().await.unwrap();
+    assert_eq!((report.armed, report.triggered), (1, 0));
+    assert_eq!(person.alerts().await[0]["status"], "active");
+    // The next minute's spike fires it.
+    market.set(at(80), 106.0);
+    market.set(at(90), 100.0);
+    assert_eq!(app.minute().await.triggered, 1);
+}
+
+#[tokio::test]
+async fn a_signed_out_tab_is_refused_and_another_device_goes_on() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     app.clock.advance(Exact::ResendCode.quota().per);
     let second = app.sign_in_with_code("ada@example.com").await;
-    let mut stream = open(&person, 0).await;
-    assert_eq!(stream.next().await.unwrap()["type"], "alerts");
-    let left = app.clock.now();
+    person.changes(0, None).await;
     let signed_out = app
         .authorized_json("DELETE", "/v1/auth/session", &person.token, None)
         .await;
     assert_eq!(signed_out.0, 204);
-    while stream.next().await.is_some() {}
-    assert!(app.clock.now() <= left + at(15));
-    // The other device stays signed in.
+    let (status, _) = person.send("GET", CHANGES, None).await;
+    assert_eq!(status, 401);
     let person = Person {
         app: &app,
         token: second,
     };
-    assert!(!person.stream(0).await.is_empty());
+    assert!(person.changes(0, None).await["alerts"].is_array());
 }
 
 #[tokio::test]
-async fn a_storage_failure_ends_the_stream_and_the_next_one_resumes() {
+async fn a_storage_failure_stops_a_run_and_the_next_resumes() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
     person.created(crossing_up(105.0)).await;
-    let mut stream = open(&person, 0).await;
-    assert_eq!(next(&mut stream).await.unwrap()["type"], "alerts");
     app.alerts.set_unavailable(true);
-    market.set(START.until(app.clock.now()), 110.0);
-    let event = next(&mut stream).await.unwrap();
-    assert_eq!(event["type"], "error");
-    assert_eq!(next(&mut stream).await, None);
+    market.set(at(5), 110.0);
+    app.clock.advance(at(60));
+    assert!(app.run_alerts().await.is_err());
+    let (status, body) = person.send("GET", CHANGES, None).await;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (503, Some("unavailable"))
+    );
     app.alerts.set_unavailable(false);
-    let resumed = person.stream(0).await;
+    let resumed = person.minute(0).await;
     assert_eq!(of_type(&resumed, "notification").len(), 1);
     assert_eq!(app.notifications.count(), 1);
 }
 
 #[tokio::test]
-async fn a_stream_that_cannot_read_prices_ends_so_the_next_starts_afresh() {
+async fn a_run_that_reads_no_price_writes_expiries_alone() {
     let (app, market) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
+    let expiring = with(
+        crossing_up(105.0),
+        "expires_at",
+        json!((START + at(30)).unix_ms()),
+    );
+    person.created(expiring).await;
     person.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
     market.set_unavailable(true);
-    let opened = app.clock.now();
-    person.stream(0).await;
-    assert_eq!(app.clock.now(), opened + at(u64::from(BLIND_READS)));
-    // With nothing to evaluate, prices do not matter.
-    let other = Person::new(&app, "grace@example.com").await;
-    let opened = app.clock.now();
-    other.stream(0).await;
-    assert!(app.clock.now() > opened + at(30));
+    let report = app.minute().await;
+    assert!(report.blind);
+    // The expiry needs no price, so a tab sees it even while prices are down.
+    assert_eq!((report.triggered, report.changed), (0, 1));
+    assert_eq!(report.rows(), dexera_api::budget::ROWS_PER_CHANGE);
+    assert_eq!(app.notifications.count(), 0);
+    assert_eq!(
+        person
+            .alerts()
+            .await
+            .iter()
+            .filter(|alert| alert["status"] == "expired")
+            .count(),
+        1
+    );
+    // Once prices return, the run catches up on the crossing.
+    market.set_unavailable(false);
+    let report = app.minute().await;
+    assert_eq!((report.triggered, report.changed), (1, 0));
+    // With nothing armed, prices do not matter.
+    let app = TestApp::scripted(100.0).0;
+    assert_eq!(app.minute().await, job::Report::default());
 }
 
 #[tokio::test]
@@ -1596,7 +1728,7 @@ async fn funding_rate_and_open_interest_alerts_fire_on_perpetuals_and_refuse_spo
     market.set_funding(at(4), -0.0002); // -0.02%/hr
     market.set_open_interest(at(6), 1_750_000_000.0);
 
-    let events = person.stream(0).await;
+    let events = person.minute(0).await;
     let notifications = of_type(&events, "notification");
     assert_eq!(notifications.len(), 2, "{events:?}");
     let funding_notice = &notifications[0]["notification"];
@@ -1610,4 +1742,73 @@ async fn funding_rate_and_open_interest_alerts_fire_on_perpetuals_and_refuse_spo
     assert_eq!(oi_notice["metric"], "open_interest");
     assert_eq!(oi_notice["value"], 1_750_000_000.0);
     assert_eq!(oi_notice["message"], "OI breakout");
+}
+
+#[tokio::test]
+async fn a_spike_a_run_could_not_write_fires_on_the_next() {
+    let (app, market) = TestApp::scripted(100.0);
+    let people = [
+        Person::new(&app, "ada@example.com").await,
+        Person::new(&app, "bob@example.com").await,
+        Person::new(&app, "grace@example.com").await,
+    ];
+    for person in &people {
+        for _ in 0..MAX_ALERTS {
+            person.created(crossing_up(105.0)).await;
+        }
+    }
+    // A greater than alert below the price only records its side: it waits for the fires.
+    Person::new(&app, "linus@example.com")
+        .await
+        .created(with(crossing_up(95.0), "condition", json!("below")))
+        .await;
+    let armed = 3 * MAX_ALERTS as usize;
+    // Up through every level and back within the minute.
+    market.set(at(20), 110.0);
+    market.set(at(40), 100.0);
+    let first = app.minute().await;
+    assert_eq!(first.triggered, MAX_WRITES as u64);
+    assert_eq!(first.changed, 0);
+    assert_eq!(first.deferred, armed + 1 - MAX_WRITES);
+    // The price is back under the level, but the minute that crossed it still counts for the
+    // alerts left unwritten.
+    let second = app.minute().await;
+    assert_eq!(second.triggered, (armed - MAX_WRITES) as u64);
+    assert_eq!(second.changed, 1);
+    assert_eq!(app.notifications.count(), armed);
+}
+
+#[tokio::test]
+async fn alerts_that_cannot_change_never_crowd_out_one_that_fires() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    // Greater than, exactly at the volume, which holds: no side, and none until it moves.
+    let on_level = with(crossing_up(1_000.0), "condition", json!("above"));
+    person
+        .created(with(on_level, "metric", json!("volume_24h")))
+        .await;
+    let owner = owner_of(&app, "ada@example.com").await;
+    let template = app.alerts.alerts(owner).await.unwrap().remove(0);
+    assert_eq!(template.side, None);
+    let delisted = InstrumentId::parse("ETH-PERP").unwrap();
+    for index in 0..2 * job::MAX_DUE {
+        let mut copy = template.clone();
+        copy.id = dexera_api::store::AlertId::new();
+        // Half on a market with no value at all, half sitting on their level.
+        if index % 2 == 0 {
+            copy.definition.instrument = delisted.clone();
+        }
+        assert!(app.alerts.insert_alert(&copy, u32::MAX).await.unwrap());
+    }
+    app.clock.advance(at(60));
+    Person::new(&app, "bob@example.com")
+        .await
+        .created(crossing_up(105.0))
+        .await;
+    market.set(at(60 + 30), 106.0);
+    let report = app.minute().await;
+    assert_eq!(report.triggered, 1);
+    // The ones on a market with no value are not read at all.
+    assert!(report.due <= job::MAX_DUE as usize);
+    assert_eq!(app.notifications.count(), 1);
 }

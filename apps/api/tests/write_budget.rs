@@ -20,7 +20,7 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
-    budget::{Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
+    budget::{ALERTS_CRON, CLEANUP_CRON, CRONS, Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
     clock::DAY,
     config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
     intelligence::{
@@ -193,23 +193,26 @@ fn backfill_runs_per_day() -> usize {
 }
 
 #[test]
-fn every_schedule_is_counted() {
-    // The daily cleanup is the only other schedule; its deletes are not bounded (see above).
-    let config = wrangler();
-    let others: Vec<_> = crons(&config)
+fn the_alerts_run_every_minute_in_an_invocation_of_their_own() {
+    let runs: usize = crons(&wrangler())
         .into_iter()
-        .filter(|cron| {
-            *cron != MARKET_SYNC_CRON
-                && *cron != NEWS_SYNC_CRON
-                && *cron != dexera_api::wallets::BACKFILL_CRON
-        })
-        .collect();
-    assert_eq!(
-        others.len(),
-        1,
-        "one cleanup schedule besides the ingesters"
-    );
-    assert_eq!(runs_per_day(others[0]), 1, "the cleanup runs once a day");
+        .filter(|cron| *cron == ALERTS_CRON)
+        .map(runs_per_day)
+        .sum();
+    assert_eq!(runs, 24 * 60);
+}
+
+#[test]
+fn every_schedule_is_counted() {
+    // Exactly the schedules the jobs are counted for; the cleanup's deletes are not bounded
+    // (see above), and it runs once a day.
+    let config = wrangler();
+    let mut deployed = crons(&config);
+    deployed.sort_unstable();
+    let mut known: Vec<&str> = CRONS.iter().map(|(_, cron)| *cron).collect();
+    known.sort_unstable();
+    assert_eq!(deployed, known);
+    assert_eq!(runs_per_day(CLEANUP_CRON), 1, "the cleanup runs once a day");
 }
 
 #[test]

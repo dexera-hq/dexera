@@ -93,6 +93,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/alerts/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What changed for the person since `version`: one row when nothing did. When it moved, the
+         *     person's alerts and their notifications after `after`, of every kind, in one round trip. Open
+         *     tabs call it every few seconds (`VISIBLE_CHECK`); alerts are evaluated by the per-minute job,
+         *     not here.
+         */
+        get: operations["alert_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts/delete": {
         parameters: {
             query?: never;
@@ -130,30 +152,6 @@ export interface paths {
          *     before anything is written, so a market data outage changes nothing.
          */
         post: operations["restart_alerts"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/alerts/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Streams the person's alerts and notifications as server-sent events, evaluating their armed
-         *     alerts every second: the alerts first and whenever they change, then each notification after
-         *     `after`, of every kind. Notifications flow while market data is down; alerts on a market
-         *     that cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the
-         *     session's expiry, or within fifteen seconds once the session ends; clients reconnect at once
-         *     from the last notification.
-         */
-        get: operations["alert_stream"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1274,34 +1272,34 @@ export interface components {
             message?: string | null;
             metric: components["schemas"]["AlertMetric"];
             side?: components["schemas"]["AlertSide"] | null;
-            /** @description `expired` as soon as the expiration passes, even before a stream records it. */
+            /** @description `expired` as soon as the expiration passes, even before the job records it. */
             status: components["schemas"]["AlertStatus"];
             /** Format: int32 */
             trigger_count: number;
             updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description What changed since a tab's last check. */
+        AlertChanges: {
+            /** @description The person's alerts, newest first, when the version moved; absent when it did not. */
+            alerts?: components["schemas"]["Alert"][] | null;
+            /** @description More notifications wait after these: check again at once. */
+            more: boolean;
+            /**
+             * @description New notifications of every kind after `after`, oldest first: alert triggers, delistings
+             *     and chat mentions.
+             */
+            notifications: components["schemas"]["Notification"][];
+            /**
+             * @description Pass it to the next check. It moves with every change to the person's alerts and every
+             *     new notification.
+             */
+            version: components["schemas"]["AlertVersion"];
         };
         /**
          * @description When the watched value triggers the alert, relative to its level.
          * @enum {string}
          */
         AlertCondition: "crossing" | "crossing_up" | "crossing_down" | "above" | "below";
-        /** @description One server-sent event of `GET /v1/alerts/stream`. */
-        AlertEvent: {
-            alerts: components["schemas"]["Alert"][];
-            /** @enum {string} */
-            type: "alerts";
-        } | {
-            notification: components["schemas"]["Notification"];
-            /** @enum {string} */
-            type: "notification";
-        } | {
-            /** @enum {string} */
-            type: "heartbeat";
-        } | {
-            error: components["schemas"]["ErrorBody"];
-            /** @enum {string} */
-            type: "error";
-        };
         /** @enum {string} */
         AlertFrequency: "once" | "every_time";
         /** @example 5d0c2b7e-3a41-4f6b-9a2e-8c1d7f3b6e90 */
@@ -1366,6 +1364,11 @@ export interface components {
         AlertSide: "above" | "below";
         /** @enum {string} */
         AlertStatus: "active" | "triggered" | "expired";
+        /**
+         * Format: int64
+         * @description Increases with every change to an account's alerts and notifications.
+         */
+        AlertVersion: number;
         /** @enum {string} */
         ApiService: "dexera-api";
         /** @example 3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f */
@@ -2163,7 +2166,7 @@ export interface components {
             next?: components["schemas"]["NewsCursor"] | null;
         };
         /**
-         * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
+         * @description A notification, as the notification center lists it and an alert check returns it. `kind`
          *     tells which.
          */
         Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"] | components["schemas"]["DelistingNotification"];
@@ -2178,7 +2181,7 @@ export interface components {
         };
         /**
          * Format: int64
-         * @description Increases with every notification of any kind; the alert stream resumes after one.
+         * @description Increases with every notification of any kind; a tab's alert check resumes after one.
          */
         NotificationId: number;
         /**
@@ -3557,6 +3560,67 @@ export interface operations {
             };
         };
     };
+    alert_changes: {
+        parameters: {
+            query?: {
+                /** @description The highest notification id already seen; left out when none was. */
+                after?: components["schemas"]["NotificationId"];
+                /** @description The version the last check returned; left out on the first check, which reads everything. */
+                version?: components["schemas"]["AlertVersion"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What changed; only the version when nothing did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChanges"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     delete_alerts: {
         parameters: {
             query?: never;
@@ -3665,65 +3729,6 @@ export interface operations {
                 };
             };
             /** @description Alerts or market data are unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    alert_stream: {
-        parameters: {
-            query?: {
-                /** @description The highest notification id already seen; left out when none was. */
-                after?: components["schemas"]["NotificationId"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description An event stream; each `data:` line is one AlertEvent */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["AlertEvent"];
-                };
-            };
-            /** @description Malformed query */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too many requests; retry after `retry_after_seconds` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Alerts are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

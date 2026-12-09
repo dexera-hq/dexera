@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { API_ERRORS } from "../../packages/api-client/src/generated/contract";
 import {
+  evaluateAlerts,
   expect,
   fitsViewport,
   hydrated,
@@ -47,7 +48,7 @@ async function setPanes(page: Page, baseURL: string | undefined, panes: Record<s
 
 /** Opens a section and waits for its first reads, which leaving it would abort, unless `held`. */
 async function open(page: Page, path = "/dashboard/terminal", held = false) {
-  const reads = ["/api/alerts", "/api/notifications"].map((read) =>
+  const reads = ["/api/alerts/changes", "/api/notifications"].map((read) =>
     page.waitForEvent("requestfinished", (request) => new URL(request.url()).pathname === read),
   );
   if (held) for (const read of reads) read.catch(() => {});
@@ -586,7 +587,7 @@ test("skeletons, menus and dialogs fit the narrowest tools", async ({ page, base
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/api\/(alerts|watchlists|notifications)(\?|$)/, async (route) => {
+  await page.route(/\/api\/(alerts\/changes|watchlists|notifications)(\?|$)/, async (route) => {
     await held;
     await route.continue();
   });
@@ -740,6 +741,7 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
     },
   });
   expect(created.status()).toBe(201);
+  await evaluateAlerts(page);
   await expect(
     page.getByRole("region", { name: /^Notifications/ }).getByText("While hidden"),
   ).toBeVisible({ timeout: 15_000 });

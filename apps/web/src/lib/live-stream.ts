@@ -1,19 +1,8 @@
 import type { ErrorBody } from "@dexera/api-client";
+import type { FollowEnd } from "./follow";
 import { leaveIfSignedOut } from "./login";
 import { reconnectDelay, sleep } from "./sleep";
 import { isRefused, type RequestFailed, requestFailure, retryAfter } from "./web-client";
-
-/** Connecting until the first event, then live; reconnecting while a lost stream is retried. */
-export type StreamConnection = "connecting" | "live" | "reconnecting";
-
-/** Why following a stream ended. A lost stream never ends it: it is opened again. */
-export type StreamEnd =
-  /** The caller's own abort. */
-  | { kind: "aborted" }
-  /** The session ended; the browser is on its way to sign in. */
-  | { kind: "signed_out" }
-  /** Opening it again cannot help, such as for something that does not exist. */
-  | { kind: "refused"; error: RequestFailed };
 
 type ErrorEvent = { type: "error"; error: ErrorBody };
 
@@ -48,10 +37,9 @@ const isError = (event: { type: string }): event is ErrorEvent => event.type ===
  *
  * Streams end every minute or so, inside Cloudflare's limits. One that worked and ended, or was
  * cut with nothing said to be wrong, opens again at once and nothing is shown as lost. No timer
- * may come between the two: a hidden tab's run as rarely as once a minute, and alerts are
- * evaluated only while a stream is open. Any other end, a stream that lasted no time among them,
- * waits with a jittered backoff, so a server that keeps ending them is never asked in a tight
- * loop.
+ * may come between the two: a hidden tab's run as rarely as once a minute. Any other end, a
+ * stream that lasted no time among them, waits with a jittered backoff, so a server that keeps
+ * ending them is never asked in a tight loop.
  */
 export async function followStream<Event extends { type: string }>({
   open,
@@ -60,7 +48,7 @@ export async function followStream<Event extends { type: string }>({
   final = isRefused,
   maxWaitMs,
   signal,
-}: LiveStream<Event>): Promise<StreamEnd> {
+}: LiveStream<Event>): Promise<FollowEnd> {
   let failures = 0;
   while (!signal.aborted) {
     let startedAt: number | null = null;

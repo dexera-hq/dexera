@@ -72,9 +72,11 @@ price, 24 hour change or volume (crossing, crossing up or down, greater or less 
 firing once or every time, with or without an expiration and with a custom message; Running and
 Triggered views with create, edit, copy, restart and delete, one at a time or all at once; toasts, a notification center beside
 the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
-received, Streaming and the alert volume). Alerts are evaluated while a Dexera tab is open; evaluation
-with the app closed waits for the always-on runtime decision. See
-[the plan](../plans/completed/alerts.md).
+received, Streaming and the alert volume). Alerts are evaluated on the server every minute, with or
+without a Dexera tab open, a price alert against the high and low of the minutes since it was
+last checked
+([ADR 0023](../decisions/0023-alerts-every-minute.md)); an open tab hears of a trigger within about
+15 seconds of that minute's run. See [the plan](../plans/completed/alerts.md).
 
 The owner's request on 2026-11-28 adds account-persisted watchlists to the terminal: Favorites,
 named lists, adding/removing markets, prices and 24-hour changes, and selecting a market in

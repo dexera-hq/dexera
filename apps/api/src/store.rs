@@ -222,7 +222,7 @@ serial!(
     /// Identifies a notification, in the order notifications are made.
     NotificationId,
     1,
-    "Increases with every notification of any kind; the alert stream resumes after one."
+    "Increases with every notification of any kind; a tab's alert check resumes after one."
 );
 serial!(
     /// Identifies a report, in the order things were first reported.

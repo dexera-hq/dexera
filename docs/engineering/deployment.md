@@ -89,6 +89,16 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (ADR 0011). Production
   keeps `lean` until the [market history](../plans/active/market-history.md) migration and backfill.
+- **Alert job:** every minute, on a cron of its own (`*/1 * * * *`) so its invocation is apart from
+  the ingester's, the job evaluates every armed alert of every account
+  ([ADR 0023](../decisions/0023-alerts-every-minute.md)): one indexed read of the armed alerts by
+  market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
+  highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
+  (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
+  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
+  an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
+  the first run after it resumes if their level is still crossed.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
   (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
   and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
@@ -113,10 +123,12 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
   A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
-- **Scheduled jobs:** each run is one job (market sync, news, positioning,
-  statistics, funding, meetings, wallet history, cleanup)
-  that runs only while its switches are off and its ledgers are within the day's budget
-  (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`, `write_budget_warning` (75% of the
+- **Scheduled jobs:** each run is one job in its own invocation (alerts, market sync, news,
+  positioning, statistics, funding, meetings, wallet history, cleanup). Each cron names its job (`budget::CRONS`, exported in
+  `contracts/settings.json` and held to `wrangler.jsonc` by the deploy tests). A cron the build does
+  not know runs nothing and logs `scheduled_cron_unknown`. Each job runs only while its switches are off and its ledgers
+  are within the day's budget (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`,
+  `scheduled_job_over_budget` (each run a used-up ledger skips), `write_budget_warning` (75% of the
   day's or the cycle's budget), `write_budget_reached` (the day's; the job waits for 00:00 UTC) and
   `write_budget_unreadable` (the count failed; the job does not run). See
   [cost incidents](#cost-incidents).
@@ -139,7 +151,8 @@ days (28 to 31), so the 31 day figures below are the smallest. Workers requests 
 the spend limit stops every Worker at the first cent of overage, and Cloudflare meters with a delay.
 D1 and R2 keep 90%: no spend limit covers them, and Dexera's guards stop its writers there
 (`apps/api/src/budget.rs`). The scheduled jobs may write 75% of D1's budget, nine tenths of it to
-`dexera-market`, leaving the rest to what people do.
+`dexera-market` and a twentieth each to the alert job and the account database's other jobs,
+leaving the rest to what people do.
 
 | Resource           | Included a cycle | Margin | Cycle budget | Day (31 days) | Enforced by                      |
 | ------------------ | ---------------- | ------ | ------------ | ------------- | -------------------------------- |
@@ -153,8 +166,9 @@ D1 and R2 keep 90%: no spend limit covers them, and Dexera's guards stop its wri
 | R2 storage         | 10 GB            | 90%    | 9 GB         |               | 64 KiB a picture, one an account |
 
 Durable Objects, KV and Queues are not used. The scheduled jobs' ledgers split their 33.75 million
-rows a cycle into 30.375 million for `dexera-market` and 3.375 million for `dexera` (979,838 and
-108,870 a day in a 31 day cycle).
+rows a cycle into 30.375 million for `dexera-market`, 1.6875 million for `dexera-alerts` (the alert
+job, about 4,900 triggers a day at 11 rows each) and 1.6875 million for `dexera` (979,838, 54,435
+and 54,435 a day in a 31 day cycle).
 
 **Expected use** against what is included, a 30 day cycle, from the
 [2026-12-09 reading](../plans/active/stream-reads.md#production-reading-2026-12-09) with a handful
@@ -169,13 +183,18 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-Each tab that keeps the alert stream open all day adds about 233,000 ms of CPU (2.7 ms a second
-open), 7 million ms a cycle, 23% of what is included; a visible watchlist adds at most 1,728
-requests a day. CPU is therefore the allowance to watch: about three and a half such tabs spend a
-day's CPU budget. Read the figures again each cycle, and before any public launch.
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
+accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
+30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
+ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
+entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
+watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
+public launch.
 
 **Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
-twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); 1,000 ms
+twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); a firing
+alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
 for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
 only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
 picture saves at their day's budget and fail closed. The Workers spend limit is the account's
@@ -210,9 +229,13 @@ deploy token's permissions).
   pnpm exec wrangler secret delete PAUSE_NEWS --name dexera-api            # resume it
   ```
 
-  The switches are `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`, `PAUSE_STATISTICS` and
-  `PAUSE_CLEANUP`. Use secrets, not `vars` in `wrangler.jsonc`: a deploy keeps secrets but resets
-  vars. Any value but empty, `0`, `false` or `off` pauses.
+  The switches are `PAUSE_ALERTS`, `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`,
+  `PAUSE_STATISTICS`, `PAUSE_FUNDING`, `PAUSE_MEETINGS`, `PAUSE_WALLET_HISTORY` and
+  `PAUSE_CLEANUP` (`budget::Job::switch`). Pausing alerts stops every alert from firing until it
+  resumes, and nobody is told: the panel still lists them as running. Expiries still show, since
+  tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
+  until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in
+  `wrangler.jsonc`: a deploy keeps secrets but resets vars. Any value but empty, `0`, `false` or `off` pauses.
 
 - Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger
   events). The next deploy restores them from `wrangler.jsonc`; pause the jobs instead to stop them

@@ -3,7 +3,7 @@ import type {
   AccountAvatar,
   AccountId,
   Alert,
-  AlertEvent,
+  AlertChanges,
   AlertId,
   AlertList,
   AlertNotification,
@@ -102,7 +102,7 @@ import {
   validateAccountAvatar,
   validateAccountId,
   validateAlert,
-  validateAlertEvent,
+  validateAlertChanges,
   validateAlertId,
   validateAlertList,
   validateAlertNotification,
@@ -347,7 +347,7 @@ export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
 export const isAlert: Guard<Alert> = validateAlert;
 export const isAlertList: Guard<AlertList> = validateAlertList;
-export const isAlertEvent: Guard<AlertEvent> = validateAlertEvent;
+export const isAlertChanges: Guard<AlertChanges> = validateAlertChanges;
 export const isNotification: Guard<Notification> = validateNotification;
 export const isAlertNotification: Guard<AlertNotification> = validateAlertNotification;
 export const isMentionNotification: Guard<MentionNotification> = validateMentionNotification;
@@ -1477,21 +1477,22 @@ export async function deleteAlerts(
   return result(response, 204 satisfies Status<"delete_alerts">, empty, "alert response");
 }
 
-export type AlertStreamQuery = QueryOf<"alert_stream">;
+export type AlertChangesQuery = QueryOf<"alert_changes">;
 
-/** The person's alerts and notifications as they change; read with `isAlertEvent`. */
-export function openAlertStream(
+/** What changed for the person since the version given: one row's read when nothing did. */
+export const getAlertChanges = (
   transport: ApiTransport,
   token: SessionToken,
-  query: AlertStreamQuery,
+  query: AlertChangesQuery,
   options: RequestOptions = {},
-): Promise<ApiResult<ReadableStream<Uint8Array>>> {
-  return openStream(transport, "GET", "/v1/alerts/stream", {
-    ...options,
-    headers: bearer(token),
-    query,
-  });
-}
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/alerts/changes", 200 satisfies Status<"alert_changes">],
+    isAlertChanges,
+    { ...options, query },
+  );
 
 /** The newest notifications of every kind and the number unread of each. */
 export async function getNotifications(

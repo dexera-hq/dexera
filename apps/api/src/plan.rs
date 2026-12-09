@@ -134,9 +134,15 @@ pub fn manifest() -> Value {
         "scheduled_rows_written_per_day": SCHEDULED_ROWS_WRITTEN / LONGEST_CYCLE_DAYS,
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {
-            "poll_seconds": alerts::RHYTHM.quiet.as_secs(),
-            "shortest_seconds": alerts::SHORTEST_STREAM.as_secs(),
-            "batch": alerts::STREAM_BATCH,
+            "check_seconds": alerts::VISIBLE_CHECK.as_secs(),
+            "hidden_check_seconds": alerts::HIDDEN_CHECK.as_secs(),
+            "batch": alerts::CHECK_BATCH,
+            "job_groups": alerts::job::MAX_GROUPS,
+            "job_due": alerts::job::MAX_DUE,
+            "job_writes": alerts::job::MAX_WRITES,
+            "job_range_reads": alerts::job::MAX_RANGE_READS,
+            "rows_per_trigger": crate::budget::ROWS_PER_TRIGGER,
+            "rows_per_change": crate::budget::ROWS_PER_CHANGE,
         },
         "room": {
             "poll_seconds": chat::RHYTHM.quiet.as_secs(),

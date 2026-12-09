@@ -113,6 +113,10 @@ pub fn manifest() -> Value {
             .collect::<serde_json::Map<_, _>>(),
         "auth_secret_min_bytes": AuthSecret::MIN_BYTES,
         "resend_api_key_prefix": RESEND_KEY_PREFIX,
+        "crons": crate::budget::CRONS
+            .iter()
+            .map(|(name, cron)| ((*name).to_owned(), json!(cron)))
+            .collect::<serde_json::Map<_, _>>(),
     })
 }
 

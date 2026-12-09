@@ -8,8 +8,8 @@ export type AccountAvatar = Schemas["AccountAvatar"];
 export type AccountId = Schemas["AccountId"];
 export type AccountPassword = Schemas["AccountPassword"];
 export type Alert = Schemas["Alert"];
+export type AlertChanges = Schemas["AlertChanges"];
 export type AlertCondition = Schemas["AlertCondition"];
-export type AlertEvent = Schemas["AlertEvent"];
 export type AlertFrequency = Schemas["AlertFrequency"];
 export type AlertId = Schemas["AlertId"];
 export type AlertList = Schemas["AlertList"];
@@ -19,6 +19,7 @@ export type AlertRequest = Schemas["AlertRequest"];
 export type AlertSelection = Schemas["AlertSelection"];
 export type AlertSide = Schemas["AlertSide"];
 export type AlertStatus = Schemas["AlertStatus"];
+export type AlertVersion = Schemas["AlertVersion"];
 export type ApiService = Schemas["ApiService"];
 export type ArticleId = Schemas["ArticleId"];
 export type AssistantAttachment = Schemas["AssistantAttachment"];
@@ -662,7 +663,9 @@ export const PASSWORDS_ENABLED: boolean = false;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
+  "alert_check_seconds": 15,
   "alert_expiry_days": 365,
+  "alert_hidden_check_seconds": 60,
   "alert_message_chars": 200,
   "alert_refire_seconds": 60,
   "alerts": 100,

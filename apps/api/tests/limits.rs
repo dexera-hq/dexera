@@ -365,7 +365,12 @@ async fn opening_one_stream_too_many_ends_the_oldest_and_says_so() {
         let app = &app;
         async move {
             let answer = app
-                .send(request("GET", "/v1/alerts/stream", Some(&token), None))
+                .send(request(
+                    "GET",
+                    "/v1/watchlists/stream?list=favorites",
+                    Some(&token),
+                    None,
+                ))
                 .await;
             assert_eq!(answer.status(), 200);
             answer.into_body()
@@ -463,7 +468,6 @@ async fn heavy_normal_use_meets_no_limit() {
         )
         .await;
         for path in [
-            "/v1/alerts/stream".to_owned(),
             format!("{room}/stream?after=0"),
             "/v1/market/stream?instrument=BTC-PERP&interval=1h".to_owned(),
             "/v1/watchlists/stream?list=favorites".to_owned(),
@@ -481,12 +485,10 @@ async fn heavy_normal_use_meets_no_limit() {
                 assert_eq!(answer.status(), 200, "{second}");
             }
         }
-        // Streams end by themselves and reopen: four a minute in each tab.
+        // Each tab checks its alerts and notifications four times a minute.
         if second % 15 == 0 {
             for _ in 0..20 {
-                let path = "/v1/alerts/stream";
-                let answer = app.send(request("GET", path, Some(token), None)).await;
-                assert_eq!(answer.status(), 200, "{second}");
+                send("GET", "/v1/alerts/changes?after=1&version=0".into(), None).await;
             }
         }
         if second % 3 == 0 {

@@ -14,7 +14,10 @@ use super::{
 use crate::{
     alerts::{
         AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus,
-        store::{AlertDefinition, AlertRecord, AlertStore, Restart, Watched},
+        rules::{MarketMetric, ValueRange},
+        store::{
+            AlertDefinition, AlertRecord, AlertStore, ArmedGroup, LevelBounds, Restart, Watched,
+        },
     },
     clock::Timestamp,
     market::InstrumentId,
@@ -43,6 +46,53 @@ struct AlertRow {
     revision: i64,
     created_at: i64,
     updated_at: i64,
+    armed_at: Option<i64>,
+}
+
+/// A group of armed alerts by market, metric and side.
+#[derive(Deserialize)]
+struct GroupRow {
+    instrument: String,
+    metric: String,
+    side: Option<String>,
+    lowest: f64,
+    highest: f64,
+    count: u32,
+}
+
+impl GroupRow {
+    fn into_group(self) -> StoreResult<ArmedGroup> {
+        Ok(ArmedGroup {
+            market: MarketMetric {
+                instrument: stored(&self.instrument, InstrumentId::parse)?,
+                metric: stored(&self.metric, AlertMetric::parse)?,
+            },
+            side: self
+                .side
+                .map(|side| stored(&side, AlertSide::parse))
+                .transpose()?,
+            levels: ValueRange {
+                low: self.lowest,
+                high: self.highest,
+            },
+            count: self.count,
+        })
+    }
+}
+
+/// The rows the job can read. One it cannot is skipped and logged under `operation`, so a row
+/// this build does not understand never stops every account's alerts.
+fn readable<Row, T>(
+    rows: Vec<Row>,
+    read: impl Fn(Row) -> StoreResult<T>,
+    operation: &'static str,
+) -> Vec<T> {
+    let total = rows.len();
+    let read: Vec<T> = rows.into_iter().filter_map(|row| read(row).ok()).collect();
+    if read.len() < total {
+        tracing::error!(operation, skipped = total - read.len(), "d1_unreadable");
+    }
+    read
 }
 
 impl AlertRow {
@@ -70,12 +120,13 @@ impl AlertRow {
             revision: Revision::from_stored(self.revision)?,
             created_at: Timestamp::from_unix_ms(self.created_at),
             updated_at: Timestamp::from_unix_ms(self.updated_at),
+            armed_at: self.armed_at.map(Timestamp::from_unix_ms),
         })
     }
 }
 
 /// Moves account `?1`'s alert version on, in the transaction of a change to its alerts, so its
-/// streams read them again. A notification does so by itself (migration 0006).
+/// tabs read them again. A notification does so by itself (migration 0006).
 const MOVE_ALERT_VERSION: &str =
     "UPDATE accounts SET alert_version = alert_version + 1 WHERE id = ?1";
 
@@ -160,8 +211,8 @@ impl AlertStore for D1Store {
             concat!(
                 "INSERT INTO alerts (",
                 sql::alert_columns!(),
-                ") SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 \
-                 WHERE (SELECT COUNT(*) FROM alerts WHERE owner_id = ?2) < ?18"
+                ") SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
+                   ?18 WHERE (SELECT COUNT(*) FROM alerts WHERE owner_id = ?2) < ?19"
             ),
             vec![
                 text(&alert.id.to_string()),
@@ -181,11 +232,63 @@ impl AlertStore for D1Store {
                 number(alert.revision),
                 time(alert.created_at),
                 time(alert.updated_at),
+                optional_time(alert.armed_at),
                 JsValue::from(max),
             ],
         )
         .await
         .map(|changes| changes == 1)
+    }
+
+    async fn armed_groups(&self, limit: u32) -> StoreResult<Vec<ArmedGroup>> {
+        let rows: Vec<GroupRow> = self
+            .all(
+                "armed_groups",
+                sql::ARMED_GROUPS,
+                vec![text(AlertStatus::Active.as_str()), number(limit)],
+            )
+            .await?;
+        Ok(readable(rows, GroupRow::into_group, "armed_groups"))
+    }
+
+    async fn due(
+        &self,
+        bounds: &[LevelBounds],
+        valued: &[MarketMetric],
+        now: Timestamp,
+        limit: u32,
+    ) -> StoreResult<Vec<AlertRecord>> {
+        // The shapes `sql::DUE_ALERTS` reads: `[instrument, metric, low, high]` and
+        // `[instrument, metric]`.
+        let bounds: Vec<serde_json::Value> = bounds
+            .iter()
+            .map(|LevelBounds { market, range }| {
+                serde_json::json!([
+                    market.instrument.as_str(),
+                    market.metric.as_str(),
+                    range.low,
+                    range.high
+                ])
+            })
+            .collect();
+        let valued: Vec<serde_json::Value> = valued
+            .iter()
+            .map(|market| serde_json::json!([market.instrument.as_str(), market.metric.as_str()]))
+            .collect();
+        let rows: Vec<AlertRow> = self
+            .all(
+                "due_alerts",
+                sql::DUE_ALERTS,
+                vec![
+                    text(AlertStatus::Active.as_str()),
+                    text(&serde_json::Value::from(bounds).to_string()),
+                    time(now),
+                    number(limit),
+                    text(&serde_json::Value::from(valued).to_string()),
+                ],
+            )
+            .await?;
+        Ok(readable(rows, AlertRow::into_record, "due_alerts"))
     }
 
     async fn update_alert(
@@ -264,7 +367,7 @@ impl AlertStore for D1Store {
             "edit_alert",
             "UPDATE alerts SET instrument = ?3, metric = ?4, condition = ?5, level = ?6, \
                frequency = ?7, expires_at = ?8, message = ?9, status = ?10, side = ?11, \
-               updated_at = ?12, revision = revision + 1 \
+               updated_at = ?12, armed_at = ?12, revision = revision + 1 \
              WHERE id = ?1 AND owner_id = ?2",
             vec![
                 text(&id.to_string()),
@@ -320,7 +423,7 @@ impl AlertStore for D1Store {
             owner,
             "restart_alerts",
             "UPDATE alerts SET status = ?3, side = json_extract(restart.value, '$.side'), \
-               updated_at = ?4, revision = alerts.revision + 1 \
+               updated_at = ?4, armed_at = ?4, revision = alerts.revision + 1 \
              FROM json_each(?2) AS restart \
              WHERE alerts.owner_id = ?1 \
                AND alerts.id = json_extract(restart.value, '$.id') \
@@ -351,7 +454,7 @@ impl AlertStore for D1Store {
     }
 
     async fn version(&self, owner: AccountId) -> StoreResult<AlertVersion> {
-        // One row; streams read it every second. No account has no alerts.
+        // One row; each open tab reads it every few seconds. No account has no alerts.
         self.first::<AlertVersionRow>(
             "alert_version",
             sql::ALERT_VERSION,
