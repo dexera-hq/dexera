@@ -91,6 +91,7 @@ enum ErrorCode {
     UnknownWallet,
     VenueUnavailable,
     UnknownArticle,
+    UnknownMarket,
     Unavailable,
 }
 
@@ -177,6 +178,8 @@ pub enum ApiError {
     VenueUnavailable,
     UnknownArticle,
     NewsUnavailable,
+    UnknownMarket,
+    ContextUnavailable,
 }
 
 impl ApiError {
@@ -532,6 +535,16 @@ impl ApiError {
                 ErrorCode::Unavailable,
                 "News is unavailable right now. Try again later.",
             ),
+            Self::UnknownMarket => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownMarket,
+                "There is nothing for that market yet.",
+            ),
+            Self::ContextUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "This part of Intelligence is unavailable right now. Try again later.",
+            ),
         }
     }
 
@@ -575,6 +588,8 @@ impl ApiError {
             ("unknown_wallet", Self::UnknownWallet),
             ("unknown_article", Self::UnknownArticle),
             ("news_unavailable", Self::NewsUnavailable),
+            ("unknown_market", Self::UnknownMarket),
+            ("context_unavailable", Self::ContextUnavailable),
         ]
         .into_iter()
         .map(|(name, error)| {

@@ -4,6 +4,7 @@ mod alerts;
 mod auth;
 mod blocks;
 mod chat;
+mod intelligence;
 mod market;
 mod moderation;
 mod news;

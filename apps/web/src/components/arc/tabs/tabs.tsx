@@ -26,12 +26,15 @@ const TabsContext = createContext<{
   direction: number;
   panelHeightRef: RefObject<number | null>;
   leavingRectRef: RefObject<DOMRect | null>;
+  /** Dexera: selects a tab as its trigger would, for a tab list drawn outside `TabsList`. */
+  select: (next: string) => void;
 }>({
   active: "",
   layoutId: "tabs",
   direction: 1,
   panelHeightRef: { current: null },
   leavingRectRef: { current: null },
+  select: () => {},
 });
 
 export function Tabs({ value, defaultValue, onValueChange, className, ...props }: RootProps) {
@@ -60,7 +63,9 @@ export function Tabs({ value, defaultValue, onValueChange, className, ...props }
     onValueChange?.(next);
   }
   return (
-    <TabsContext.Provider value={{ active, layoutId, direction, panelHeightRef, leavingRectRef }}>
+    <TabsContext.Provider
+      value={{ active, layoutId, direction, panelHeightRef, leavingRectRef, select: handleChange }}
+    >
       <LayoutGroup id={layoutId}>
         <TabsPrimitive.Root
           {...props}
@@ -72,6 +77,14 @@ export function Tabs({ value, defaultValue, onValueChange, className, ...props }
       </LayoutGroup>
     </TabsContext.Provider>
   );
+}
+
+/**
+ * Dexera: selects a tab of the enclosing `Tabs` the way a trigger does, so the panels slide the
+ * right way and morph from the last one's height. Its tabs carry `role="tab"` and `data-value`.
+ */
+export function useTabsSelect() {
+  return useContext(TabsContext).select;
 }
 
 export function TabsList({

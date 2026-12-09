@@ -1,105 +1,59 @@
 "use client";
 
-import type { Citation, EvidenceKind } from "@dexera/api-client";
-import { ChartCandlestickIcon, News01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
-import { Fragment, type ReactNode } from "react";
-import { HoverCard } from "@/components/arc/hover-card/hover-card";
+import type { Citation, EvidenceKind, ToolName } from "@dexera/api-client";
+import {
+  ChartCandlestickIcon,
+  ChartLineData01Icon,
+  News01Icon,
+  Wallet01Icon,
+} from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import { useMemo } from "react";
 import { Icon } from "@/components/icon/icon";
+import { WebSearchCitation, type WebSource } from "@/components/rare/web-search/web-search";
 import { relativeTime } from "@/lib/time";
-import styles from "./assistant.module.css";
 import { sourceHref } from "./format";
 
-const KIND: Record<EvidenceKind, { label: string; icon: typeof News01Icon }> = {
+/** Each tool's icon, beside its label while the assistant runs it. */
+export const TOOL_ICON: Record<ToolName, IconSvgElement> = {
+  market_candles: ChartCandlestickIcon,
+  market_ticker: ChartLineData01Icon,
+  news_search: News01Icon,
+  account_data: Wallet01Icon,
+};
+
+const KIND: Record<EvidenceKind, { label: string; icon: IconSvgElement }> = {
   market_data: { label: "Market data", icon: ChartCandlestickIcon },
   news: { label: "News", icon: News01Icon },
   account: { label: "Your account", icon: Wallet01Icon },
 };
 
-/** The evidence behind one `[n]`: read only, so it fits a hover card. */
-function SourceCard({ citation, now }: { citation: Citation; now: number }) {
+/** A citation as a source card and chip show it: its kind's icon, who published it, and when. */
+export function citationSource(citation: Citation, now: number): WebSource {
   const kind = KIND[citation.kind];
-  return (
-    <div className={styles.card}>
-      <p className={styles.cardKind}>
-        <Icon icon={kind.icon} size={14} />
-        {kind.label}
-      </p>
-      <p className={styles.cardTitle}>{citation.title}</p>
-      <p className={styles.cardMeta}>
-        {citation.source}, {relativeTime(citation.observed_at_ms, now)}
-      </p>
-      {sourceHref(citation.url) && <p className={styles.cardMeta}>Select to open the source</p>}
-    </div>
-  );
+  return {
+    id: String(citation.id),
+    title: citation.title,
+    site: citation.source,
+    url: sourceHref(citation.url) ?? undefined,
+    snippet: `${kind.label}, ${relativeTime(citation.observed_at_ms, now)}`,
+    icon: <Icon icon={kind.icon} />,
+  };
 }
 
-/** A compact numbered marker; hovering or focusing it shows the source. */
-function CitationMarker({ citation, now }: { citation: Citation; now: number }) {
-  const label = `Source ${citation.id}: ${citation.title}`;
-  const href = sourceHref(citation.url);
-  const marker = href ? (
-    <a
-      className={styles.cite}
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${label} (opens in a new tab)`}
-    >
-      {citation.id}
-    </a>
-  ) : (
-    <button type="button" className={styles.cite} aria-label={label}>
-      {citation.id}
-    </button>
-  );
-  return (
-    <HoverCard
-      content={<SourceCard citation={citation} now={now} />}
-      side="top"
-      align="center"
-      openDelay={200}
-    >
-      {marker}
-    </HoverCard>
-  );
+/** A reply's citations as sources. Citations only grow, and a source's age is read when it arrives. */
+export function useSources(citations: readonly Citation[]): readonly WebSource[] {
+  return useMemo(() => {
+    const now = Date.now();
+    return citations.map((citation) => citationSource(citation, now));
+  }, [citations]);
 }
 
-/** Turns `[n]` markers into citation markers; unknown numbers stay as text. */
-function inline(text: string, citations: readonly Citation[], now: number): ReactNode[] {
-  return text.split(/(\[\d+\])/).map((part, index) => {
-    const id = /^\[(\d+)\]$/.exec(part)?.[1];
-    const citation = id ? citations.find((item) => String(item.id) === id) : undefined;
-    if (!citation) return <Fragment key={index}>{part}</Fragment>;
-    return <CitationMarker key={index} citation={citation} now={now} />;
-  });
-}
-
-/** Paragraphs and "- " bullet lists; the reply is plain text, never HTML. */
-export function ReplyText({
-  text,
-  citations,
-  now,
-}: {
-  text: string;
-  citations: readonly Citation[];
-  now: number;
-}) {
-  const blocks = text.split(/\n{2,}/).filter((block) => block.trim());
-  return (
-    <div className={styles.text}>
-      {blocks.map((block, index) => {
-        const lines = block.split("\n");
-        if (lines.every((line) => line.startsWith("- "))) {
-          return (
-            <ul key={index} className={styles.list}>
-              {lines.map((line, item) => (
-                <li key={item}>{inline(line.slice(2), citations, now)}</li>
-              ))}
-            </ul>
-          );
-        }
-        return <p key={index}>{inline(block, citations, now)}</p>;
-      })}
-    </div>
-  );
+/** The `[n]` in a reply's text, as a chip that previews its source; unknown numbers stay text. */
+export function citer(sources: readonly WebSource[]) {
+  return (id: number) => {
+    const source = sources.find((item) => item.id === String(id));
+    if (!source) return null;
+    return <WebSearchCitation source={source} index={id} label={`Source ${id}: ${source.title}`} />;
+  };
 }

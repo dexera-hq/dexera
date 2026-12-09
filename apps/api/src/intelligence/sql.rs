@@ -1,6 +1,7 @@
-//! The statements of stored news, exported like `wallets::sql` so a local D1 runs these very ones
-//! in the harness (`tests/harness/news.test.mjs`). Every write takes its rows as one JSON array,
-//! so a run's articles are one statement however many there are.
+//! The statements of stored Intelligence (news, positioning, statistics and every source's
+//! state), exported like `wallets::sql` so a local D1 runs these very ones in the harness
+//! (`tests/harness/news.test.mjs`, `tests/harness/intelligence.test.mjs`). Every write takes its
+//! rows as one JSON array, so a run's items are one statement however many there are.
 
 #![cfg_attr(
     not(target_arch = "wasm32"),
@@ -19,7 +20,17 @@ macro_rules! article_columns {
 /// Columns of a source's state, as it is written and read.
 macro_rules! source_columns {
     () => {
-        "source, status, etag, last_modified, checked_at, changed_at, failures, day, day_articles"
+        "source, status, etag, last_modified, checked_at, changed_at, failures, day, day_items, cursor"
+    };
+}
+
+/// Updates every column of a source's state from `excluded`.
+macro_rules! source_update {
+    () => {
+        " ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, \
+           last_modified = excluded.last_modified, checked_at = excluded.checked_at, \
+           changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, \
+           day_items = excluded.day_items, cursor = excluded.cursor"
     };
 }
 
@@ -70,7 +81,7 @@ macro_rules! page_through {
 pub const SOURCE_STATE: &str = concat!(
     "SELECT ",
     source_columns!(),
-    " FROM news_sources WHERE source = ?1"
+    " FROM intel_sources WHERE source = ?1"
 );
 
 /// Which of the ids in `?1`, a JSON array, are stored.
@@ -102,19 +113,51 @@ pub const SAVE_IMPACTS: &str = "INSERT INTO news_impacts (instrument, published_
      FROM json_each(?1) AS article, json_each(article.value, '$.impacts') AS impact WHERE true \
      ON CONFLICT DO NOTHING";
 
-/// Records how source `?1`'s run went, checked at `?5`. The day's count `?9` grows by the articles
-/// of `?10`, a JSON array like `SAVE_ARTICLES` takes, that this run inserted: the ones ingested at
-/// `?5`, so those another run stored first are not counted twice.
+/// Records how news source `?1`'s run went, checked at `?5`. The day's count `?9` grows by the
+/// articles of `?11`, a JSON array like `SAVE_ARTICLES` takes, that this run inserted: the ones
+/// ingested at `?5`, so those another run stored first are not counted twice. `?10` is the cursor.
 pub const SAVE_SOURCE: &str = concat!(
-    "INSERT INTO news_sources (",
+    "INSERT INTO intel_sources (",
     source_columns!(),
     ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 + (SELECT count(*) FROM news_articles \
-       WHERE ingested_at = ?5 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?10)))) \
-     ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, \
-       last_modified = excluded.last_modified, checked_at = excluded.checked_at, \
-       changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, \
-       day_articles = excluded.day_articles"
+       WHERE ingested_at = ?5 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?11))), ?10)",
+    source_update!()
 );
+
+/// Records how any source's run went, every column as given.
+pub const SAVE_STATE: &str = concat!(
+    "INSERT INTO intel_sources (",
+    source_columns!(),
+    ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+    source_update!()
+);
+
+/// Stores the positioning weeks of `?1`, a JSON array of `[market, report_date, open_interest,
+/// positions]`, `?2` the time they were read. A stored week is replaced only when a figure changed.
+pub const SAVE_WEEKS: &str = "INSERT INTO cot_reports (market, report_date, open_interest, positions, ingested_at) \
+     SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), \
+       json_extract(value, '$[3]'), ?2 \
+     FROM json_each(?1) WHERE true \
+     ON CONFLICT (market, report_date) DO UPDATE SET open_interest = excluded.open_interest, \
+       positions = excluded.positions, ingested_at = excluded.ingested_at \
+     WHERE cot_reports.open_interest <> excluded.open_interest \
+       OR cot_reports.positions <> excluded.positions";
+
+/// Every week from `?1`, by market and date, at most `?2`.
+pub const WEEKS: &str = "SELECT market, report_date, open_interest, positions FROM cot_reports \
+     WHERE report_date >= ?1 ORDER BY market, report_date LIMIT ?2";
+
+/// Deletes weeks before `?1`.
+pub const EXPIRE_WEEKS: &str = "DELETE FROM cot_reports WHERE report_date < ?1";
+
+/// Replaces market `?1`'s statistics with `?3`, computed at `?2`.
+pub const SAVE_STATS: &str = "INSERT INTO intel_market_stats (instrument, computed_at, detail) \
+     VALUES (?1, ?2, ?3) \
+     ON CONFLICT (instrument) DO UPDATE SET computed_at = excluded.computed_at, detail = excluded.detail";
+
+/// Every market's statistics, at most `?1`.
+pub const ALL_STATS: &str =
+    "SELECT instrument, detail FROM intel_market_stats ORDER BY instrument LIMIT ?1";
 
 /// Articles published from `?1` and before `(?2, ?3)` (`ArticleFilter::page_end`), with the
 /// page filters, newest first, at most `?6`.
@@ -168,8 +211,7 @@ pub const EXPIRE_TOPICS: &str = "DELETE FROM news_topics WHERE published_at < ?1
 pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at < ?1";
 
 /// The statements by name, for the harness.
-pub const EXPORTED: [(&str, &str); 16] = [
-    ("news_source_state", SOURCE_STATE),
+pub const EXPORTED: [(&str, &str); 22] = [
     ("news_known", KNOWN),
     ("news_save_articles", SAVE_ARTICLES),
     ("news_save_topics", SAVE_TOPICS),
@@ -185,4 +227,11 @@ pub const EXPORTED: [(&str, &str); 16] = [
     ("news_expire_impacts", EXPIRE_IMPACTS),
     ("news_expire_topics", EXPIRE_TOPICS),
     ("news_expire_articles", EXPIRE_ARTICLES),
+    ("intel_save_state", SAVE_STATE),
+    ("cot_save_weeks", SAVE_WEEKS),
+    ("cot_weeks", WEEKS),
+    ("cot_expire_weeks", EXPIRE_WEEKS),
+    ("stats_save", SAVE_STATS),
+    ("stats_all", ALL_STATS),
+    ("intel_source_state", SOURCE_STATE),
 ];

@@ -1,0 +1,510 @@
+/* The Calendar tab: a countdown to the next major events, the month as a board, the chosen day
+   on a rail. Inside the Intelligence frame, a size container, which gives each kind of event
+   one series color (`--kind`) everywhere it appears. */
+.calendar {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Coming up: a tile per major event, its time left large. */
+.countdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    translate var(--duration-standard) var(--ease-standard);
+}
+
+li.tile {
+  height: auto;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  button.tile:hover {
+    border-color: var(--border-strong);
+    translate: 0 -2px;
+  }
+}
+
+.tileKind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tileDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--kind);
+}
+
+.tileLeft {
+  justify-self: start;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.tileWhen {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The board beside the day's sheet; stacked when narrow. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.body[data-pending] {
+  opacity: 0.6;
+}
+
+.board,
+.sheet {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.boardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.boardTitle,
+.sheetTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.boardSteps {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.step {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.step:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.weekdays,
+.cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.weekdays {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  /* Room for two chips, so no day grows the board. */
+  height: 5rem;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: color-mix(in oklab, var(--surface-muted) 55%, var(--surface));
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* A day with a major event stands out a little before anything is read. */
+.cell[data-major] {
+  background: var(--surface-muted);
+}
+
+.cell[data-outside] {
+  opacity: 0.45;
+}
+
+.cell:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .cell:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
+}
+
+.cell[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.date {
+  display: inline-grid;
+  place-items: center;
+  align-self: flex-start;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.cell[data-past]:not([data-today]) .date {
+  color: var(--text-muted);
+}
+
+.cell[data-today] .date {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chips {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chip {
+  overflow: hidden;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--kind) 16%, transparent);
+  color: color-mix(in oklab, var(--kind) 55%, var(--foreground));
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip[data-importance="high"] {
+  background: color-mix(in oklab, var(--kind) 30%, transparent);
+  font-weight: 500;
+}
+
+.chip[data-importance="low"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--kind) 35%, transparent);
+}
+
+.chipMore {
+  padding-inline: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* On a phone each event is a dot. */
+.dots {
+  display: none;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--kind);
+}
+
+/* The day: its events along a rail, each marked in its kind's color and sized by importance. */
+.sheet {
+  position: sticky;
+  top: var(--space-4);
+  gap: var(--space-4);
+}
+
+.sheetHead {
+  display: grid;
+  gap: 2px;
+}
+
+.sheetWhen {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.rail {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail::before {
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: calc(4.25rem + var(--space-3) + 5px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-subtle);
+  content: "";
+}
+
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.25rem 12px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.item[data-past] {
+  opacity: 0.55;
+}
+
+.itemTime {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.itemMark {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--kind);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.item[data-importance="medium"] .itemMark {
+  background: var(--kind);
+}
+
+.item[data-importance="high"] .itemMark {
+  background: var(--kind);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--kind) 25%, transparent);
+}
+
+.itemBody {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.itemTitle {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.itemTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.itemImportance {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.itemMarkets {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.itemMore {
+  padding-inline-start: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.quiet {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.quietTitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.quietNext {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@container (max-width: 959px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet {
+    position: static;
+  }
+}
+
+@container (max-width: 640px) {
+  /* The countdown scrolls sideways, a tile and a bit at a time. */
+  .countdown {
+    grid-template-columns: none;
+    grid-auto-columns: 72%;
+    grid-auto-flow: column;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .countdown > li {
+    scroll-snap-align: start;
+  }
+
+  .board,
+  .sheet {
+    padding: var(--space-3);
+  }
+
+  .cell {
+    align-items: center;
+    height: 3rem;
+    padding: 4px 2px;
+  }
+
+  .date {
+    align-self: center;
+  }
+
+  .chips {
+    display: none;
+  }
+
+  .dots {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .cell,
+  .step,
+  .body {
+    transition: none;
+  }
+
+  button.tile:hover {
+    translate: none;
+  }
+}
+
+/* A day's events settle in as it is picked. */
+.rail,
+.quiet {
+  animation: settle var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .quiet {
+    animation: none;
+  }
+}

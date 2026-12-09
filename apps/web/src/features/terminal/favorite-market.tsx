@@ -4,10 +4,10 @@ import { API_LIMITS, type InstrumentId } from "@dexera/api-client";
 import { StarIcon } from "@hugeicons/core-free-icons";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/arc/button/button";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { Swap } from "@/components/swap/swap";
+import { dismissToast, showToast } from "@/components/toast/toast";
 import { useOnScreen } from "@/lib/use-on-screen";
 import { failureMessage, isRateLimited } from "@/lib/web-client";
 import type { WatchlistState } from "./use-watchlists";
@@ -30,7 +30,6 @@ export function FavoriteMarket({
   instrument: InstrumentId;
   delisted: boolean;
 }) {
-  const { toast, dismiss } = useToastStack();
   // What a save is about to make of one market, ahead of the server's answer.
   const [ahead, setAhead] = useState<{ instrument: InstrumentId; included: boolean } | null>(null);
   const panelShown = useOnScreen(panel);
@@ -47,10 +46,10 @@ export function FavoriteMarket({
   // Reloaded, from here or the panel: the toast has nothing left to do.
   useEffect(() => {
     if (error === null && failed.current) {
-      dismiss(failed.current);
+      dismissToast(failed.current);
       failed.current = undefined;
     }
-  }, [error, dismiss]);
+  }, [error]);
 
   const toggle = async () => {
     if (busy) return;
@@ -59,7 +58,7 @@ export function FavoriteMarket({
       await state.toggle(FAVORITES, instrument);
     } catch (failure) {
       if (!shown.current) {
-        failed.current = toast({
+        failed.current = showToast({
           type: "error",
           title: failureMessage(failure),
           duration: Number.POSITIVE_INFINITY,

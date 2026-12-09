@@ -13,7 +13,7 @@ use super::{hash, seed};
 use crate::{
     clock::{Clock, Timestamp},
     intelligence::{
-        ingest::{FeedTransport, Fetched, Validators},
+        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
         rss,
         source::SIMULATED,
     },
@@ -181,7 +181,7 @@ fn escape(text: &str) -> String {
 
 /// The page of a simulated story, on the simulated source's host.
 pub fn story_link(slug: &str) -> String {
-    format!("{}story/{slug}", SIMULATED.home_url)
+    format!("{}story/{slug}", SIMULATED.source.home_url)
 }
 
 /// One item of a simulated feed.
@@ -217,7 +217,7 @@ pub fn feed<'a>(items: impl IntoIterator<Item = FeedItem<'a>>) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
          <rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel>\
          <title>{}</title><link>{}</link>{items}</channel></rss>",
-        SIMULATED.name, SIMULATED.home_url
+        SIMULATED.source.name, SIMULATED.source.home_url
     )
 }
 
@@ -255,13 +255,13 @@ impl MockFeed {
 }
 
 #[async_trait]
-impl FeedTransport for MockFeed {
-    async fn get(&self, _url: &str, validators: &Validators, max_bytes: usize) -> Fetched {
+impl SourceTransport for MockFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
         let (body, etag) = document(self.clock.now());
-        if validators.etag.as_deref() == Some(etag.as_str()) {
+        if request.validators.etag.as_deref() == Some(etag.as_str()) {
             return Fetched::Unchanged;
         }
-        if body.len() > max_bytes {
+        if body.len() > request.max_bytes {
             return Fetched::Oversized;
         }
         Fetched::Document {

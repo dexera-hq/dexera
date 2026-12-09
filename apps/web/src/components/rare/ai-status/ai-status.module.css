@@ -1,0 +1,102 @@
+/* Ported from Rare UI (https://rareui.com); see ../LICENSE. */
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+}
+.icon {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+.iconInner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.glyph {
+  color: var(--text-muted);
+}
+.danger {
+  color: var(--danger);
+}
+.pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+}
+.row {
+  position: relative;
+  min-width: 0;
+  overflow-x: clip;
+}
+.measure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  white-space: nowrap;
+}
+.labelSlot {
+  position: relative;
+  display: grid;
+}
+.label {
+  font-weight: 500;
+}
+.label[data-still] {
+  color: var(--text-secondary);
+}
+.muted {
+  color: var(--text-muted);
+}
+/* The highlight sits mid gradient and the size leaves room either side, so each sweep starts off
+   screen. */
+.shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--text-muted) 40%,
+    var(--foreground) 50%,
+    var(--text-muted) 60%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+.favicon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+.detailText {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.timer {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

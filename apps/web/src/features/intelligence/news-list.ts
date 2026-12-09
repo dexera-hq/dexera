@@ -1,7 +1,7 @@
 import type { NewsArticle, NewsCursor, NewsPage } from "@dexera/api-client";
 
 /** The stories shown and the cursor of the page after them. */
-export type NewsList = { articles: NewsArticle[]; next: NewsCursor | null };
+type NewsList = { articles: NewsArticle[]; next: NewsCursor | null };
 
 /** Newest first, as the API lists them: published time, then id. */
 function newestFirst(a: NewsArticle, b: NewsArticle) {

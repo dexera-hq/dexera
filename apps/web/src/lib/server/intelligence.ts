@@ -1,17 +1,19 @@
 import {
   API_ENUMS,
   API_LIMITS,
+  type CalendarQuery,
   isCategorySet,
   isMarketSet,
   isNewsCursor,
   isOneOf,
   type NewsOverviewQuery,
   type NewsQuery,
+  type PositioningQuery,
 } from "@dexera/api-client";
 import { integerParam, onlyParams } from "./request";
 
 const NEWS_PARAMS = ["categories", "markets", "source", "since_ms", "until_ms", "before", "limit"];
-const OVERVIEW_PARAMS = ["start_ms", "end_ms"];
+const SPAN_PARAMS = ["start_ms", "end_ms"];
 
 /** True when the query holds only `names`, each at most once. */
 function onlyOnce(url: URL, names: readonly string[]): boolean {
@@ -33,7 +35,7 @@ function guarded<T extends string>(
 /** A time in Unix milliseconds: undefined when absent, null when malformed. */
 const timeParam = (value: string | null) => integerParam(value, 0, Number.MAX_SAFE_INTEGER);
 
-const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.NewsSourceId, value);
+const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.FeedId, value);
 
 /** Shape checks only, against the contract's own patterns: both ends of the span, then the
  *  filters. Rust owns their meaning and checks the span lasts at most a day. */
@@ -60,12 +62,20 @@ export function newsQuery(url: URL): NewsQuery | undefined {
   return { categories, markets, source, since_ms: since, until_ms: until, before, limit };
 }
 
-/** Both ends of the span; Rust checks it lasts at most a day. */
-export function overviewQuery(url: URL): NewsOverviewQuery | undefined {
-  if (!onlyOnce(url, OVERVIEW_PARAMS)) return undefined;
+/** Both ends of a span, for the day's overview or the calendar. Rust checks how long it lasts:
+ *  at most a day for the overview, a quarter for the calendar. */
+export function spanQuery(url: URL): (NewsOverviewQuery & CalendarQuery) | undefined {
+  if (!onlyOnce(url, SPAN_PARAMS)) return undefined;
   const start = timeParam(url.searchParams.get("start_ms"));
   const end = timeParam(url.searchParams.get("end_ms"));
   return typeof start === "number" && typeof end === "number"
     ? { start_ms: start, end_ms: end }
     : undefined;
+}
+
+/** Optionally, the moment positioning is read as of; Rust reads now for one still to come. */
+export function positioningQuery(url: URL): PositioningQuery | undefined {
+  if (!onlyOnce(url, ["as_of_ms"])) return undefined;
+  const asOf = timeParam(url.searchParams.get("as_of_ms"));
+  return asOf === null ? undefined : { as_of_ms: asOf };
 }

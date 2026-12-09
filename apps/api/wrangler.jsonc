@@ -11,7 +11,8 @@
   },
   "observability": { "enabled": true },
   // Daily cleanup, the market data ingester every minute, and news every five minutes in an
-  // invocation of its own (ADR 0019).
+  // invocation of its own (ADR 0019). Six minutes an hour of the market cron run the positioning
+  // and statistics sources instead, each in its own invocation (ADR 0020).
   "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/5 * * * *"] },
   "d1_databases": [
     {
@@ -41,7 +42,9 @@
     // (market::history::HistoryMode, ADR 0011).
     "MARKET_HISTORY": "lean",
     // investingLive's public RSS feed; headline, link, time, byline and section only (ADR 0019).
-    "NEWS": "investinglive"
+    "NEWS": "investinglive",
+    // The CFTC's public Commitments of Traders reports; public domain figures (ADR 0020).
+    "POSITIONING": "cftc"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
   // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.

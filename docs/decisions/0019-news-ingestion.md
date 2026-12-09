@@ -146,10 +146,14 @@ production logs `news_ingested`.
 
 ## How a later source plugs in
 
+[ADR 0020](0020-market-context-sources.md) followed this for positioning, statistics and the
+calendar, and generalized the descriptor, the state table (`intel_sources`) and the transport
+(`SourceTransport`) in place.
+
 Pipelines, flight trackers, seasonality and COT reports are not articles. Each new kind adds:
 
-1. A `SourceKind` value and a `SourceDescriptor` with its licence. The API fails to compile until
-   every match names it.
+1. A `SourceId` value and a `SourceDescriptor` with its licence, listed in `source::SOURCES`
+   (ADR 0020 replaced the `SourceKind` enum with that list).
 2. An adapter that parses its document into checked items of its kind (a series of observations
    rather than a headline), behind the same `FeedTransport` (or a JSON variant of it).
 3. Its own stage implementations where words do not apply (an `ImpactModel` reading a series
