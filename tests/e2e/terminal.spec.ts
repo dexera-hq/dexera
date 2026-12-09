@@ -520,6 +520,9 @@ test(
   "the assistant answers with cited evidence and declines signals",
   PHONE,
   async ({ page, baseURL }, testInfo) => {
+    // Each working state is held for a moment before the next, so the whole exchange takes about
+    // 30 seconds in CI, the default budget.
+    test.setTimeout(90_000);
     const account = await signUp(page.request, baseURL, "assistant");
     await openTerminal(page, "?instrument=ETH-PERP&interval=1h");
     // The signed-in account sits in the sidebar (desktop) or the top bar (phones).
