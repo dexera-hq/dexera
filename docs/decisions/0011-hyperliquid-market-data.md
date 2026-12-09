@@ -133,6 +133,17 @@ pair's stored history starts wait for an upgrade to Workers Paid: that upgrade i
 triggers them, together with switching to `full`. Until then 1m, 5m and 15m history reaches
 only as far back as Hyperliquid keeps.
 
+## Amendment (2026-12-09): Workers Paid
+
+The account moved to Workers Paid ([ADR 0022](0022-workers-paid.md)), so the upgrade this
+amendment's predecessor waited for has happened, and D1's daily write cap is gone. Production still
+keeps `lean`: `full` needs the market migration recording where each pair's history starts and the
+backfill ([market history](../plans/active/market-history.md)), and its worst case (1,000 rows a
+run) passes the market database's daily write budget, so the guard in `apps/api/src/budget.rs`
+would stop the ingester for the rest of a day. Switching needs that budget raised with it, within
+[the budgets](../engineering/deployment.md#plan-and-budgets), and a check of the storage the short
+intervals add. `apps/api/tests/write_budget.rs` holds both.
+
 ## Amendment (2026-11-28): real prices in the local demos
 
 The chat simulation and the portfolio demo read prices through this adapter

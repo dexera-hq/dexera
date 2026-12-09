@@ -160,5 +160,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
 - [ADR 0019](docs/decisions/0019-news-ingestion.md): news ingestion, its licence and later sources.
 - [ADR 0020](docs/decisions/0020-market-context-sources.md): positioning, seasonality, the calendar and an outlook.
+- [ADR 0022](docs/decisions/0022-workers-paid.md): Workers Paid, within what it includes, and the guards that keep it so.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

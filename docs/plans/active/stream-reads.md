@@ -2,6 +2,12 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-12-09
 
+Since 2026-12-09 the account is on Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md)).
+This plan's limits and readings are the free plan's; what they count now reads against
+[the budgets](../../engineering/deployment.md#plan-and-budgets), and its CPU cuts no longer happen
+below the Worker's 750 ms ceiling. The streams keep their own bounds (`sse::QUERIES`,
+`sse::FETCHES`).
+
 ## Objective
 
 D1's free plan allows 5 million rows read a day for the whole account; past it every query

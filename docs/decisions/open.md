@@ -6,11 +6,11 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | First product slice            | Agreed user outcome and bounded fixture-based acceptance criteria                                                        |
 | Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                              |
-| Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0018): size, query model, backup/restore, tenancy and the free plan's writes |
-| Historical data and artifacts  | Licenses, history depth beyond `lean` (free plan, ADR 0011), freshness, volume and replay access patterns                |
+| Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0018): size, query model, backup/restore, tenancy and the budgets (ADR 0022) |
+| Historical data and artifacts  | Licenses, history depth beyond `lean` (ADR 0011, now unblocked), freshness, volume and replay access patterns            |
 | Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                                 |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010)    |
-| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within D1's free writes          |
+| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within the D1 budget             |
 | DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0018                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                      |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
@@ -44,3 +44,7 @@ from their sites without credit, to show a lean per market with its weighted fac
 or risk controls arrive, and to add funding history (ADR 0020, phase three). Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.
+
+On 2026-12-09 the owner moved the account to Workers Paid and set a spend limit so that Dexera stays
+inside what it includes ([ADR 0022](0022-workers-paid.md)). The always-on runtime above now also
+decides the alert stream's CPU, the plan's tightest allowance.

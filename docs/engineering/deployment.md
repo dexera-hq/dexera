@@ -87,28 +87,16 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   and private room passwords, but not sessions or account passwords (Argon2id uses no pepper). To end every session, delete the rows in the `sessions` table.
 - **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
-  copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
-  plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
+  copies forward only, within a row budget a run set by `MARKET_HISTORY` (ADR 0011). Production
+  keeps `lean` until the [market history](../plans/active/market-history.md) migration and backfill.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
   (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
   and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
   [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
-- **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
-  100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
-  write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
-  `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Check the
-  usage in each database's Metrics › Row Metrics in the D1 dashboard and add both databases
-  together. Cloudflare's [usage notifications](https://developers.cloudflare.com/notifications/notification-available/)
-  need a Professional plan or higher and a pay-as-you-go account, and the page does not list D1
-  (read on 2026-11-30).
-- **D1 use:** measured locally and estimated on 2026-11-29, not read from production: about 11,000
-  rows written a day idle (11% of the limit), about 14% with five developers, before #190 made
-  each stored copy write one more row (about 2,400 a day). Since #190, idle reads
-  use about 2% of the 5 million rows a day (28% before), and one tab open all day with 20 alerts and
-  a room under 5% more ([stream reads](../plans/active/stream-reads.md); local figures too). No write cap is needed. Revisit at 50,000 writes or 3.5
-  million reads in a day, at about 10 daily users, before any public launch, after an ingester or
-  cleanup outage of 3 days or more, or on 2027-02-15. The expiry backlog falls around 23 to 27
-  February 2027.
+- **Use and budgets:** see [plan and budgets](#plan-and-budgets) below. Before the paid plan,
+  idle use was measured locally on 2026-11-29: about 11,000 rows written a day, about 14% of the
+  free plan's daily writes with five developers, and idle reads about 2% of its 5 million rows a day
+  since #190 ([stream reads](../plans/active/stream-reads.md); local figures too).
 - **Read from production on 2026-12-01** (Cloudflare's GraphQL Analytics; figures in
   [stream reads](../plans/active/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
   about 62,000 rows an hour to about 3,700 after #190, in line with the 2% estimate, and daily writes
@@ -116,13 +104,11 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/active/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
-- **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
-  ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
-  16 ms locally, so watch the API's CPU time and `exceededResources` outcomes (the status
-  Cloudflare reports; Workers Logs name it, `exceededCpu`). 58 `dexera-api` invocations were cut on
-  2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the alert stream after a tab kept it
-  open back to back (110 to 270 ms a stream). Scheduled runs are not cut although most exceed 10 ms:
-  the catalog minute and the statistics job use about 40 ms at P50, news 14 ms.
+- **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
+  were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
+  alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
+  not cut although most exceeded 10 ms: the catalog minute and the statistics job use about 40 ms
+  at P50, news 14 ms. Passwords stay off ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
@@ -132,6 +118,54 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
+
+## Plan and budgets
+
+The account is on Workers Paid ([ADR 0022](../decisions/0022-workers-paid.md)) and stays inside
+what it includes. This section is the one statement of the budgets; the code's figures are in
+`apps/api/src/plan.rs` (exported in `contracts/reads.json`), and other documents link here.
+
+**Derivation.** A billing cycle starts on day `CYCLE_START_DAY` of each month (the 12th, R2's
+renewal day, until the owner confirms the Workers subscription's in Billing, Subscriptions). A
+cycle's budget is the margin of what it includes; a day's is the cycle's budget over the cycle's
+days (28 to 31), so the 31 day figures below are the smallest. Workers requests and CPU keep 85%:
+the spend limit stops every Worker at the first cent of overage, and Cloudflare meters with a delay.
+D1 and R2 keep 90%: no spend limit covers them, and Dexera's guards stop its writers there
+(`apps/api/src/budget.rs`). The scheduled jobs may write 75% of D1's budget, nine tenths of it to
+`dexera-market`, leaving the rest to what people do.
+
+| Resource           | Included a cycle | Margin | Cycle budget | Day (31 days) | Enforced by                      |
+| ------------------ | ---------------- | ------ | ------------ | ------------- | -------------------------------- |
+| Workers requests   | 10 M             | 85%    | 8.5 M        | 274,193       | Spend limit ($0.01), rate limits |
+| Workers CPU        | 30 M ms          | 85%    | 25.5 M ms    | 822,580 ms    | Spend limit, `limits.cpu_ms`     |
+| D1 rows read       | 25 B             | 90%    | 22.5 B       | 725.8 M       | Query bounds; nothing near       |
+| D1 rows written    | 50 M             | 90%    | 45 M         | 1,451,612     | Ledgers for the jobs (33.75 M)   |
+| D1 storage         | 5 GB             | 90%    | 4.5 GB       |               | Retention; read it monthly       |
+| R2 Class A (saves) | 1 M              | 90%    | 900,000      | 29,032        | `dexera-pictures` ledger         |
+| R2 Class B (reads) | 10 M             | 90%    | 9 M          | 290,322       | Behind Worker requests           |
+| R2 storage         | 10 GB            | 90%    | 9 GB         |               | 64 KiB a picture, one an account |
+
+Durable Objects, KV and Queues are not used. The scheduled jobs' ledgers split their 33.75 million
+rows a cycle into 30.375 million for `dexera-market` and 3.375 million for `dexera` (979,838 and
+108,870 a day in a 31 day cycle).
+
+**Expected use** against what is included, a 30 day cycle, from the
+[2026-12-09 reading](../plans/active/stream-reads.md#production-reading-2026-12-09) with a handful
+of people:
+
+| Resource        | Idle a day                                              | A cycle   | Share of included |
+| --------------- | ------------------------------------------------------- | --------- | ----------------- |
+| Requests        | 1,500 to 7,200 (scheduled runs about 1,730)             | ≤ 216,000 | ≤ 2.2%            |
+| CPU             | scheduled about 28,000 ms, web and API about 60,000 ms  | 2.6 M ms  | about 9%          |
+| D1 rows read    | about 90,000                                            | 2.7 M     | 0.01%             |
+| D1 rows written | about 15,000 to 17,000                                  | 0.5 M     | about 1%          |
+| D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
+| R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
+
+Each tab that keeps the alert stream open all day adds about 233,000 ms of CPU (2.7 ms a second
+open), 7 million ms a cycle, 23% of what is included; a visible watchlist adds at most 1,728
+requests a day. CPU is therefore the allowance to watch: about three and a half such tabs spend a
+day's CPU budget. Read the figures again each cycle, and before any public launch.
 
 ## Local equivalents
 

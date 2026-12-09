@@ -9,6 +9,10 @@ redeploy automatically when main changes. Supersedes the native Axum/Tokio proce
 Amended on 2026-11-27: the `send.usedexera.com` Resend domain never verified because its DNS
 records were created one level too high; see [deployment](../engineering/deployment.md).
 
+Amended on 2026-12-09: the account is on Workers Paid and stays inside what it includes
+([ADR 0022](0022-workers-paid.md)); the budgets are in
+[deployment](../engineering/deployment.md#plan-and-budgets).
+
 ## Decision
 
 - **Web:** Next.js runs on a Worker through the OpenNext Cloudflare adapter

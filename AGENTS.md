@@ -64,6 +64,10 @@ says there are users.
 - Every API route names a rate limit class in `lib.rs`; an action that can be spammed adds its own
   row to `limits/table.rs` ([ADR 0016](docs/decisions/0016-rate-limits.md)). Its screen keeps what the
   person typed and says when it works again. Prefer coalescing to refusing.
+- Keep designs cheap and bounded: Dexera stays inside what Workers Paid includes, with no overage
+  ([ADR 0022](docs/decisions/0022-workers-paid.md)). A new writer, job or stream states its cost
+  against [the budgets](docs/engineering/deployment.md#plan-and-budgets), and a background writer
+  counts against a ledger in `budget.rs`.
 - Keep secrets, private data and signing material out of source, logs and fixtures.
 - A model or strategy never grants itself execution authority. Risk controls and signing stay
   separate from untrusted strategies and generated text.

@@ -54,7 +54,7 @@ addresses are theirs. Who holds an address is private even though the address is
 
 The owner approved storing the document on 2026-12-01. There is no account deletion yet; the
 foreign keys already delete all of this with the account. D1 Time Travel keeps deleted rows
-restorable for seven days on the free plan. Addresses and names are never logged (`WalletAddress`
+restorable for 30 days on Workers Paid (seven on the free plan it was decided on; ADR 0022). Addresses and names are never logged (`WalletAddress`
 has no `Display` and its `Debug` hides it), put in URLs or fixtures, shown to other people, or sent
 to a model. Asking Hyperliquid about an address tells it that Dexera asked, from a Cloudflare
 address, and nothing about the person.

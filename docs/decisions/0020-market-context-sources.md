@@ -107,7 +107,8 @@ and a typed reason the page words (crowded long, seasonally weak, volatility com
 Crowding reads contrarian. Confidence is capped at 60. It is labelled as Dexera's reading and
 nothing trades on it.
 
-**Scheduling.** The free plan allows few cron triggers, so the context sources take minutes of the
+**Scheduling.** The free plan allowed few cron triggers (Workers Paid allows 1,000 an account, and
+the slots stay: ADR 0022), so the context sources take minutes of the
 existing per-minute market cron (`intelligence::slots`): minute 3 runs the financial positioning
 family, minute 33 the commodities family, minutes 13, 23, 43 and 53 the next market's statistics,
 and every other minute the market ingester, as before. Each run is an invocation of its own, so it
@@ -135,6 +136,9 @@ day, Seasonality reads the day's month, weekday and week, and Calendar may look 
 The page never names a provider.
 
 ## Budget on the free plan
+
+Since 2026-12-09 these figures read against [the budgets](../engineering/deployment.md#plan-and-budgets)
+of Workers Paid ([ADR 0022](0022-workers-paid.md)); the CPU over 10 ms noted below is no longer cut.
 
 | Measure            | Positioning (per family)                                                                       | Statistics                                                     | Calendar, outlook             |
 | ------------------ | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------- |

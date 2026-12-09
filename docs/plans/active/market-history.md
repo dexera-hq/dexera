@@ -128,6 +128,14 @@ migration recording where each pair's stored history starts are deferred: an upg
 Workers Paid triggers them, with the switch to `full`. They are not remaining work on the free
 plan.
 
+## Update (2026-12-09): Workers Paid
+
+The account moved to Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md)), which
+unblocks the migration, the backfill and `full`. They remain to be built. `full`'s worst case
+(1,000 rows a run) passes the market database's daily write budget, so switching raises that
+budget too, within [the budgets](../../engineering/deployment.md#plan-and-budgets), after the
+storage the short intervals add is estimated.
+
 ## Remaining
 
 Kept active on 2026-11-30: the production criterion is not verified.
