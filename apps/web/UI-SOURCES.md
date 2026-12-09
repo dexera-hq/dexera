@@ -855,6 +855,11 @@ the value shows large nearby:
 | `hold-to-confirm` | `0a92cc7e0e937c1b` | `hold-to-confirm/`                |
 | `timeline`        | `7c8ecf8f2c668101` | `timeline/`                       |
 
+`hold-to-confirm` times a hold from the press's and release's event timestamps (2026-12-09): the
+fill only shows it, and a timer finishes it while held. Before, only the end of the fill completed a
+hold, so on a busy page the release could be handled before the fill drew its last frame and a full
+hold was dropped.
+
 `dialog` takes `leading`, a control before the title, for `components/steps`: the dialog that asks one
 thing at a time, its rows, portraits and lists. `text-morph` shows the dial's value.
 

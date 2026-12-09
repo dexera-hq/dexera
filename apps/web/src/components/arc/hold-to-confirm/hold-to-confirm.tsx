@@ -226,6 +226,9 @@ export function HoldToConfirm({
   const pointerType = useRef("mouse");
   const fill = useRef<AnimationPlaybackControls | null>(null);
   const press = useRef<AnimationPlaybackControls | null>(null);
+  /** When the hold is long enough, on the input events' clock, and the timer that finishes it there. */
+  const deadline = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const text = done ? confirmedLabel : label;
   const seconds = (duration / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 });
@@ -238,6 +241,11 @@ export function HoldToConfirm({
     }
     const depth = (button.current?.offsetWidth ?? 0) > 220 ? 0.985 : 0.97;
     press.current = animate(scale, pressed ? depth : 1, motionTokens.spring.snappy);
+  }
+
+  function stopTimer() {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
   }
 
   function rewind() {
@@ -254,7 +262,10 @@ export function HoldToConfirm({
   }
 
   function complete() {
+    stopTimer();
     if (!source.current) return;
+    fill.current?.stop();
+    progress.jump(1);
     stopHolding();
     if (pointerType.current === "touch") navigator.vibrate?.(12);
     setOwnDone(true);
@@ -262,26 +273,37 @@ export function HoldToConfirm({
     onConfirm();
   }
 
-  /** Starts or resumes the fill from wherever it is, so a quick re-press after letting go carries on instead of starting over. */
-  function begin(from: "pointer" | "key") {
+  /**
+   * Starts or resumes the fill from wherever it is, so a quick re-press after letting go carries on instead of starting over.
+   * The hold is timed from the press's own timestamp, not by the fill: a busy page can hand over the release before it has
+   * drawn another frame, and a hold that lasted long enough still counts.
+   */
+  function begin(from: "pointer" | "key", at: number) {
     if (done || disabled || source.current) return;
     source.current = from;
     setHolding(true);
     onHoldChange?.(true);
     pressTo(true);
     fill.current?.stop();
-    // motion: the fill runs for the hold duration, which is product logic.
-    fill.current = animate(progress, 1, {
-      duration: ((1 - progress.get()) * duration) / 1000,
-      ease: "linear",
-      onComplete: complete,
-    });
+    stopTimer();
+    const remaining = (1 - progress.get()) * duration;
+    deadline.current = at + remaining;
+    // motion: the fill shows the hold for its duration; the timer and the release decide when it is done.
+    fill.current = animate(progress, 1, { duration: remaining / 1000, ease: "linear" });
+    timer.current = setTimeout(complete, Math.max(0, deadline.current - performance.now()));
   }
 
   function release() {
     if (!source.current) return;
+    stopTimer();
     stopHolding();
     rewind();
+  }
+
+  /** Letting go after the hold's length completes it, even when the page was too busy to finish it first. */
+  function letGo(at: number) {
+    if (source.current && at >= deadline.current) complete();
+    else release();
   }
 
   // A reset rewinds the fill as the label morphs back; a confirmation the parent declined rewinds too.
@@ -298,6 +320,7 @@ export function HoldToConfirm({
   }, [done, completions]);
   useEffect(
     () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
       fill.current?.stop();
       press.current?.stop();
     },
@@ -308,7 +331,7 @@ export function HoldToConfirm({
     if (!event.isPrimary || event.button !== 0) return;
     pointerType.current = event.pointerType;
     event.currentTarget.setPointerCapture(event.pointerId);
-    begin("pointer");
+    begin("pointer", event.timeStamp);
   }
   function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
     if (source.current !== "pointer") return;
@@ -326,12 +349,12 @@ export function HoldToConfirm({
   function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
-    if (!event.repeat) begin("key");
+    if (!event.repeat) begin("key", event.timeStamp);
   }
   function onKeyUp(event: ReactKeyboardEvent<HTMLButtonElement>) {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
-    if (source.current === "key") release();
+    if (source.current === "key") letGo(event.timeStamp);
   }
 
   return (
@@ -350,7 +373,7 @@ export function HoldToConfirm({
         style={{ scale }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={release}
+        onPointerUp={(event) => (source.current === "pointer" ? letGo(event.timeStamp) : release())}
         onPointerCancel={release}
         onLostPointerCapture={release}
         onKeyDown={onKeyDown}
