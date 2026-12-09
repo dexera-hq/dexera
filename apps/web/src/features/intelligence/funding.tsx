@@ -18,7 +18,7 @@ import { DAY_MS, formatTime } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchFunding, fetchFundingHistory } from "./api";
 import styles from "./context.module.css";
-import { NetLine, Track, TrackSample } from "./context-charts";
+import { CHART_SAMPLE_TEXT, NetLine, Track, TrackSample } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import { CROWDING_LABELS, CROWDING_SIDE, CROWDING_TONE } from "./context-labels";
 import { MarketPicker } from "./filters";
@@ -31,7 +31,7 @@ import {
   streakText,
 } from "./funding-model";
 import { sideOf, symbolOf } from "./labels";
-import { MIN_SPAN_DAYS, SpanBrush } from "./span-brush";
+import { MIN_SPAN_DAYS, SpanBrush, SpanBrushSample } from "./span-brush";
 import { Stat, Stats, StatsSample } from "./stat";
 
 /** How many markets each end of the list shows. */
@@ -343,8 +343,17 @@ function RateChartSample() {
     <div className={styles.chart}>
       <div className={styles.chartHead}>
         <span className={styles.chartTitle}>Funding a year</span>
+        <span className={styles.chartValue}>Recent days</span>
       </div>
-      <LineChart data={[]} series={RATE_SERIES} label="Funding a year" height={240} emptyLabel="" />
+      <LineChart
+        data={[]}
+        series={RATE_SERIES}
+        label="Funding a year"
+        height={240}
+        emptyLabel=""
+        {...CHART_SAMPLE_TEXT}
+      />
+      <SpanBrushSample />
     </div>
   );
 }
@@ -358,7 +367,7 @@ function FundingSample() {
           <div key={title} className={styles.listGroup}>
             <span className={styles.listTitle}>{title}</span>
             <ul className={styles.rows}>
-              {Array.from({ length: 4 }, (_, row) => (
+              {Array.from({ length: LIST_EACH }, (_, row) => (
                 <li key={row} className={styles.row}>
                   <span className={styles.rowName}>
                     <SampleCircle size={20} />
@@ -367,7 +376,7 @@ function FundingSample() {
                   <span className={styles.rowTrack}>
                     <TrackSample look="percentile" />
                   </span>
-                  <span className={styles.rowFigure}>+10.0%</span>
+                  <span className={styles.rowFigure}>Paying</span>
                   <span className={styles.rowSpark} skullet-block="" />
                 </li>
               ))}

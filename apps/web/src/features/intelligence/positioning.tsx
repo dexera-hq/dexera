@@ -16,7 +16,7 @@ import { formatCount, formatSigned, ordinal } from "@/lib/market-format";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPositioning, fetchPositioningHistory } from "./api";
 import styles from "./context.module.css";
-import { NetLine, Track, TrackSample } from "./context-charts";
+import { CHART_SAMPLE_TEXT, NetLine, Track, TrackSample } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import {
   CROWDING_LABELS,
@@ -325,6 +325,7 @@ function GroupChartSample() {
         label="Net contracts by group"
         height={260}
         emptyLabel=""
+        {...CHART_SAMPLE_TEXT}
       />
     </div>
   );

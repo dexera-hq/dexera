@@ -1167,11 +1167,13 @@
   background: var(--lean-even);
 }
 
+/* As tall as the lean's chip, so a card is one height with or without it, and as its sample. */
 .cardLean {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  min-height: 24px;
   font-size: var(--text-sm);
 }
 

@@ -819,7 +819,8 @@ Every wait for content uses `components/loading`
 - `sample` is markup with the content's own classes, so nothing moves when it arrives: the same
   cards, chart heights and a full page of rows in the reader's row style. Skullet's warning in the
   browser console that the layout jumped means the sample is the wrong size. Use fixed
-  filler words without digits. Never use account data, amounts, or a component that fetches,
+  filler words without digits, and give an empty chart in a sample words for its axis and tip
+  (`CHART_SAMPLE_TEXT` in Intelligence). Never use account data, amounts, or a component that fetches,
   subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
 - `LoadingSample` is only the skeleton, for a wait that is not the content's own: a tab before the
   reader's day is known, or a story its list is still loading.

@@ -145,3 +145,13 @@ export function SpanBrush({
     </div>
   );
 }
+
+/** The strip's place in a skeleton, with the row its marks take. */
+export function SpanBrushSample() {
+  return (
+    <div className={styles.brush}>
+      <span className={styles.strip} skullet-block="" />
+      <span className={styles.marks} />
+    </div>
+  );
+}
