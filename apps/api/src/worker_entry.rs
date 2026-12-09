@@ -93,6 +93,19 @@ const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
+    if event.cron() == crate::wallets::BACKFILL_CRON {
+        if let (Some(services), Ok(database)) = (wallet_services(&env), env.d1(DATABASE_BINDING)) {
+            let store = D1Store(SendWrapper(database));
+            if store
+                .backfill_wallet(&services, SystemClock.now())
+                .await
+                .is_err()
+            {
+                tracing::warn!("wallet_history_backfill_pending");
+            }
+        }
+        return;
+    }
     if event.cron() == NEWS_SYNC_CRON {
         if let Some(news) = news_source(&env) {
             intelligence::ingest::run(

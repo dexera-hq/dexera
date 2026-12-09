@@ -29,12 +29,15 @@ use crate::{
     error::{ApiError, ErrorResponse},
     limits::{Action, Exact, Limit, Window},
     schema::{self, named_schema, words},
-    store::{ChallengeId, StoreError, StoreResult, WalletId},
+    store::{AccountId, ChallengeId, StoreError, StoreResult, WalletId},
 };
 use ledger::Ledger;
 use ownership::{ChainId, OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
 use store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore};
 use venue::{VenueError, WalletVenue};
+
+/// One pre-existing wallet advances one bounded step per invocation.
+pub const BACKFILL_CRON: &str = "*/10 * * * *";
 
 /// Wallets one account may link.
 pub const MAX_WALLETS: u32 = 5;
@@ -335,7 +338,7 @@ impl From<&Ledger> for WalletSync {
             complete: ledger.settled(),
             progress_pct: (ledger.progress() * 100.0) as u32,
             as_of_ms: ledger.holdings.at,
-            from_ms: ledger.fills.from,
+            from_ms: ledger.history_from(),
             empty: ledger.untouched(),
         }
     }
@@ -362,9 +365,19 @@ pub async fn sync_wallet(
     let owner = auth::authenticate(&state, &headers).await?.account.id;
     let id = wallet_id(&wallet)?;
     state.spend(Action::SyncWallets, owner, 1)?;
-    let services = state.wallets()?;
+    advance_wallet(state.wallets()?, owner, id, state.services()?.clock.now())
+        .await
+        .map(Json)
+}
+
+/// One owner-scoped, rate-limited step, shared by the page and the migration queue.
+pub(crate) async fn advance_wallet(
+    services: &WalletServices,
+    owner: AccountId,
+    id: WalletId,
+    now: Timestamp,
+) -> Result<WalletSync, ApiError> {
     let venue = services.venue.as_ref().ok_or(ApiError::VenueUnavailable)?;
-    let now = state.services()?.clock.now();
     let stored = services
         .store
         .ledger(owner, id)
@@ -374,7 +387,7 @@ pub async fn sync_wallet(
     if let Some(ledger) = &stored.ledger
         && !sync::due(Some(ledger), now)
     {
-        return Ok(Json(ledger.into()));
+        return Ok(ledger.into());
     }
     services
         .store
@@ -391,7 +404,7 @@ pub async fn sync_wallet(
         .await
         .map_err(unavailable)?;
     if saved {
-        return Ok(Json((&ledger).into()));
+        return Ok((&ledger).into());
     }
     // Another tab's step was stored first, or the wallet was disconnected meanwhile.
     let current = services.store.ledger(owner, id).await;
@@ -400,7 +413,7 @@ pub async fn sync_wallet(
         .ok_or(ApiError::UnknownWallet)?
         .ledger
     {
-        Some(current) => Ok(Json((&current).into())),
+        Some(current) => Ok((&current).into()),
         None => Err(ApiError::WalletsUnavailable),
     }
 }

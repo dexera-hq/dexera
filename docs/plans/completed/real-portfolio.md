@@ -32,7 +32,7 @@ wallets, withdrawals, seed phrases and private keys.
 - **Sub-accounts** are excluded and said to be, with how many there are. **Vault** deposits are in
   the venue's equity and shown as one line; vault positions are not expanded. Staked HYPE, borrowed
   amounts, outcome markets and HyperEVM balances are excluded.
-- **Coverage** starts at most 90 days before linking. Each stream (fills, funding, ledger) records
+- **Initial coverage** originally started at most 90 days before linking. [Full wallet history](complete-wallet-history.md) supersedes this limit and the old trade retention cap. Each stream (fills, funding, ledger) records
   how far it got; figures for a period that is not wholly covered are unavailable. Opening balances
   are never invented.
 - **Reconciled** with the venue: rebuilt positions with current ones; the change in equity less the

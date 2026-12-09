@@ -9,15 +9,18 @@ import { onlyParams } from "./request";
 
 /** Shape checks only; Rust owns every period, filter and financial calculation. */
 export function portfolioQuery(url: URL): PortfolioQuery | undefined {
-  if (!onlyParams(url, ["period", "search", "side", "outcome", "wallet"])) return undefined;
+  if (!onlyParams(url, ["period", "search", "side", "outcome", "wallet", "offset"]))
+    return undefined;
   if ([...url.searchParams.keys()].some((key) => url.searchParams.getAll(key).length !== 1))
     return undefined;
   const period = url.searchParams.get("period") ?? "30d";
   const search = url.searchParams.get("search") ?? "";
   const side = url.searchParams.get("side");
   const wallet = url.searchParams.get("wallet");
+  const offset = url.searchParams.get("offset");
   const outcome = url.searchParams.get("outcome") ?? "all";
   if (
+    (offset !== null && (!/^\d{1,10}$/.test(offset) || Number(offset) > 0xffffffff)) ||
     !isOneOf(API_ENUMS.PortfolioPeriod, period) ||
     !isOneOf(API_ENUMS.PortfolioOutcome, outcome) ||
     (side !== null && !isOneOf(API_ENUMS.PortfolioSide, side)) ||
@@ -26,5 +29,12 @@ export function portfolioQuery(url: URL): PortfolioQuery | undefined {
     /\p{Cc}/u.test(search)
   )
     return undefined;
-  return { period, search, side: side ?? undefined, outcome, wallet: wallet ?? undefined };
+  return {
+    ...(offset === null ? {} : { offset: Number(offset) }),
+    period,
+    search,
+    side: side ?? undefined,
+    outcome,
+    wallet: wallet ?? undefined,
+  };
 }

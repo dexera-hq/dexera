@@ -13,7 +13,7 @@
   // Daily cleanup, the market data ingester every minute, and news every five minutes in an
   // invocation of its own (ADR 0019). Six minutes an hour of the market cron run the positioning
   // and statistics sources instead, each in its own invocation (ADR 0020).
-  "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/5 * * * *"] },
+  "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/5 * * * *", "*/10 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

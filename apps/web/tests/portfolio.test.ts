@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { API_LIMITS, isPortfolioSnapshot } from "@dexera/api-client";
 import { coverage } from "../src/features/portfolio/coverage";
-import { dateTime, money, portfolioView, priceText } from "../src/features/portfolio/model";
+import {
+  dateTime,
+  money,
+  portfolioView,
+  priceText,
+  tradeHistory,
+} from "../src/features/portfolio/model";
 import { portfolioQuery } from "../src/lib/server/portfolio";
 import { snapshot } from "./portfolio-fixture";
 
 const data = snapshot();
 test("Rust amounts and timestamps cross the generated contract into presentation without recalculation", () => {
   assert.equal(portfolioView({ ...data, curve: [] }), null);
+  assert.equal(tradeHistory({ ...data, curve: [] }).filtered.length, data.filtered_ids.length);
   const view = portfolioView(data)!;
   assert.equal(view.current.equityCents, 3050193);
   assert.equal(money(view.current.equityCents), "$30,501.93");

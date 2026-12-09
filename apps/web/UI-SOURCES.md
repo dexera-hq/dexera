@@ -737,6 +737,8 @@ sticky period, snapshot range/time and recovery state; anchor offsets measured f
 and asset drill-down that reveals and focuses history. Existing chart rendering, financial
 colors, semantic tokens and Arc control geometry are preserved.
 
+Trade history reuses the installed Arc buttons to page through matching closed positions.
+
 ## Portfolio semantic color (2026-10-11)
 
 At the owner's request, existing Arc charts, counters and portfolio data now distinguish gains,

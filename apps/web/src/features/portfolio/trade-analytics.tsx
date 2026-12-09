@@ -20,7 +20,7 @@ function MoneyCounter({ cents, empty = "N/A" }: { cents: number | null; empty?: 
   );
 }
 
-export function TradeStatistics({ view }: { view: PortfolioView }) {
+export function TradeStatistics({ view }: { view: Pick<PortfolioView, "stats"> }) {
   if (!view.stats) {
     return (
       <section className={`${panels.panel} ${styles.panel}`} aria-labelledby="statistics-heading">

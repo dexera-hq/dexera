@@ -2431,6 +2431,8 @@ export interface components {
             available_from_ms?: components["schemas"]["Timestamp"] | null;
             /** Format: int32 */
             calculation_version: number;
+            /** Format: int32 */
+            closed_count: number;
             /** @description Closed records in the selected period, unaffected by history filters. */
             closed_ids: string[];
             currency: components["schemas"]["PortfolioCurrency"];
@@ -2446,6 +2448,8 @@ export interface components {
             fees_to_gains_pct?: number | null;
             filtered_ids: string[];
             filtered_net: components["schemas"]["PortfolioAmount"];
+            /** Format: int32 */
+            matching_count: number;
             /** Format: double */
             max_drawdown_pct?: number | null;
             movements: components["schemas"]["PortfolioMovement"][];
@@ -2456,6 +2460,8 @@ export interface components {
             /** @description Where the records come from. Simulated only in local development. */
             source: components["schemas"]["DataSource"];
             stats?: components["schemas"]["PortfolioStatistics"] | null;
+            /** Format: int32 */
+            trade_offset: number;
             trades: components["schemas"]["PortfolioTrade"][];
             wallets: components["schemas"]["PortfolioWallets"];
         };
@@ -7758,6 +7764,8 @@ export interface operations {
                 search?: string;
                 side?: components["schemas"]["PortfolioSide"];
                 outcome?: components["schemas"]["PortfolioOutcome"];
+                /** @description Offset into the filtered closed trades, newest first. */
+                offset?: number;
                 /** @description One linked wallet; all of them without it. */
                 wallet?: components["schemas"]["WalletId"];
             };

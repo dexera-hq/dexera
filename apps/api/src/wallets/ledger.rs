@@ -13,14 +13,10 @@ use super::{
     market::Market,
     units::{Fixed, Unreadable},
 };
-use crate::clock::{Timestamp, days};
+use crate::clock::Timestamp;
 
-pub const VERSION: u8 = 1;
-/// How far back a first sync reads.
-pub const HISTORY_DAYS: u64 = 90;
-pub const MAX_POINTS: usize = 366;
-/// Closed trades kept, newest. Older ones leave their sums behind.
-pub const MAX_TRIPS: usize = 500;
+pub const VERSION: u8 = 2;
+pub const HISTORY_START: Timestamp = Timestamp::from_unix_ms(0);
 /// Markets summed apart in one interval; the rest share one line.
 const MAX_MARKETS: usize = 12;
 /// Markets a wallet may have a position in.
@@ -298,8 +294,14 @@ pub struct Holdings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ledger {
     pub version: u8,
+    /// Last published v1 state while a resumable replacement is being built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Box<Ledger>>,
     /// Each with what happened since the one before. The first is the opening and has nothing.
     pub points: Vec<(Point, Interval)>,
+    /// Aggregates newer than the last equity observation, awaiting their interval endpoint.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pending: BTreeMap<Timestamp, Interval>,
     pub fills: Stream,
     pub funding: Stream,
     pub flows: Stream,
@@ -324,21 +326,22 @@ pub struct Ledger {
 const TRUNCATED_FILLS: u32 = 9_000;
 
 impl Ledger {
-    /// A ledger that has read nothing yet, opening at the first of the venue's observations within
-    /// the window. None without any.
-    pub fn open(observed: &[Point], holdings: Holdings) -> Option<Self> {
+    /// An unread ledger. The venue can have executions before any equity observations.
+    pub fn open(observed: &[Point], holdings: Holdings) -> Self {
         let points = daily(observed, holdings.at);
-        let opening = points.first()?.at;
+
         let stream = Stream {
-            from: after(opening),
-            next: after(opening),
+            from: HISTORY_START,
+            next: HISTORY_START,
         };
-        Some(Self {
+        Self {
             version: VERSION,
+            previous: None,
             points: points
                 .into_iter()
                 .map(|point| (point, Interval::default()))
                 .collect(),
+            pending: BTreeMap::new(),
             fills: stream,
             funding: stream,
             flows: stream,
@@ -347,18 +350,18 @@ impl Ledger {
             first_fill: None,
             tracked: BTreeMap::new(),
             trips: Vec::new(),
-            trips_from: opening,
+            trips_from: HISTORY_START,
             next_trip: 1,
             venues: BTreeMap::new(),
             holdings,
-        })
+        }
     }
 
     /// A document as it was stored, when this code can read it.
     pub fn from_stored(body: &str) -> Option<Self> {
-        serde_json::from_str(body)
-            .ok()
-            .filter(|ledger: &Self| ledger.version == VERSION && !ledger.points.is_empty())
+        serde_json::from_str(body).ok().filter(|ledger: &Self| {
+            ledger.version == VERSION || (ledger.version == 1 && !ledger.points.is_empty())
+        })
     }
 
     pub fn latest(&self) -> Point {
@@ -372,14 +375,14 @@ impl Ledger {
         )
     }
 
-    /// Where reading stops: what came after the last observation waits for the next.
+    /// Read through the holdings snapshot even if the equity observations lag.
     pub fn target(&self) -> Timestamp {
-        after(self.latest().at)
+        after(self.holdings.at)
     }
 
     /// The venue knows nothing of this address: it never held or traded anything there.
     pub fn untouched(&self) -> bool {
-        self.fills_read == 0
+        self.first_fill.is_none()
             && self.holdings.positions.is_empty()
             && self.holdings.balances.is_empty()
             && self
@@ -402,7 +405,7 @@ impl Ledger {
 
     /// Whether the first read is done and nothing waits to be read.
     pub fn settled(&self) -> bool {
-        self.complete && self.caught_up()
+        self.version == VERSION && self.complete && self.caught_up()
     }
 
     /// How much of the first read is done, from 0 to 1.
@@ -422,9 +425,13 @@ impl Ledger {
     /// Takes the venue's latest observations. A day keeps its last one, moved only while nothing
     /// after the one it replaces was read, so an event never changes interval. Observations before
     /// the last known point are ignored.
-    pub fn observe(&mut self, observed: &[Point], holdings: Holdings) {
+    pub fn observe(&mut self, observed: &[Point], holdings: Holdings) -> Result<(), Unreadable> {
         for point in daily(observed, holdings.at) {
-            let last = self.latest();
+            let Some((last, _)) = self.points.last() else {
+                self.points.push((point, Interval::default()));
+                continue;
+            };
+            let last = *last;
             if point.at <= last.at {
                 continue;
             }
@@ -436,15 +443,16 @@ impl Ledger {
                 self.points.push((point, Interval::default()));
             }
         }
-        if self.points.len() > MAX_POINTS {
-            let excess = self.points.len() - MAX_POINTS;
-            self.points.drain(..excess);
-            // The first is an opening again.
-            if let Some((_, interval)) = self.points.first_mut() {
-                *interval = Interval::default();
+        if let Some((latest, _)) = self.points.last() {
+            let tail = self.pending.split_off(&after(latest.at));
+            for (at, sums) in std::mem::replace(&mut self.pending, tail) {
+                if let Some(interval) = self.interval(at) {
+                    interval.add_within(&sums, MAX_MARKETS)?;
+                }
             }
         }
         self.holdings = holdings;
+        Ok(())
     }
 
     /// Once the first read is done, decides where the fills that could be read begin.
@@ -456,11 +464,78 @@ impl Ledger {
             {
                 self.fills.from = self.fills.from.max(first);
             }
+            self.restore_archived_history();
         }
+    }
+
+    /// Replay usually includes every old fill. A venue may have since expired some of them.
+    /// Reuse a known result for a now-partial close and retain old closes it no longer returns.
+    fn restore_archived_history(&mut self) {
+        let Some(previous) = self.previous.take() else {
+            return;
+        };
+        let mut archived = BTreeMap::new();
+        for trip in previous.trips {
+            archived
+                .entry((trip.market.clone(), trip.closed))
+                .or_insert_with(Vec::new)
+                .push(trip);
+        }
+        for trip in self.trips.iter_mut().rev() {
+            let key = (trip.market.clone(), trip.closed);
+            if let Some(old) = archived.get_mut(&key).and_then(Vec::pop)
+                && !trip.whole()
+                && old.whole()
+            {
+                *trip = Trip {
+                    number: trip.number,
+                    ..old
+                };
+            }
+        }
+        for mut trip in archived.into_values().flatten() {
+            trip.number = self.next_trip;
+            self.next_trip += 1;
+            self.trips.push(trip);
+        }
+        self.trips.sort_by_key(|trip| trip.closed);
+        // Where replay lost coverage, retain a settled interval only with identical boundaries.
+        let mut saved = previous.points.windows(2).peekable();
+        let mut start = None;
+        for (point, interval) in &mut self.points {
+            while saved.peek().is_some_and(|pair| pair[1].0.at < point.at) {
+                saved.next();
+            }
+            if let Some(pair) = saved.peek()
+                && Some(pair[0].0.at) == start
+                && pair[1].0.at == point.at
+                && previous.complete
+                && point.at <= self.fills.from
+            {
+                *interval = pair[1].1.clone();
+            }
+            start = Some(point.at);
+        }
+    }
+
+    /// First available activity or observation, for a human-readable coverage date.
+    pub fn history_from(&self) -> Timestamp {
+        let first = self
+            .first_fill
+            .into_iter()
+            .chain(self.points.first().map(|(p, _)| p.at))
+            .min();
+        self.fills
+            .from
+            .max(self.trips_from)
+            .max(first.unwrap_or(self.holdings.at))
     }
 
     /// The interval an event belongs to; none before the opening.
     fn interval(&mut self, at: Timestamp) -> Option<&mut Interval> {
+        if self.points.last().is_none_or(|(point, _)| point.at < at) {
+            return Some(self.pending.entry(at).or_default());
+        }
         let index = self.points.partition_point(|(point, _)| point.at < at);
         if index == 0 {
             return None;
@@ -475,8 +550,8 @@ impl Ledger {
     pub fn fill(&mut self, fill: &Fill) -> Result<(), Unreadable> {
         if !self.complete {
             self.fills_read = self.fills_read.saturating_add(1);
-            self.first_fill.get_or_insert(fill.at);
         }
+        self.first_fill.get_or_insert(fill.at);
         if let Some(sums) = self.sums(fill.at, &fill.market) {
             match fill.gross {
                 Some(gross) if gross.sign() > 0 => sums.gains = sums.gains.plus(gross)?,
@@ -539,7 +614,7 @@ impl Ledger {
             closed.unknown |= unknown;
             if closing == fill.start.abs()? {
                 closed.closed = Some(fill.at);
-                self.close(closed);
+                self.trips.push(closed);
             } else {
                 trip = Some(closed);
             }
@@ -562,14 +637,6 @@ impl Ledger {
         let number = self.next_trip;
         self.next_trip = self.next_trip.saturating_add(1);
         Trip::new(number, &fill.market, size.sign() < 0, opened)
-    }
-
-    fn close(&mut self, trip: Trip) {
-        self.trips.push(trip);
-        if self.trips.len() > MAX_TRIPS {
-            let dropped = self.trips.remove(0);
-            self.trips_from = dropped.closed.unwrap_or(self.trips_from);
-        }
     }
 
     /// Adds a payment to its interval and to the trade that was open then. Fills are read first, so
@@ -598,7 +665,12 @@ impl Ledger {
             .filter(|trip| held(trip));
         let trip = match open {
             Some(trip) => Some(trip),
-            None => self.trips.iter_mut().rev().find(|trip| held(trip)),
+            None => {
+                let start = self
+                    .trips
+                    .partition_point(|trip| trip.closed.is_some_and(|at| at < funding.at));
+                self.trips[start..].iter_mut().find(|trip| held(trip))
+            }
         };
         if let Some(trip) = trip {
             match amount {
@@ -643,10 +715,9 @@ fn after(at: Timestamp) -> Timestamp {
 
 /// The last observation of each UTC day in the window that ends at `now`, oldest first.
 fn daily(observed: &[Point], now: Timestamp) -> Vec<Point> {
-    let first = now - days(HISTORY_DAYS);
     let mut last: BTreeMap<i64, Point> = BTreeMap::new();
     for point in observed {
-        if point.at < first || point.at > now {
+        if point.at < HISTORY_START || point.at > now {
             continue;
         }
         let day = last.entry(point.at.day()).or_insert(*point);

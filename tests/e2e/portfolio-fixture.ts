@@ -11,7 +11,9 @@ const cache = new Map<string, unknown>();
 
 /** What the API would answer for a scenario, calculated by the accounting it runs. */
 export function referenceSnapshot(data: unknown, query: Record<string, string> = {}) {
-  const input = JSON.stringify({ fixture: data, query });
+  // URL parameters are text. The reference calculator receives the decoded JSON query.
+  const decoded = query.offset === undefined ? query : { ...query, offset: Number(query.offset) };
+  const input = JSON.stringify({ fixture: data, query: decoded });
   let value = cache.get(input);
   if (value === undefined) {
     const calculator = process.env.DEXERA_PORTFOLIO_FIXTURE;

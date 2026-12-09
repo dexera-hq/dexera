@@ -368,3 +368,10 @@ cases. Desktop/mobile scroll checks cover 390, 768, 1024 and 1440px; manual capt
 themes. These are local simulation checks, not remote CI, deployment, physical-device or
 measured trader-usability evidence. Commands, failures and artifact paths are recorded in
 the completed plan.
+
+## Full wallet history
+
+The [full history verification](../plans/completed/complete-wallet-history.md) covers a real
+public-data replay and an unattended migration from seven to 29 closed trades. Rust exercises
+paging and unavailable history. Local D1 exercises revision conflicts, owner isolation, lease
+expiry and deletion of wallet parts and queued jobs.

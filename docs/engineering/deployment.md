@@ -123,6 +123,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the alert stream after a tab kept it
   open back to back (110 to 270 ms a stream). Scheduled runs are not cut although most exceed 10 ms:
   the catalog minute and the statistics job use about 40 ms at P50, news 14 ms.
+- **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
+  and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
+  minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
+  A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged

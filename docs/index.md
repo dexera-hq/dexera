@@ -85,6 +85,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Completed: Market logos](plans/completed/market-logos.md)
+- [Completed: Full available wallet history](plans/completed/complete-wallet-history.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)

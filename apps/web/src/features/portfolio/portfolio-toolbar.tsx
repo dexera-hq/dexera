@@ -34,12 +34,14 @@ export function periodLabel(period: Period) {
 /** One shared period and a persistent way back to each task, without unmounting charts. */
 export function PortfolioToolbar({
   view,
+  shownPeriod,
   period,
   setPeriod,
   status,
   retry,
 }: {
-  view: PortfolioView;
+  view: PortfolioView | null;
+  shownPeriod: Period;
   period: Period;
   setPeriod: (period: Period) => void;
   status: ReturnType<typeof usePortfolio>["status"];
@@ -90,19 +92,22 @@ export function PortfolioToolbar({
       main.style.removeProperty("--portfolio-toolbar-height");
     };
   }, []);
-  const pending = period !== view.period || status === "loading";
+  const pending = period !== shownPeriod || status === "loading";
   const failed = status === "error";
   const message = failed
     ? "Update failed. Showing the last available snapshot."
     : pending
-      ? `Updating portfolio… Showing ${periodLabel(view.period).toLowerCase()}.`
+      ? `Updating portfolio… Showing ${periodLabel(shownPeriod).toLowerCase()}.`
       : "";
 
   return (
     <div ref={toolbar} className={styles.toolbar} data-portfolio-toolbar>
       <div className={styles.toolbarControls}>
         <nav aria-label="Portfolio sections" className={styles.sectionNav}>
-          {SECTIONS.map((section) => (
+          {SECTIONS.filter(
+            (section) =>
+              view || section.id === "portfolio-analysis" || section.id === "portfolio-history",
+          ).map((section) => (
             <a
               key={section.id}
               href={`#${section.id}`}
@@ -120,17 +125,19 @@ export function PortfolioToolbar({
           label="Performance period"
         />
       </div>
-      <div className={styles.toolbarContext}>
-        <p className={styles.caption}>
-          {fullDate(view.start.date)} to {fullDate(view.current.date)} · UTC · USD
-        </p>
-        <span className={styles.snapshotTime}>
-          Updated{" "}
-          <time dateTime={new Date(view.observedAtMs).toISOString()}>
-            {time.format(view.observedAtMs)} UTC
-          </time>
-        </span>
-      </div>
+      {view && (
+        <div className={styles.toolbarContext}>
+          <p className={styles.caption}>
+            {fullDate(view.start.date)} to {fullDate(view.current.date)} · UTC · USD
+          </p>
+          <span className={styles.snapshotTime}>
+            Updated{" "}
+            <time dateTime={new Date(view.observedAtMs).toISOString()}>
+              {time.format(view.observedAtMs)} UTC
+            </time>
+          </span>
+        </div>
+      )}
       <div role="status" className={message ? styles.updateStatus : styles.srOnly}>
         {message}
         {failed && (

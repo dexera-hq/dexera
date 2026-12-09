@@ -26,7 +26,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
-| D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
+| D1 free plan writes           | Backend owner | Catalog, wallet parts, alert notices and cleanup depend on volume        |
 | D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
 | Stream CPU on the free plan   | Maintainers   | Alert stream cut 2026-12-01 and 12-09 (2.7 ms/s open); cut it or go Paid |
 | Scheduled CPU over 10 ms      | Backend owner | Catalog minute and statistics ~40 ms P50, news 14; not cut yet (12-09)   |

@@ -195,3 +195,31 @@ test("a step writes two rows and a page view reads a handful", async () => {
   const read = await bind("wallet_ledgers", "ada").all();
   assert.ok(read.meta.rows_read <= 4, `${read.meta.rows_read} rows`);
 });
+
+test("overflow parts commit with the owning wallet revision and jobs survive retries", async () => {
+  await link("one", "ada");
+  await bind("wallet_ledger_save", "one", "ada", 0, "head").run();
+  const write = (owner, rev, part) =>
+    db.batch([
+      bind("wallet_ledger_part_trim", "one", owner, rev, 3),
+      bind("wallet_ledger_part_save", "one", owner, rev, 1, "head"),
+      bind("wallet_ledger_part_save", "one", owner, rev, 2, part),
+      bind("wallet_ledger_save", "one", owner, rev, ""),
+    ]);
+  await write("ada", 1, "tail");
+  await write("bob", 2, "wrong owner");
+  await write("ada", 1, "stale");
+  assert.deepEqual(
+    (await bind("wallet_ledger", "one", "ada").all()).results.map((row) => row.body),
+    ["head", "tail"],
+  );
+  assert.deepEqual((await bind("wallet_ledgers", "bob").all()).results, []);
+  await db.prepare("INSERT INTO wallet_history_backfills(wallet_id) VALUES ('one')").run();
+  assert.equal((await bind("wallet_backfill_claim", 1, 3).first()).owner_id, "ada");
+  assert.equal(await bind("wallet_backfill_claim", 2, 4).first(), null);
+  await bind("wallet_backfill_finish", "one", "bob").run();
+  assert.equal((await bind("wallet_backfill_claim", 3, 5).first()).wallet_id, "one");
+  await bind("wallet_unlink", "one", "ada").run();
+  assert.equal(await count("wallet_history_backfills"), 0);
+  assert.equal(await count("wallet_ledger_parts"), 0);
+});

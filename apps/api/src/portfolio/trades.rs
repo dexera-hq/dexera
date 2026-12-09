@@ -133,7 +133,10 @@ impl<'a> Trades<'a> {
     pub fn listed(&self, query: &PortfolioQuery) -> Result<Listed, PortfolioError> {
         let matching = || self.0.iter().filter(|trade| trade.matches(query));
         let newest: Vec<&Done> = self.0.iter().take(MAX_LISTED).collect();
-        let found: Vec<&Done> = matching().take(MAX_LISTED).collect();
+        let matching_count = matching().count();
+        let offset =
+            (query.offset as usize).min(matching_count.saturating_sub(1) / MAX_LISTED * MAX_LISTED);
+        let found: Vec<&Done> = matching().skip(offset).take(MAX_LISTED).collect();
         let listed: BTreeMap<&str, &Done> = newest
             .iter()
             .chain(&found)
@@ -141,6 +144,8 @@ impl<'a> Trades<'a> {
             .collect();
         let ids = |list: &[&Done]| list.iter().map(|trade| trade.id.clone()).collect();
         Ok(Listed {
+            offset,
+            matching_count,
             trades: listed
                 .into_values()
                 .map(Done::shown)
@@ -169,13 +174,15 @@ impl<'a> Trades<'a> {
         assets
             .into_iter()
             .map(|(asset, trades)| {
-                let values = points
-                    .iter()
-                    .map(|point| {
-                        let closed = trades.iter().filter(|trade| trade.closed <= point.at_ms);
-                        Amount::sum(closed.filter_map(|trade| trade.net))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut by_close = trades.iter().rev().peekable();
+                let mut net = Amount::ZERO;
+                let mut values = Vec::with_capacity(points.len());
+                for point in points {
+                    while let Some(trade) = by_close.next_if(|trade| trade.closed <= point.at_ms) {
+                        net = net.checked_add(trade.net.ok_or(PortfolioError)?)?;
+                    }
+                    values.push(net);
+                }
                 Ok(PortfolioAssetSeries {
                     asset: asset.to_owned(),
                     stats: statistics(&results(trades.into_iter())?)?,
@@ -197,6 +204,8 @@ fn results<'a, 'b: 'a>(
 
 /// What the answer lists of them.
 pub(super) struct Listed {
+    pub matching_count: usize,
+    pub offset: usize,
     pub trades: Vec<PortfolioTrade>,
     pub closed_ids: Vec<String>,
     pub filtered_ids: Vec<String>,

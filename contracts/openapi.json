@@ -6003,6 +6003,17 @@
             }
           },
           {
+            "name": "offset",
+            "in": "query",
+            "description": "Offset into the filtered closed trades, newest first.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
             "name": "wallet",
             "in": "query",
             "description": "One linked wallet; all of them without it.",
@@ -10478,6 +10489,9 @@
           "trades",
           "closed_ids",
           "filtered_ids",
+          "closed_count",
+          "matching_count",
+          "trade_offset",
           "filtered_net",
           "positions",
           "assets",
@@ -10507,8 +10521,13 @@
           "calculation_version": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3,
-            "minimum": 3
+            "maximum": 4,
+            "minimum": 4
+          },
+          "closed_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "closed_ids": {
             "type": "array",
@@ -10557,6 +10576,11 @@
           "filtered_net": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
+          "matching_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "max_drawdown_pct": {
             "type": [
               "number",
@@ -10599,6 +10623,11 @@
                 "type": "null"
               }
             ]
+          },
+          "trade_offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "trades": {
             "type": "array",

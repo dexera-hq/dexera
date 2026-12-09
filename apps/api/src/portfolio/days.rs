@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{MAX_OBSERVATIONS, PortfolioError, models::PortfolioPeriod};
+use super::{PortfolioError, models::PortfolioPeriod};
 use crate::{
     clock::Timestamp,
     wallets::{
@@ -70,11 +70,7 @@ pub(super) fn days(ledgers: &[&Ledger]) -> Result<Vec<Day>, PortfolioError> {
             day.since.add(&std::mem::take(&mut pending))?;
         }
     }
-    let mut days: Vec<Day> = days.into_values().collect();
-    if days.len() > MAX_OBSERVATIONS {
-        days.drain(..days.len() - MAX_OBSERVATIONS);
-    }
-    Ok(days)
+    Ok(days.into_values().collect())
 }
 
 /// Where the period starts among `days`: the last day at or before its length ago, or the first.
