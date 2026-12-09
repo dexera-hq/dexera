@@ -299,6 +299,9 @@ pub struct Ledger {
     pub previous: Option<Box<Ledger>>,
     /// Each with what happened since the one before. The first is the opening and has nothing.
     pub points: Vec<(Point, Interval)>,
+    /// Aggregates newer than the last equity observation, awaiting their interval endpoint.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pending: BTreeMap<Timestamp, Interval>,
     pub fills: Stream,
     pub funding: Stream,
     pub flows: Stream,
@@ -338,6 +341,7 @@ impl Ledger {
                 .into_iter()
                 .map(|point| (point, Interval::default()))
                 .collect(),
+            pending: BTreeMap::new(),
             fills: stream,
             funding: stream,
             flows: stream,
@@ -371,9 +375,9 @@ impl Ledger {
         )
     }
 
-    /// Where reading stops: what came after the last observation waits for the next.
+    /// Read through the holdings snapshot even if the equity observations lag.
     pub fn target(&self) -> Timestamp {
-        after(self.latest().at)
+        after(self.holdings.at)
     }
 
     /// The venue knows nothing of this address: it never held or traded anything there.
@@ -421,7 +425,7 @@ impl Ledger {
     /// Takes the venue's latest observations. A day keeps its last one, moved only while nothing
     /// after the one it replaces was read, so an event never changes interval. Observations before
     /// the last known point are ignored.
-    pub fn observe(&mut self, observed: &[Point], holdings: Holdings) {
+    pub fn observe(&mut self, observed: &[Point], holdings: Holdings) -> Result<(), Unreadable> {
         for point in daily(observed, holdings.at) {
             let Some((last, _)) = self.points.last() else {
                 self.points.push((point, Interval::default()));
@@ -439,7 +443,16 @@ impl Ledger {
                 self.points.push((point, Interval::default()));
             }
         }
+        if let Some((latest, _)) = self.points.last() {
+            let tail = self.pending.split_off(&after(latest.at));
+            for (at, sums) in std::mem::replace(&mut self.pending, tail) {
+                if let Some(interval) = self.interval(at) {
+                    interval.add_within(&sums, MAX_MARKETS)?;
+                }
+            }
+        }
         self.holdings = holdings;
+        Ok(())
     }
 
     /// Once the first read is done, decides where the fills that could be read begin.
@@ -520,6 +533,9 @@ impl Ledger {
 
     /// The interval an event belongs to; none before the opening.
     fn interval(&mut self, at: Timestamp) -> Option<&mut Interval> {
+        if self.points.last().is_none_or(|(point, _)| point.at < at) {
+            return Some(self.pending.entry(at).or_default());
+        }
         let index = self.points.partition_point(|(point, _)| point.at < at);
         if index == 0 {
             return None;

@@ -200,7 +200,7 @@ impl<'a> Period<'a> {
     ) -> Result<Self, PortfolioError> {
         let end = wallets
             .iter()
-            .map(|read| read.ledger.latest().at)
+            .map(|read| read.ledger.holdings.at)
             .max()
             .unwrap_or(crate::wallets::ledger::HISTORY_START);
         let start = match period {

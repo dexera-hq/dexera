@@ -35,7 +35,8 @@ The page says when simulated figures are included.
 - A period that is not wholly covered has no totals that need the rest, and no asset panel. A trade
   whose opening was not read is partial: it is listed without a result and in no statistic.
 - All time includes closed positions from every available fill, including closes before the first
-  equity observation. Trade history is paged in groups of 500. Filters, net totals and closed-trade
+  equity observation. Executions through the latest wallet read also appear when the chart lags.
+  Trade history is paged in groups of 500. Filters, net totals and closed-trade
   statistics cover the entire selected period. The chart uses only observed equity and samples
   long series for display after computing drawdown.
 - Equity change adds transfers, funding and "other", what the venue's figure moved by beyond what was

@@ -44,7 +44,7 @@ pub async fn step(
         Some(mut ledger) if ledger.caught_up() => {
             let venues: Vec<&str> = ledger.venues.keys().map(String::as_str).collect();
             let snapshot = venue.snapshot(address, &venues, now).await?;
-            ledger.observe(&snapshot.points, snapshot.holdings);
+            ledger.observe(&snapshot.points, snapshot.holdings)?;
             ledger
         }
         Some(ledger) => ledger,

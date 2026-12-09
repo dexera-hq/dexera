@@ -223,20 +223,24 @@ fn observations_never_move_an_event_to_another_interval() {
         stream.next = target;
     }
     let later = NOW + HOUR;
-    ledger.observe(
-        &[
-            point(NOW - DAY + HOUR, "1", "1"),
-            point(later, "1100", "100"),
-        ],
-        holdings(later),
-    );
+    ledger
+        .observe(
+            &[
+                point(NOW - DAY + HOUR, "1", "1"),
+                point(later, "1100", "100"),
+            ],
+            holdings(later),
+        )
+        .unwrap();
     assert_eq!(ledger.points.len(), 4, "the same day's observation moved");
     assert_eq!(ledger.latest(), point(later, "1100", "100"));
     let tomorrow = NOW + DAY;
-    ledger.observe(
-        &[point(later, "1", "1"), point(tomorrow, "1200", "200")],
-        holdings(tomorrow),
-    );
+    ledger
+        .observe(
+            &[point(later, "1", "1"), point(tomorrow, "1200", "200")],
+            holdings(tomorrow),
+        )
+        .unwrap();
     assert_eq!(ledger.points.len(), 5);
     assert_eq!(ledger.points[3].0, point(later, "1100", "100"));
     assert!(!ledger.caught_up());
@@ -260,7 +264,9 @@ fn old_trades_and_equity_points_remain_available() {
     assert!(markets.len() <= 13 && markets.contains_key(&Market::other()));
     for day in 1..=366 {
         let now = NOW + day * DAY;
-        ledger.observe(&[point(now, "1", "1")], holdings(now));
+        ledger
+            .observe(&[point(now, "1", "1")], holdings(now))
+            .unwrap();
     }
     assert_eq!(ledger.points.len(), 370);
     let body = serde_json::to_string(&ledger).unwrap();
@@ -761,4 +767,27 @@ async fn a_linked_wallet_backfills_from_epoch_and_resumes_after_an_outage() {
     assert_eq!(finished.trips, expected.trips);
     assert!(finished.previous.is_none() && finished.settled());
     assert_eq!(bench.read(Some(finished)).await.0.trips, expected.trips);
+}
+
+#[test]
+fn trades_after_a_lagging_curve_are_read_and_reconciled_when_points_arrive() {
+    let mut ledger = Ledger::open(&[point(NOW - DAY, "1000", "0")], holdings(NOW));
+    assert_eq!(ledger.target(), at(NOW + 1));
+    ledger
+        .fill(&fill(NOW - 2, "1", "10", "0", "0", "0.1"))
+        .unwrap();
+    ledger
+        .fill(&fill(NOW - 1, "-1", "11", "1", "1", "0.1"))
+        .unwrap();
+    assert_eq!(ledger.trips.len(), 1);
+    let body = serde_json::to_string(&ledger).unwrap();
+    let mut restored = Ledger::from_stored(&body).unwrap();
+    for _ in 0..2 {
+        restored
+            .observe(&[point(NOW, "1000.8", "0.8")], holdings(NOW))
+            .unwrap();
+        let sums = &restored.points.last().unwrap().1.markets[&Market::named("BTC-PERP")];
+        assert_eq!(sums.gains, usd("1"));
+        assert_eq!(sums.fees, usd("0.2"));
+    }
 }
