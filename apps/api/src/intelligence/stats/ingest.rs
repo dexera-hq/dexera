@@ -12,7 +12,7 @@ use crate::{
     clock::Timestamp,
     intelligence::{
         SourceId, SourceStatus,
-        lexicon::TRACKED,
+        lexicon::next_tracked,
         source::{Licence, SourceDescriptor, SourceState},
     },
     market::{InstrumentId, Interval, MarketData},
@@ -48,19 +48,6 @@ pub struct StatsReport {
     pub stored: bool,
 }
 
-/// The market after `last`, in `TRACKED` order; the first without one, or when `last` is no
-/// longer tracked.
-fn next_market(last: Option<&InstrumentId>) -> InstrumentId {
-    let index = last
-        .and_then(|last| {
-            TRACKED
-                .iter()
-                .position(|market| market.instrument == last.as_str())
-        })
-        .map_or(0, |last| (last + 1) % TRACKED.len());
-    TRACKED[index].id()
-}
-
 /// One run: the next market's statistics.
 pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp) -> StatsReport {
     let mut report = StatsReport {
@@ -73,7 +60,7 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
         return report;
     };
     let mut state = SourceState::starting(previous, SourceId::Candles, now);
-    let instrument = next_market(state.cursor::<InstrumentId>().as_ref());
+    let instrument = next_tracked(state.cursor::<InstrumentId>().as_ref());
     report.instrument = Some(instrument.clone());
     state.set_cursor(&instrument);
     let daily = market
@@ -131,20 +118,4 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
         );
     }
     report
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn markets_are_computed_in_turn() {
-        let first = next_market(None);
-        assert_eq!(first, TRACKED[0].id());
-        assert_eq!(next_market(Some(&first)), TRACKED[1].id());
-        let last = TRACKED[TRACKED.len() - 1].id();
-        assert_eq!(next_market(Some(&last)), first);
-        let untracked = InstrumentId::parse("NOPE-PERP").unwrap();
-        assert_eq!(next_market(Some(&untracked)), first);
-    }
 }

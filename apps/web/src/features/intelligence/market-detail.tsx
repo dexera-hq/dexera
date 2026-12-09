@@ -12,43 +12,46 @@ import type {
 } from "@dexera/api-client";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type ReactNode, useState } from "react";
+import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/icon/icon";
 import { formatSignedPercent, ordinal } from "@/lib/market-format";
-import { formatTime, startOfDay, timeLeft } from "@/lib/time";
+import { startOfDay, timeLeft } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { Track } from "./context-charts";
-import { CROWDING_LABELS, CROWDING_SIDE, EVENT_LABELS, REGIME_LABELS } from "./context-labels";
+import {
+  CROWDING_LABELS,
+  CROWDING_SIDE,
+  eventLabel,
+  eventTime,
+  REGIME_LABELS,
+} from "./context-labels";
 import { MONTH_LONG_NAMES, MONTH_NAMES, weekdayName } from "./day";
 import { DIRECTION_ICONS } from "./direction";
+import { aprText, fundingDetail } from "./funding-model";
 import { HourAxis } from "./hour-axis";
-import { DIRECTION_LABELS, type Side, sideOf, sideOfDirection, storyCount } from "./labels";
+import { type Side, sideOf, sideOfDirection, storyCount } from "./labels";
+import { Conviction } from "./lean";
+import { LEAN_LABELS } from "./lean-model";
 import { Hours, hourLine, leanSummary } from "./market-day";
 import styles from "./market-detail.module.css";
 
 /** Where a market's detail leads: its stories in the feed, its futures in Positioning, its
- *  seasons in Seasonality and a day in Calendar. */
+ *  seasons in Seasonality, its funding in Funding and a day in Calendar. */
 export type MarketLinks = {
   stories: (market: InstrumentId) => void;
   positioning: (market: CotMarket) => void;
   seasonality: (market: InstrumentId) => void;
   calendar: (day: Date) => void;
+  funding: (market: InstrumentId) => void;
 };
 
 /** What a month that leans one way has often been. */
 const SEASON_WORDS = { up: "Often strong", down: "Often weak" } satisfies Record<Side, string>;
 
-/** How sure the outlook is, as pips out of three and a word, from its share of the most it can say. */
-function confidenceOf(confidence: number, max: number) {
-  const share = confidence / Math.max(1, max);
-  if (share >= 2 / 3) return { pips: 3, word: "Firm" };
-  if (share >= 1 / 3) return { pips: 2, word: "Moderate" };
-  if (share > 0) return { pips: 1, word: "Weak" };
-  return { pips: 0, word: "No conviction" };
-}
-
-/** Everything about one market's day. With an outlook: the verdict, each signal behind it on a
- *  row that leads to its tab, and the next event as a ticket into the calendar. Without one: the
+/** Everything about one market's day. With an outlook: the lean, each signal behind it on a row
+ *  that leads to its tab, and the next event as a ticket into the
+ *  calendar. Without one: the
  *  day's news by hour. */
 export function MarketDetail({
   market,
@@ -79,11 +82,10 @@ export function MarketDetail({
     );
   const pull = (kind: FactorKind) =>
     outlook.factors.find((factor) => factor.kind === kind)?.direction;
-  const { positioning, seasonality, volatility } = outlook;
+  const { positioning, seasonality, volatility, funding } = outlook;
   const { tally } = market;
   const quiet = tally.articles === 0;
   const futures = positioning?.market;
-  const confidence = confidenceOf(outlook.confidence, maxConfidence);
   const newsLean = pull("news") ?? sideOf(tally.net);
   const seasonLean = pull("seasonality");
   const seasonSide = sideOfDirection(seasonLean);
@@ -93,32 +95,23 @@ export function MarketDetail({
     : undefined;
   const seasonPull = seasonLean ?? (seasonKnown ? sideOf(seasonality.month_mean_pct) : undefined);
   const volatilityPull = pull("volatility");
+  const fundingPull = pull("funding");
   /** A figure from 0 to 100 as a gauge in the color of the way its signal pulls. */
   const gauge = (at: number, direction: ImpactDirection | undefined, centered = false) => (
     <Track look="gauge" at={at} side={sideOfDirection(direction)} centered={centered} />
   );
   return (
     <div className={styles.detail}>
-      <section className={styles.verdict} data-direction={outlook.lean} aria-label="Outlook">
+      <section className={styles.verdict} data-direction={outlook.lean} aria-label="Lean">
         <span className={styles.verdictMark}>
           <Icon icon={DIRECTION_ICONS[outlook.lean]} size={22} />
         </span>
-        <span className={styles.verdictText}>
-          <span className={styles.verdictLabel}>Outlook</span>
-          <span className={styles.verdictWord}>{DIRECTION_LABELS[outlook.lean]}</span>
-        </span>
-        <span
+        <span className={styles.verdictWord}>{LEAN_LABELS[outlook.lean]}</span>
+        <Conviction
           className={styles.conviction}
-          role="img"
-          aria-label={`${confidence.word}, confidence ${outlook.confidence} of ${maxConfidence}`}
-        >
-          <span className={styles.pips} aria-hidden="true">
-            {[1, 2, 3].map((pip) => (
-              <span key={pip} data-on={pip <= confidence.pips || undefined} />
-            ))}
-          </span>
-          <span aria-hidden="true">{confidence.word}</span>
-        </span>
+          confidence={outlook.confidence}
+          max={maxConfidence}
+        />
       </section>
 
       <ul className={styles.signals} aria-label="Signals">
@@ -178,6 +171,15 @@ export function MarketDetail({
           direction={volatilityPull}
           visual={volatility ? gauge(volatility.percentile, volatilityPull) : null}
         />
+        <Signal
+          label="Funding"
+          detail={funding ? fundingDetail(funding) : "Not read yet"}
+          value={funding ? aprText(funding.latest_apr_pct) : "None"}
+          direction={fundingPull}
+          visual={funding ? gauge(funding.percentile, fundingPull, true) : null}
+          late={funding?.stale}
+          action={{ label: "Open funding", run: () => links.funding(market.instrument) }}
+        />
       </ul>
 
       {outlook.next_event ? (
@@ -195,6 +197,7 @@ function Signal({
   value,
   direction,
   visual,
+  late,
   action,
 }: {
   label: string;
@@ -202,12 +205,21 @@ function Signal({
   value: string;
   direction: ImpactDirection | undefined;
   visual: ReactNode;
+  /** Its figures have not moved for longer than they should. */
+  late?: boolean;
   action?: { label: string; run: () => void };
 }) {
   const body = (
     <>
       <span className={styles.signalName}>
-        <span className={styles.signalLabel}>{label}</span>
+        <span className={styles.signalLabel}>
+          {label}
+          {late ? (
+            <Badge size="sm" tone="danger">
+              Out of date
+            </Badge>
+          ) : null}
+        </span>
         <span className={styles.signalDetail}>{detail}</span>
       </span>
       <span className={styles.signalVisual} aria-hidden="true">
@@ -227,7 +239,7 @@ function Signal({
         <button
           type="button"
           className={styles.signal}
-          aria-label={`${label}: ${value}, ${detail.toLowerCase()}. ${action.label}`}
+          aria-label={`${label}: ${value}, ${detail.toLowerCase()}${late ? ", out of date" : ""}. ${action.label}`}
           onClick={action.run}
         >
           {body}
@@ -256,7 +268,7 @@ function EventTicket({
       type="button"
       className={styles.ticket}
       data-kind={event.kind}
-      aria-label={`Next: ${EVENT_LABELS[event.kind]}, ${weekdayName(at)} at ${formatTime(event.at_ms)}, in ${left}. Show it in the calendar.`}
+      aria-label={`Next: ${eventLabel(event)}, ${weekdayName(at)} at ${eventTime(event)}, in ${left}. Show it in the calendar.`}
       onClick={() => onCalendar(startOfDay(at))}
     >
       <span className={styles.stub} aria-hidden="true">
@@ -264,9 +276,9 @@ function EventTicket({
         <span className={styles.stubDay}>{at.getDate()}</span>
       </span>
       <span className={styles.ticketBody} aria-hidden="true">
-        <span className={styles.ticketTitle}>{EVENT_LABELS[event.kind]}</span>
+        <span className={styles.ticketTitle}>{eventLabel(event)}</span>
         <span className={styles.ticketWhen}>
-          {weekdayName(at)} at {formatTime(event.at_ms)}
+          {weekdayName(at)} at {eventTime(event)}
         </span>
       </span>
       <span className={styles.ticketLeft} aria-hidden="true">

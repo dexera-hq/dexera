@@ -1,45 +1,18 @@
 /* Sized by its own width, since the dashboard's sidebar collapses beside it. */
 .frame {
+  composes: palette from "./palette.module.css";
   container-type: inline-size;
   --radius-control: 10px;
   --radius-surface: 12px;
   --radius-small: 6px;
 }
 
+.marketDialog {
+  composes: palette from "./palette.module.css";
+}
+
 .marketDialog.marketDialog {
   width: min(calc(100vw - var(--space-8)), 34rem);
-}
-
-/* Meaningful colors (ADR 0004), set once for the page and for a market's dialog, which opens
-   outside it: which way a figure leans, the series after the fourth, and each kind of event's
-   series, the same wherever the event appears. */
-.frame,
-.marketDialog {
-  --lean-up: var(--success);
-  --lean-down: var(--danger);
-  --lean-even: var(--text-muted);
-  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
-}
-
-:is(.frame, .marketDialog) [data-kind="rate_decision"] {
-  --kind: var(--series-1);
-}
-
-:is(.frame, .marketDialog) [data-kind="inflation"] {
-  --kind: var(--series-2);
-}
-
-:is(.frame, .marketDialog) [data-kind="jobs"] {
-  --kind: var(--series-3);
-}
-
-:is(.frame, .marketDialog) [data-kind="positioning_release"] {
-  --kind: var(--series-4);
-}
-
-:is(.frame, .marketDialog) [data-kind="options_expiry"],
-:is(.frame, .marketDialog) [data-kind="futures_expiry"] {
-  --kind: var(--series-neutral);
 }
 
 .page {
@@ -1033,6 +1006,7 @@
 }
 
 .marketCard {
+  position: relative;
   display: grid;
   gap: var(--space-3);
   width: 100%;
@@ -1044,7 +1018,6 @@
   color: var(--foreground);
   font: inherit;
   text-align: start;
-  cursor: pointer;
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     background-color var(--duration-fast) var(--ease-standard),
@@ -1053,26 +1026,25 @@
     scale var(--duration-fast) var(--ease-standard);
 }
 
-/* A market with no stories: the same card, quieter, and inert without an outlook. */
-div.marketCard[data-quiet] {
-  cursor: default;
+/* The card opens through a button stretched over it, so the lean chip at its foot stays its own
+   control above it. */
+.cardOpen {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
 }
 
-.marketCard[data-quiet] > :not(.cardLean) {
+/* A market with no stories: the same card, quieter, and inert without an outlook. */
+.marketCard[data-quiet] > :not(.cardLean, .cardOpen) {
   opacity: 0.7;
 }
 
-/* Today's outlook in a word, at the card's foot. */
-.cardOutlook {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 @media (hover: hover) {
-  button.marketCard:hover {
+  .marketCard[data-opens]:hover {
     border-color: var(--border-strong);
     background: color-mix(in oklab, var(--surface) 92%, var(--foreground));
     box-shadow: var(--shadow-raised);
@@ -1080,7 +1052,7 @@ div.marketCard[data-quiet] {
   }
 }
 
-button.marketCard:active {
+.marketCard:has(.cardOpen:active) {
   scale: 0.99;
   translate: 0 0;
 }
@@ -1094,8 +1066,8 @@ button.marketCard:active {
     translate var(--duration-standard) var(--ease-standard);
 }
 
-button.marketCard:hover .cardGo,
-button.marketCard:focus-visible .cardGo {
+.marketCard[data-opens]:hover .cardGo,
+.marketCard:has(.cardOpen:focus-visible) .cardGo {
   color: var(--foreground);
   opacity: 1;
   translate: 0 0;
@@ -1109,8 +1081,8 @@ button.marketCard:focus-visible .cardGo {
     transition: none;
   }
 
-  button.marketCard:hover,
-  button.marketCard:active,
+  .marketCard[data-opens]:hover,
+  .marketCard:has(.cardOpen:active),
   .cardGo {
     translate: none;
     scale: none;
@@ -1146,7 +1118,7 @@ button.marketCard:focus-visible .cardGo {
 }
 
 @media (hover: hover) {
-  button.marketCard:hover .leanBar {
+  .marketCard[data-opens]:hover .leanBar {
     height: 8px;
   }
 }
@@ -1168,11 +1140,13 @@ button.marketCard:focus-visible .cardGo {
   background: var(--lean-even);
 }
 
+/* As tall as the lean's chip, so a card is one height with or without it, and as its sample. */
 .cardLean {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  min-height: 24px;
   font-size: var(--text-sm);
 }
 

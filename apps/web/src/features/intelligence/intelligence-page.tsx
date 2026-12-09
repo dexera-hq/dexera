@@ -24,6 +24,7 @@ import { dayHeading, firstDay, lastDay, spanOf, TODAY } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
 import { MarketFilter, TopicFilter } from "./filters";
+import { FUNDING_WAIT, FundingPanel } from "./funding";
 import styles from "./intelligence.module.css";
 import { POSITIONING_WAIT, PositioningPanel } from "./positioning";
 import { MarketPulses, MarketSample } from "./pulse";
@@ -36,6 +37,7 @@ const TABS = {
   markets: "Markets",
   topics: "Topics",
   positioning: "Positioning",
+  funding: "Funding",
   seasonality: "Seasonality",
   calendar: "Calendar",
 } satisfies Record<IntelligenceTab, string>;
@@ -78,7 +80,7 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
           <div className={styles.heading}>
             <h1 className={styles.title}>Intelligence</h1>
             <p className={styles.lede}>
-              The news, positioning and seasons behind the markets you trade.
+              The news, positioning, funding and seasons behind the markets you trade.
             </p>
           </div>
           {today && chosen && shown && first && last ? (
@@ -336,6 +338,7 @@ function Panels({
                 stories: (market) => change({ tab: "feed", markets: [market], categories: [] }),
                 positioning: (futures) => change({ tab: "positioning", futures }),
                 seasonality: (seasonal) => change({ tab: "seasonality", seasonal }),
+                funding: (funded) => change({ tab: "funding", funded }),
                 calendar: (at) => {
                   change({ tab: "calendar" });
                   days?.onDay(at);
@@ -374,6 +377,14 @@ function Panels({
           />
         ) : (
           <LoadingSample {...POSITIONING_WAIT} />
+        )}
+      </TabsContent>
+
+      <TabsContent {...panel("funding")}>
+        {days ? (
+          <FundingPanel market={view.funded} onMarket={(funded) => change({ funded })} />
+        ) : (
+          <LoadingSample {...FUNDING_WAIT} />
         )}
       </TabsContent>
 

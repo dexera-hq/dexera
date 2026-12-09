@@ -1,6 +1,8 @@
 /** How Intelligence names positioning, seasonality, the calendar and the outlook. Presentation
  *  only. The page never names where a figure comes from: it is Dexera's Intelligence. */
 import type {
+  CalendarEvent,
+  CentralBank,
   CotMarket,
   Crowding,
   EventImportance,
@@ -10,6 +12,7 @@ import type {
   VolRegime,
 } from "@dexera/api-client";
 import type { BadgeTone } from "@/components/arc/badge/badge";
+import { formatTime } from "@/lib/time";
 import type { Side } from "./labels";
 
 export const FUTURES_LABELS = {
@@ -89,8 +92,8 @@ export const REGIME_TONE = {
   extreme: "warning",
 } satisfies Record<VolRegime, BadgeTone>;
 
-export const EVENT_LABELS = {
-  rate_decision: "Fed rate decision",
+const EVENT_LABELS = {
+  rate_decision: "Rate decision",
   inflation: "US inflation",
   jobs: "US jobs report",
   positioning_release: "Weekly futures positioning",
@@ -111,11 +114,32 @@ export const IMPORTANCE_LABELS = {
 } satisfies Record<EventImportance, string>;
 
 /** A word for each kind on the calendar's board, where room is short. */
-export const EVENT_SHORT_LABELS = {
-  rate_decision: "Fed",
+const EVENT_SHORT_LABELS = {
+  rate_decision: "Rates",
   inflation: "CPI",
   jobs: "Jobs",
   positioning_release: "Positions",
   options_expiry: "Options",
   futures_expiry: "Futures",
 } satisfies Record<EventKind, string>;
+
+/** Whose rate decision, in full and where room is short. */
+const BANK_LABELS = {
+  fed: { full: "Fed rate decision", short: "Fed" },
+  ecb: { full: "ECB rate decision", short: "ECB" },
+  boj: { full: "BoJ rate decision", short: "BoJ" },
+} satisfies Record<CentralBank, { full: string; short: string }>;
+
+type Labelled = Pick<CalendarEvent, "kind" | "bank">;
+
+/** What an event is: a rate decision by its bank, anything else by its kind. */
+export const eventLabel = (event: Labelled) =>
+  event.bank ? BANK_LABELS[event.bank].full : EVENT_LABELS[event.kind];
+
+/** An event in a word, for the calendar's board. */
+export const eventShortLabel = (event: Labelled) =>
+  event.bank ? BANK_LABELS[event.bank].short : EVENT_SHORT_LABELS[event.kind];
+
+/** When an event is, "About 12:00" when its publisher sets no time. */
+export const eventTime = (event: Pick<CalendarEvent, "at_ms" | "approximate_time">) =>
+  `${event.approximate_time ? "About " : ""}${formatTime(event.at_ms)}`;

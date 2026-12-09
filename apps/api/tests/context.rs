@@ -333,6 +333,14 @@ impl MarketData for Down {
     async fn ticker(&self, _id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
         Err(ProviderError)
     }
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<dexera_api::market::FundingPage>, ProviderError> {
+        Err(ProviderError)
+    }
     fn updates(
         &self,
         _id: &InstrumentId,
@@ -455,7 +463,7 @@ async fn the_outlook_combines_every_source_per_market() {
     fill(&app).await;
     let (status, outlook) = app.get_json("/v1/intelligence/outlook").await;
     assert_eq!(status, 200);
-    assert_eq!(outlook["model"], "context-1");
+    assert_eq!(outlook["model"], "context-2");
     assert_eq!(outlook["sources"]["news"], true);
     assert_eq!(outlook["sources"]["positioning"], true);
     let markets = outlook["markets"].as_array().unwrap();

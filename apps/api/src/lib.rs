@@ -59,7 +59,7 @@ use crate::{
     chat::ChatServices,
     clock::Clock,
     config::AuthSecret,
-    intelligence::{calendar, outlook, positioning, stats as statistics},
+    intelligence::{calendar, funding, outlook, positioning, stats as statistics},
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
@@ -380,6 +380,8 @@ api!(
     positioning::positioning[READ],
     positioning::positioning_history[READ],
     statistics::seasonality[READ],
+    funding::funding[READ],
+    funding::funding_history[READ],
     calendar::calendar[READ],
     outlook::outlook[READ],
 );
@@ -396,7 +398,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(
         portfolio::PortfolioOutcome,
@@ -418,7 +420,7 @@ pub fn router(state: AppState) -> Router {
         (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
         (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person"),
-        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal")
+        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, funding history, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them into a lean with its weighted factors, with their provenance; context, never a trading signal")
     )
 )]
 struct ApiDoc;
@@ -481,8 +483,13 @@ fn client_constants() -> Value {
             // The markets news is matched against, in the order the page lists them.
             "news_markets": intelligence::lexicon::tracked_instruments(),
             "outlook_max_confidence": intelligence::outlook::MAX_CONFIDENCE,
+            "outlook_lean_score": intelligence::outlook::LEAN_SCORE,
+            "outlook_max_weight": intelligence::ImpactStrength::MAX_WEIGHT,
             "positioning_history_weeks": intelligence::positioning::HISTORY_WEEKS,
             "positioning_crowded_percentile": intelligence::positioning::CROWDED,
+            "funding_kept_days": intelligence::funding::KEPT_DAYS,
+            "funding_windows_days": intelligence::funding::WINDOWS,
+            "funding_crowded_percentile": intelligence::funding::CROWDED_PERCENTILE,
             "calendar_max_days": intelligence::calendar::MAX_SPAN.as_secs() / clock::DAY.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,

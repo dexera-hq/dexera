@@ -11,7 +11,8 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar,
+    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar, funding,
+    meetings,
     positioning::report,
     rss::{self, FeedError, RawItem},
     stats,
@@ -65,13 +66,16 @@ pub struct SourceDescriptor {
 }
 
 /// Every source Dexera reads or computes from, one per `SourceId`.
-pub const SOURCES: [&SourceDescriptor; 6] = [
+pub const SOURCES: [&SourceDescriptor; 9] = [
     &INVESTINGLIVE.source,
     &SIMULATED.source,
     &report::FINANCIAL.source,
     &report::COMMODITIES.source,
     &stats::ingest::CANDLES,
     &calendar::CALENDAR,
+    &funding::ingest::FUNDING,
+    &meetings::page::ECB.source,
+    &meetings::page::BOJ.source,
 ];
 
 /// What a source keeps between runs, in `intel_sources`, whatever its kind.
@@ -115,7 +119,7 @@ impl Cursor for CivilDate {
     }
 }
 
-/// Statistics: the market computed last.
+/// Statistics and funding: the market read last.
 impl Cursor for InstrumentId {
     fn write(&self) -> String {
         self.as_str().to_owned()

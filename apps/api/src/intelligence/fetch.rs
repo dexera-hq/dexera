@@ -24,6 +24,8 @@ pub struct FetchRequest<'a> {
 
 /// `Accept` for a feed.
 pub const ACCEPT_FEED: &str = "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8";
+/// `Accept` for a web page.
+pub const ACCEPT_HTML: &str = "text/html, application/xhtml+xml;q=0.9";
 /// `Accept` for a JSON report.
 pub const ACCEPT_JSON: &str = "application/json";
 

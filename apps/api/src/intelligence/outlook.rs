@@ -1,14 +1,16 @@
 //! The outlook: one reading per tracked market that puts the day's news beside positioning,
-//! seasonality, volatility and the calendar ([ADR 0020]). It is the market-impact model's second
-//! stage: `ImpactModel` reads a story's words, `OutlookModel` reads what every source says about a
-//! market. Its first implementation (`ContextOutlook`, `context-1`) is a few explained rules, each a
-//! factor with a direction, a strength and a typed reason the page words. Its confidence is capped
-//! at `MAX_CONFIDENCE`. It is **never a trading signal**: nothing reads it to place, size or allow
-//! an order.
+//! funding, seasonality, volatility and the calendar ([ADR 0020]). It is the market-impact model's
+//! second stage: `ImpactModel` reads a story's words, `OutlookModel` reads what every source says
+//! about a market. Its implementation (`ContextOutlook`, `context-2`) is a few explained rules, each
+//! a factor with a direction, a strength, the weight it adds to the score and a typed reason the
+//! page words. The score's sign is the lean the page shows on each market (the owner's decision of
+//! 2026-12-09), its confidence capped at `MAX_CONFIDENCE`. It is **never a trading signal**:
+//! nothing reads it to place, size or allow an order, and no order or execution path may depend on
+//! this module. Revisit when trading or risk controls arrive.
 //!
 //! [ADR 0020]: ../../../../docs/decisions/0020-market-context-sources.md
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::{Json, extract::State, http::HeaderMap};
 use serde::Serialize;
@@ -18,7 +20,9 @@ use super::{
     ImpactDirection, ImpactStrength, ImpactTally, IntelligenceServices, NewsSpan,
     cache::Kept,
     calendar::{self, CalendarEvent, EventImportance},
+    funding::{FundingDivergence, FundingStreak, FundingSummary, HELD_STREAK_HOURS, MONTH_DAYS},
     lexicon::TRACKED,
+    numbers::MID_PERCENTILE,
     positioning::{CotMarket, Crowding, PositioningSummary},
     stats::{MarketStats, SeasonalWindow, VolRegime, Volatility},
 };
@@ -32,6 +36,8 @@ use crate::{
 
 /// The most confident the rules ever are.
 pub const MAX_CONFIDENCE: u8 = 60;
+/// The score, either way, at which the factors lean: below it they are mixed or unclear.
+pub const LEAN_SCORE: i32 = 2;
 /// The news an outlook reads: the last day.
 pub const NEWS_WINDOW: Duration = DAY;
 /// How far ahead an event counts as a catalyst.
@@ -51,6 +57,7 @@ wire_enum! {
         Seasonality = "seasonality",
         Volatility = "volatility",
         Catalyst = "catalyst",
+        Funding = "funding",
     }
 }
 
@@ -76,6 +83,14 @@ wire_enum! {
         VolatilityElevated = "volatility_elevated",
         /// A scheduled event is near.
         EventAhead = "event_ahead",
+        /// Longs pay as much as they have in 90 days: room to unwind.
+        FundingCrowdedLong = "funding_crowded_long",
+        /// Shorts pay as much as they have in 90 days: room to cover.
+        FundingCrowdedShort = "funding_crowded_short",
+        /// The price rose this week while funding fell: the move was not bought with leverage.
+        PriceUpFundingDown = "price_up_funding_down",
+        /// The price fell this week while funding rose: longs added into the fall.
+        PriceDownFundingUp = "price_down_funding_up",
     }
 }
 
@@ -91,6 +106,10 @@ impl FactorReason {
             Self::SeasonallyStrong | Self::SeasonallyWeak => FactorKind::Seasonality,
             Self::VolatilityCompressed | Self::VolatilityElevated => FactorKind::Volatility,
             Self::EventAhead => FactorKind::Catalyst,
+            Self::FundingCrowdedLong
+            | Self::FundingCrowdedShort
+            | Self::PriceUpFundingDown
+            | Self::PriceDownFundingUp => FactorKind::Funding,
         }
     }
 }
@@ -104,6 +123,9 @@ pub struct OutlookFactor {
     /// Unclear for factors that say how much, not which way.
     pub direction: ImpactDirection,
     pub strength: ImpactStrength,
+    /// What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it
+    /// says how much rather than which way.
+    pub weight: i32,
 }
 
 impl OutlookFactor {
@@ -117,8 +139,26 @@ impl OutlookFactor {
             reason,
             direction,
             strength,
+            weight: strength.signed(direction),
         }
     }
+}
+
+/// Where a market's funding stands, from its summary.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct FundingBrief {
+    pub latest_apr_pct: f64,
+    /// The last 30 days' mean, when there are any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mean_30d_apr_pct: Option<f64>,
+    /// Where the latest sits in the last 90 days (or the history there is), 0 to 100.
+    #[schema(minimum = 0, maximum = 100)]
+    pub percentile: u8,
+    pub crowding: Crowding,
+    pub streak: FundingStreak,
+    pub divergence: FundingDivergence,
+    pub latest_ms: Timestamp,
+    pub stale: bool,
 }
 
 /// Where a market's speculators stand, from the futures market that stands for it.
@@ -161,6 +201,8 @@ pub struct MarketOutlook {
     pub instrument: InstrumentId,
     /// Which way the factors lean together; unclear when they do not.
     pub lean: ImpactDirection,
+    /// The factors' weights added up: at least 2 leans up, at most -2 down.
+    pub score: i32,
     /// 0 to `max_confidence`.
     #[schema(minimum = 0, maximum = 100)]
     pub confidence: u8,
@@ -169,6 +211,8 @@ pub struct MarketOutlook {
     pub news: ImpactTally,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub positioning: Option<PositioningBrief>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub funding: Option<FundingBrief>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seasonality: Option<SeasonalSnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -197,22 +241,33 @@ pub struct OutlookSources {
     pub news: bool,
     pub positioning: bool,
     pub statistics: bool,
+    pub funding: bool,
 }
 
 /// What every source says about one market, for a model to read.
 pub struct Evidence<'a> {
     pub news: &'a ImpactTally,
     pub positioning: Option<&'a PositioningBrief>,
+    pub funding: Option<&'a FundingBrief>,
     pub seasonality: Option<&'a SeasonalSnapshot>,
     pub volatility: Option<&'a Volatility>,
     pub next_event: Option<&'a CalendarEvent>,
     pub now: Timestamp,
 }
 
+/// What a model makes of a market's evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assessment {
+    pub lean: ImpactDirection,
+    pub score: i32,
+    pub confidence: u8,
+    pub factors: Vec<OutlookFactor>,
+}
+
 /// Reads a market's evidence into factors and a lean. Replaceable, like the news stages.
 pub trait OutlookModel: Send + Sync {
     fn version(&self) -> &'static str;
-    fn assess(&self, evidence: &Evidence<'_>) -> (ImpactDirection, u8, Vec<OutlookFactor>);
+    fn assess(&self, evidence: &Evidence<'_>) -> Assessment;
 }
 
 /// The first rules.
@@ -220,10 +275,10 @@ pub struct ContextOutlook;
 
 impl OutlookModel for ContextOutlook {
     fn version(&self) -> &'static str {
-        "context-1"
+        "context-2"
     }
 
-    fn assess(&self, evidence: &Evidence<'_>) -> (ImpactDirection, u8, Vec<OutlookFactor>) {
+    fn assess(&self, evidence: &Evidence<'_>) -> Assessment {
         use ImpactDirection::{Down, Mixed, Unclear, Up};
         use ImpactStrength::{High, Low, Medium};
         let mut factors = Vec::new();
@@ -265,6 +320,36 @@ impl OutlookModel for ContextOutlook {
                         factors.push(OutlookFactor::new(reason, direction, Low));
                     }
                 }
+            }
+        }
+        if let Some(funding) = evidence.funding.filter(|brief| !brief.stale) {
+            // A long enough streak on the crowded side makes it stronger.
+            let held = funding.streak.hours >= HELD_STREAK_HOURS;
+            match funding.crowding {
+                Crowding::CrowdedLong => factors.push(OutlookFactor::new(
+                    FactorReason::FundingCrowdedLong,
+                    Down,
+                    if held { Medium } else { Low },
+                )),
+                Crowding::CrowdedShort => factors.push(OutlookFactor::new(
+                    FactorReason::FundingCrowdedShort,
+                    Up,
+                    if held { Medium } else { Low },
+                )),
+                _ => {}
+            }
+            match funding.divergence {
+                FundingDivergence::PriceUpFundingDown => factors.push(OutlookFactor::new(
+                    FactorReason::PriceUpFundingDown,
+                    Up,
+                    Low,
+                )),
+                FundingDivergence::PriceDownFundingUp => factors.push(OutlookFactor::new(
+                    FactorReason::PriceDownFundingUp,
+                    Down,
+                    Low,
+                )),
+                FundingDivergence::None => {}
             }
         }
         if let Some(seasonal) = evidence.seasonality.filter(|snapshot| !snapshot.stale) {
@@ -319,10 +404,7 @@ impl OutlookModel for ContextOutlook {
                 },
             ));
         }
-        let score: i32 = factors
-            .iter()
-            .map(|factor| factor.strength.signed(factor.direction))
-            .sum();
+        let score: i32 = factors.iter().map(|factor| factor.weight).sum();
         let ups = factors
             .iter()
             .filter(|factor| factor.direction == Up)
@@ -331,9 +413,9 @@ impl OutlookModel for ContextOutlook {
             .iter()
             .filter(|factor| factor.direction == Down)
             .count();
-        let lean = if score >= 2 {
+        let lean = if score >= LEAN_SCORE {
             Up
-        } else if score <= -2 {
+        } else if score <= -LEAN_SCORE {
             Down
         } else if ups > 0 && downs > 0 {
             Mixed
@@ -348,7 +430,27 @@ impl OutlookModel for ContextOutlook {
         let confidence = (agree * 20 + score.unsigned_abs() as usize * 5)
             .saturating_sub(against * 15)
             .min(MAX_CONFIDENCE as usize);
-        (lean, u8::try_from(confidence).unwrap_or(0), factors)
+        Assessment {
+            lean,
+            score,
+            confidence: u8::try_from(confidence).unwrap_or(0),
+            factors,
+        }
+    }
+}
+
+fn funding_brief(summary: &FundingSummary, now: Timestamp) -> FundingBrief {
+    FundingBrief {
+        latest_apr_pct: summary.latest_apr_pct,
+        mean_30d_apr_pct: summary.window(MONTH_DAYS).map(|window| window.mean_apr_pct),
+        percentile: summary
+            .longest()
+            .map_or(MID_PERCENTILE, |window| window.percentile),
+        crowding: summary.crowding,
+        streak: summary.streak.clone(),
+        divergence: summary.divergence,
+        latest_ms: summary.latest_ms,
+        stale: summary.is_stale(now),
     }
 }
 
@@ -392,6 +494,7 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
         news: false,
         positioning: false,
         statistics: false,
+        funding: false,
     };
     let mut news: HashMap<InstrumentId, ImpactTally> = HashMap::new();
     if let Ok(store) = services.news()
@@ -415,6 +518,15 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
         Err(_) => None,
     };
     sources.statistics = stats.is_some();
+    let funding = match services.funding() {
+        Ok(funding) => funding.all(now).await.ok(),
+        Err(_) => None,
+    };
+    sources.funding = funding.is_some();
+    let meetings = match services.meetings() {
+        Some(meetings) => meetings.all(now).await.unwrap_or_else(|_| Arc::from([])),
+        None => Arc::from([]),
+    };
     let markets = TRACKED
         .iter()
         .map(|tracked| {
@@ -435,11 +547,26 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
             let volatility = stats
                 .filter(|stats| !stats.is_stale(now))
                 .and_then(|stats| stats.volatility.clone());
-            let next_event =
-                calendar::next_for(&instrument, now, CATALYST_WINDOW, EventImportance::Medium);
-            let (lean, confidence, factors) = model.assess(&Evidence {
+            let funding = funding
+                .as_ref()
+                .and_then(|all| all.iter().find(|summary| summary.instrument == instrument))
+                .map(|summary| funding_brief(summary, now));
+            let next_event = calendar::next_for(
+                &instrument,
+                now,
+                CATALYST_WINDOW,
+                EventImportance::Medium,
+                &meetings,
+            );
+            let Assessment {
+                lean,
+                score,
+                confidence,
+                factors,
+            } = model.assess(&Evidence {
                 news: &news,
                 positioning: positioning.as_ref(),
+                funding: funding.as_ref(),
                 seasonality: seasonality.as_ref(),
                 volatility: volatility.as_ref(),
                 next_event: next_event.as_ref(),
@@ -448,10 +575,12 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
             MarketOutlook {
                 instrument,
                 lean,
+                score,
                 confidence,
                 factors,
                 news,
                 positioning,
+                funding,
                 seasonality,
                 volatility,
                 next_event,
@@ -470,7 +599,7 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
 impl OutlookSources {
     /// Whether every source answered.
     pub const fn all(self) -> bool {
-        self.news && self.positioning && self.statistics
+        self.news && self.positioning && self.statistics && self.funding
     }
 }
 
@@ -557,9 +686,15 @@ mod tests {
             computed_at_ms: now(),
             stale: false,
         };
-        let (lean, confidence, factors) = ContextOutlook.assess(&Evidence {
+        let Assessment {
+            lean,
+            score,
+            confidence,
+            factors,
+        } = ContextOutlook.assess(&Evidence {
             news: &news,
             positioning: None,
+            funding: None,
             seasonality: Some(&seasonal),
             volatility: None,
             next_event: None,
@@ -568,6 +703,11 @@ mod tests {
         assert_eq!(lean, ImpactDirection::Up);
         assert!(confidence <= MAX_CONFIDENCE && confidence > 0);
         assert_eq!(factors.len(), 2);
+        assert_eq!(
+            score,
+            factors.iter().map(|factor| factor.weight).sum::<i32>()
+        );
+        assert_eq!(score, 3, "news medium (2) and the season low (1)");
         assert!(
             factors
                 .iter()
@@ -575,9 +715,15 @@ mod tests {
         );
 
         let quiet = ImpactTally::default();
-        let (lean, confidence, factors) = ContextOutlook.assess(&Evidence {
+        let Assessment {
+            lean,
+            confidence,
+            factors,
+            ..
+        } = ContextOutlook.assess(&Evidence {
             news: &quiet,
             positioning: None,
+            funding: None,
             seasonality: Some(&SeasonalSnapshot {
                 stale: true,
                 ..seasonal

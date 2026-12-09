@@ -31,14 +31,16 @@ use crate::{
     avatar::store::PictureStore,
     chat::{self, ChatServices, ChatSimulation},
     clock::{Clock, SystemClock, Timer, Timestamp},
-    config::PositioningProvider,
     config::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, NewsProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
+    config::{MeetingsProvider, PositioningProvider},
     intelligence::{
         self, IntelligenceServices, Pipeline,
         fetch::SourceTransport,
+        funding::{self, store::FundingStore},
+        meetings::{self, page::MeetingSource, store::MeetingStore},
         positioning::{self, report::ReportSource, store::PositioningStore},
         slots::{self, MarketSlot},
         source::{FeedSource, INVESTINGLIVE, SIMULATED},
@@ -55,6 +57,7 @@ use crate::{
         assistant::MockAssistant,
         chat::{MockChat, spam::Moderation},
         market::MockMarket,
+        meetings::MockPages,
         news::MockFeed,
         positioning::MockReports,
         prices::DemoPrices,
@@ -80,8 +83,8 @@ async fn fetch(
 }
 
 /// The ingester's schedule in `wrangler.jsonc`; the other schedules are news and the daily
-/// cleanup. Six of its minutes an hour run the positioning and statistics sources instead
-/// (`intelligence::slots`), each in its own invocation.
+/// cleanup. Fourteen of its minutes an hour run the positioning, statistics, funding and meeting
+/// sources instead (`intelligence::slots`), each in its own invocation.
 const MARKET_SYNC_CRON: &str = "* * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own. It reads every
 /// source at `source::CADENCE`.
@@ -111,6 +114,29 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
                 if let Some(source) = positioning_source(&env) {
                     positioning::ingest::run(
                         ReportSource::of(family),
+                        &*source.transport,
+                        &*source.store,
+                        SystemClock.now(),
+                    )
+                    .await;
+                }
+                return;
+            }
+            MarketSlot::Funding => {
+                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+                if let (Some(market), Some(store)) = (
+                    configured_market(&env, clock.clone(), Arc::new(WorkerTimer)),
+                    funding_store(&env),
+                ) {
+                    funding::ingest::run(&*market, &*store, clock.now()).await;
+                }
+                return;
+            }
+            MarketSlot::Meetings(bank) => {
+                if let (Some(source), Some(page)) = (meetings_source(&env), MeetingSource::of(bank))
+                {
+                    meetings::ingest::run(
+                        page,
                         &*source.transport,
                         &*source.store,
                         SystemClock.now(),
@@ -233,6 +259,33 @@ fn positioning_store(env: &Env) -> Option<Arc<dyn PositioningStore>> {
 
 fn stats_store(env: &Env) -> Option<Arc<dyn StatsStore>> {
     Some(market_database(env)?)
+}
+
+fn funding_store(env: &Env) -> Option<Arc<dyn FundingStore>> {
+    Some(market_database(env)?)
+}
+
+/// The configured meeting pages: how to fetch them and where they are stored.
+struct MeetingsSource {
+    transport: Arc<dyn SourceTransport>,
+    store: Arc<dyn MeetingStore>,
+}
+
+/// The configured meeting source; None without `MEETINGS` or the market database.
+fn meetings_source(env: &Env) -> Option<MeetingsSource> {
+    let provider = match MeetingsProvider::from_settings(|setting| setting_value(env, setting)) {
+        Ok(provider) => provider?,
+        Err(error) => {
+            tracing::error!(reason = %error, "meetings_unconfigured");
+            return None;
+        }
+    };
+    let transport: Arc<dyn SourceTransport> = match provider {
+        MeetingsProvider::Banks => Arc::new(WorkerFeed),
+        MeetingsProvider::Mock => Arc::new(MockPages::new(Arc::new(SystemClock))),
+    };
+    let store: Arc<dyn MeetingStore> = market_database(env)?;
+    Some(MeetingsSource { transport, store })
 }
 
 /// The configured positioning reports: how to fetch them and where they are stored.
@@ -526,6 +579,14 @@ fn state_from(env: &Env) -> AppState {
         && let Some(store) = stats_store(env)
     {
         intelligence = intelligence.with_stats(store);
+    }
+    if market.is_some()
+        && let Some(store) = funding_store(env)
+    {
+        intelligence = intelligence.with_funding(store);
+    }
+    if let Some(source) = meetings_source(env) {
+        intelligence = intelligence.with_meetings(source.store);
     }
     state = state.with_intelligence(intelligence);
     if let Some(market) = market {
