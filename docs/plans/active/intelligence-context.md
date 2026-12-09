@@ -1,6 +1,6 @@
 # Intelligence market context
 
-Owner: Dexera maintainers | Reviewed: 2026-12-08
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Objective
 
@@ -46,8 +46,14 @@ outlook in trading.
    browser tests (`tests/e2e/intelligence-context.spec.ts`). Done (stacked pull request).
 4. Docs: ADR 0020, open decisions, architecture, backend and frontend guides, README, UI sources.
    Done.
-5. Open: confirm the Worker's CPU per statistics run from `stats_computed` in production, watch
-   the first positioning fill land within a day, then move this plan to `completed/`.
+5. Confirm the Worker's CPU per statistics run in production. Done on 2026-12-09
+   ([figures](stream-reads.md#production-reading-2026-12-09)): 59 runs, P50 43.7 ms, P90 62.1 ms,
+   maximum 71 ms, every run over the free plan's 10 ms (about 2 ms natively), none cut or failed.
+   Positioning runs used P50 8.4 ms, maximum 25 ms, and its first fill wrote 1,731 report rows in
+   the first 15 hours; one CFTC read was unreachable (16:03 on 2026-12-08) and the next succeeded.
+6. Open: show that the first positioning fill is complete (both families to the latest week; an
+   analytics token cannot read the rows), and bring a statistics run under 10 ms or record why it
+   may exceed it, then move this plan to `completed/`.
 
 ## Decisions
 
@@ -75,8 +81,8 @@ outlook in trading.
 
 ## Risks
 
-- The Worker's CPU for a statistics run is measured natively only (about 2 ms). Watch
-  `stats_computed`.
+- A statistics run uses about 44 ms of CPU in production, four times the free plan's limit, against
+  about 2 ms natively. Cloudflare has not cut one yet. Fewer candles per run is the first cut.
 - The CFTC may change a dataset's columns. Rows that fail the checks are counted and skipped, and
   the source's status shows it.
 - The published schedules need a yearly update in code.

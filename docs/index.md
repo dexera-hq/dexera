@@ -87,7 +87,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed: Market logos](plans/completed/market-logos.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
-- [Active: Intelligence and news](plans/active/intelligence-news.md)
+- [Completed: Intelligence and news](plans/completed/intelligence-news.md)
 - [Active: Intelligence market context](plans/active/intelligence-context.md)
 - [Technical debt](plans/tech-debt.md)
 

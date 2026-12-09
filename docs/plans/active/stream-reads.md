@@ -1,6 +1,6 @@
 # Stream and ingester reads on D1's free plan
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Objective
 
@@ -21,7 +21,8 @@ Status on 2026-11-30, with the pull requests up to #194 in. Locally every criter
 budgets in `tests/harness/stream-reads.test.mjs`, the paces in `apps/api/tests/alerts.rs` and
 `chat.rs`, the daily writes in `write_budget.rs` (unchanged), and the measurements below. The
 [production reading](#production-reading-2026-12-01) confirms the idle rate and that nothing was cut
-since #190. Unverified, so the plan stays active: a full idle day, a tab open all day, and many tabs.
+since #190. The [second reading](#production-reading-2026-12-09) measured five full idle days at 1.7
+to 1.8% of the read limit. Unverified, so the plan stays active: a tab open all day, and many tabs.
 
 ## What was measured
 
@@ -158,7 +159,12 @@ Workers overview dataset.
   1,659 scheduled runs recorded since 2026-11-30 succeeded. Other errors (`scriptThrewException`): 37 API and
   27 web invocations on 2026-11-29, none since; the data does not say why.
 - **CPU, against 10 ms** (microseconds in the data, grouped by invocation time, 5 seconds or more
-  counted as a stream because no route is recorded). Scheduled runs: P50 11 ms, P99 78 ms on
+  counted as a stream because no route is recorded). Corrected on 2026-12-09: a row of that grouping
+  can hold several invocations that started in the same second, and its CPU is their sum, so the
+  page figures below read high. Per invocation, web requests after #198 used a P50 of 21 ms
+  (Cloudflare's own quantile), not 274 ms, and the four streams after #198 117 ms, not 339 ms. Scheduled
+  runs and the other streams were mostly alone in their second; see the
+  [second reading](#production-reading-2026-12-09). Scheduled runs: P50 11 ms, P99 78 ms on
   2026-11-30, and 9.5 and 70 ms on 2026-12-01 so far. Streams that ended normally: P50 1.4 s on
   2026-11-29 (6), 347 ms from 09:08 to 11:25 on 2026-11-30 (16), 339 ms after #198 (4, 60 seconds long).
   Other API fetches: P50 5 ms, P99 48 ms on 2026-11-29; 9 ms between the deployments; 18 ms after (35 of
@@ -171,7 +177,110 @@ almost no watchlist use, so nothing here tests the one-tab or five-person budget
 
 **At risk.** Streams that run their course use over 30 times the free plan's CPU per invocation and stay safe only while
 Cloudflare tolerates it; 2026-11-29 shows it can cut them. If cuts return, the fix is fewer reads per
-stream (a smaller `sse::Budget`) or Workers Paid. Not built here.
+stream (a smaller `sse::Budget`) or Workers Paid. Not built here. They returned on 2026-12-01 and
+2026-12-09 ([second reading](#production-reading-2026-12-09)).
+
+## Production reading (2026-12-09)
+
+Read at about 05:40 UTC with a read-only token: GraphQL Analytics for D1 and Workers, and Workers
+Logs for routes and job lines (aggregate figures only). Full UTC days from 2026-12-01, and 2026-12-09
+until the reading. Deployments in the window: chat moderation and wallets (#202 to #201, 09:26 to 11:41 on
+2026-12-01), perpetual metrics (#217, 08:36 on 2026-12-07), news (#220, 05:27 on 2026-12-08), market
+context (#222, 14:41) and the Rare UI changes (#227 to #229, 16:25 to 16:35).
+
+| Day        | Rows read (of 5M) | Rows written (of 100k) | Requests (of 100k) | API cut | Notes                      |
+| ---------- | ----------------- | ---------------------- | ------------------ | ------- | -------------------------- |
+| 2026-12-01 | 99,700 (2.0%)     | 14,417 (14.4%)         | 2,669 (2.7%)       | 114     | Chat and wallets deployed  |
+| 2026-12-02 | 86,066 (1.7%)     | 14,446 (14.4%)         | 1,816 (1.8%)       | 0       | No API request: idle       |
+| 2026-12-03 | 88,694 (1.8%)     | 14,686 (14.7%)         | 1,803 (1.8%)       | 0       | Idle                       |
+| 2026-12-04 | 89,936 (1.8%)     | 14,932 (14.9%)         | 2,209 (2.2%)       | 0       | Idle                       |
+| 2026-12-05 | 87,024 (1.7%)     | 14,883 (14.9%)         | 1,518 (1.5%)       | 0       | Idle                       |
+| 2026-12-06 | 89,196 (1.8%)     | 14,990 (15.0%)         | 1,507 (1.5%)       | 0       | Idle                       |
+| 2026-12-07 | 90,837 (1.8%)     | 14,776 (14.8%)         | 7,215 (7.2%)       | 0       | #217; web scanned          |
+| 2026-12-08 | 102,704 (2.1%)    | 17,033 (17.0%)         | 3,995 (4.0%)       | 1       | #220, #222, Rare UI        |
+| 2026-12-09 | 38,144 (0.8%)     | 4,706 (4.7%)           | 781 (0.8%)         | 33      | Partial, until about 05:40 |
+
+Rows are both databases from D1's daily dataset (sample interval 1); `dexera` read under 4,000 rows
+on any day. Requests are both Workers' fetches (sampled, about 1 to 1.4) and every scheduled run
+(exact, from the scheduled invocations dataset). "API cut" is `exceededResources` on `dexera-api`.
+
+- **Idle is measured now.** Five full days without an API request read 1.7 to 1.8% and wrote
+  14.4 to 15.0%, as estimated. The market ingester's catalog run (one minute in five) reads the whole catalog (about 213
+  rows, 290 times a day, about 63,000 rows): 70% of a day's reads.
+- **Requests.** Under 8% on every day. 2026-12-07's 5,670 web requests were mostly scanners: in
+  the sampled logs, 76% of web requests are 404s for paths like `/.env` and `/wp-login.php`.
+- **Writes after Intelligence.** In the 15 hours after #222 the market ingester wrote about 8,500
+  rows (as before), positioning's first fill 1,731 report rows, news 502 (articles, topics, impacts),
+  statistics 70, and every context run one source row. A day with Intelligence adds about 1,500
+  rows (1.5%), more while positioning fills.
+
+**CPU per Worker and event, in ms** (Cloudflare's quantiles, per invocation):
+
+| Day        | API fetch P50/P90/P99 | Web fetch P50/P90/P99 | Scheduled P50/P90/P99 |
+| ---------- | --------------------- | --------------------- | --------------------- |
+| 2026-12-01 | 10 / 50 / 178         | 11 / 109 / 286        | 9.1 / 42 / 75         |
+| 2026-12-02 | none                  | 16 / 183 / 344        | 9.1 / 42 / 70         |
+| 2026-12-03 | none                  | 6 / 176 / 396         | 9.5 / 40 / 72         |
+| 2026-12-04 | none                  | 9 / 128 / 320         | 9.0 / 39 / 69         |
+| 2026-12-05 | none                  | 125 / 254 / 538       | 8.4 / 39 / 65         |
+| 2026-12-06 | none                  | 156 / 283 / 388       | 9.0 / 37 / 64         |
+| 2026-12-07 | 5 / 187 / 309         | 10 / 31 / 283         | 9.7 / 48 / 86         |
+| 2026-12-08 | 8 / 161 / 328         | 9 / 111 / 286         | 10.5 / 43 / 70        |
+| 2026-12-09 | 148 / 210 / 319       | 13 / 128 / 231        | 11.6 / 37 / 57        |
+
+Startup CPU is counted apart: a cold API isolate costs about 17 to 22 ms (P90), a cold web isolate
+170 to 330 ms.
+
+**Scheduled runs by job** (every run, unsampled; the job is the cron and the scheduled minute):
+
+| Job                             | Runs a day | P50  | P90  | P99/max  | Over 10 ms | Since          |
+| ------------------------------- | ---------- | ---- | ---- | -------- | ---------- | -------------- |
+| Market ingester, catalog minute | 288        | 40.5 | 64.3 | 93 / 177 | 99%        | before 12-01   |
+| Market ingester, other minutes  | 1,008      | 7.3  | 20.6 | 34 / 68  | 33%        | before 12-01   |
+| Statistics (13, 23, 43, 53)     | 96         | 43.7 | 62.1 | 71 / 71  | 100%       | #222 (59 runs) |
+| News (`*/5`)                    | 288        | 13.8 | 23.9 | 46 / 93  | 72%        | #220 (289)     |
+| Positioning (3, 33)             | 48         | 8.4  | 21.0 | 25 / 25  | 33%        | #222 (30)      |
+| Cleanup (03:17)                 | 1          | 16.7 | 26.0 | 26 / 26  | 8 of 9     | before 12-01   |
+
+- **No scheduled run was cut or failed** (12,146 since 2026-12-01). Jobs record failures and carry
+  on. Workers Logs keep about one invocation in ten; scaled up they show about 320 Hyperliquid 429s,
+  180 failed candle syncs and 120 failed catalog syncs since 2026-12-02, and one unreachable CFTC read
+  (16:03 on 2026-12-08). No news or statistics failure was logged.
+- **News.** A run that got a 304 used 2 to 3 ms in some sampled runs and 10 to 32 ms in most, so
+  the cost of an unchanged run is the invocation, not the feed. Runs that stored stories used 28 to
+  31 ms. Logged `news_ingested` lines: 34 unchanged, 3 fresh.
+- **Statistics** use four times the limit in every run, against about 2 ms natively: two candle
+  requests and their JSON, about 40 times slower in the Worker.
+- **Positioning** rests at about 7 to 9 ms; its fill runs used 7 to 10 ms in the sampled lines.
+- **Before and after.** Total scheduled CPU was 20.3 to 22.5 s a day before 2026-12-07, 25.2 s on
+  2026-12-07 (#217: the market ingester's P90 went from about 42 to 48 ms and its maximum to 177 ms),
+  and back to 23.5 s on 2026-12-08. A full day with news and the context jobs comes to about 28 s.
+  The Rare UI deployments changed no scheduled figure; the web Worker's P50 stayed 9 to 13 ms.
+
+**Cuts.** Workers Logs name the route and the resource: the sampled cuts are `exceededCpu` on
+`GET /v1/alerts/stream`. API cuts came in two episodes, 13:42 to 14:14 on 2026-12-01 (114, about two
+hours after the wallets deployment) and 01:00 to 01:48 on 2026-12-09 (33), plus one at 15:00 on
+2026-12-08 whose route was not sampled. Both episodes came while one tab kept the alert stream open
+back to back: full streams of 44 to 56 seconds, 39 to 40 subrequests and 110 to 270 ms of CPU each.
+Cloudflare cut a stream mid-run, then cut every reopened stream at exactly 10 ms for 30 to 90
+seconds, then allowed full streams again, several times over. After one cut
+on 2026-12-09 six requests threw at once (under 1 ms each), and the web Worker's proxy threw with
+the API (52 and 27 `scriptThrewException`). Each cut resumed, as designed, but alerts were not
+evaluated during an episode. A full alert stream uses 2.7 ms of CPU per second it is open.
+
+**Grouped rows.** The [first reading](#production-reading-2026-12-01) grouped invocations by the
+second they started in. Many web requests share a second (488 of 1,106 rows on 2026-12-07), so the
+row's summed CPU put the web P50 at 35 to 171 ms where Cloudflare's per invocation P50 was 5 to 16 ms.
+Alert streams start alone and were barely affected (148 against 156 ms on 2026-12-08). The figures
+above use Cloudflare's quantiles or single invocations.
+
+**Where the CPU goes** (sampled logs since 2026-12-02): API fetch CPU is mostly `GET /v1/alerts/stream`
+(P50 157 ms). Web CPU is a third the landing page `/` (P50 65 ms, P90 242 ms, rendered on each
+request), half 404s for scanners (P50 9 ms, many 200 to 380 ms on a cold isolate), and the rest the
+app. A cold email code request used 15 ms (one sample, not cut).
+
+**Limits.** Traffic is still a handful of people. Workers Logs are sampled, so the per-route and
+per-job failure counts are estimates; scheduled CPU and D1 rows are not.
 
 ## Remaining risks
 
