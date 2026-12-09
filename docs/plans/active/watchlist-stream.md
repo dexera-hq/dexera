@@ -2,6 +2,10 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-12-01
 
+Since 2026-12-09 the account is on Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md));
+the free plan figures below now read against [the budgets](../../engineering/deployment.md#plan-and-budgets).
+The stream's bound on provider requests is Dexera's own (`sse::FETCHES`).
+
 ## Objective
 
 A visible watchlist polled every 5 seconds. Cut its requests and D1 reads on the free plan without
