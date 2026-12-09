@@ -554,6 +554,20 @@ test(
     await page.keyboard.press("Escape");
     await attach("Latest trade");
     await expect(draft).toHaveText("Summarize the market for my Portfolio holdings");
+    // Each source is read for a fraction of a second, too briefly to be sure of catching on
+    // screen, so everything the status line names beside its label is recorded as it comes.
+    const named = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      new MutationObserver(() => {
+        for (const node of document.querySelectorAll(
+          '[role="log"] [role="status"] [data-slot="ai-status-detail"]',
+        )) {
+          const text = node.textContent ?? "";
+          if (!seen.includes(text)) seen.push(text);
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      return seen;
+    });
     await page.keyboard.press("Enter");
     // The question keeps its chip in place; the composer empties.
     await expect(draft).toHaveText("");
@@ -568,7 +582,7 @@ test(
     // The status line names what it is doing, then how long the answer took.
     const status = page.getByRole("log").getByRole("status");
     await expect(status).toHaveAttribute("data-state", "researching");
-    await expect(status.getByText("Reading the last 48 1h candles")).toBeVisible();
+    await expect.poll(() => named.jsonValue()).toContain("Reading the last 48 1h candles");
     // While a reply streams, the send button is the Stop button.
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(status.getByText(/^Answered in \d+s$/)).toBeVisible({ timeout: 15_000 });
