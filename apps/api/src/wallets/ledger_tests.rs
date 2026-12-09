@@ -53,7 +53,7 @@ fn ledger() -> Ledger {
         .rev()
         .map(|days| point(NOW - days * DAY, "1000", "0"))
         .collect();
-    Ledger::open(&points, holdings(NOW)).unwrap()
+    Ledger::open(&points, holdings(NOW))
 }
 
 fn fill(ms: i64, size: &str, price: &str, start: &str, gross: &str, fee: &str) -> Fill {
@@ -243,9 +243,9 @@ fn observations_never_move_an_event_to_another_interval() {
 }
 
 #[test]
-fn a_ledger_stays_bounded() {
+fn old_trades_and_equity_points_remain_available() {
     let mut ledger = ledger();
-    for index in 0..MAX_TRIPS as i64 + 10 {
+    for index in 0..510 {
         let t = NOW - DAY + index * 2;
         let mut open = fill(t, "1", "100", "0", "0", "0");
         let mut close = fill(t + 1, "-1", "100", "1", "0", "0");
@@ -254,15 +254,15 @@ fn a_ledger_stays_bounded() {
         ledger.fill(&open).unwrap();
         ledger.fill(&close).unwrap();
     }
-    assert_eq!(ledger.trips.len(), MAX_TRIPS);
-    assert!(ledger.trips_from > ledger.fills.from);
+    assert_eq!(ledger.trips.len(), 510);
+    assert_eq!(ledger.trips_from, HISTORY_START);
     let markets = &ledger.points[3].1.markets;
     assert!(markets.len() <= 13 && markets.contains_key(&Market::other()));
-    for day in 1..=MAX_POINTS as i64 {
+    for day in 1..=366 {
         let now = NOW + day * DAY;
         ledger.observe(&[point(now, "1", "1")], holdings(now));
     }
-    assert_eq!(ledger.points.len(), MAX_POINTS);
+    assert_eq!(ledger.points.len(), 370);
     let body = serde_json::to_string(&ledger).unwrap();
     assert!(body.len() < 400_000, "{}", body.len());
     assert_eq!(Ledger::from_stored(&body), Some(ledger));
@@ -733,4 +733,32 @@ async fn history_the_venue_forgot_is_not_claimed() {
     let (oldest, rest) = ledger.trips.split_first().unwrap();
     assert!(rest.iter().all(Trip::whole));
     assert!(oldest.whole() || oldest.net().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_linked_wallet_backfills_from_epoch_and_resumes_after_an_outage() {
+    let bench = Bench::new();
+    bench.advance(180 * DAY);
+    let (expected, _) = bench.read(None).await;
+    let mut old = expected.clone();
+    old.version = 1;
+    old.trips.drain(..old.trips.len() - 7);
+    let start = old.trips[0].opened.unwrap();
+    old.fills.from = start;
+    old.trips_from = start;
+    let old = Ledger::from_stored(&serde_json::to_string(&old).unwrap()).unwrap();
+    assert!(sync::due(Some(&old), old.holdings.at));
+    assert!(!old.settled());
+    bench.mock.page.store(500, Ordering::Relaxed);
+    let progress = bench.step(Some(old)).await.unwrap();
+    assert!(progress.previous.is_some());
+    assert_eq!(progress.previous.as_ref().unwrap().trips.len(), 7);
+    bench.mock.down.store(true, Ordering::Relaxed);
+    assert!(bench.step(Some(progress.clone())).await.is_err());
+    bench.mock.down.store(false, Ordering::Relaxed);
+    let saved = serde_json::to_string(&progress).unwrap();
+    let (finished, _) = bench.read(Ledger::from_stored(&saved)).await;
+    assert_eq!(finished.trips, expected.trips);
+    assert!(finished.previous.is_none() && finished.settled());
+    assert_eq!(bench.read(Some(finished)).await.0.trips, expected.trips);
 }

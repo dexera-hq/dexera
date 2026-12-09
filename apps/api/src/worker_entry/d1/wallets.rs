@@ -44,16 +44,34 @@ struct LedgerRow {
     wallet: WalletRow,
     revision: Option<u32>,
     body: Option<String>,
+    part: u32,
 }
 
-impl LedgerRow {
-    fn record(self) -> StoreResult<StoredLedger> {
-        Ok(StoredLedger {
-            wallet: self.wallet.record()?,
-            revision: self.revision.unwrap_or(0),
-            ledger: self.body.as_deref().and_then(Ledger::from_stored),
-        })
+/// A single select reads every segment at the same revision.
+fn records(mut rows: Vec<LedgerRow>) -> StoreResult<Vec<StoredLedger>> {
+    rows.sort_by(|a, b| {
+        (a.wallet.linked_at, &a.wallet.id, a.part).cmp(&(b.wallet.linked_at, &b.wallet.id, b.part))
+    });
+    let mut rows = rows.into_iter().peekable();
+    let mut result = Vec::new();
+    while let Some(mut head) = rows.next() {
+        while let Some(part) = rows.next_if(|row| row.wallet.id == head.wallet.id) {
+            head.body
+                .as_mut()
+                .ok_or(StoreError)?
+                .push_str(&part.body.ok_or(StoreError)?);
+        }
+        result.push(StoredLedger {
+            wallet: head.wallet.record()?,
+            revision: head.revision.unwrap_or(0),
+            ledger: head
+                .body
+                .as_deref()
+                .map(|body| Ledger::from_stored(body).ok_or(StoreError))
+                .transpose()?,
+        });
     }
+    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -233,14 +251,14 @@ impl WalletStore for D1Store {
     }
 
     async fn ledger(&self, owner: AccountId, id: WalletId) -> StoreResult<Option<StoredLedger>> {
-        let row: Option<LedgerRow> = self
-            .first(
+        let rows = self
+            .all(
                 "wallet_ledger",
                 sql::WALLET_LEDGER,
                 vec![text(&id.to_string()), text(&owner.to_string())],
             )
             .await?;
-        row.map(LedgerRow::record).transpose()
+        Ok(records(rows)?.pop())
     }
 
     async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>> {
@@ -251,12 +269,7 @@ impl WalletStore for D1Store {
                 vec![text(&owner.to_string())],
             )
             .await?;
-        let mut ledgers = rows
-            .into_iter()
-            .map(LedgerRow::record)
-            .collect::<StoreResult<Vec<_>>>()?;
-        ledgers.sort_by_key(|stored| (stored.wallet.linked_at, stored.wallet.id.to_string()));
-        Ok(ledgers)
+        records(rows)
     }
 
     async fn save_ledger(
@@ -267,18 +280,46 @@ impl WalletStore for D1Store {
         ledger: &Ledger,
     ) -> StoreResult<bool> {
         let body = serde_json::to_string(ledger).map_err(|_| StoreError)?;
-        self.changes(
-            "wallet_ledger_save",
-            sql::WALLET_LEDGER_SAVE,
+        let mut rest = body.as_str();
+        let mut parts = Vec::new();
+        while !rest.is_empty() {
+            let at = rest.floor_char_boundary(rest.len().min(1024 * 1024));
+            let (part, tail) = rest.split_at(at);
+            parts.push(part);
+            rest = tail;
+        }
+        let guard = || {
             vec![
                 text(&id.to_string()),
                 text(&owner.to_string()),
                 number(revision),
-                text(&body),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
+            ]
+        };
+        let (head_body, overflow): (&str, &[&str]) = if parts.len() == 1 {
+            (parts[0], &[])
+        } else {
+            ("", &parts)
+        };
+        let mut statements = Vec::with_capacity(overflow.len() + 2);
+        let mut trim = guard();
+        trim.push(number(
+            i64::try_from(overflow.len() + 1).map_err(|_| StoreError)?,
+        ));
+        statements.push((sql::LEDGER_PART_TRIM, trim));
+        for (index, part) in overflow.iter().enumerate() {
+            let mut values = guard();
+            values.extend([
+                number(i64::try_from(index + 1).map_err(|_| StoreError)?),
+                text(part),
+            ]);
+            statements.push((sql::LEDGER_PART_SAVE, values));
+        }
+        let mut head = guard();
+        head.push(text(head_body));
+        let last = statements.len();
+        statements.push((sql::WALLET_LEDGER_SAVE, head));
+        let results = self.batch("wallet_ledger_save", statements).await?;
+        Ok(Self::changed(&results, last, "wallet_ledger_save")? == 1)
     }
 
     async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()> {
@@ -289,5 +330,47 @@ impl WalletStore for D1Store {
         )
         .await
         .map(drop)
+    }
+}
+
+#[derive(Deserialize)]
+struct BackfillJob {
+    wallet_id: String,
+    owner_id: String,
+}
+
+impl D1Store {
+    /// Claim one migration job. An interrupted invocation releases its claim after the lease.
+    pub(crate) async fn backfill_wallet(
+        &self,
+        services: &crate::wallets::WalletServices,
+        now: Timestamp,
+    ) -> StoreResult<()> {
+        let Some(job): Option<BackfillJob> = self
+            .first(
+                "claim_wallet_backfill",
+                sql::BACKFILL_CLAIM,
+                vec![time(now), time(now + std::time::Duration::from_secs(120))],
+            )
+            .await?
+        else {
+            return Ok(());
+        };
+        let owner = AccountId::from_stored(&job.owner_id)?;
+        let wallet = WalletId::from_stored(&job.wallet_id)?;
+        match crate::wallets::advance_wallet(services, owner, wallet, now).await {
+            Ok(sync) => {
+                if sync.complete {
+                    self.changes(
+                        "finish_wallet_backfill",
+                        sql::BACKFILL_FINISH,
+                        vec![text(&job.wallet_id), text(&job.owner_id)],
+                    )
+                    .await?;
+                }
+                Ok(())
+            }
+            Err(_) => Err(StoreError),
+        }
     }
 }

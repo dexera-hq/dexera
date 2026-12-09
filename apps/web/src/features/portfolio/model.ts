@@ -86,8 +86,31 @@ const movementView = (movement: PortfolioMovement) => ({
   })),
 });
 
+/** Trade history has its own time range, even when the wallets have no common equity point. */
+export function tradeHistory(snapshot: PortfolioSnapshot) {
+  const trades = new Map(snapshot.trades.map((trade) => [trade.id, tradeView(trade)]));
+  const listed = (id: string) => {
+    const trade = trades.get(id);
+    if (!trade) throw new Error("Unknown portfolio trade");
+    return trade;
+  };
+  const stats = snapshot.stats ? statistics(snapshot.stats) : null;
+  return {
+    period: snapshot.period,
+    included: snapshot.wallets.included,
+    stats,
+    closed: snapshot.closed_ids.map(listed),
+    closedCount: snapshot.closed_count,
+    matchingCount: snapshot.matching_count,
+    offset: snapshot.trade_offset,
+    filtered: snapshot.filtered_ids.map(listed),
+    filteredNetCents: cents(snapshot.filtered_net),
+  };
+}
+export type TradeHistory = ReturnType<typeof tradeHistory>;
+
 /** One atomic projection of a validated API snapshot. No financial values are recomputed. */
-export function portfolioView(snapshot: PortfolioSnapshot) {
+export function portfolioView(snapshot: PortfolioSnapshot, history = tradeHistory(snapshot)) {
   const curve = snapshot.curve.map(pointView);
   const start = curve[0];
   const current = curve.at(-1);
@@ -98,18 +121,11 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
     snapshot.movements.at(-1)?.kind !== "end"
   )
     throw new Error("Inconsistent portfolio snapshot");
-  const trades = new Map(snapshot.trades.map((trade) => [trade.id, tradeView(trade)]));
-  const listed = (id: string) => {
-    const trade = trades.get(id);
-    if (!trade) throw new Error("Unknown portfolio trade");
-    return trade;
-  };
-  const stats = snapshot.stats ? statistics(snapshot.stats) : null;
   const { wallets } = snapshot;
   return {
     source: snapshot.source,
     observedAtMs: snapshot.observed_at_ms,
-    period: snapshot.period,
+    ...history,
     start,
     current,
     curve,
@@ -117,10 +133,6 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
     changePct: snapshot.equity_change_pct ?? null,
     maxDrawdownPct: snapshot.max_drawdown_pct ?? null,
     feesToGainsPct: snapshot.fees_to_gains_pct ?? null,
-    stats,
-    closed: snapshot.closed_ids.map(listed),
-    filtered: snapshot.filtered_ids.map(listed),
-    filteredNetCents: cents(snapshot.filtered_net),
     positions: snapshot.positions.map((position) => ({
       id: position.id,
       asset: position.asset,

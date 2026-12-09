@@ -53,6 +53,8 @@ pub struct PortfolioQuery {
     pub search: String,
     pub side: Option<PortfolioSide>,
     pub outcome: PortfolioOutcome,
+    /// Offset into the filtered closed trades, newest first.
+    pub offset: u32,
     /// One linked wallet; all of them without it.
     #[param(value_type = Option<WalletId>)]
     pub wallet: Option<WalletId>,
@@ -192,7 +194,7 @@ pub struct PortfolioSnapshot {
     /// Where the records come from. Simulated only in local development.
     pub source: DataSource,
     pub currency: PortfolioCurrency,
-    #[schema(minimum = 3, maximum = 3)]
+    #[schema(minimum = 4, maximum = 4)]
     pub calculation_version: u8,
     /// When the wallet read longest ago was read.
     pub observed_at_ms: Timestamp,
@@ -213,6 +215,9 @@ pub struct PortfolioSnapshot {
     pub closed_ids: Vec<String>,
     #[schema(max_items = 500)]
     pub filtered_ids: Vec<String>,
+    pub closed_count: u32,
+    pub matching_count: u32,
+    pub trade_offset: u32,
     pub filtered_net: Amount,
     #[schema(max_items = 256)]
     pub positions: Vec<PortfolioPosition>,

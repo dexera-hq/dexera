@@ -14,6 +14,7 @@
 //! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
+//! - changed overflow parts of large wallet documents, which depend on historical activity;
 //! - the daily cleanup's deletes (stale auth, chat and notification rows, expired candles),
 //!   which depend on how much data has aged out.
 
@@ -151,7 +152,8 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
         + positioning
         + statistics
         + funding
-        + meetings;
+        + meetings
+        + backfill_runs_per_day() * (ROWS_PER_SYNC_STEP + 6);
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
         "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
@@ -183,13 +185,24 @@ fn production_reads_the_banks_meeting_pages() {
     );
 }
 
+// Claim and clear each touch the queue and its indexes. Empty queue checks write zero rows.
+fn backfill_runs_per_day() -> usize {
+    let config = wrangler();
+    assert!(crons(&config).contains(&dexera_api::wallets::BACKFILL_CRON));
+    runs_per_day(dexera_api::wallets::BACKFILL_CRON)
+}
+
 #[test]
 fn every_schedule_is_counted() {
     // The daily cleanup is the only other schedule; its deletes are not bounded (see above).
     let config = wrangler();
     let others: Vec<_> = crons(&config)
         .into_iter()
-        .filter(|cron| *cron != MARKET_SYNC_CRON && *cron != NEWS_SYNC_CRON)
+        .filter(|cron| {
+            *cron != MARKET_SYNC_CRON
+                && *cron != NEWS_SYNC_CRON
+                && *cron != dexera_api::wallets::BACKFILL_CRON
+        })
         .collect();
     assert_eq!(
         others.len(),
@@ -234,7 +247,7 @@ fn unknown_schedules_are_refused() {
     assert!(std::panic::catch_unwind(|| runs_per_day("0 0 * * 1")).is_err());
 }
 
-/// Rows one sync step writes: the wallet's document and the account's step counter, neither with
+/// Base rows one sync step writes: the wallet's document and the account's step counter, neither with
 /// an index on what changes. `tests/harness/wallets.test.mjs` counts them in a local D1.
 const ROWS_PER_SYNC_STEP: usize = 2;
 
@@ -242,7 +255,7 @@ const ROWS_PER_SYNC_STEP: usize = 2;
 fn syncing_wallets_fits_beside_the_rest() {
     let steps = Exact::SyncWallet.quota().max as usize;
     assert_eq!(Exact::SyncWallet.quota().per, dexera_api::clock::DAY);
-    // The most any account can write in a day, whatever it does.
+    // Base writes at the account quota, before any changed overflow parts.
     let worst = steps * ROWS_PER_SYNC_STEP;
     assert!(worst * 20 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 4, "{worst}");
     // A wallet in view for eight hours, refreshed every five minutes.

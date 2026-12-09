@@ -3,13 +3,13 @@
 //! it was not: no opening balance, fee or result is made up.
 
 use super::{
-    PortfolioError,
+    MAX_OBSERVATIONS, PortfolioError,
     amount::{PortfolioAmount as Amount, cents, whole_sum},
     days::{Day, covers, days, opening},
     holdings::{balances, exposure, positions},
     models::{
-        PortfolioAssetSeries, PortfolioCurrency, PortfolioMovement, PortfolioPoint, PortfolioQuery,
-        PortfolioSnapshot, PortfolioStatistics, PortfolioWallets,
+        PortfolioAssetSeries, PortfolioCurrency, PortfolioMovement, PortfolioPeriod,
+        PortfolioPoint, PortfolioQuery, PortfolioSnapshot, PortfolioStatistics, PortfolioWallets,
     },
     movements::{fees_to_gains, movements},
     statistics::statistics,
@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// Raised when a figure changes its meaning.
-const VERSION: u8 = 3;
+const VERSION: u8 = 4;
 
 pub fn snapshot(
     stored: &[&StoredLedger],
@@ -48,7 +48,27 @@ pub fn snapshot(
         trades,
         stats,
         assets,
-    } = Period::of(shown, &wallets)?;
+    } = Period::of(shown, &wallets, query.period)?;
+    let max_drawdown_pct = curve
+        .iter()
+        .filter_map(|point| point.drawdown_pct)
+        .reduce(f64::min);
+    let mut assets = assets;
+    let mut curve = curve;
+    if curve.len() > MAX_OBSERVATIONS {
+        let indices: Vec<_> = (0..MAX_OBSERVATIONS)
+            .map(|i| i * (curve.len() - 1) / (MAX_OBSERVATIONS - 1))
+            .collect();
+        for asset in &mut assets {
+            asset.values = indices.iter().map(|&i| asset.values[i]).collect();
+        }
+        let mut keep = indices.into_iter().peekable();
+        curve = curve
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, p)| keep.next_if_eq(&i).map(|_| p))
+            .collect();
+    }
     let listed = trades.listed(query)?;
     Ok(PortfolioSnapshot {
         source,
@@ -66,11 +86,11 @@ pub fn snapshot(
             (Some(first), Some(last)) if coverage.still => change(first.equity, last.equity),
             _ => None,
         },
-        max_drawdown_pct: curve
-            .iter()
-            .filter_map(|point| point.drawdown_pct)
-            .reduce(f64::min),
+        max_drawdown_pct,
         stats,
+        closed_count: count(trades.len())?,
+        matching_count: count(listed.matching_count)?,
+        trade_offset: count(listed.offset)?,
         trades: listed.trades,
         closed_ids: listed.closed_ids,
         filtered_ids: listed.filtered_ids,
@@ -83,10 +103,7 @@ pub fn snapshot(
             included: count(wallets.len())?,
             unread: count(stored.len() - wallets.len())?,
             covered: coverage.whole && coverage.trades && coverage.transfers.is_some(),
-            trades_from_ms: ledgers
-                .iter()
-                .map(|ledger| ledger.fills.from.max(ledger.trips_from))
-                .max(),
+            trades_from_ms: ledgers.iter().map(|ledger| ledger.history_from()).max(),
             partial_trades: count(trades.len() - trades.results()?.len())?,
             trades_cut: trades.cut(),
             transfers: coverage.transfers,
@@ -155,10 +172,7 @@ impl Coverage {
         let transfers = whole_sum(during.iter().map(|day| day.since.known_flows()))?;
         Ok(Self {
             whole: read && markets().all(|sums| !sums.unknown),
-            trades: read
-                && wallets.iter().all(|ReadWallet { ledger, .. }| {
-                    ledger.untouched() || ledger.trips_from <= first.at
-                }),
+            trades: false,
             transfers: transfers.filter(|_| read),
             still: read
                 && during
@@ -179,21 +193,45 @@ struct Period<'a> {
 }
 
 impl<'a> Period<'a> {
-    fn of(days: &[Day], wallets: &[ReadWallet<'a>]) -> Result<Self, PortfolioError> {
+    fn of(
+        days: &[Day],
+        wallets: &[ReadWallet<'a>],
+        period: PortfolioPeriod,
+    ) -> Result<Self, PortfolioError> {
+        let end = wallets
+            .iter()
+            .map(|read| read.ledger.latest().at)
+            .max()
+            .unwrap_or(crate::wallets::ledger::HISTORY_START);
+        let start = match period {
+            PortfolioPeriod::All => crate::wallets::ledger::HISTORY_START,
+            PortfolioPeriod::Week => end - crate::clock::days(7),
+            PortfolioPeriod::Month => end - crate::clock::days(30),
+        };
+        let trades = Trades::closed(wallets, start, end)?;
+        let known = !wallets.is_empty()
+            && wallets.iter().all(|read| {
+                let ledger = read.ledger;
+                ledger.settled()
+                    && ledger.fills.from <= start + Timestamp::RESOLUTION
+                    && ledger.funding.from <= start + Timestamp::RESOLUTION
+                    && ledger.trips_from <= start
+            });
+        let stats = known.then(|| statistics(&trades.results()?)).transpose()?;
         let [first, during @ ..] = days else {
             return Ok(Self {
                 coverage: Coverage::default(),
                 curve: Vec::new(),
                 movements: Vec::new(),
-                trades: Trades::default(),
-                stats: None,
+                trades,
+                stats,
                 assets: Vec::new(),
             });
         };
-        let coverage = Coverage::of(first, during, wallets)?;
+        let mut coverage = Coverage::of(first, during, wallets)?;
+        coverage.trades = known;
         let curve = curve(days, first, &coverage)?;
         let last = days.last().unwrap_or(first);
-        let trades = Trades::closed(wallets, first.at, last.at)?;
         Ok(Self {
             movements: movements(
                 during,
@@ -202,10 +240,7 @@ impl<'a> Period<'a> {
                 coverage.transfers,
                 coverage.whole,
             )?,
-            stats: coverage
-                .trades
-                .then(|| statistics(&trades.results()?))
-                .transpose()?,
+            stats,
             assets: if coverage.trades {
                 trades.series(&curve)?
             } else {

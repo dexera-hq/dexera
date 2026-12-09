@@ -30,6 +30,7 @@ import {
   type Side,
   signedMoney,
   type Trade,
+  type TradeHistory,
 } from "./model";
 import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
@@ -110,7 +111,7 @@ export function Portfolio({
                   Retry loading
                 </Button>
               </Alert>
-            ) : !source.view ? (
+            ) : !source.history || (!source.view && !source.history.included) ? (
               <section
                 aria-labelledby="empty-portfolio"
                 className={reading ? undefined : styles.empty}
@@ -126,6 +127,7 @@ export function Portfolio({
                 {notice}
                 <PortfolioData
                   view={source.view}
+                  trades={source.history}
                   status={source.status}
                   retry={retry}
                   period={period}
@@ -136,6 +138,7 @@ export function Portfolio({
                   setSide={setSide}
                   outcome={outcome}
                   setOutcome={setOutcome}
+                  setOffset={source.setOffset}
                 />
               </>
             )}
@@ -148,6 +151,7 @@ export function Portfolio({
 
 function PortfolioData({
   view,
+  trades,
   status,
   retry,
   period,
@@ -158,8 +162,10 @@ function PortfolioData({
   setSide,
   outcome,
   setOutcome,
+  setOffset,
 }: {
-  view: PortfolioView;
+  view: PortfolioView | null;
+  trades: TradeHistory;
   status: ReturnType<typeof usePortfolio>["status"];
   retry: () => void;
   period: Period;
@@ -170,133 +176,150 @@ function PortfolioData({
   setSide: (value: "all" | Side) => void;
   outcome: Outcome;
   setOutcome: (value: Outcome) => void;
+  setOffset: (offset: number) => void;
 }) {
   const search = useRef<HTMLInputElement>(null);
   const history = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<Trade | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const detail = useDrawerItem(selected);
-  const filtered = view.filtered;
+  const filtered = trades.filtered;
   const activeFilters = Boolean(query || side !== "all" || outcome !== "all");
   const clearFilters = () => {
     setQuery("");
     setSide("all");
     setOutcome("all");
   };
-  const range = `${fullDate(view.start.date)} to ${fullDate(view.current.date)}`;
+  const range = view ? `${fullDate(view.start.date)} to ${fullDate(view.current.date)}. ` : "";
   return (
     <>
       <PortfolioToolbar
         view={view}
+        shownPeriod={trades.period}
         period={period}
         setPeriod={setPeriod}
         status={status}
         retry={retry}
       />
       <p role="status" className={styles.srOnly}>
-        {range}. {view.closed.length} closed trades. Portfolio loaded.
+        {range}
+        {trades.closedCount} closed trades. Portfolio loaded.
       </p>
-      <div id="portfolio-overview" tabIndex={-1} className={styles.anchor}>
-        <PerformanceChart view={view} />
-      </div>
-      <div id="portfolio-positions" tabIndex={-1} className={`${styles.holdings} ${styles.anchor}`}>
-        <section aria-labelledby="positions-heading" className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <h2 id="positions-heading">
-              Open positions <span className={styles.count}>{view.positions.length}</span>
-            </h2>
+      {view ? (
+        <>
+          <div id="portfolio-overview" tabIndex={-1} className={styles.anchor}>
+            <PerformanceChart view={view} />
           </div>
-          {view.positions.length ? (
-            <SortableDataTable
-              rows={view.positions}
-              rowKey="id"
-              caption="Open positions"
-              itemName={{ one: "position", other: "positions" }}
-              columns={[
-                {
-                  key: "asset",
-                  label: "Asset",
-                  render: (_, row) => <AssetName asset={row.asset} />,
-                },
-                {
-                  key: "unrealizedCents",
-                  label: "Unrealized P&L",
-                  render: (_, row) => (
-                    <span data-pnl={pnlTone(row.unrealizedCents)}>
-                      {signedMoney(row.unrealizedCents)}
-                    </span>
-                  ),
-                },
-                {
-                  key: "side",
-                  label: "Side",
-                  render: (_, row) => (
-                    <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
-                  ),
-                },
-                {
-                  key: "quantityMicros",
-                  label: "Size",
-                  render: (_, row) => (
-                    <>
-                      <span className={styles.mobileLabel}>Size </span>
-                      {quantity(row.quantityMicros)} {row.asset}
-                    </>
-                  ),
-                },
-                {
-                  key: "entryPriceCents",
-                  label: "Entry price",
-                  render: (_, row) => (
-                    <>
-                      <span className={styles.mobileLabel}>Entry </span>
-                      {row.entryPriceCents === null ? "Unknown" : priceText(row.entryPriceCents)}
-                    </>
-                  ),
-                },
-                {
-                  key: "markPriceCents",
-                  label: "Mark price",
-                  render: (_, row) => (
-                    <>
-                      <span className={styles.mobileLabel}>Mark </span>
-                      {priceText(row.markPriceCents)}
-                    </>
-                  ),
-                },
-              ]}
-            />
-          ) : (
-            <EmptyState title="No open positions" description="" />
-          )}
-        </section>
-        <Exposure view={view} />
-      </div>
-      {view.wallets.balances.length > 0 && <Balances wallets={view.wallets} />}
-      <section
-        id="portfolio-analysis"
-        tabIndex={-1}
-        aria-labelledby="analysis-heading"
-        className={`${styles.analysis} ${styles.anchor}`}
-      >
-        <div className={styles.sectionHeader}>
-          <h2 id="analysis-heading">Trading analysis</h2>
+          <div
+            id="portfolio-positions"
+            tabIndex={-1}
+            className={`${styles.holdings} ${styles.anchor}`}
+          >
+            <section aria-labelledby="positions-heading" className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <h2 id="positions-heading">
+                  Open positions <span className={styles.count}>{view.positions.length}</span>
+                </h2>
+              </div>
+              {view.positions.length ? (
+                <SortableDataTable
+                  rows={view.positions}
+                  rowKey="id"
+                  caption="Open positions"
+                  itemName={{ one: "position", other: "positions" }}
+                  columns={[
+                    {
+                      key: "asset",
+                      label: "Asset",
+                      render: (_, row) => <AssetName asset={row.asset} />,
+                    },
+                    {
+                      key: "unrealizedCents",
+                      label: "Unrealized P&L",
+                      render: (_, row) => (
+                        <span data-pnl={pnlTone(row.unrealizedCents)}>
+                          {signedMoney(row.unrealizedCents)}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: "side",
+                      label: "Side",
+                      render: (_, row) => (
+                        <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
+                      ),
+                    },
+                    {
+                      key: "quantityMicros",
+                      label: "Size",
+                      render: (_, row) => (
+                        <>
+                          <span className={styles.mobileLabel}>Size </span>
+                          {quantity(row.quantityMicros)} {row.asset}
+                        </>
+                      ),
+                    },
+                    {
+                      key: "entryPriceCents",
+                      label: "Entry price",
+                      render: (_, row) => (
+                        <>
+                          <span className={styles.mobileLabel}>Entry </span>
+                          {row.entryPriceCents === null
+                            ? "Unknown"
+                            : priceText(row.entryPriceCents)}
+                        </>
+                      ),
+                    },
+                    {
+                      key: "markPriceCents",
+                      label: "Mark price",
+                      render: (_, row) => (
+                        <>
+                          <span className={styles.mobileLabel}>Mark </span>
+                          {priceText(row.markPriceCents)}
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+              ) : (
+                <EmptyState title="No open positions" description="" />
+              )}
+            </section>
+            <Exposure view={view} />
+          </div>
+          {view.wallets.balances.length > 0 && <Balances wallets={view.wallets} />}
+          <section
+            id="portfolio-analysis"
+            tabIndex={-1}
+            aria-labelledby="analysis-heading"
+            className={`${styles.analysis} ${styles.anchor}`}
+          >
+            <div className={styles.sectionHeader}>
+              <h2 id="analysis-heading">Trading analysis</h2>
+            </div>
+            <TradeStatistics view={view} />
+            <EquityChange view={view} />
+            {view.stats && view.current.realizedCents !== null && (
+              <AssetPerformance
+                view={view}
+                onFilter={(asset) => {
+                  setQuery(asset);
+                  setSide("all");
+                  setOutcome("all");
+                  history.current?.scrollIntoView({ block: "start", behavior: "instant" });
+                  search.current?.focus({ preventScroll: true });
+                }}
+              />
+            )}
+          </section>
+        </>
+      ) : (
+        <div id="portfolio-analysis">
+          <TradeStatistics view={trades} />
         </div>
-        <TradeStatistics view={view} />
-        <EquityChange view={view} />
-        {view.stats && view.current.realizedCents !== null && (
-          <AssetPerformance
-            view={view}
-            onFilter={(asset) => {
-              setQuery(asset);
-              setSide("all");
-              setOutcome("all");
-              history.current?.scrollIntoView({ block: "start", behavior: "instant" });
-              search.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
-      </section>
+      )}
       <section
         ref={history}
         id="portfolio-history"
@@ -306,7 +329,7 @@ function PortfolioData({
       >
         <div className={styles.sectionHeader}>
           <h2 id="history-heading">Trade history</h2>
-          <p className={styles.caption}>{periodLabel(view.period)}</p>
+          <p className={styles.caption}>{periodLabel(trades.period)}</p>
         </div>
         <div className={styles.filters}>
           <div className={styles.search}>
@@ -342,9 +365,8 @@ function PortfolioData({
           )}
         </div>
         <p role="status" className={styles.caption}>
-          {filtered.length} of {view.closed.length} trades
-          {view.wallets.tradesCut ? " (the newest)" : ""} · Net P&L{" "}
-          {signedMoney(view.filteredNetCents)}
+          {trades.matchingCount} of {trades.closedCount} trades · Net P&L{" "}
+          {signedMoney(trades.filteredNetCents)}
         </p>
         {filtered.length ? (
           <SortableDataTable
@@ -425,13 +447,13 @@ function PortfolioData({
           />
         ) : (
           <EmptyState
-            title={view.closed.length ? "No matching trades" : "No closed trades in this period"}
+            title={trades.closedCount ? "No matching trades" : "No closed trades in this period"}
             description=""
             action={
               <Button
                 variant="secondary"
                 onClick={
-                  view.closed.length
+                  trades.closedCount
                     ? clearFilters
                     : () => {
                         clearFilters();
@@ -439,13 +461,36 @@ function PortfolioData({
                       }
                 }
               >
-                {view.closed.length ? "Clear filters" : "View all history"}
+                {trades.closedCount ? "Clear filters" : "View all history"}
               </Button>
             }
           />
         )}
+        {trades.matchingCount > API_LIMITS.portfolio_trades && (
+          <nav className={styles.filters} aria-label="Trade history pages">
+            <Button
+              variant="secondary"
+              disabled={status === "loading" || trades.offset === 0}
+              onClick={() => setOffset(Math.max(0, trades.offset - API_LIMITS.portfolio_trades))}
+            >
+              Previous
+            </Button>
+            <span>
+              {trades.offset + 1}–{trades.offset + filtered.length} of {trades.matchingCount}
+            </span>
+            <Button
+              variant="secondary"
+              disabled={
+                status === "loading" || trades.offset + filtered.length >= trades.matchingCount
+              }
+              onClick={() => setOffset(trades.offset + API_LIMITS.portfolio_trades)}
+            >
+              Next
+            </Button>
+          </nav>
+        )}
       </section>
-      <Coverage view={view} />
+      {view && <Coverage view={view} />}
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {

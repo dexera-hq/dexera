@@ -84,6 +84,15 @@ Chosen: read incrementally, fold each page into one compact document and write t
 venue's own account value and P&L are the figures shown; what is computed from fills is reconciled
 with them and the difference is shown. Details are in the [plan](../plans/completed/real-portfolio.md).
 
+### Full available history (2026-12-09)
+
+Read fills, funding and transfers from epoch on the first sync. Hyperliquid supplies the equity
+observations separately. The first observation starts the chart. Closed trades can be older.
+Migration 0009 queues every already linked wallet for the same owner-scoped, resumable replay.
+The API retains the previous ledger while the new one is incomplete. Large documents use ordered
+1 MiB parts in the same revision-checked D1 transaction. Disconnecting cascades to both parts and queue.
+The [verification plan](../plans/completed/complete-wallet-history.md) records the acceptance checks.
+
 ## Decision: connecting
 
 Injected wallets found by [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) come first, without a
