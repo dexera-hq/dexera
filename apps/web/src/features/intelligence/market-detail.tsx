@@ -10,8 +10,9 @@ import type {
   MarketPulse,
   NewsOverview,
 } from "@dexera/api-client";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type ReactNode, useState } from "react";
+import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/icon/icon";
 import { formatSignedPercent, ordinal } from "@/lib/market-format";
@@ -27,18 +28,21 @@ import {
 } from "./context-labels";
 import { MONTH_LONG_NAMES, MONTH_NAMES, weekdayName } from "./day";
 import { DIRECTION_ICONS } from "./direction";
+import { fundingDetail } from "./funding-model";
 import { HourAxis } from "./hour-axis";
-import { DIRECTION_LABELS, type Side, sideOf, sideOfDirection, storyCount } from "./labels";
+import { type Side, sideOf, sideOfDirection, storyCount } from "./labels";
+import { confidenceWord, FactorBreakdown, LEAN_LABELS } from "./lean";
 import { Hours, hourLine, leanSummary } from "./market-day";
 import styles from "./market-detail.module.css";
 
 /** Where a market's detail leads: its stories in the feed, its futures in Positioning, its
- *  seasons in Seasonality and a day in Calendar. */
+ *  seasons in Seasonality, its funding in Funding and a day in Calendar. */
 export type MarketLinks = {
   stories: (market: InstrumentId) => void;
   positioning: (market: CotMarket) => void;
   seasonality: (market: InstrumentId) => void;
   calendar: (day: Date) => void;
+  funding: (market: InstrumentId) => void;
 };
 
 /** What a month that leans one way has often been. */
@@ -46,15 +50,14 @@ const SEASON_WORDS = { up: "Often strong", down: "Often weak" } satisfies Record
 
 /** How sure the outlook is, as pips out of three and a word, from its share of the most it can say. */
 function confidenceOf(confidence: number, max: number) {
-  const share = confidence / Math.max(1, max);
-  if (share >= 2 / 3) return { pips: 3, word: "Firm" };
-  if (share >= 1 / 3) return { pips: 2, word: "Moderate" };
-  if (share > 0) return { pips: 1, word: "Weak" };
-  return { pips: 0, word: "No conviction" };
+  const word = confidenceWord(confidence, max);
+  const pips = ({ Firm: 3, Moderate: 2, Weak: 1 } as Record<string, number>)[word] ?? 0;
+  return { pips, word };
 }
 
-/** Everything about one market's day. With an outlook: the verdict, each signal behind it on a
- *  row that leads to its tab, and the next event as a ticket into the calendar. Without one: the
+/** Everything about one market's day. With an outlook: the lean, each signal behind it on a row
+ *  that leads to its tab, the factors and their weights, and the next event as a ticket into the
+ *  calendar. Without one: the
  *  day's news by hour. */
 export function MarketDetail({
   market,
@@ -85,7 +88,7 @@ export function MarketDetail({
     );
   const pull = (kind: FactorKind) =>
     outlook.factors.find((factor) => factor.kind === kind)?.direction;
-  const { positioning, seasonality, volatility } = outlook;
+  const { positioning, seasonality, volatility, funding } = outlook;
   const { tally } = market;
   const quiet = tally.articles === 0;
   const futures = positioning?.market;
@@ -99,6 +102,7 @@ export function MarketDetail({
     : undefined;
   const seasonPull = seasonLean ?? (seasonKnown ? sideOf(seasonality.month_mean_pct) : undefined);
   const volatilityPull = pull("volatility");
+  const fundingPull = pull("funding");
   /** A figure from 0 to 100 as a gauge in the color of the way its signal pulls. */
   const gauge = (at: number, direction: ImpactDirection | undefined, centered = false) => (
     <Track look="gauge" at={at} side={sideOfDirection(direction)} centered={centered} />
@@ -111,7 +115,7 @@ export function MarketDetail({
         </span>
         <span className={styles.verdictText}>
           <span className={styles.verdictLabel}>Outlook</span>
-          <span className={styles.verdictWord}>{DIRECTION_LABELS[outlook.lean]}</span>
+          <span className={styles.verdictWord}>{LEAN_LABELS[outlook.lean]}</span>
         </span>
         <span
           className={styles.conviction}
@@ -184,7 +188,25 @@ export function MarketDetail({
           direction={volatilityPull}
           visual={volatility ? gauge(volatility.percentile, volatilityPull) : null}
         />
+        <Signal
+          label="Funding"
+          detail={funding ? fundingDetail(funding) : "Not read yet"}
+          value={funding ? `${formatSignedPercent(funding.latest_apr_pct)} a year` : "None"}
+          direction={fundingPull}
+          visual={funding ? gauge(funding.percentile, fundingPull, true) : null}
+          late={funding?.stale}
+          action={{ label: "Open funding", run: () => links.funding(market.instrument) }}
+        />
       </ul>
+
+      <details className={styles.factors}>
+        <summary>
+          Why it{" "}
+          {outlook.lean === "up" || outlook.lean === "down" ? "leans this way" : "has no lean"}
+          <Icon icon={ArrowDown01Icon} size={14} className={styles.factorsMark} />
+        </summary>
+        <FactorBreakdown outlook={outlook} maxConfidence={maxConfidence} />
+      </details>
 
       {outlook.next_event ? (
         <EventTicket event={outlook.next_event} onCalendar={links.calendar} />
@@ -201,6 +223,7 @@ function Signal({
   value,
   direction,
   visual,
+  late,
   action,
 }: {
   label: string;
@@ -208,12 +231,21 @@ function Signal({
   value: string;
   direction: ImpactDirection | undefined;
   visual: ReactNode;
+  /** Its figures have not moved for longer than they should. */
+  late?: boolean;
   action?: { label: string; run: () => void };
 }) {
   const body = (
     <>
       <span className={styles.signalName}>
-        <span className={styles.signalLabel}>{label}</span>
+        <span className={styles.signalLabel}>
+          {label}
+          {late ? (
+            <Badge size="sm" tone="danger">
+              Out of date
+            </Badge>
+          ) : null}
+        </span>
         <span className={styles.signalDetail}>{detail}</span>
       </span>
       <span className={styles.signalVisual} aria-hidden="true">
@@ -233,7 +265,7 @@ function Signal({
         <button
           type="button"
           className={styles.signal}
-          aria-label={`${label}: ${value}, ${detail.toLowerCase()}. ${action.label}`}
+          aria-label={`${label}: ${value}, ${detail.toLowerCase()}${late ? ", out of date" : ""}. ${action.label}`}
           onClick={action.run}
         >
           {body}

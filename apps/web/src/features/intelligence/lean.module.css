@@ -1,0 +1,150 @@
+/* A market's lean and the factors behind it. The hover card opens outside the page, so the lean
+   colors (ADR 0004) are set here too. */
+.chip,
+.card,
+.breakdown {
+  --pull: var(--text-secondary);
+}
+
+:is(.chip, .card, .breakdown) [data-direction="up"],
+.chip[data-direction="up"] {
+  --pull: var(--success);
+}
+
+:is(.chip, .card, .breakdown) [data-direction="down"],
+.chip[data-direction="down"] {
+  --pull: var(--danger);
+}
+
+.chip {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--pull) 30%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--pull) 10%, var(--surface));
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: help;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    border-color: color-mix(in oklab, var(--pull) 55%, var(--border));
+  }
+}
+
+/* Room for a finger on touch screens, without growing the chip. */
+@media (pointer: coarse) {
+  .chip::before {
+    position: absolute;
+    inset: -10px -4px;
+    content: "";
+  }
+}
+
+.card.card {
+  width: 20rem;
+  max-width: min(20rem, var(--radix-popover-content-available-width, calc(100vw - 24px)));
+}
+
+.cardBody {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.breakdown {
+  display: grid;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.factors {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.factor {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.kind {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.reason {
+  color: var(--foreground);
+}
+
+.weight {
+  min-width: 2ch;
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  text-align: end;
+}
+
+.totals {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.totals dt {
+  color: var(--text-secondary);
+}
+
+.totals dd {
+  margin: 0;
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.rule {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

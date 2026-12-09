@@ -144,20 +144,40 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
   ).toBeVisible();
 });
 
-test("A Markets card stays brief and opens its market's detail with the outlook", async ({
+test("A Markets card stays brief, shows its lean's factors and opens its market's detail", async ({
   page,
   baseURL,
 }) => {
   await openIntelligence(page, baseURL, "intelcard", "Markets");
-  const card = page.getByRole("button", { name: /^BTC: .*Show details\.$/ });
-  await expect(card).toContainText("Outlook");
+  const open = page.getByRole("button", { name: /^BTC: .*Show details\.$/ });
+  const card = page.getByTestId("market-card").filter({ has: open });
   await expect(card).not.toContainText("Positioning");
-  await card.click();
+
+  // The lean is a fact about the signals, its factors one hover or tap away.
+  const lean = card.getByRole("button", {
+    name: /^BTC (leans up|leans down|mixed|no lean), score [+-]?\d+\. Show the factors\.$/,
+  });
+  await expect(lean).toHaveText(/^(Leans up|Leans down|Mixed|No lean)$/);
+  await lean.hover();
+  const factors = page.getByRole("tooltip").getByTestId("factor-breakdown");
+  await expect(factors).toContainText("Score");
+  await expect(factors).toContainText("Confidence");
+  await expect(factors).not.toContainText(/buy|sell/i);
+  // Opening the chip does not open the card.
+  await lean.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await open.click();
   const dialog = page.getByRole("dialog", { name: "BTC" });
   await expect(dialog.getByRole("region", { name: "Outlook" })).toBeVisible();
   const signals = dialog.getByRole("list", { name: "Signals" });
   await expect(signals).toContainText("Positioning");
   await expect(signals).toContainText("Volatility");
+  await expect(signals).toContainText("Funding");
+  // The factors and their weights fold out under the signals.
+  await dialog.getByText(/^Why it (leans this way|has no lean)$/).click();
+  await expect(dialog.getByTestId("factor-breakdown")).toContainText("Score");
   // The next event opens its day in the calendar.
   const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
   if (await ticket.count()) {
@@ -173,13 +193,116 @@ test("A Markets card stays brief and opens its market's detail with the outlook"
     await page.getByRole("tab", { name: "Markets" }).click();
     await page.getByRole("button", { name: /^BTC: .*Show details\.$/ }).click();
   }
-  // On to the market's seasons.
+  // On to the market's seasons, then its funding.
   await dialog.getByRole("button", { name: /Open seasonality$/ }).click();
   await expect(page.getByRole("tab", { name: "Seasonality" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
+  await page.getByRole("tab", { name: "Markets" }).click();
+  await page.getByRole("button", { name: /^ETH: .*Show details\.$/ }).click();
+  await page
+    .getByRole("dialog", { name: "ETH" })
+    .getByRole("button", { name: /Open funding$/ })
+    .click();
+  await expect(page.getByRole("tab", { name: "Funding" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "ETH funding" })).toBeVisible();
+});
+
+test("Funding lists who pays most, charts one market's rates and says when one is not read yet", async ({
+  page,
+  baseURL,
+}) => {
+  await openIntelligence(page, baseURL, "intelfund", "Funding");
+  const detail = page.getByRole("region", { name: "BTC funding" });
+  await expect(detail.getByRole("heading", { name: "BTC", level: 2 })).toBeVisible();
+  await expect(detail.getByText("Latest", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Against price", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("img", { name: /percentile of \d+ days$/ })).toBeVisible();
+  const chart = detail.getByRole("figure", { name: "BTC funding, annualized" });
+  await expect(chart).toBeVisible();
+  const span = detail.getByRole("group", { name: "Span" });
+  await span.getByRole("button", { name: "7D" }).click();
+  await expect(span.getByRole("button", { name: "7D" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart).toBeVisible();
+  // The mock's rates are this hour's, so nothing is out of date.
+  await expect(detail.getByText("Out of date")).toHaveCount(0);
+
+  // Funding runs reach one market a run, in tracked order: the list holds those read.
+  const rows = page.getByRole("button", { name: /^(BTC|ETH): [+-]?\d/ });
+  await expect(rows.first()).toBeVisible();
+  const eth = page.getByRole("button", { name: /^ETH: / });
+  await eth.click();
+  await expect(eth).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "ETH funding" })).toBeVisible();
+
+  // The market survives a reload.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "ETH funding" })).toBeVisible();
+
+  // A market the runs have not reached yet says so.
+  await page.getByRole("button", { name: "Market: ETH" }).click();
+  await page.getByRole("searchbox", { name: "Find a market" }).fill("AAVE");
+  await page.getByRole("button", { name: "AAVE", exact: true }).click();
+  await expect(page.getByText("Not read yet")).toBeVisible();
+});
+
+test("A funding outage says so and recovers on retry", async ({ page, baseURL }) => {
+  let fail = true;
+  await page.route("**/api/intelligence/funding", (route) =>
+    fail
+      ? route.fulfill({
+          status: 503,
+          json: {
+            error: {
+              code: "unavailable",
+              message: "This part of Intelligence is unavailable right now. Try again later.",
+            },
+          },
+        })
+      : route.continue(),
+  );
+  await openIntelligence(page, baseURL, "intelfundout", "Funding");
+  await expect(
+    page.getByText("This part of Intelligence is unavailable right now. Try again later."),
+  ).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("region", { name: "BTC funding" })).toBeVisible();
+});
+
+test("Calendar shows the ECB's and the BoJ's decisions, and says when some dates are missing", async ({
+  page,
+  baseURL,
+}) => {
+  // The page says when a bank's page could not be read.
+  await page.route("**/api/intelligence/calendar?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), partial: true } });
+  });
+  await openIntelligence(page, baseURL, "intelbanks", "Calendar");
+  const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
+  await expect(board).toBeVisible();
+  await expect(page.getByText("Some dates missing")).toBeVisible();
+  // The mock banks meet every six weeks and eight times a year: a few months show both.
+  const seen = { ecb: false, boj: false };
+  for (let month = 0; month < 4 && !(seen.ecb && seen.boj); month += 1) {
+    if (month) {
+      const title = await board.getByRole("heading", { level: 2 }).textContent();
+      await board.getByRole("button", { name: "Next month" }).click();
+      await expect(board.getByRole("heading", { level: 2 })).not.toHaveText(title ?? "");
+    }
+    seen.ecb ||= (await board.getByRole("button", { name: /ECB rate decision/ }).count()) > 0;
+    seen.boj ||= (await board.getByRole("button", { name: /BoJ rate decision/ }).count()) > 0;
+  }
+  expect(seen).toEqual({ ecb: true, boj: true });
+  // A BoJ decision has no set time: its day says about when.
+  const boj = board.getByRole("button", { name: /BoJ rate decision/ }).first();
+  await boj.click();
+  const sheet = page.getByRole("region", { name: /^\w+day, \w+ \d+$/ });
+  await expect(sheet.getByText("BoJ rate decision")).toBeVisible();
+  await expect(sheet.getByText(/^About /)).toBeVisible();
 });
 
 test("A positioning outage says so and recovers on retry", async ({ page, baseURL }) => {
@@ -210,6 +333,7 @@ test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
   await openIntelligence(page, baseURL, "intelctxphone");
   for (const [tab, ready] of [
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
+    ["Funding", page.getByRole("region", { name: "BTC funding" })],
     ["Seasonality", page.getByRole("region", { name: "By month" })],
     ["Calendar", page.getByRole("region", { name: /^\w+ \d{4}$/ })],
   ] as const) {

@@ -54,6 +54,10 @@ export const WEB_API = {
   positioningHistory: (market: CotMarket) => `/api/intelligence/positioning/${market}` as const,
   /** GET: `MarketStats`. */
   seasonality: (instrument: InstrumentId) => `/api/intelligence/seasonality/${instrument}` as const,
+  /** GET: `FundingOverview`. */
+  funding: "/api/intelligence/funding",
+  /** GET: `FundingHistory`. */
+  fundingHistory: (instrument: InstrumentId) => `/api/intelligence/funding/${instrument}` as const,
   /** GET `CalendarQuery`: `CalendarPage`. */
   calendar: "/api/intelligence/calendar",
   /** GET: `OutlookOverview`. */

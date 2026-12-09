@@ -357,6 +357,15 @@
   font-weight: 500;
 }
 
+/* A chart's title with its controls on the right. */
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 /* Seasonality: cards in rows that fold to one column. */
 .card {
   display: grid;

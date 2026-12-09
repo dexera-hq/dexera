@@ -28,6 +28,8 @@ import type {
   EmailCodeRequest,
   ErrorBody,
   ErrorResponse,
+  FundingHistory,
+  FundingOverview,
   HealthResponse,
   InstrumentId,
   InstrumentList,
@@ -122,6 +124,8 @@ import {
   validateEmailCodeAccepted,
   validateEmailCodeRequest,
   validateErrorResponse,
+  validateFundingHistory,
+  validateFundingOverview,
   validateHealthResponse,
   validateInstrumentId,
   validateInstrumentList,
@@ -312,6 +316,8 @@ export const isMarketSet: Guard<MarketSet> = validateMarketSet;
 export const isPositioningOverview: Guard<PositioningOverview> = validatePositioningOverview;
 export const isPositioningHistory: Guard<PositioningHistory> = validatePositioningHistory;
 export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeasonality;
+export const isFundingOverview: Guard<FundingOverview> = validateFundingOverview;
+export const isFundingHistory: Guard<FundingHistory> = validateFundingHistory;
 export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
 export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
@@ -1755,6 +1761,35 @@ export const getSeasonality = (
     token,
     ["GET", "/v1/intelligence/seasonality/{instrument}", 200 satisfies Status<"seasonality">],
     isMarketSeasonality,
+    { ...options, params: { instrument } },
+  );
+
+/** Every tracked market's funding read so far: its latest rate against its history. */
+export const getFunding = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/funding", 200 satisfies Status<"funding">],
+    isFundingOverview,
+    options,
+  );
+
+/** One tracked market's hourly funding over the last 90 days, with its summary. */
+export const getFundingHistory = (
+  transport: ApiTransport,
+  token: SessionToken,
+  instrument: InstrumentId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/funding/{instrument}", 200 satisfies Status<"funding_history">],
+    isFundingHistory,
     { ...options, params: { instrument } },
   );
 

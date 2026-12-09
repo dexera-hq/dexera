@@ -508,3 +508,8 @@ li.tile {
     animation: none;
   }
 }
+
+/* Some banks' dates could not be read: the board shows what it has and says so. */
+.partial {
+  display: flex;
+}

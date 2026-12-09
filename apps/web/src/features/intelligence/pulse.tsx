@@ -7,24 +7,25 @@ import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Icon } from "@/components/icon/icon";
 import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { Direction } from "./direction";
 import { NewsEmpty, noStories } from "./empty";
 import styles from "./intelligence.module.css";
-import { DIRECTION_LABELS, sideOf, storyCount, symbolOf } from "./labels";
+import { sideOf, storyCount, symbolOf } from "./labels";
+import { LEAN_LABELS, LeanChip } from "./lean";
 import { Hours, LeanBar, leanSummary } from "./market-day";
 import { MarketDetail, type MarketLinks } from "./market-detail";
 import { byStories } from "./rank";
 import { VirtualGrid } from "./virtual-grid";
 
-/** One market's day at a glance: its stories, which way they lean, their hours and today's
- *  outlook in a word. Opening it shows the rest. A quiet market without an outlook has nothing
- *  more to show and does nothing. */
+/** One market's day at a glance: its stories, which way they lean, their hours and today's lean,
+ *  whose chip shows the factors behind it. Opening the card shows the rest. A quiet market without
+ *  an outlook has nothing more to show and does nothing. */
 function MarketCard({
   market,
   overview,
   busiest,
   now,
   outlook,
+  maxConfidence,
   onOpen,
 }: {
   market: MarketPulse;
@@ -32,22 +33,35 @@ function MarketCard({
   busiest: number;
   now: number;
   outlook: MarketOutlook | undefined;
+  maxConfidence: number;
   onOpen: (market: InstrumentId) => void;
 }) {
   const symbol = symbolOf(market.instrument);
   const { tally } = market;
   const quiet = tally.articles === 0;
-  const body = (
-    <>
+  const opens = !quiet || !!outlook;
+  return (
+    <div
+      className={styles.marketCard}
+      data-quiet={quiet || undefined}
+      data-opens={opens || undefined}
+      data-testid="market-card"
+    >
+      {opens ? (
+        <button
+          type="button"
+          className={styles.cardOpen}
+          aria-label={`${symbol}: ${quiet ? "no stories" : storyCount(tally.articles)}, ${leanSummary(tally).toLowerCase()}${outlook ? `, ${LEAN_LABELS[outlook.lean].toLowerCase()}` : ""}. Show details.`}
+          onClick={() => onOpen(market.instrument)}
+        />
+      ) : null}
       <span className={styles.cardHead}>
         <MarketLogo market={market.instrument} size={24} />
         <span className={styles.cardSymbol}>{symbol}</span>
         <span className={styles.cardCount}>
           {quiet ? "No stories" : storyCount(tally.articles)}
         </span>
-        {quiet && !outlook ? null : (
-          <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} />
-        )}
+        {opens ? <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} /> : null}
       </span>
       <LeanBar tally={tally} />
       <Hours buckets={market.buckets} busiest={busiest} start={overview.start_ms} now={now} />
@@ -55,28 +69,12 @@ function MarketCard({
         <span data-direction={sideOf(tally.net)}>{leanSummary(tally)}</span>
         {outlook ? (
           <span className={styles.cardOutlook}>
-            Outlook <Direction direction={outlook.lean} />
+            Outlook
+            <LeanChip outlook={outlook} maxConfidence={maxConfidence} symbol={symbol} />
           </span>
         ) : null}
       </span>
-    </>
-  );
-  if (quiet && !outlook)
-    return (
-      <div className={styles.marketCard} data-quiet="">
-        {body}
-      </div>
-    );
-  return (
-    <button
-      type="button"
-      className={styles.marketCard}
-      data-quiet={quiet || undefined}
-      aria-label={`${symbol}: ${quiet ? "no stories" : storyCount(tally.articles)}, ${leanSummary(tally).toLowerCase()}${outlook ? `, outlook ${DIRECTION_LABELS[outlook.lean].toLowerCase()}` : ""}. Show details.`}
-      onClick={() => onOpen(market.instrument)}
-    >
-      {body}
-    </button>
+    </div>
   );
 }
 
@@ -148,6 +146,7 @@ export function MarketPulses({
             busiest={busiest}
             now={now}
             outlook={outlooks.get(market.instrument)}
+            maxConfidence={maxConfidence}
             onOpen={(instrument) => {
               setOpen(instrument);
               setLast(instrument);

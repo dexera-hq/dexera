@@ -78,28 +78,35 @@ export function CalendarPanel({
       <Countdown today={today} onDay={onDay} />
       <FetchedView state={board.state} {...CALENDAR_WAIT} onRetry={board.reload}>
         {(page) => (
-          <div className={styles.body} data-pending={board.pending || undefined}>
-            <MonthBoard
-              start={boardStart}
-              day={day}
-              today={today}
-              first={first}
-              last={last}
-              events={page.events}
-              onDay={onDay}
-            />
-            <DaySheet
-              day={day}
-              today={today}
-              // A day in another month waits for that month's events.
-              events={
-                day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
-                  ? page.events
-                  : null
-              }
-              onDay={onDay}
-            />
-          </div>
+          <>
+            {page.partial ? (
+              <div className={styles.partial}>
+                <Badge tone="warning">Some dates missing</Badge>
+              </div>
+            ) : null}
+            <div className={styles.body} data-pending={board.pending || undefined}>
+              <MonthBoard
+                start={boardStart}
+                day={day}
+                today={today}
+                first={first}
+                last={last}
+                events={page.events}
+                onDay={onDay}
+              />
+              <DaySheet
+                day={day}
+                today={today}
+                // A day in another month waits for that month's events.
+                events={
+                  day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
+                    ? page.events
+                    : null
+                }
+                onDay={onDay}
+              />
+            </div>
+          </>
         )}
       </FetchedView>
     </div>
