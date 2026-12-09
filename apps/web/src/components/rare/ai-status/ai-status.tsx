@@ -156,6 +156,9 @@ export function AiStatus<S extends string = AiStatusState>({
   };
   const active = config.active ?? true;
   const [counted, setCounted] = useState(0);
+  // The time a run ended with. The interval stops only once its effect is cleaned up, after the
+  // finished state has painted, so a tick in between must not change the time already shown.
+  const [ended, setEnded] = useState<number | undefined>(undefined);
   const [wasActive, setWasActive] = useState(active);
   // A status that mounts already finished, like a message from history, has no run to time.
   const [hasRun, setHasRun] = useState(active);
@@ -166,8 +169,9 @@ export function AiStatus<S extends string = AiStatusState>({
     setWasActive(active);
     if (active) {
       setCounted(0);
+      setEnded(undefined);
       setHasRun(true);
-    }
+    } else setEnded(counted);
   }
 
   useEffect(() => {
@@ -179,7 +183,7 @@ export function AiStatus<S extends string = AiStatusState>({
 
   const [measureRef, width] = useWidth<HTMLDivElement>();
   const swap = reduced ? INSTANT : SWAP;
-  const seconds = elapsed ?? (hasRun ? counted : undefined);
+  const seconds = elapsed ?? (hasRun ? (active ? counted : (ended ?? counted)) : undefined);
   const time =
     timer && seconds !== undefined ? formatElapsed(Math.max(0, Math.floor(seconds))) : undefined;
   const text =
