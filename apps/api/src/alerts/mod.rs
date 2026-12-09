@@ -53,7 +53,6 @@ use crate::{
         history::{CATALOG_QUERIES, Delisting},
     },
     notifications::{Notification, store::NotificationRecord},
-    plan,
     schema::{self, named_schema, wire_enum},
     sse,
     store::{AccountId, AlertId, AlertVersion, NotificationId, Revision, StoreError},
@@ -93,9 +92,9 @@ pub const STREAM_BATCH: u32 = 50;
 /// Requests left to what a stream's reads do not make: refreshing the provider's statistics, each
 /// minute.
 const OTHER_FETCHES: u32 = 10;
-/// Reads one stream makes at most: each may read prices from the provider, and past the plan's
-/// limit those would stop and nothing would trigger.
-pub const MAX_READS: usize = (plan::FETCHES_PER_INVOCATION - OTHER_FETCHES) as usize;
+/// Reads one stream makes at most: each may read prices from the provider, within the stream's
+/// own bound on them (`sse::FETCHES`).
+pub const MAX_READS: usize = (sse::FETCHES - OTHER_FETCHES) as usize;
 /// Every read evaluates the alerts, so a quiet stream does not slow down. A read checks the
 /// session, then reads the version and what changed, writes and reads what it wrote.
 pub const RHYTHM: sse::Rhythm = sse::Rhythm {

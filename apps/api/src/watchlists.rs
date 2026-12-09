@@ -28,7 +28,7 @@ use crate::{
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::Action,
     market::{DataSource, InstrumentId, MarketData, history::CATALOG_QUERIES},
-    plan, sse,
+    sse,
     store::{AccountId, StoreError, StoreResult},
 };
 
@@ -345,7 +345,7 @@ const RHYTHM: sse::Rhythm = sse::Rhythm {
 /// A stream that finds prices lasts this long at least.
 pub const SHORTEST_STREAM: Duration = Duration::from_secs(100);
 /// One that finds none, in an outage or a list of delisted markets, whose reads may all miss the
-/// provider's caches, ends sooner to stay within the plan's requests.
+/// provider's caches, ends sooner to stay within the stream's requests (`sse::FETCHES`).
 pub const SHORTEST_BLIND_STREAM: Duration = Duration::from_secs(50);
 
 /// One server-sent event of `GET /v1/watchlists/stream`.
@@ -409,7 +409,7 @@ pub async fn watchlist_stream(
             ((sent + 1, fetches - spent), Ok(Some(events)))
         }
     };
-    let start = (0, plan::FETCHES_PER_INVOCATION);
+    let start = (0, sse::FETCHES);
     let signals = sse::Signals {
         heartbeat: || WatchlistEvent::Heartbeat {},
         error: |error| WatchlistEvent::Error { error },

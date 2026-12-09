@@ -1386,7 +1386,7 @@ async fn a_quiet_stream_reads_one_version_a_second_and_everything_once() {
     // What each read costs in rows: tests/harness/stream-reads.test.mjs.
     assert_eq!(watches, 1);
     assert!(versions <= seconds, "{versions} in {seconds}s");
-    // It ends by itself, well inside the plan's 50 queries and 50 requests.
+    // It ends by itself, within its own bounds (`sse::QUERIES`, `sse::FETCHES`).
     assert!(lasted >= SHORTEST_STREAM, "{seconds}s");
     assert!(seconds <= MAX_READS, "{seconds}s");
 }

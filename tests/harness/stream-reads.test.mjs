@@ -10,7 +10,7 @@ import { migrate } from "./d1.mjs";
 /**
  * What open streams and the ingester read, counted by a local D1 as Cloudflare counts it: the
  * statements the Worker runs, over the real migrations, in a database where each owner and room
- * has history that must not be read. The API exports the statements, their pace and the plan
+ * has history that must not be read. The API exports the statements, their pace and the budgets
  * (contracts/reads.json); apps/api/tests/alerts.rs and chat.rs hold the streams to that pace.
  */
 const contract = (name) =>
@@ -131,7 +131,7 @@ test("people typing are found, except the one asking", async () => {
   assert.deepEqual(typing.results.map(({ account_id }) => account_id).sort(), ["bob", "cyd"]);
 });
 
-test("a day of one tab with 20 alerts and a room stays under 5% of the free plan", async () => {
+test("a day of one tab with 20 alerts and a room reads under 0.1% of the daily read budget", async () => {
   const read = async (name, ...values) => (await rows(db, name, ...values)).read;
   const session = await read("session_active", "ada", 5);
   const revision = await read("room_revision", "room");
@@ -147,10 +147,10 @@ test("a day of one tab with 20 alerts and a room stays under 5% of the free plan
     (session + 1) * (DAY / READS.check_seconds) +
     (DAY / READS.room.shortest_seconds) * (2 + 1 + session + 1);
   const share = (alerts + room) / READS.rows_read_per_day;
-  assert.ok(share < 0.05, `${Math.round(alerts)} + ${Math.round(room)}: ${share * 100}%`);
+  assert.ok(share < 0.001, `${Math.round(alerts)} + ${Math.round(room)}: ${share * 100}%`);
 });
 
-test("a day of one visible watchlist stays under 2% of the requests and 0.5% of the reads", async () => {
+test("a day of one visible watchlist stays under 2% of the daily request budget and 0.01% of the read budget", async () => {
   const read = async (name, ...values) => (await rows(db, name, ...values)).read;
   const session = await read("session_active", "ada", 5);
   const lists = await read("owner_watchlists", "ada");
@@ -170,7 +170,7 @@ test("a day of one visible watchlist stays under 2% of the requests and 0.5% of 
       rows: read / READS.rows_read_per_day,
     };
     assert.ok(share.requests < 0.02, `${opened} requests: ${share.requests * 100}%`);
-    assert.ok(share.rows < 0.005, `${read} rows: ${share.rows * 100}%`);
+    assert.ok(share.rows < 0.0001, `${read} rows: ${share.rows * 100}%`);
   }
   // Even if Cloudflare counted the API's half of each request, which its pricing says it does not.
   assert.ok((2 * DAY) / shortest_seconds / READS.requests_per_day < 0.02);

@@ -29,6 +29,7 @@ use crate::{
     alerts::{self, AlertServices},
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
+    budget::{self, Job, Ledger, MeteredPictures, WriteBudgetStore},
     chat::{self, ChatServices, ChatSimulation},
     clock::{Clock, SystemClock, Timer, Timestamp},
     config::{
@@ -82,19 +83,102 @@ async fn fetch(
     Ok(app(&env).call(request).await?)
 }
 
-/// The ingester's schedule in `wrangler.jsonc`; the other schedules are news and the daily
-/// cleanup. Fourteen of its minutes an hour run the positioning, statistics, funding and meeting
-/// sources instead (`intelligence::slots`), each in its own invocation.
-const MARKET_SYNC_CRON: &str = "* * * * *";
-/// The news ingester's schedule: its own invocation, so its CPU time is its own. It reads every
-/// source at `source::CADENCE`.
-const NEWS_SYNC_CRON: &str = "*/5 * * * *";
-
+/// Every scheduled run is one job (`budget::Job::scheduled`): the market ingester each minute,
+/// except the minutes the context sources take (`intelligence::slots`), news every five minutes
+/// and the daily cleanup, each in its own invocation. A job runs only while its switches are off
+/// and its databases are within their daily write budget, and adds what it wrote to the count.
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
-    if event.cron() == crate::wallets::BACKFILL_CRON {
-        if let (Some(services), Ok(database)) = (wallet_services(&env), env.d1(DATABASE_BINDING)) {
+    let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
+    let job = Job::scheduled(&event.cron(), scheduled.minute());
+    let budget = write_budget(&env);
+    let budget = budget.as_deref();
+    let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
+    if !budget::may_run(job, setting, budget, SystemClock.now()).await {
+        return;
+    }
+    let written = run_job(job, scheduled, &env).await;
+    budget::record(job.name(), budget, SystemClock.now(), &written).await;
+}
+
+/// Runs `job` and returns the rows it wrote to each database, as its report gives them.
+async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)> {
+    let count = |rows: usize| u64::try_from(rows).unwrap_or(u64::MAX);
+    match job {
+        Job::News => {
+            let Some(news) = news_source(env) else {
+                return Vec::new();
+            };
+            let report = intelligence::ingest::run(
+                news.descriptor,
+                &*news.transport,
+                &*news.store,
+                &Pipeline::deterministic(),
+                SystemClock.now(),
+            )
+            .await;
+            // Each article at its bound, and the source's state.
+            let rows = report.stored * intelligence::ingest::rows_per_article() + 1;
+            vec![(Ledger::MarketRows, count(rows))]
+        }
+        Job::Positioning => {
+            let MarketSlot::Positioning(family) = slots::market_slot(scheduled.minute()) else {
+                return Vec::new();
+            };
+            let Some(source) = positioning_source(env) else {
+                return Vec::new();
+            };
+            let report = positioning::ingest::run(
+                ReportSource::of(family),
+                &*source.transport,
+                &*source.store,
+                SystemClock.now(),
+            )
+            .await;
+            // The weeks stored and the source's state.
+            vec![(Ledger::MarketRows, count(report.stored + 1))]
+        }
+        Job::Statistics => {
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let (Some(market), Some(store)) = (
+                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
+                stats_store(env),
+            ) else {
+                return Vec::new();
+            };
+            stats::ingest::run(&*market, &*store, clock.now()).await;
+            vec![(Ledger::MarketRows, count(stats::ingest::ROWS_PER_RUN))]
+        }
+        Job::Funding => {
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let (Some(market), Some(store)) = (
+                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
+                funding_store(env),
+            ) else {
+                return Vec::new();
+            };
+            funding::ingest::run(&*market, &*store, clock.now()).await;
+            // At its bound: the reading runs' rows, whether or not they stored.
+            vec![(Ledger::MarketRows, count(funding::ingest::ROWS_PER_RUN))]
+        }
+        Job::Meetings => {
+            let MarketSlot::Meetings(bank) = slots::market_slot(scheduled.minute()) else {
+                return Vec::new();
+            };
+            let (Some(source), Some(page)) = (meetings_source(env), MeetingSource::of(bank)) else {
+                return Vec::new();
+            };
+            meetings::ingest::run(page, &*source.transport, &*source.store, SystemClock.now())
+                .await;
+            // At its bound: the reading runs' rows, whether or not they stored.
+            vec![(Ledger::MarketRows, count(meetings::ingest::ROWS_PER_RUN))]
+        }
+        Job::WalletHistory => {
+            let (Some(services), Ok(database)) = (wallet_services(env), env.d1(DATABASE_BINDING))
+            else {
+                return Vec::new();
+            };
             let store = D1Store(SendWrapper(database));
             if store
                 .backfill_wallet(&services, SystemClock.now())
@@ -103,98 +187,54 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
             {
                 tracing::warn!("wallet_history_backfill_pending");
             }
+            // Counted at its bound whether or not a wallet was due: an empty queue writes none.
+            vec![(Ledger::AccountRows, budget::ROWS_PER_BACKFILL_STEP)]
         }
-        return;
-    }
-    if event.cron() == NEWS_SYNC_CRON {
-        if let Some(news) = news_source(&env) {
-            intelligence::ingest::run(
-                news.descriptor,
-                &*news.transport,
-                &*news.store,
-                &Pipeline::deterministic(),
-                SystemClock.now(),
-            )
-            .await;
-        }
-        return;
-    }
-    if event.cron() == MARKET_SYNC_CRON {
-        let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
-        match slots::market_slot(scheduled.minute()) {
-            MarketSlot::Market => {}
-            MarketSlot::Positioning(family) => {
-                if let Some(source) = positioning_source(&env) {
-                    positioning::ingest::run(
-                        ReportSource::of(family),
-                        &*source.transport,
-                        &*source.store,
-                        SystemClock.now(),
-                    )
-                    .await;
-                }
-                return;
-            }
-            MarketSlot::Funding => {
-                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-                if let (Some(market), Some(store)) = (
-                    configured_market(&env, clock.clone(), Arc::new(WorkerTimer)),
-                    funding_store(&env),
-                ) {
-                    funding::ingest::run(&*market, &*store, clock.now()).await;
-                }
-                return;
-            }
-            MarketSlot::Meetings(bank) => {
-                if let (Some(source), Some(page)) = (meetings_source(&env), MeetingSource::of(bank))
-                {
-                    meetings::ingest::run(
-                        page,
-                        &*source.transport,
-                        &*source.store,
-                        SystemClock.now(),
-                    )
-                    .await;
-                }
-                return;
-            }
-            MarketSlot::Statistics => {
-                let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-                if let (Some(market), Some(store)) = (
-                    configured_market(&env, clock.clone(), Arc::new(WorkerTimer)),
-                    stats_store(&env),
-                ) {
-                    stats::ingest::run(&*market, &*store, clock.now()).await;
-                }
-                return;
-            }
-        }
-        if let Some(market) = stored_hyperliquid(&env) {
-            // An invalid setting falls back to the mode that fits every plan.
-            let mode = config::market_history(|setting| setting_value(&env, setting))
+        Job::MarketSync => {
+            let Some(market) = stored_hyperliquid(env) else {
+                return Vec::new();
+            };
+            // An invalid setting falls back to the mode that writes least.
+            let mode = config::market_history(|setting| setting_value(env, setting))
                 .unwrap_or_else(|error| {
                     tracing::error!(%error, "market_history_invalid");
                     HistoryMode::Lean
                 });
             let report = market.sync(mode).await;
+            let catalog = count(report.instruments) * budget::ROWS_PER_INSTRUMENT;
+            let mut written = vec![(Ledger::MarketRows, count(report.rows) + catalog)];
             if !report.delisted.is_empty()
-                && let Some(alerts) = alert_services(&env)
-                && alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
-                    .await
-                    .is_err()
+                && let Some(alerts) = alert_services(env)
             {
-                tracing::error!("alert_delisting_notice_failed");
+                match alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
+                    .await
+                {
+                    Ok(notices) => written.push((
+                        Ledger::AccountRows,
+                        u64::from(notices) * budget::ROWS_PER_NOTICE,
+                    )),
+                    Err(_) => tracing::error!("alert_delisting_notice_failed"),
+                }
             }
+            written
         }
-        return;
+        Job::Cleanup => {
+            cleanup(env).await;
+            // Deletes depend on what aged out; no constant bounds them (docs/plans/tech-debt.md).
+            Vec::new()
+        }
     }
-    if let Some(store) = market_store(&env) {
+}
+
+/// The daily cleanup: expired candles, stories, positioning weeks and stale account rows.
+async fn cleanup(env: &Env) {
+    if let Some(store) = market_store(env) {
         match history::expire(&*store, SystemClock.now()).await {
             Ok(()) => tracing::info!("expired_market_candles_deleted"),
             Err(_) => tracing::error!("market_candle_cleanup_failed"),
         }
     }
-    if let Some(store) = news_store(&env) {
+    if let Some(store) = news_store(env) {
         match store
             .expire(SystemClock.now() - intelligence::RETENTION)
             .await
@@ -203,7 +243,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
             Err(_) => tracing::error!("news_cleanup_failed"),
         }
     }
-    if let Some(store) = positioning_store(&env) {
+    if let Some(store) = positioning_store(env) {
         match store
             .expire((SystemClock.now() - positioning::KEPT).date())
             .await
@@ -212,25 +252,25 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
             Err(_) => tracing::error!("positioning_cleanup_failed"),
         }
     }
-    match services(&env) {
+    match services(env) {
         Ok(services) => {
             match auth::delete_stale(&services).await {
                 Ok(()) => tracing::info!("stale_auth_rows_deleted"),
                 Err(_) => tracing::error!("stale_auth_cleanup_failed"),
             }
-            if let Some(chat) = chat_services(&env) {
+            if let Some(chat) = chat_services(env) {
                 match chat::delete_stale(&chat, services.clock.now()).await {
                     Ok(()) => tracing::info!("stale_chat_rows_deleted"),
                     Err(_) => tracing::error!("stale_chat_cleanup_failed"),
                 }
             }
-            if let Some(wallets) = wallet_services(&env) {
+            if let Some(wallets) = wallet_services(env) {
                 match wallets::delete_stale(&*wallets.store, services.clock.now()).await {
                     Ok(()) => tracing::info!("stale_wallet_challenges_deleted"),
                     Err(_) => tracing::error!("stale_wallet_challenge_cleanup_failed"),
                 }
             }
-            if let Some(store) = notification_store(&env) {
+            if let Some(store) = notification_store(env) {
                 match notifications::delete_stale(&store, services.clock.now()).await {
                     Ok(()) => tracing::info!("stale_notifications_deleted"),
                     Err(_) => tracing::error!("stale_notification_cleanup_failed"),
@@ -239,6 +279,12 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         }
         Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
     }
+}
+
+/// The budget ledgers' counts, in the account database.
+fn write_budget(env: &Env) -> Option<Arc<dyn WriteBudgetStore>> {
+    let database = env.d1(DATABASE_BINDING).ok()?;
+    Some(Arc::new(D1Store(SendWrapper(database))))
 }
 
 /// Stored market data, in its own D1 database. Without the binding, market data is read from
@@ -515,8 +561,15 @@ fn state_from(env: &Env) -> AppState {
         // Chat, alerts, notifications and pictures need accounts, so they are configured with
         // auth.
         Ok(services) => {
+            // Saves are held to their daily budget, so a flood of them stops at R2's margin.
             let pictures: Option<Arc<dyn PictureStore>> = match env.bucket(PICTURES_BINDING) {
-                Ok(bucket) => Some(Arc::new(R2Pictures(SendWrapper(bucket)))),
+                Ok(bucket) => write_budget(env).map(|budget| {
+                    Arc::new(MeteredPictures {
+                        pictures: Arc::new(R2Pictures(SendWrapper(bucket))),
+                        budget,
+                        now: || SystemClock.now(),
+                    }) as Arc<dyn PictureStore>
+                }),
                 Err(_) => {
                     tracing::error!(binding = PICTURES_BINDING, "pictures_unconfigured");
                     None

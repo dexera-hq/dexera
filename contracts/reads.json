@@ -17,6 +17,8 @@
     "stats_read_rows": 200,
     "stats_rows_per_run": 2
   },
+  "cpu_ms_per_day": 822580,
+  "cycle_start_day": 12,
   "ingester": {
     "due_per_interval": 8
   },
@@ -27,20 +29,25 @@
     "page": 50,
     "rows_per_article": 21
   },
-  "requests_per_day": 100000,
+  "requests_per_day": 274193,
   "room": {
     "poll_seconds": 2,
     "shortest_seconds": 58,
     "typing_every": 2,
     "typists": 50
   },
-  "rows_read_per_day": 5000000,
+  "rows_read_per_day": 725806451,
+  "rows_written_per_day": 1451612,
+  "scheduled_rows_written_per_day": 1088709,
   "statements": {
     "accessible_room": "SELECT r.id AS id, r.name AS name, r.owner_id AS owner_id, r.password_digest AS password_digest, s.moderator AS moderator, s.timed_out_until AS timed_out_until, s.left_at AS left_at FROM chat_rooms AS r LEFT JOIN chat_standings AS s ON s.room_id = r.id AND s.account_id = ?2 WHERE r.id = ?1 AND s.shut_out IS NULL AND (r.password_digest IS NULL OR r.owner_id = ?2 OR EXISTS ( SELECT 1 FROM chat_members WHERE room_id = ?1 AND account_id = ?2))",
     "add_member": "INSERT INTO chat_members (room_id, account_id, joined_at) SELECT id, ?3, ?4 FROM chat_rooms WHERE id = ?2 AND password_digest IS NOT NULL AND owner_id != ?3 AND EXISTS (SELECT 1 FROM chat_audit WHERE id = ?1) ON CONFLICT (room_id, account_id) DO NOTHING",
     "alert_version": "SELECT alert_version FROM accounts WHERE id = ?1",
     "block": "INSERT INTO chat_blocks (owner_id, blocked_id, created_at) SELECT ?1, id, ?3 FROM accounts WHERE id = ?2 AND id != ?1 AND (SELECT COUNT(*) FROM chat_blocks WHERE owner_id = ?1) < ?4 ON CONFLICT (owner_id, blocked_id) DO NOTHING",
     "blocks": "SELECT a.id AS id, a.username AS username, a.avatar_id AS avatar_id, b.created_at AS created_at FROM chat_blocks AS b JOIN accounts AS a ON a.id = b.blocked_id WHERE b.owner_id = ?1",
+    "budget_add": "INSERT INTO write_budget (day, database, rows) VALUES (?1, ?2, ?3) ON CONFLICT (day, database) DO UPDATE SET rows = rows + excluded.rows RETURNING rows",
+    "budget_spent": "SELECT rows FROM write_budget WHERE day = ?1 AND database = ?2",
+    "budget_spent_since": "SELECT COALESCE(SUM(rows), 0) AS rows FROM write_budget WHERE day >= ?1 AND database = ?2",
     "challenge_create": "INSERT INTO wallet_challenges (id, owner_id, address, message, created_at, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM wallet_challenges WHERE owner_id = ?2 AND created_at >= ?7) < ?8",
     "challenge_erase": "UPDATE wallet_challenges SET address = NULL, message = NULL WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL",
     "challenge_read": "SELECT address, message, created_at, expires_at FROM wallet_challenges WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL",

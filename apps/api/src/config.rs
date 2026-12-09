@@ -317,8 +317,8 @@ impl MeetingsProvider {
     }
 }
 
-/// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default) fits
-/// D1's free plan, `full` needs the Workers Paid plan.
+/// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default), or
+/// `full` once the market history plan's migration and backfill are done.
 pub fn market_history(
     read: impl Fn(Setting) -> Option<String>,
 ) -> Result<HistoryMode, ConfigError> {

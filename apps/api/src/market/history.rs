@@ -41,13 +41,14 @@ pub const fn retention(interval: Interval) -> Option<Duration> {
 /// every mode (`retention`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryMode {
-    /// For D1's free plan (100,000 rows written a day): the 1 hour, 4 hour and 1 day candles,
+    /// The 1 hour, 4 hour and 1 day candles,
     /// about 11,000 rows a day for about 195 markets and never more than 43,200. Shorter
     /// intervals come from Hyperliquid alone, which keeps 3.5 (1m), 17 (5m) and 52 (15m) days.
     #[default]
     Lean,
-    /// For the Workers Paid plan: every interval, about 360,000 rows a day and never more than
-    /// 1.44 million, plus as many deleted by `expire` once the short intervals' 90 days fill.
+    /// Every interval, about 360,000 rows a day and never more than 1.44 million, plus as many
+    /// deleted by `expire` once the short intervals' 90 days fill. Its worst case is more than the
+    /// market database's daily write budget (`jobs::Database::daily_budget`).
     Full,
 }
 

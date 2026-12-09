@@ -10,9 +10,15 @@
     "command": "worker-build --release"
   },
   "observability": { "enabled": true },
+  // Workers Paid (ADR 0022): a run that exceeds this CPU time is cut, so a runaway costs at most
+  // this much a request. About twice the API's highest daily P99 (328 ms, 2026-12-08) and four
+  // times its costliest scheduled run (177 ms). Raise it only from a production reading.
+  "limits": { "cpu_ms": 750 },
   // Daily cleanup, the market data ingester every minute, and news every five minutes in an
   // invocation of its own (ADR 0019). Six minutes an hour of the market cron run the positioning
-  // and statistics sources instead, each in its own invocation (ADR 0020).
+  // and statistics sources instead, each in its own invocation (ADR 0020). A ten-minute cron
+  // advances one linked wallet's history backfill. Each run is a job that a PAUSE_* variable or
+  // secret stops without a deploy (`jobs`, docs/engineering/deployment.md).
   "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/5 * * * *", "*/10 * * * *"] },
   "d1_databases": [
     {
@@ -38,8 +44,8 @@
     "SITE_ORIGIN": "https://usedexera.com",
     // Hyperliquid's public market data API; it needs no key.
     "MARKET_DATA": "hyperliquid",
-    // What the ingester stores: "lean" fits D1's free plan, "full" needs Workers Paid
-    // (market::history::HistoryMode, ADR 0011).
+    // What the ingester stores (market::history::HistoryMode, ADR 0011): "full" waits for the
+    // market migration and backfill of docs/plans/active/market-history.md.
     "MARKET_HISTORY": "lean",
     // investingLive's public RSS feed; headline, link, time, byline and section only (ADR 0019).
     "NEWS": "investinglive",
