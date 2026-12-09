@@ -6,9 +6,7 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::{
-    intelligence::NewsSourceId, market::history::HistoryMode, wallets::ownership::SiteOrigin,
-};
+use crate::{intelligence::FeedId, market::history::HistoryMode, wallets::ownership::SiteOrigin};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -27,6 +25,7 @@ pub enum Setting {
     ChatSimulation,
     SiteOrigin,
     News,
+    Positioning,
 }
 
 impl Setting {
@@ -47,6 +46,7 @@ impl Setting {
             Self::ChatSimulation => "CHAT_SIMULATION",
             Self::SiteOrigin => "SITE_ORIGIN",
             Self::News => "NEWS",
+            Self::Positioning => "POSITIONING",
         }
     }
 
@@ -69,10 +69,11 @@ pub const PICTURES_BINDING: &str = "PICTURES";
 pub const LOCAL_ENVIRONMENT: &str = "local";
 
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
-/// Codes go to the log, market data comes from Hyperliquid and news from investingLive, the
+/// Codes go to the log, market data comes from Hyperliquid, news from investingLive and
+/// positioning from the CFTC's reports, the
 /// assistant and the portfolio from the mock providers, and simulated people chat in simulated
 /// rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 7] = [
+pub const LOCAL_SETTINGS: [(Setting, &str); 8] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, MarketProvider::HYPERLIQUID),
@@ -80,6 +81,7 @@ pub const LOCAL_SETTINGS: [(Setting, &str); 7] = [
     (Setting::Assistant, Provider::MOCK),
     (Setting::ChatSimulation, Provider::MOCK),
     (Setting::News, NewsProvider::INVESTINGLIVE),
+    (Setting::Positioning, PositioningProvider::CFTC),
 ];
 
 /// Resend API keys start with this.
@@ -227,7 +229,7 @@ pub enum NewsProvider {
 }
 
 impl NewsProvider {
-    pub const INVESTINGLIVE: &str = NewsSourceId::Investinglive.as_str();
+    pub const INVESTINGLIVE: &str = FeedId::Investinglive.as_str();
 
     /// Reads `NEWS`. Unset means no news: the routes answer 503 and the cron reads nothing.
     pub fn from_settings(
@@ -242,6 +244,39 @@ impl NewsProvider {
             Some(_) => Err(ConfigError::OneOf(
                 setting,
                 &[Self::INVESTINGLIVE, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
+/// Which positioning reports the positioning runs read (`POSITIONING`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PositioningProvider {
+    /// The CFTC's public reports (`crate::intelligence::positioning::report`). Accepted in every
+    /// environment.
+    Cftc,
+    /// Made-up weekly reports from `crate::mock::positioning`. Accepted only in the local
+    /// environment.
+    Mock,
+}
+
+impl PositioningProvider {
+    pub const CFTC: &str = "cftc";
+
+    /// Reads `POSITIONING`. Unset means no positioning: its routes answer 503 and its runs read
+    /// nothing.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::Positioning;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::CFTC) => Ok(Some(Self::Cftc)),
+            Some(Provider::MOCK) if is_local(&read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::CFTC, Provider::MOCK, "unset"],
             )),
         }
     }
@@ -464,6 +499,27 @@ mod tests {
         );
         assert!(read(&[(Setting::News, Provider::MOCK)]).is_err());
         assert!(read(&[(Setting::News, "rss")]).is_err());
+    }
+
+    #[test]
+    fn positioning_is_the_cftc_anywhere_and_the_mock_only_locally() {
+        let read =
+            |settings: &[(Setting, &str)]| PositioningProvider::from_settings(reader(settings));
+        assert_eq!(read(&[]).unwrap(), None);
+        assert_eq!(
+            read(&[(Setting::Positioning, PositioningProvider::CFTC)]).unwrap(),
+            Some(PositioningProvider::Cftc)
+        );
+        assert_eq!(
+            read(&[
+                (Setting::Positioning, Provider::MOCK),
+                (Setting::Environment, "local")
+            ])
+            .unwrap(),
+            Some(PositioningProvider::Mock)
+        );
+        assert!(read(&[(Setting::Positioning, Provider::MOCK)]).is_err());
+        assert!(read(&[(Setting::Positioning, "cot")]).is_err());
     }
 
     #[test]

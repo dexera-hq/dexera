@@ -142,11 +142,56 @@ export function formatCountdown(remainingMs: number): string {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-/** Where the last price sits in the day's range, from 0 at the low to 1 at the high. */
-export function rangePosition(ticker: Pick<Ticker, "last" | "low_24h" | "high_24h">): number {
-  const span = ticker.high_24h - ticker.low_24h;
-  return span > 0 ? clamp((ticker.last - ticker.low_24h) / span, 0, 1) : 0.5;
+/** Where `value` sits between `low` (0) and `high` (1), held within them; the middle when the
+ *  two meet. */
+export function rangeShare(value: number, low: number, high: number): number {
+  const span = high - low;
+  return span > 0 ? clamp((value - low) / span, 0, 1) : 0.5;
 }
+
+/** Where the last price sits in the day's range, from 0 at the low to 1 at the high. */
+export const rangePosition = (ticker: Pick<Ticker, "last" | "low_24h" | "high_24h">): number =>
+  rangeShare(ticker.last, ticker.low_24h, ticker.high_24h);
+
+const figureFormats = new Map<string, Intl.NumberFormat>();
+
+/** Figures to `digits` decimals, signed as `signDisplay` says. */
+function figureFormat(digits: number, signDisplay: "auto" | "exceptZero"): Intl.NumberFormat {
+  const key = `${digits}:${signDisplay}`;
+  let format = figureFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      signDisplay,
+    });
+    figureFormats.set(key, format);
+  }
+  return format;
+}
+
+/** A signed figure: "+1.3", "-0.4", and "0.0" for what rounds to zero. */
+export const formatSigned = (value: number, digits = 1): string =>
+  figureFormat(digits, "exceptZero").format(value);
+
+/** A figure already in percent, signed: "+4.2%", "-0.8%", "0.0%". */
+export const formatSignedPercent = (percent: number, digits = 1): string =>
+  `${formatSigned(percent, digits)}%`;
+
+/** A whole count such as contracts: "1,234" and "-1,234", or "+1,234" with `signed`. */
+export const formatCount = (value: number, signed = false): string =>
+  figureFormat(0, signed ? "exceptZero" : "auto").format(value);
+
+const ordinals = new Intl.PluralRules("en-US", { type: "ordinal" });
+const ORDINAL_SUFFIXES: Partial<Record<Intl.LDMLPluralRule, string>> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+};
+
+/** "1st", "52nd", "83rd", "11th". */
+export const ordinal = (value: number): string =>
+  `${value}${ORDINAL_SUFFIXES[ordinals.select(value)] ?? "th"}`;
 
 /** The mark's premium over the oracle as a ratio: +0.0003 when it is 0.03% above. */
 export function premium(perpetual: Pick<PerpetualTicker, "mark" | "oracle">): number {

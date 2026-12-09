@@ -59,6 +59,7 @@ use crate::{
     chat::ChatServices,
     clock::Clock,
     config::AuthSecret,
+    intelligence::{calendar, outlook, positioning, stats as statistics},
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
@@ -121,7 +122,7 @@ impl AppState {
             .ok_or(error::ApiError::WalletsUnavailable)
     }
 
-    /// Stored news and the sources this deployment reads.
+    /// Stored news, positioning and statistics, and the sources this deployment reads.
     #[must_use]
     pub fn with_intelligence(
         mut self,
@@ -134,7 +135,7 @@ impl AppState {
     fn intelligence(&self) -> Result<&intelligence::IntelligenceServices, error::ApiError> {
         self.intelligence
             .as_deref()
-            .ok_or(error::ApiError::NewsUnavailable)
+            .ok_or(error::ApiError::ContextUnavailable)
     }
 
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
@@ -376,6 +377,11 @@ api!(
     intelligence::list_articles[READ],
     intelligence::get_article[READ],
     intelligence::overview[READ],
+    positioning::positioning[READ],
+    positioning::positioning_history[READ],
+    statistics::seasonality[READ],
+    calendar::calendar[READ],
+    outlook::outlook[READ],
 );
 
 pub fn router(state: AppState) -> Router {
@@ -390,7 +396,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and news with what it may mean for markets. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(
         portfolio::PortfolioOutcome,
@@ -412,7 +418,7 @@ pub fn router(state: AppState) -> Router {
         (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
         (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person"),
-        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, with its provenance; context, never a trading signal")
+        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal")
     )
 )]
 struct ApiDoc;
@@ -474,6 +480,10 @@ fn client_constants() -> Value {
             "news_max_confidence": intelligence::impact::MAX_CONFIDENCE,
             // The markets news is matched against, in the order the page lists them.
             "news_markets": intelligence::lexicon::tracked_instruments(),
+            "outlook_max_confidence": intelligence::outlook::MAX_CONFIDENCE,
+            "positioning_history_weeks": intelligence::positioning::HISTORY_WEEKS,
+            "positioning_crowded_percentile": intelligence::positioning::CROWDED,
+            "calendar_max_days": intelligence::calendar::MAX_SPAN.as_secs() / clock::DAY.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),

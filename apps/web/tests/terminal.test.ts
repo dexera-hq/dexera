@@ -4,7 +4,13 @@ import type { AssistantEvent, Candle, Ticker } from "@dexera/api-client";
 import type { ChartBar } from "../src/components/chart/types";
 import { carriedLogo, monogram } from "../src/components/market-logo/market-logos";
 import { clip, sourceHref } from "../src/features/terminal/format";
-import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
+import {
+  applyEvent,
+  isThinking,
+  type Reply,
+  replyLimit,
+  replyPhase,
+} from "../src/features/terminal/reply";
 import { continuesFrom, overlay } from "../src/features/terminal/use-market";
 import { isShortcut, SEARCH_KEY } from "../src/lib/shortcut";
 import { ValueStore } from "../src/lib/value-store";
@@ -143,6 +149,57 @@ test("a reply is built from its events in order", () => {
     error: { code: "unavailable", message: "Down" },
   });
   assert.deepEqual([failed.status, failed.failure?.message], ["error", "Down"]);
+  // A declined trade signal still answers, and the reply remembers why it declined.
+  const declined = [
+    { type: "declined", reason: "trade_signal" },
+    { type: "delta", text: "I can't tell you." },
+    { type: "done" },
+  ] satisfies AssistantEvent[];
+  const answered = declined.reduce<Reply>((reply, event) => applyEvent(reply, event), start);
+  assert.deepEqual([answered.declined, answered.status], ["trade_signal", "done"]);
+});
+
+test("a reply's phase follows its stream, then the words still appearing, then how it ended", () => {
+  const start: Reply = {
+    id: "r",
+    role: "assistant",
+    reasoning: "",
+    tools: [],
+    text: "",
+    citations: [],
+    status: "streaming",
+    createdAt: 0,
+  };
+  const tool = { id: 1, name: "market_candles", label: "Reading candles" } as const;
+  const reading: Reply = { ...start, tools: [{ ...tool, status: "running" }] };
+  const read: Reply = { ...start, tools: [{ ...tool, status: "completed" }] };
+  const phases = [
+    replyPhase(start, true),
+    replyPhase(reading, true),
+    replyPhase(read, true),
+    replyPhase({ ...read, text: "Up" }, true),
+    // The stream ended, but the last words are still appearing.
+    replyPhase({ ...read, text: "Up", status: "done" }, false),
+    replyPhase({ ...read, text: "Up", status: "done" }, true),
+    replyPhase({ ...read, text: "Up", status: "done", declined: "trade_signal" }, true),
+    replyPhase({ ...read, text: "Up", status: "stopped" }, true),
+  ];
+  assert.deepEqual(phases, [
+    "thinking",
+    "researching",
+    "thinking",
+    "writing",
+    "writing",
+    "done",
+    "declined",
+    "stopped",
+  ]);
+  const down: Reply = { ...start, status: "error", failure: { message: "Down" } };
+  const limited: Reply = { ...start, status: "error", failure: { message: "Wait", until: 9 } };
+  assert.deepEqual(
+    [replyPhase(down, true), replyLimit(down), replyPhase(limited, true), replyLimit(limited)],
+    ["error", null, "refused", { message: "Wait", until: 9 }],
+  );
 });
 
 test("a market's logo is its own, whatever its ticker", () => {

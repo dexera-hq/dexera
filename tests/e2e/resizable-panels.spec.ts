@@ -717,7 +717,7 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
   await page.setViewportSize({ width: 1440, height: 600 });
   await open(page);
   const draft = page.getByRole("textbox", { name: /^Message Era about/ });
-  const ready = page.getByRole("status").getByText("Answer ready");
+  const ready = page.getByRole("status").getByText(/^Answered/);
   await draft.fill("First question");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();

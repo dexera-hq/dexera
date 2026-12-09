@@ -3,6 +3,7 @@
 pub mod person;
 
 use std::{
+    collections::VecDeque,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -23,7 +24,13 @@ use dexera_api::{
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
-    intelligence::{IntelligenceServices, store::MemoryNewsStore},
+    intelligence::{
+        IntelligenceServices,
+        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        positioning::store::MemoryPositioningStore,
+        stats::store::MemoryStatsStore,
+        store::MemoryNewsStore,
+    },
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
@@ -313,6 +320,8 @@ pub struct TestApp {
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
     pub news: Arc<MemoryNewsStore>,
+    pub positioning: Arc<MemoryPositioningStore>,
+    pub stats: Arc<MemoryStatsStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -362,6 +371,8 @@ impl TestApp {
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let news = Arc::new(MemoryNewsStore::default());
+        let positioning = Arc::new(MemoryPositioningStore::default());
+        let stats = Arc::new(MemoryStatsStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -414,7 +425,12 @@ impl TestApp {
             timer: timer.clone(),
         })
         .with_wallets(services.clone())
-        .with_intelligence(IntelligenceServices::new(news.clone(), clock.clone()));
+        .with_intelligence(
+            IntelligenceServices::new(clock.clone())
+                .with_news(news.clone())
+                .with_positioning(positioning.clone())
+                .with_stats(stats.clone()),
+        );
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
@@ -435,6 +451,8 @@ impl TestApp {
             wallets,
             watchlists,
             news,
+            positioning,
+            stats,
             mailer,
             clock,
         }
@@ -562,6 +580,12 @@ impl TestApp {
     }
 
     /// One signed-in session per app, for routes that only need any account.
+    /// A GET as the signed-in person.
+    pub async fn get_json(&self, path: &str) -> (u16, Value) {
+        let token = self.session_token().await;
+        self.authorized_json("GET", path, &token, None).await
+    }
+
     pub async fn session_token(&self) -> String {
         if let Some(token) = self.session.lock().unwrap().clone() {
             return token;
@@ -636,4 +660,33 @@ impl LiveStream {
 pub async fn body_json(response: Response<Body>) -> Value {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&body).unwrap()
+}
+
+/// Answers each fetch with the next scripted reply, then as unreachable, and remembers the
+/// validators it was sent.
+#[derive(Default)]
+pub struct ScriptedFeed {
+    replies: Mutex<VecDeque<Fetched>>,
+    pub sent: Mutex<Vec<Validators>>,
+}
+
+impl ScriptedFeed {
+    pub fn with(replies: impl IntoIterator<Item = Fetched>) -> Self {
+        Self {
+            replies: Mutex::new(replies.into_iter().collect()),
+            sent: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl SourceTransport for ScriptedFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
+        self.sent.lock().unwrap().push(request.validators.clone());
+        self.replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Fetched::Unreachable)
+    }
 }

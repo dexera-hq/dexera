@@ -17,9 +17,11 @@ import type {
   AvatarType,
   AvatarUpload,
   BlockList,
+  CalendarPage,
   CandleSeries,
   CategorySet,
   ChatRoom,
+  CotMarket,
   CreateRoomRequest,
   DelistingNotification,
   EmailCodeAccepted,
@@ -32,6 +34,7 @@ import type {
   Interval,
   JoinRoomRequest,
   MarketEvent,
+  MarketSeasonality,
   MarketSet,
   MentionNotification,
   MessageId,
@@ -46,10 +49,13 @@ import type {
   NotificationKindsUpdate,
   NotificationList,
   NotificationUpdate,
+  OutlookOverview,
   PasswordSessionRequest,
   PlatformActionRequest,
   PlatformPerson,
   PortfolioSnapshot,
+  PositioningHistory,
+  PositioningOverview,
   Reaction,
   RegistrationRequest,
   Report,
@@ -107,6 +113,7 @@ import {
   validateAvatarId,
   validateAvatarUpload,
   validateBlockList,
+  validateCalendarPage,
   validateCandleSeries,
   validateCategorySet,
   validateChatRoom,
@@ -120,6 +127,7 @@ import {
   validateInstrumentList,
   validateJoinRoomRequest,
   validateMarketEvent,
+  validateMarketSeasonality,
   validateMarketSet,
   validateMentionNotification,
   validateMessageRemoval,
@@ -132,10 +140,13 @@ import {
   validateNotificationKindsUpdate,
   validateNotificationList,
   validateNotificationUpdate,
+  validateOutlookOverview,
   validatePasswordSessionRequest,
   validatePlatformActionRequest,
   validatePlatformPerson,
   validatePortfolioSnapshot,
+  validatePositioningHistory,
+  validatePositioningOverview,
   validateRegistrationRequest,
   validateReport,
   validateReportActionRequest,
@@ -298,6 +309,11 @@ export const isNewsOverview: Guard<NewsOverview> = validateNewsOverview;
 export const isNewsPage: Guard<NewsPage> = validateNewsPage;
 export const isCategorySet: Guard<CategorySet> = validateCategorySet;
 export const isMarketSet: Guard<MarketSet> = validateMarketSet;
+export const isPositioningOverview: Guard<PositioningOverview> = validatePositioningOverview;
+export const isPositioningHistory: Guard<PositioningHistory> = validatePositioningHistory;
+export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeasonality;
+export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
+export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1690,6 +1706,85 @@ export const getNewsOverview = (
     ["GET", "/v1/intelligence/overview", 200 satisfies Status<"overview">],
     isNewsOverview,
     { ...options, query },
+  );
+
+export type CalendarQuery = QueryOf<"calendar">;
+
+export type PositioningQuery = QueryOf<"positioning">;
+
+/** Every followed futures market's latest week of positioning, now or as of a past moment. */
+export const getPositioning = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: PositioningQuery = {},
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/positioning", 200 satisfies Status<"positioning">],
+    isPositioningOverview,
+    { ...options, query },
+  );
+
+/** One futures market's stored weeks, every trader group, now or as of a past moment. */
+export const getPositioningHistory = (
+  transport: ApiTransport,
+  token: SessionToken,
+  market: CotMarket,
+  query: PositioningQuery = {},
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/positioning/{market}", 200 satisfies Status<"positioning_history">],
+    isPositioningHistory,
+    { ...options, params: { market }, query },
+  );
+
+/** One tracked market's seasonality, volatility and range. */
+export const getSeasonality = (
+  transport: ApiTransport,
+  token: SessionToken,
+  instrument: InstrumentId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/seasonality/{instrument}", 200 satisfies Status<"seasonality">],
+    isMarketSeasonality,
+    { ...options, params: { instrument } },
+  );
+
+/** Scheduled events over a span of at most a quarter. */
+export const getCalendar = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: CalendarQuery,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/calendar", 200 satisfies Status<"calendar">],
+    isCalendarPage,
+    { ...options, query },
+  );
+
+/** Every tracked market's outlook: news, positioning, seasonality, volatility and events. */
+export const getOutlook = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/outlook", 200 satisfies Status<"outlook">],
+    isOutlookOverview,
+    options,
   );
 
 /** The wallets linked to the person's account. */

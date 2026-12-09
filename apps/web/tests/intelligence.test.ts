@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { NewsArticle, NewsCursor } from "@dexera/api-client";
+import { API_ERRORS, type NewsArticle, type NewsCursor } from "@dexera/api-client";
+import { crowdedSide, historyText } from "../src/features/intelligence/context-model";
 import {
   bucketAt,
   dayHeading,
   hourStart,
   isAhead,
+  nearDayName,
   shortDayName,
   spanOf,
   TODAY,
+  TOMORROW,
+  WEEKDAY_NAMES,
+  weekName,
+  YESTERDAY,
 } from "../src/features/intelligence/day";
-import { leanOf, storyCount } from "../src/features/intelligence/labels";
+import { sideOf, sideOfDirection, storyCount } from "../src/features/intelligence/labels";
 import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
 import {
@@ -19,17 +25,20 @@ import {
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
-import { newsQuery, overviewQuery } from "../src/lib/server/intelligence";
-import { HOUR_MS } from "../src/lib/time";
+import { newsQuery, positioningQuery, spanQuery } from "../src/lib/server/intelligence";
+import { intelligenceRoute } from "../src/lib/server/intelligence-route";
+import { addMonths, HOUR_MS, startOfWeek } from "../src/lib/time";
 
-test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
+test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
   const view: IntelligenceView = {
-    tab: "markets",
+    tab: "positioning",
     categories: ["central_banks", "macro"],
     markets: ["PAXG-PERP", "BTC-PERP"],
-    rows: "scan",
+    rows: "read",
     cards: ["SOL-PERP"],
     hideQuiet: true,
+    futures: "gold",
+    seasonal: "ETH-PERP",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -40,20 +49,72 @@ test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "3~feed~macro~BTC-PERP~read", "garbage"])
+  for (const value of [undefined, "", "6~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("4~sources~gossip~DOGE~tiny~_~show"),
+    parseIntelligenceView("7~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("4~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("7~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("4~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("7~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
+});
+
+test("span queries are checked for shape before they reach the API", () => {
+  const url = (query: string) => new URL(`http://dexera.test/api/intelligence/calendar?${query}`);
+  assert.deepEqual(spanQuery(url("start_ms=1000&end_ms=2000")), {
+    start_ms: 1000,
+    end_ms: 2000,
+  });
+  for (const query of [
+    "",
+    "window=day",
+    "start_ms=1000",
+    "start_ms=-1&end_ms=2",
+    "start_ms=1&end_ms=x",
+    "start_ms=1&end_ms=2&x=3",
+    "start_ms=1&end_ms=2&end_ms=3",
+  ])
+    assert.equal(spanQuery(url(query)), undefined, query);
+});
+
+test("an Intelligence read that fails says so in its own domain's words", async () => {
+  const failing = (domain: "news" | "context") =>
+    intelligenceRoute(
+      domain,
+      () => {
+        throw new Error("The API is unreachable");
+      },
+      async () => ({ ok: true as const, status: 200, data: null }),
+    );
+  for (const [domain, outage] of [
+    ["news", API_ERRORS.news_unavailable],
+    ["context", API_ERRORS.context_unavailable],
+  ] as const) {
+    const controller = new AbortController();
+    controller.abort();
+    // An aborted request goes unlogged, so the test prints nothing.
+    const response = await failing(domain)(
+      new Request("http://dexera.test/api/intelligence", { signal: controller.signal }),
+      undefined,
+    );
+    assert.equal(response.status, outage.status);
+    assert.deepEqual(await response.json(), { error: outage.error });
+  }
+});
+
+test("positioning reads now, or as of a moment given in milliseconds", () => {
+  const url = (query: string) =>
+    new URL(`http://dexera.test/api/intelligence/positioning?${query}`);
+  assert.deepEqual(positioningQuery(url("")), { as_of_ms: undefined });
+  assert.deepEqual(positioningQuery(url("as_of_ms=1000")), { as_of_ms: 1000 });
+  for (const query of ["as_of_ms=soon", "as_of_ms=-1", "as_of_ms=1&as_of_ms=2", "market=gold"])
+    assert.equal(positioningQuery(url(query)), undefined);
 });
 
 test("news queries are checked for shape before they reach the API", () => {
@@ -89,17 +150,6 @@ test("news queries are checked for shape before they reach the API", () => {
     `${day}&limit=1&limit=2`,
   ])
     assert.equal(newsQuery(url(bad)), undefined, bad);
-  const overview = (query: string) =>
-    overviewQuery(new URL(`http://dexera.test/api/intelligence/overview?${query}`));
-  assert.deepEqual(overview("start_ms=1000&end_ms=2000"), { start_ms: 1000, end_ms: 2000 });
-  for (const bad of [
-    "",
-    "window=day",
-    "start_ms=1000",
-    "start_ms=-1&end_ms=2",
-    "start_ms=1&end_ms=2&x=3",
-  ])
-    assert.equal(overview(bad), undefined, bad);
 });
 
 test("a day runs from local midnight to the next and is named from today", () => {
@@ -108,10 +158,30 @@ test("a day runs from local midnight to the next and is named from today", () =>
   assert.equal(span.start, new Date(2026, 11, 7).getTime());
   assert.equal(span.end, new Date(2026, 11, 8).getTime());
   assert.equal(shortDayName(new Date(2026, 11, 7), today), TODAY);
-  assert.equal(shortDayName(new Date(2026, 11, 6), today), "Yesterday");
+  assert.equal(shortDayName(new Date(2026, 11, 6), today), YESTERDAY);
+  assert.equal(nearDayName(new Date(2026, 11, 8), today), TOMORROW);
+  assert.equal(nearDayName(new Date(2026, 11, 9), today), undefined);
   assert.match(shortDayName(new Date(2025, 11, 6), today), /2025/);
   assert.equal(dayHeading(new Date(2026, 11, 7), today), TODAY);
   assert.notEqual(dayHeading(new Date(2026, 11, 5), today), TODAY);
+});
+
+test("the calendar's board starts on a Monday and a month on keeps the day where it can", () => {
+  // 1 December 2026 is a Tuesday.
+  assert.equal(startOfWeek(new Date(2026, 11, 1, 9)).getTime(), new Date(2026, 10, 30).getTime());
+  assert.equal(startOfWeek(new Date(2026, 10, 30)).getTime(), new Date(2026, 10, 30).getTime());
+  assert.equal(addMonths(new Date(2026, 0, 31), 1).getTime(), new Date(2026, 1, 28).getTime());
+  assert.equal(addMonths(new Date(2026, 11, 8), -1).getTime(), new Date(2026, 10, 8).getTime());
+  assert.equal(WEEKDAY_NAMES.length, 7);
+  assert.match(weekName(48), /^Week 49, \S+ 3$/);
+});
+
+test("positioning names its history and the crowded ends", () => {
+  assert.equal(historyText(), "3 years");
+  assert.equal(historyText(80), "80 weeks");
+  assert.equal(crowdedSide(95), "up");
+  assert.equal(crowdedSide(5), "down");
+  assert.equal(crowdedSide(50), undefined);
 });
 
 test("hours are counted from the day's start and found under a pointer", () => {
@@ -131,16 +201,19 @@ test("hours are counted from the day's start and found under a pointer", () => {
 test("counts read as stories, lean by their balance and rank busiest first", () => {
   assert.equal(storyCount(1), "1 story");
   assert.equal(storyCount(0), "0 stories");
-  assert.equal(leanOf(2), "up");
-  assert.equal(leanOf(-0.5), "down");
-  assert.equal(leanOf(0), undefined);
+  assert.equal(sideOf(2), "up");
+  assert.equal(sideOf(-0.5), "down");
+  assert.equal(sideOf(0), undefined);
+  assert.equal(sideOf(null), undefined);
+  assert.equal(sideOfDirection("down"), "down");
+  assert.equal(sideOfDirection("mixed"), undefined);
   const items = [
     { id: "a", articles: 0 },
     { id: "b", articles: 2 },
     { id: "c", articles: 5 },
     { id: "d", articles: 0 },
   ];
-  const { busy, quiet } = byStories(items);
+  const { busy, quiet } = byStories(items, (item) => item.articles);
   assert.deepEqual(
     busy.map((item) => item.id),
     ["c", "b"],

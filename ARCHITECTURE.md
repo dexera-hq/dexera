@@ -9,12 +9,12 @@ flowchart LR
   Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
   Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
   API --> D1[(D1: accounts, codes, sessions, watchlists, chat rooms, alerts, notifications)]
-  API --> MarketD1[(D1: market catalog, candle history and news)]
+  API --> MarketD1[(D1: market catalog, candle history, news and market context)]
   API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
   API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
-  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, chat simulation"]
+  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
@@ -33,7 +33,10 @@ from Hyperliquid's public API in every environment, and a per-minute ingester co
 catalog and closed candles into a separate D1 database so history outlasts Hyperliquid's window
 ([ADR 0011](docs/decisions/0011-hyperliquid-market-data.md)). A news ingester reads investingLive's
 feed every five minutes, classifies each story and stores its headline, link and Dexera's reading
-in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). The other adapters are local
+in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). Minutes of the market cron
+read the CFTC's weekly positioning reports and compute each market's seasonality and volatility
+from its candles, beside a calendar kept in code and an outlook per market
+([ADR 0020](docs/decisions/0020-market-context-sources.md)). The other adapters are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
 ([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates, assistant replies and new chat
@@ -52,20 +55,20 @@ re-exports, literal dynamic imports, `import()` types and `require` calls. Nonli
 loads and unresolvable relative imports are rejected; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar), `features/terminal`, `features/portfolio`, `features/intelligence` (news by story, market,
-topic and source) and `features/alerts` (alerts, notifications and the control
+sidebar), `features/terminal`, `features/portfolio`, `features/intelligence` (news by story, market
+and topic, positioning, seasonality and the calendar) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
 gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
 wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo`, `market-search` and `loading` (the only importer of Skullet) live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
-types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
-`time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
+types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change, signed figures, counts, ordinals and where a value sits in a range),
+`time.ts` (clock, relative and picked times, week and month steps, the millisecond units), `text.ts` (text as the API counts and stores it),
 `scale.ts` (clamping and stepped values), `records.ts` (typed record keys and records built from a key list),
 `controls.ts` (the sidebar and control center cookies), `sleep.ts`, `live-stream.ts`; `lib/server/` holds
-the server-only helpers (API transport, session cookie, route wrappers, origin and body
-checks). Wire contracts generated from Rust live in `packages/api-client/`.
+the server-only helpers (API transport, session cookie, route wrappers such as
+`intelligence-route.ts` for every Intelligence route, origin and body checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
 Portfolio uses authenticated Rust snapshots. `wallets::{venue, ledger, sync}` read a linked wallet's
 records in steps and fold them into one document each, and `portfolio::snapshot` turns those documents
@@ -124,7 +127,9 @@ code sign in, passwords that are off for now, sessions and profile pictures), an
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
-with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)) and cited
+with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)), futures
+positioning, seasonality, a calendar and an outlook per market
+([ADR 0020](docs/decisions/0020-market-context-sources.md)), and cited
 answers that refuse signals, served by a mock provider. Portfolio has read-only
 Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
@@ -151,5 +156,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
 - [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
 - [ADR 0019](docs/decisions/0019-news-ingestion.md): news ingestion, its licence and later sources.
+- [ADR 0020](docs/decisions/0020-market-context-sources.md): positioning, seasonality, the calendar and an outlook.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

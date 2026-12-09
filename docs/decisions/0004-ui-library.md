@@ -1,14 +1,16 @@
 # ADR 0004: Arc as the primary UI library
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-08
 
 Status: accepted on 2026-10-08 by the owner's request; amended on 2026-10-09 to a single
-styling system and on 2026-10-11 to add meaningful portfolio colors. Amends the beUI and Tailwind defaults in [ADR 0001](0001-foundation.md).
+styling system, on 2026-10-11 to add meaningful portfolio colors and on 2026-12-08 by
+[ADR 0021](0021-rare-ui.md), which prefers Rare UI for some places. Amends the beUI and Tailwind defaults in [ADR 0001](0001-foundation.md).
 
 ## Decision
 
-Use [Arc](https://uiarc.dev/) components and blocks first. Use another registry only for a
-specific pre-made component that Arc does not offer. Use the free Hugeicons set for every icon.
+Use [Arc](https://uiarc.dev/) components and blocks first, except where
+[ADR 0021](0021-rare-ui.md) prefers Rare UI. Use another registry only for a specific pre-made
+component that neither offers. Use the free Hugeicons set for every icon.
 The surfaces and controls stay neutral: Arc's dark theme with the neutral accent, overridden in
 `apps/web/src/app/theme.css`. Arc's agent skill and MCP server are configured in the repository
 so coding agents follow its component choices and design rules.

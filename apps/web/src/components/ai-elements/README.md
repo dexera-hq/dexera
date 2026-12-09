@@ -5,15 +5,13 @@ Chat building blocks adapted from [AI Elements](https://elements.ai-sdk.dev)
 Apache License 2.0. The full licence text is in [LICENSE](LICENSE); every adapted file starts with
 an attribution line.
 
-| Folder             | Exports                                                                                                                                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reasoning`        | `Reasoning`, `ReasoningTrigger`, `ReasoningContent`, `useReasoning`, `defaultThinkingMessage`                                                        |
-| `chain-of-thought` | `ChainOfThought`, `ChainOfThoughtHeader`, `ChainOfThoughtContent`, `ChainOfThoughtStep`, `ChainOfThoughtSearchResults`, `ChainOfThoughtSearchResult` |
-| `sources`          | `Sources`, `SourcesTrigger`, `SourcesContent`, `Source`                                                                                              |
-| `suggestion`       | `Suggestions`, `Suggestion`                                                                                                                          |
-| `conversation`     | `Conversation`, `ConversationContent`, `ConversationEmptyState`, `ConversationScrollButton`, `useConversation`                                       |
-| `message`          | `MessageActions`, `MessageAction`, `CopyAction`, `useCopy`                                                                                           |
-| `lib`              | Internal: `CollapsePanel` (motion height disclosure), `useControllableState`, `Glyph`, `cx`                                                          |
+| Folder         | Exports                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `reasoning`    | `Reasoning`, `ReasoningTrigger`, `ReasoningContent`, `useReasoning`, `defaultThinkingMessage`                  |
+| `sources`      | `Sources`, `SourcesTrigger`, `SourcesContent`, `Source`                                                        |
+| `suggestion`   | `Suggestions`, `Suggestion`                                                                                    |
+| `conversation` | `Conversation`, `ConversationContent`, `ConversationEmptyState`, `ConversationScrollButton`, `useConversation` |
+| `lib`          | Internal: `CollapsePanel` (motion height disclosure), `useControllableState`, `Glyph`, `cx`                    |
 
 ## Changes from upstream
 
@@ -31,10 +29,8 @@ an attribution line.
 - Reasoning text is plain text with line breaks kept (no markdown). `Reasoning` defaults to open
   only when it mounts streaming, and closes automatically only after a stream it observed, once,
   unless the person toggled it.
-- Chain of thought steps add a `failed` status and render as an ordered list; complete and failed
-  steps show a check or an alert in place of the step icon.
 - `Source` takes `title` and meta `children`, and links only to http(s) addresses or site paths.
 - `ConversationEmptyState` wraps Arc's `EmptyState`; its `children` render below the text.
-- Only `MessageActions` and `MessageAction` are ported from `message`, plus `CopyAction` and
-  `useCopy`. Every action has a tooltip and its `label` as the accessible name.
-- Copy follows Arc: sentence case, no ellipses or em dashes ("Thinking", "Chain of thought").
+- Copy follows Arc: sentence case, no ellipses or em dashes ("Thinking").
+- `chain-of-thought` and `message` were removed on 2026-12-08: the assistant's evidence and
+  answer moved to Rare UI's `web-search` and `streaming-response` (ADR 0021).

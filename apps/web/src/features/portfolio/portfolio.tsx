@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
-import { Loading } from "@/components/loading/loading";
+import { Loading, LoadingSample } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
@@ -119,11 +119,7 @@ export function Portfolio({
                   Portfolio overview
                 </h2>
                 {empty}
-                {reading && (
-                  <Loading loading label="Reading wallets" sample={<PortfolioSample />}>
-                    {() => null}
-                  </Loading>
-                )}
+                {reading && <LoadingSample label="Reading wallets" sample={<PortfolioSample />} />}
               </section>
             ) : (
               <>

@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -28,11 +28,12 @@ Owner: Dexera maintainers | Reviewed: 2026-12-01
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
 | D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
-| Stream CPU on the free plan   | Maintainers   | 58 cut 2026-11-29, none since; cause not shown; re-read with more tabs   |
+| Stream CPU on the free plan   | Maintainers   | Alert stream cut 2026-12-01 and 12-09 (2.7 ms/s open); cut it or go Paid |
+| Scheduled CPU over 10 ms      | Backend owner | Catalog minute and statistics ~40 ms P50, news 14; not cut yet (12-09)   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
-| Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
+| Code sign in CPU, cold        | Backend owner | 15 ms in production (one sample, not cut), 10 ms allowed; watch the cuts |
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |

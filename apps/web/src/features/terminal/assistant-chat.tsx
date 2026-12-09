@@ -1,29 +1,18 @@
 "use client";
 
-import type { AssistantAttachment, AssistantContext, ToolName } from "@dexera/api-client";
+import type { AssistantAttachment, AssistantContext, DeclineReason } from "@dexera/api-client";
 import {
   BubbleChatAddIcon,
-  ChartCandlestickIcon,
-  ChartLineData01Icon,
-  FolderLibraryIcon,
-  News01Icon,
-  Wallet01Icon,
+  HourglassIcon,
+  SecurityBlockIcon,
+  StopCircleIcon,
 } from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
-  type ChainOfThoughtStepStatus,
-} from "@/components/ai-elements/chain-of-thought/chain-of-thought";
 import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation/conversation";
-import { CopyAction, MessageActions } from "@/components/ai-elements/message/message";
 import {
   Reasoning,
   ReasoningContent,
@@ -38,6 +27,9 @@ import { BloubAvatar, type LookPoint } from "@/components/bloub/bloub-avatar";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
+import { AiStatus, type AiStatusStateConfig } from "@/components/rare/ai-status/ai-status";
+import { StreamingResponse } from "@/components/rare/streaming-response/streaming-response";
+import { WebSearch, type WebSource } from "@/components/rare/web-search/web-search";
 import { SITE } from "@/lib/site";
 import { formatTime } from "@/lib/time";
 import styles from "./assistant.module.css";
@@ -49,8 +41,8 @@ import {
   toQuestion,
 } from "./assistant-attachments";
 import { settledMood, useReplyMood } from "./assistant-mood";
-import { ReplyText } from "./assistant-reply";
-import { isThinking, type Reply, type ToolStep } from "./reply";
+import { citer, TOOL_ICON, useSources } from "./assistant-reply";
+import { isThinking, type Reply, type ReplyPhase, replyLimit, replyPhase } from "./reply";
 import { type Turn, useAssistant } from "./use-assistant";
 
 const SUGGESTIONS = [
@@ -59,13 +51,6 @@ const SUGGESTIONS = [
   "Any news?",
   "Where are the key levels?",
 ] as const;
-
-const TOOL_ICON: Record<ToolName, IconSvgElement> = {
-  market_candles: ChartCandlestickIcon,
-  market_ticker: ChartLineData01Icon,
-  news_search: News01Icon,
-  account_data: Wallet01Icon,
-};
 
 type Props = {
   context: AssistantContext;
@@ -82,8 +67,6 @@ export function AssistantChat({ context, marketLabel, account }: Props) {
   const composer = useRef<ChatComposerHandle>(null);
   // The account data among the draft's chips, which the attach menu shows as checked.
   const [attached, setAttached] = useState<AssistantAttachment[]>([]);
-  const last = turns.at(-1);
-  const working = last?.role === "assistant" ? last : undefined;
 
   const retry = (replyIndex: number) => {
     const question = turns[replyIndex - 1];
@@ -107,7 +90,7 @@ export function AssistantChat({ context, marketLabel, account }: Props) {
           New conversation
         </Button>
       </div>
-      {/* The status line below announces progress, so the log itself stays quiet. */}
+      {/* The latest reply's status announces its progress, so the log itself stays quiet. */}
       <Conversation className={styles.log} aria-label="Conversation" aria-live="off">
         {turns.length === 0 ? (
           <section className={styles.empty} aria-labelledby="assistant-empty-title">
@@ -134,10 +117,6 @@ export function AssistantChat({ context, marketLabel, account }: Props) {
         )}
         <ConversationScrollButton />
       </Conversation>
-      <p className={styles.srOnly} role="status">
-        {working?.status === "streaming" ? (isThinking(working) ? "Thinking" : "Answering") : ""}
-        {working?.status === "done" ? "Answer ready" : ""}
-      </p>
       {/* Focus events bubble, so the greeter knows when someone is typing. */}
       <div
         className={styles.composer}
@@ -240,7 +219,7 @@ function TurnView({
   return latest ? (
     <LatestReply reply={turn} onRetry={onRetry} />
   ) : (
-    <ReplyView reply={turn} onRetry={onRetry} />
+    <ReplyView reply={turn} onRetry={onRetry} live={false} />
   );
 }
 
@@ -254,6 +233,7 @@ function LatestReply({ reply, onRetry }: { reply: Reply; onRetry: () => void }) 
     <ReplyView
       reply={reply}
       onRetry={onRetry}
+      live
       avatar={
         <BloubAvatar
           size={28}
@@ -271,15 +251,21 @@ function LatestReply({ reply, onRetry }: { reply: Reply; onRetry: () => void }) 
 function ReplyView({
   reply,
   onRetry,
+  live,
   avatar,
 }: {
   reply: Reply;
   onRetry: () => void;
+  /** Whether its status announces itself: only the latest reply's does. */
+  live: boolean;
   avatar?: ReactNode;
 }) {
   const streaming = reply.status === "streaming";
   const thinking = isThinking(reply);
   const settled = settledMood(reply.status);
+  // Until the last word has developed, the reply is still being written, whatever the stream says.
+  const [developed, setDeveloped] = useState(true);
+  const sources = useSources(reply.citations);
   return (
     <li className={`${styles.turn} ${styles.reply}`} aria-busy={streaming}>
       {/* Older replies keep a still frame of how they ended. */}
@@ -294,87 +280,122 @@ function ReplyView({
       )}
       <div className={styles.replyBody}>
         <p className={styles.srOnly}>{SITE.assistant} replied</p>
+        <ReplyStatus reply={reply} written={developed} live={live} />
         {reply.reasoning && (
           <Reasoning isStreaming={thinking}>
             <ReasoningTrigger />
             <ReasoningContent>{reply.reasoning}</ReasoningContent>
           </Reasoning>
         )}
-        {reply.tools.length > 0 && (
-          <ToolSteps tools={reply.tools} thinking={thinking} reply={reply} />
+        {(reply.tools.length > 0 || reply.citations.length > 0) && (
+          <Evidence reply={reply} sources={sources} thinking={thinking} />
         )}
-        {reply.text && <ReplyText text={reply.text} citations={reply.citations} now={Date.now()} />}
+        {reply.text && (
+          <StreamingResponse
+            text={reply.text}
+            // A failed or stopped reply keeps what it said; the rest develops as it arrives.
+            status={streaming ? "streaming" : "done"}
+            cite={citer(sources)}
+            onSettledChange={setDeveloped}
+            actions={reply.status === "done"}
+            copyLabel="Copy answer"
+            retryLabel="Ask again"
+            onRetry={onRetry}
+            meta={
+              <time className={styles.time} dateTime={new Date(reply.createdAt).toISOString()}>
+                {formatTime(reply.createdAt)}
+              </time>
+            }
+          />
+        )}
         {reply.status === "error" && <ReplyFailure reply={reply} onRetry={onRetry} />}
-        {reply.status === "stopped" && <p className={styles.stopped}>Stopped</p>}
-        {reply.status === "done" && reply.text && (
-          // Hidden until the reply is hovered or focused; always shown where there is no hover.
-          <MessageActions className={styles.actions}>
-            <time className={styles.time} dateTime={new Date(reply.createdAt).toISOString()}>
-              {formatTime(reply.createdAt)}
-            </time>
-            <CopyAction text={reply.text} label="Copy answer" />
-          </MessageActions>
-        )}
       </div>
     </li>
   );
 }
 
-function stepStatus(tool: ToolStep, reply: Reply): ChainOfThoughtStepStatus {
-  if (tool.status === "completed") return "complete";
-  if (tool.status === "failed") return "failed";
-  // A call still running when the reply stopped or failed never finished.
-  return reply.status === "streaming" ? "active" : "failed";
+/** What the assistant declined, by reason. */
+const DECLINED: Record<DeclineReason, string> = {
+  trade_signal: "Declined to give a trade signal",
+};
+
+/** How the status line shows each phase that Rare UI's built-in states don't already cover. */
+const PHASES: { [P in ReplyPhase]?: AiStatusStateConfig } = {
+  done: { label: (elapsed) => (elapsed ? `Answered in ${elapsed}` : "Answered"), active: false },
+  error: { label: `${SITE.assistant} couldn't answer`, active: false },
+  stopped: { label: "Stopped", icon: <Icon icon={StopCircleIcon} size={18} />, active: false },
+  declined: { icon: <Icon icon={SecurityBlockIcon} size={18} />, active: false },
+  refused: {
+    label: "Paused by a limit",
+    icon: <Icon icon={HourglassIcon} size={18} />,
+    active: false,
+  },
+};
+
+/**
+ * What the assistant is doing: thinking, reading a source (named beside it), writing, then how
+ * it ended: answered, declined, stopped, refused by a limit, or failed.
+ */
+function ReplyStatus({ reply, written, live }: { reply: Reply; written: boolean; live: boolean }) {
+  const phase = replyPhase(reply, written);
+  const running = phase === "researching" ? reply.tools.findLast(isRunning) : undefined;
+  return (
+    <AiStatus
+      state={phase}
+      states={PHASES}
+      label={phase === "declined" && reply.declined ? DECLINED[reply.declined] : undefined}
+      detail={running?.label}
+      favicon={running && <Icon icon={TOOL_ICON[running.name]} size={14} />}
+      // Older replies keep how they ended without announcing it again.
+      role={live ? "status" : undefined}
+      className={styles.status}
+    />
+  );
 }
 
-/** The evidence the assistant gathered: open while it works, folded once it answers. */
-function ToolSteps({
-  tools,
-  thinking,
+const isRunning = (tool: Reply["tools"][number]) => tool.status === "running";
+
+/**
+ * The evidence the assistant gathered: a search pill whose ring fills as each tool finishes,
+ * open while it works and folded once it answers, then the cited sources as cards.
+ */
+function Evidence({
   reply,
+  sources,
+  thinking,
 }: {
-  tools: readonly ToolStep[];
-  thinking: boolean;
   reply: Reply;
+  sources: readonly WebSource[];
+  thinking: boolean;
 }) {
   const [open, setOpen] = useState(thinking);
   const [touched, setTouched] = useState(false);
   useEffect(() => {
     if (!thinking && !touched) setOpen(false);
   }, [thinking, touched]);
+  const finished = reply.tools.filter((tool) => tool.status !== "running").length;
+  const count = sources.length || reply.tools.length;
   return (
-    <ChainOfThought
+    <WebSearch
+      sources={sources}
+      status={thinking ? "searching" : "done"}
+      label={
+        thinking ? "Gathering evidence" : `Checked ${count} ${count === 1 ? "source" : "sources"}`
+      }
+      progress={1 - 0.7 ** finished}
       open={open}
       onOpenChange={(next) => {
         setTouched(true);
         setOpen(next);
       }}
-    >
-      <ChainOfThoughtHeader icon={FolderLibraryIcon}>
-        {thinking
-          ? "Gathering evidence"
-          : `Checked ${tools.length} ${tools.length === 1 ? "source" : "sources"}`}
-      </ChainOfThoughtHeader>
-      <ChainOfThoughtContent>
-        {tools.map((tool) => (
-          <ChainOfThoughtStep
-            key={tool.id}
-            icon={TOOL_ICON[tool.name]}
-            label={tool.label}
-            description={tool.summary}
-            status={stepStatus(tool, reply)}
-          />
-        ))}
-      </ChainOfThoughtContent>
-    </ChainOfThought>
+    />
   );
 }
 
 /** Why a question went unanswered. The question stays above; asking again waits for a limit to end. */
 function ReplyFailure({ reply, onRetry }: { reply: Reply; onRetry: () => void }) {
   const { cooldown, ended, hold } = useCooldown();
-  const { failure } = reply;
-  const limit = failure && "until" in failure ? failure : null;
+  const limit = replyLimit(reply);
   useEffect(() => {
     if (limit && limit.until > Date.now()) hold(limit);
   }, [limit, hold]);
@@ -382,7 +403,10 @@ function ReplyFailure({ reply, onRetry }: { reply: Reply; onRetry: () => void })
     <>
       <CooldownNotice cooldown={cooldown} ended={ended} />
       {!cooldown && !limit && (
-        <Alert tone="danger" title={failure?.message ?? `${SITE.assistant} could not answer.`}>
+        <Alert
+          tone="danger"
+          title={reply.failure?.message ?? `${SITE.assistant} could not answer.`}
+        >
           <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
             Try again
           </Button>
