@@ -35,10 +35,10 @@ pub const fn retention(interval: Interval) -> Option<Duration> {
     }
 }
 
-/// How much history the ingester stores, set by `MARKET_HISTORY` to fit the D1 plan. Rows
-/// written count against one daily limit for the whole Cloudflare account, the account
-/// database included, so each run writes at most `row_budget` rows. Retention is the same in
-/// every mode (`retention`).
+/// How much history the ingester stores, set by `MARKET_HISTORY` to fit its budget. Rows written
+/// count against the market database's ledger (`budget::Ledger::MarketRows`), a daily share of
+/// what Workers Paid includes a month, so each run writes at most `row_budget` rows. Retention is
+/// the same in every mode (`retention`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryMode {
     /// The 1 hour, 4 hour and 1 day candles,

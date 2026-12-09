@@ -1,8 +1,9 @@
 //! The scheduled jobs' writes, from the code's constants and the deployed `wrangler.jsonc`, against
 //! the rows `budget` lets them write a day (`budget::Ledger::daily_budget`, a share of what
-//! Workers Paid includes, ADR 0022). At run time a job stops for the day at its database's budget;
-//! these tests keep the worst case far under it, so a change to the cron, the mode or a row budget
-//! fails here before production stops a job. On 2026-11-28 the ingester used up the free plan's
+//! Workers Paid includes, ADR 0022). At run time a job counts the rows D1 reports written and
+//! stops for the day at its database's budget; these tests keep the worst case the constants
+//! allow far under it, so a change to the cron, the mode or a row budget fails here before
+//! production stops a job. On 2026-11-28 the ingester used up the free plan's
 //! daily writes in about 20 minutes (ADR 0011 amendment).
 //!
 //! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, on
@@ -11,7 +12,7 @@
 //! each positioning family's weeks, which `positioning::MAX_ROWS_PER_DAY` caps, with its state row
 //! a run; the statistics and funding runs' two rows each; and each bank's meeting page, two rows a
 //! reading run, which reads at most every `meetings::ingest::RETRY` (ADR 0020).
-//! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
+//! Not bounded here, because no constant bounds them, though the ledgers count them at run time:
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
 //! - changed overflow parts of large wallet documents, which depend on historical activity;

@@ -6,20 +6,32 @@
 //! scheduled jobs' rows in each database, and pictures saved to R2. Before a job runs, `may_run`
 //! reads its switches and its ledgers; after, `record` adds what it wrote. A ledger that reached
 //! its day's budget (`Ledger::daily_budget`, its share of the billing cycle over the cycle's days)
-//! stops its writers until the next UTC day, as does a count that cannot be read. A run can pass
-//! the budget by what one run writes, which the margin in `plan` absorbs. `record` logs once on
-//! the run that passes `plan::WARNING_PERCENT` of the day's or the cycle's budget
+//! stops its writers until the next UTC day, as does a count that cannot be read, or a day whose
+//! count could not be added to (`record` then marks the ledger spent for the day). `record` logs
+//! once on the run that passes `plan::WARNING_PERCENT` of the day's or the cycle's budget
 //! (`write_budget_warning`), and once on the run that reaches the day's (`write_budget_reached`).
 //!
-//! The rows counted are the jobs' own reports: what each says it stored, at the bound of rows its
-//! constants give each item, so they err high. The daily cleanup's deletes are not counted, since
-//! no constant bounds them (docs/plans/tech-debt.md).
+//! The rows counted are what D1 reports written (`rows_written`, indexes included) by every
+//! statement of the job's invocation, the daily cleanup's deletes among them: the Worker meters
+//! each scheduled invocation's stores, one meter a database. People's own writes have no ledger
+//! (docs/plans/tech-debt.md).
+//!
+//! Checking and counting are apart: `within` reads before a run and `record` adds after it, so a
+//! run can pass the budget by what it writes, and runs that overlap (a cron still running when the
+//! next starts, or pictures saved at once) can each pass the same check. The overshoot is at most
+//! one run's worst case for each overlapping invocation, which the 10% storage margin in `plan`
+//! absorbs: the jobs' worst cases (`tests/write_budget.rs`) are a small part of a day's budget,
+//! and a picture is one write. A conditional increment would not close it, since the rows are
+//! written before they are counted. Overlapping runs can also both log the same warning.
 //!
 //! A switch is a Worker variable or secret: `PAUSE_SCHEDULED_JOBS` for every job, or the job's own
 //! (`Job::switch`). Set to anything but empty, `0`, `false` or `off`, it pauses the job. The
 //! runbook in docs/engineering/deployment.md says how to flip one.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{
+    Arc, Mutex, MutexGuard,
+    atomic::{AtomicBool, Ordering},
+};
 
 use async_trait::async_trait;
 
@@ -235,29 +247,25 @@ pub mod sql {
          WHERE day >= ?1 AND database = ?2";
     pub const ADD: &str = "INSERT INTO write_budget (day, database, rows) VALUES (?1, ?2, ?3) \
          ON CONFLICT (day, database) DO UPDATE SET rows = rows + excluded.rows RETURNING rows";
+    /// Raises the day's count to at least `?3`, the day's budget, and never lowers it.
+    pub const MARK_SPENT: &str = "INSERT INTO write_budget (day, database, rows) \
+         VALUES (?1, ?2, ?3) ON CONFLICT (day, database) DO UPDATE SET rows = MAX(rows, excluded.rows)";
 
-    pub const EXPORTED: [(&str, &str); 3] = [
+    pub const EXPORTED: [(&str, &str); 4] = [
         ("budget_spent", SPENT),
         ("budget_spent_since", SPENT_SINCE),
         ("budget_add", ADD),
+        ("budget_mark_spent", MARK_SPENT),
     ];
 }
 
-/// Rows one delisting notice writes, as D1 counts a notification (tests/harness/stream-reads.test.mjs):
-/// the notice, its five indexes and the account's alert version.
-pub const ROWS_PER_NOTICE: u64 = 8;
 /// Rows an alert's trigger writes at most, as D1 counts them (tests/harness/stream-reads.test.mjs):
 /// the alert and the job's indexes it leaves or enters (3), then the notification with its five
-/// indexes and the account's alert version (8).
+/// indexes and the account's alert version (8). The ledger counts what D1 reports; this bounds a run.
 pub const ROWS_PER_TRIGGER: u64 = 11;
 /// Rows any other change of an alert writes at most (its side moved, or it expired): the alert and
 /// the job's indexes it leaves or enters (4), and the account's alert version.
 pub const ROWS_PER_CHANGE: u64 = 5;
-/// Rows one step of the wallet history backfill writes at most: the step's wallet document and
-/// the account's step counter, and the queue's claim and clear with their indexes (six).
-pub const ROWS_PER_BACKFILL_STEP: u64 = 8;
-/// Rows one catalog record writes: the record and its index entry.
-pub const ROWS_PER_INSTRUMENT: u64 = 2;
 
 /// The ledgers' counts, one row a ledger and UTC day (`write_budget` in the account database).
 #[async_trait]
@@ -268,6 +276,8 @@ pub trait WriteBudgetStore: Send + Sync {
     async fn spent_since(&self, since: CivilDate, ledger: Ledger) -> StoreResult<u64>;
     /// Adds `count` to the day's and returns the new total.
     async fn add(&self, day: CivilDate, ledger: Ledger, count: u64) -> StoreResult<u64>;
+    /// Raises the day's count to at least `budget`, so the day's later runs stop.
+    async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()>;
 }
 
 /// Whether `ledger` may still spend today. Without a count to read, it may not: spending is the
@@ -320,7 +330,9 @@ const fn passed(total: u64, added: u64, limit: u64) -> bool {
 }
 
 /// Adds what `writer` spent to each ledger, and logs on the write that passes the warning share
-/// of the day's or the cycle's budget, or reaches the day's.
+/// of the day's or the cycle's budget, or reaches the day's. A count that cannot be added is lost,
+/// so the ledger is marked spent for the rest of the day instead: its writers stop rather than read
+/// a count that is short. The mark also counts the day at its whole budget towards the cycle.
 pub async fn record(
     writer: &'static str,
     budget: Option<&dyn WriteBudgetStore>,
@@ -331,11 +343,18 @@ pub async fn record(
     let today = now.date();
     let cycle = Cycle::of(today);
     for &(ledger, count) in spent.iter().filter(|(_, count)| *count > 0) {
+        let daily = ledger.daily_budget(cycle.days);
         let Ok(total) = budget.add(today, ledger, count).await else {
-            tracing::error!(writer, ledger = ledger.name(), "write_budget_unrecorded");
+            let marked = budget.mark_spent(today, ledger, daily).await.is_ok();
+            tracing::error!(
+                writer,
+                ledger = ledger.name(),
+                rows = count,
+                marked,
+                "write_budget_unrecorded"
+            );
             continue;
         };
-        let daily = ledger.daily_budget(cycle.days);
         if passed(total, count, daily) {
             tracing::error!(
                 writer,
@@ -407,11 +426,16 @@ impl PictureStore for MeteredPictures {
     }
 }
 
-/// The counts in memory, for tests.
+/// The counts in memory, for tests. `failing_adds` makes `add` fail, as D1 can after a run.
 #[derive(Default)]
-pub struct MemoryWriteBudget(Mutex<Vec<(CivilDate, Ledger, u64)>>);
+pub struct MemoryWriteBudget(Mutex<Vec<(CivilDate, Ledger, u64)>>, AtomicBool);
 
 impl MemoryWriteBudget {
+    /// Makes each later `add` fail, or succeed again.
+    pub fn failing_adds(&self, failing: bool) {
+        self.1.store(failing, Ordering::Relaxed);
+    }
+
     fn rows(&self) -> MutexGuard<'_, Vec<(CivilDate, Ledger, u64)>> {
         self.0
             .lock()
@@ -440,8 +464,19 @@ impl WriteBudgetStore for MemoryWriteBudget {
     }
 
     async fn add(&self, day: CivilDate, ledger: Ledger, count: u64) -> StoreResult<u64> {
+        if self.1.load(Ordering::Relaxed) {
+            return Err(StoreError);
+        }
         self.rows().push((day, ledger, count));
         self.spent(day, ledger).await
+    }
+
+    async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()> {
+        let spent = self.spent(day, ledger).await?;
+        if spent < budget {
+            self.rows().push((day, ledger, budget - spent));
+        }
+        Ok(())
     }
 }
 
@@ -609,6 +644,36 @@ mod tests {
         assert!(passed(80, 10, 75));
         assert!(!passed(80, 5, 75));
         assert!(!passed(74, 74, 75));
+    }
+
+    #[tokio::test]
+    async fn a_count_that_cannot_be_added_stops_the_day() {
+        let store = MemoryWriteBudget::default();
+        let now = day(9);
+        record("news", Some(&store), now, &[(Ledger::MarketRows, 10)]).await;
+        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
+        store.failing_adds(true);
+        record("news", Some(&store), now, &[(Ledger::MarketRows, 10)]).await;
+        store.failing_adds(false);
+        // The lost rows would leave the count short, so the day is spent instead.
+        let budget = Ledger::MarketRows.daily_budget(NOVEMBER_CYCLE);
+        assert_eq!(
+            store.spent(now.date(), Ledger::MarketRows).await,
+            Ok(budget)
+        );
+        assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
+        // Other ledgers and the next day are not held.
+        assert!(may_run(Job::WalletHistory, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::News, |_| None, Some(&store), day(10)).await);
+        // A day already past its budget keeps its count.
+        let over = budget + 5;
+        record("news", Some(&store), day(11), &[(Ledger::MarketRows, over)]).await;
+        store.failing_adds(true);
+        record("news", Some(&store), day(11), &[(Ledger::MarketRows, 1)]).await;
+        assert_eq!(
+            store.spent(day(11).date(), Ledger::MarketRows).await,
+            Ok(over)
+        );
     }
 
     fn morning() -> Timestamp {

@@ -48,9 +48,9 @@ Enforcement lags by minutes, so spending can pass the limit slightly.
   [budgets section](../engineering/deployment.md#plan-and-budgets) states the derivation and the
   expected use; other documents link to it rather than repeat its figures.
 - **Guards that fail closed.** The scheduled jobs and picture saves count what they write in a
-  daily ledger (`apps/api/src/budget.rs`, the account database's `write_budget`). A ledger at its
-  day's budget stops its writers until the next UTC day; a count that cannot be read stops them
-  too. They log once at 75% of the day's or the cycle's budget and once at the day's.
+  daily ledger (`apps/api/src/budget.rs`, the account database's `write_budget`); a job counts the
+  rows D1 reports written, indexes and deletes included. A ledger at its day's budget stops its
+  writers until the next UTC day; a count that cannot be read, or added to, stops them too. They log once at 75% of the day's or the cycle's budget and once at the day's.
 - **Switches without a deploy.** `PAUSE_SCHEDULED_JOBS` and one `PAUSE_*` per job, set as Worker
   secrets, stop scheduled work at its next run.
 - **CPU ceilings.** Each Worker sets `limits.cpu_ms` near its measured need (750 ms for the API,

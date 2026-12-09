@@ -53,6 +53,7 @@
     "block": "INSERT INTO chat_blocks (owner_id, blocked_id, created_at) SELECT ?1, id, ?3 FROM accounts WHERE id = ?2 AND id != ?1 AND (SELECT COUNT(*) FROM chat_blocks WHERE owner_id = ?1) < ?4 ON CONFLICT (owner_id, blocked_id) DO NOTHING",
     "blocks": "SELECT a.id AS id, a.username AS username, a.avatar_id AS avatar_id, b.created_at AS created_at FROM chat_blocks AS b JOIN accounts AS a ON a.id = b.blocked_id WHERE b.owner_id = ?1",
     "budget_add": "INSERT INTO write_budget (day, database, rows) VALUES (?1, ?2, ?3) ON CONFLICT (day, database) DO UPDATE SET rows = rows + excluded.rows RETURNING rows",
+    "budget_mark_spent": "INSERT INTO write_budget (day, database, rows) VALUES (?1, ?2, ?3) ON CONFLICT (day, database) DO UPDATE SET rows = MAX(rows, excluded.rows)",
     "budget_spent": "SELECT rows FROM write_budget WHERE day = ?1 AND database = ?2",
     "budget_spent_since": "SELECT COALESCE(SUM(rows), 0) AS rows FROM write_budget WHERE day >= ?1 AND database = ?2",
     "challenge_create": "INSERT INTO wallet_challenges (id, owner_id, address, message, created_at, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM wallet_challenges WHERE owner_id = ?2 AND created_at >= ?7) < ?8",

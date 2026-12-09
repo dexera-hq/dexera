@@ -197,7 +197,13 @@ twice its highest daily P99 (328 ms) and four times its costliest scheduled run 
 alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
 for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
 only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
-picture saves at their day's budget and fail closed. The Workers spend limit is the account's
+picture saves at their day's budget and fail closed: a count that cannot be read stops them, and
+one that cannot be added marks the day spent. Each scheduled invocation meters its stores, so a
+job's ledgers count the rows D1 reports written to each database, indexes and the cleanup's
+deletes included. A ledger is checked before a run and added to after it, so overlapping runs (a
+cron still running when the next starts, or pictures saved at once) can each pass the same check:
+the overshoot is about one run's worst case for each overlapping invocation, a small part of a
+day's budget, inside the 10% margin. What people write has no ledger. The Workers spend limit is the account's
 backstop. ADR 0016's rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents

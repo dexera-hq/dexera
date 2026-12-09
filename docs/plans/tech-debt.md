@@ -26,7 +26,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
-| Writes outside the ledgers    | Backend owner | Cleanup deletes and people's writes have no ledger; add one if they grow |
+| Writes outside the ledgers    | Backend owner | People's own D1 writes have no ledger; add one if they grow              |
 | Alert job CPU in production   | Backend owner | Measured locally (ADR 0023); read it from production after one cycle     |
 | Billing cycle start day       | Owner         | `plan::CYCLE_START_DAY` is 12 (R2's); confirm the Workers subscription's |
 | Usage readings by hand        | Maintainers   | No script reads the cycle's use; read the dashboards each cycle (12th)   |
