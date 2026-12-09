@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  FactorKind,
   FactorReason,
   ImpactDirection,
   MarketOutlook,
@@ -19,15 +18,6 @@ export const LEAN_LABELS = {
   mixed: "Mixed",
   unclear: "No lean",
 } satisfies Record<ImpactDirection, string>;
-
-export const KIND_LABELS = {
-  news: "News",
-  positioning: "Positioning",
-  seasonality: "Season",
-  volatility: "Volatility",
-  catalyst: "Calendar",
-  funding: "Funding",
-} satisfies Record<FactorKind, string>;
 
 const REASON_LABELS = {
   news_leaning: "Today's stories lean one way",
@@ -160,25 +150,6 @@ function Ticks({ factor }: { factor: OutlookFactor }) {
   );
 }
 
-/** One group of factors under a heading, or nothing when it is empty. */
-function FactorGroup({ title, factors }: { title: string; factors: OutlookFactor[] }) {
-  if (factors.length === 0) return null;
-  return (
-    <section className={styles.group} aria-label={title}>
-      <h3 className={styles.groupTitle}>{title}</h3>
-      <ul className={styles.factors}>
-        {factors.map((factor) => (
-          <li key={factor.reason} className={styles.factor}>
-            <span className={styles.reason}>{reasonLabel(factor)}</span>
-            <span className={styles.kind}>{KIND_LABELS[factor.kind]}</span>
-            <Ticks factor={factor} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /** Why a market leans the way it does: its score, the factors pulling each way, those that only
  *  shape how sure it is, and that sureness as pips. Read only. */
 export function LeanCard({
@@ -216,9 +187,18 @@ export function LeanCard({
           {up.length + down.length > 0 ? (
             <TugOfWar up={up} down={down} score={outlook.score} />
           ) : null}
-          <FactorGroup title="Pulling up" factors={up} />
-          <FactorGroup title="Pulling down" factors={down} />
-          <FactorGroup title="Shaping conviction" factors={shaping} />
+          <ul className={styles.factors} aria-label="Factors">
+            {[...up, ...down, ...shaping].map((factor) => (
+              <li
+                key={factor.reason}
+                className={styles.factor}
+                data-weightless={factor.weight === 0 || undefined}
+              >
+                <span className={styles.reason}>{reasonLabel(factor)}</span>
+                <Ticks factor={factor} />
+              </li>
+            ))}
+          </ul>
         </>
       )}
       <div

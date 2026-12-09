@@ -191,18 +191,6 @@
   color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
 }
 
-.group {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.groupTitle {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
 .factors {
   display: grid;
   gap: var(--space-2);
@@ -212,31 +200,25 @@
 }
 
 .factor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "reason ticks"
-    "kind ticks";
+  display: flex;
   align-items: center;
-  column-gap: var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .reason {
-  grid-area: reason;
   color: var(--foreground);
   font-size: var(--text-sm);
 }
 
-.kind {
-  grid-area: kind;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+/* Factors that weigh nothing only say how sure the lean is, so they step back. */
+.factor[data-weightless] .reason {
+  color: var(--text-secondary);
 }
 
 /* A factor's weight as up to three ticks. */
 .ticks {
   display: flex;
-  grid-area: ticks;
   gap: 2px;
 }
 
