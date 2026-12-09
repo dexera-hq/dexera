@@ -1,13 +1,7 @@
+import type { FollowEnd } from "./follow";
 import { leaveIfSignedOut } from "./login";
 import { reconnectDelay, sleep, withJitter } from "./sleep";
-import { isRefused, type RequestFailed, retryAfter } from "./web-client";
-
-/** Why following checks ended. A failed check never ends it: the next one comes after a wait. */
-export type ChecksEnd =
-  | { kind: "aborted" }
-  | { kind: "signed_out" }
-  /** Checking again cannot help. */
-  | { kind: "refused"; error: RequestFailed };
+import { isRefused, retryAfter } from "./web-client";
 
 export type Checks = {
   /** One check; a throw counts as a failed one. */
@@ -18,10 +12,8 @@ export type Checks = {
   hiddenMs: number;
   /** A check worked. */
   passed: () => void;
-  /** A check failed, and the next comes after a backoff. */
+  /** A check failed, and the next comes after a backoff. A refusal (a 4xx) ends checking. */
   failed: (error: unknown) => void;
-  /** Whether an error ends checking for good: a refusal (a 4xx) unless set. */
-  final?: (error: unknown) => error is RequestFailed;
   signal: AbortSignal;
 };
 
@@ -37,9 +29,8 @@ export async function followChecks({
   hiddenMs,
   passed,
   failed,
-  final = isRefused,
   signal,
-}: Checks): Promise<ChecksEnd> {
+}: Checks): Promise<FollowEnd> {
   let wake: AbortController | null = null;
   // Asked for while a check runs, the next one follows it at once: it may have read too early.
   let asked = false;
@@ -62,7 +53,7 @@ export async function followChecks({
       } catch (thrown) {
         if (signal.aborted) break;
         if (leaveIfSignedOut(thrown)) return { kind: "signed_out" };
-        if (final(thrown)) return { kind: "refused", error: thrown };
+        if (isRefused(thrown)) return { kind: "refused", error: thrown };
         failures += 1;
         error = thrown;
         failed(thrown);

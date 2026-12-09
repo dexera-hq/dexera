@@ -32,15 +32,27 @@ use crate::{
     wallets,
 };
 
-/// The market ingester's schedule in `wrangler.jsonc`. Some of its minutes run the context sources
-/// instead (`intelligence::slots`), each in its own invocation. The wallet history backfill has its
-/// own (`wallets::BACKFILL_CRON`).
+/// The market ingester's schedule. Some of its minutes run the context sources instead
+/// (`intelligence::slots`), each in its own invocation. The wallet history backfill has its own
+/// (`wallets::BACKFILL_CRON`).
 pub const MARKET_SYNC_CRON: &str = "* * * * *";
 /// The alert job's schedule: every minute too, written apart from the market cron so Cloudflare
 /// runs it as an invocation of its own, whose CPU time and failures never touch the ingester's.
 pub const ALERTS_CRON: &str = "*/1 * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own.
 pub const NEWS_SYNC_CRON: &str = "*/5 * * * *";
+/// The daily cleanup's schedule.
+pub const CLEANUP_CRON: &str = "17 3 * * *";
+/// Every schedule by the name the contract exports it under (`config::manifest`): exactly the
+/// crons of `wrangler.jsonc`, which `tests/harness/deploy.test.mjs` holds it to, and the ones the
+/// dev runner and the browser tests run.
+pub const CRONS: [(&str, &str); 5] = [
+    ("market_sync", MARKET_SYNC_CRON),
+    ("alerts", ALERTS_CRON),
+    ("news", NEWS_SYNC_CRON),
+    ("wallet_history", wallets::BACKFILL_CRON),
+    ("cleanup", CLEANUP_CRON),
+];
 /// The switch that pauses every scheduled job.
 pub const PAUSE_ALL: &str = "PAUSE_SCHEDULED_JOBS";
 
@@ -81,27 +93,22 @@ impl Job {
     ];
 
     /// The job a scheduled event runs: its cron, and on the market cron the minute it was
-    /// scheduled for. Every other schedule is the cleanup.
-    pub fn scheduled(cron: &str, minute: u32) -> Self {
-        if cron == NEWS_SYNC_CRON {
-            return Self::News;
-        }
-        if cron == ALERTS_CRON {
-            return Self::Alerts;
-        }
-        if cron == wallets::BACKFILL_CRON {
-            return Self::WalletHistory;
-        }
-        if cron != MARKET_SYNC_CRON {
-            return Self::Cleanup;
-        }
-        match slots::market_slot(minute) {
-            MarketSlot::Market => Self::MarketSync,
-            MarketSlot::Positioning(_) => Self::Positioning,
-            MarketSlot::Statistics => Self::Statistics,
-            MarketSlot::Funding => Self::Funding,
-            MarketSlot::Meetings(_) => Self::Meetings,
-        }
+    /// scheduled for. None for a schedule not in `CRONS`, which runs nothing.
+    pub fn scheduled(cron: &str, minute: u32) -> Option<Self> {
+        Some(match cron {
+            NEWS_SYNC_CRON => Self::News,
+            ALERTS_CRON => Self::Alerts,
+            CLEANUP_CRON => Self::Cleanup,
+            wallets::BACKFILL_CRON => Self::WalletHistory,
+            MARKET_SYNC_CRON => match slots::market_slot(minute) {
+                MarketSlot::Market => Self::MarketSync,
+                MarketSlot::Positioning(_) => Self::Positioning,
+                MarketSlot::Statistics => Self::Statistics,
+                MarketSlot::Funding => Self::Funding,
+                MarketSlot::Meetings(_) => Self::Meetings,
+            },
+            _ => return None,
+        })
     }
 
     /// The name logs give it.
@@ -491,17 +498,21 @@ mod tests {
 
     #[test]
     fn schedules_name_their_jobs() {
-        assert_eq!(Job::scheduled(NEWS_SYNC_CRON, 5), Job::News);
-        assert_eq!(Job::scheduled("17 3 * * *", 17), Job::Cleanup);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Job::MarketSync);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Job::Positioning);
-        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Job::Statistics);
+        assert_eq!(Job::scheduled(NEWS_SYNC_CRON, 5), Some(Job::News));
+        assert_eq!(Job::scheduled(CLEANUP_CRON, 17), Some(Job::Cleanup));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 0), Some(Job::MarketSync));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 3), Some(Job::Positioning));
+        assert_eq!(Job::scheduled(MARKET_SYNC_CRON, 13), Some(Job::Statistics));
+        // A schedule this build does not know runs nothing, rather than a job it was not for.
+        assert_eq!(Job::scheduled("0 * * * *", 0), None);
         // Alerts run every minute on a cron of their own, and on no other.
-        assert_ne!(ALERTS_CRON, MARKET_SYNC_CRON);
         for minute in 0..60 {
-            assert_eq!(Job::scheduled(ALERTS_CRON, minute), Job::Alerts, "{minute}");
-            assert_ne!(Job::scheduled(MARKET_SYNC_CRON, minute), Job::Alerts);
+            assert_eq!(Job::scheduled(ALERTS_CRON, minute), Some(Job::Alerts));
+            assert_ne!(Job::scheduled(MARKET_SYNC_CRON, minute), Some(Job::Alerts));
         }
+        // Each schedule is distinct, so each is an invocation of its own.
+        let crons: std::collections::HashSet<&str> = CRONS.iter().map(|(_, cron)| *cron).collect();
+        assert_eq!(crons.len(), CRONS.len());
     }
 
     #[test]

@@ -14,6 +14,7 @@ use super::{
 use crate::{
     alerts::{
         AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus,
+        rules::{MarketMetric, ValueRange},
         store::{
             AlertDefinition, AlertRecord, AlertStore, ArmedGroup, LevelBounds, Restart, Watched,
         },
@@ -62,17 +63,36 @@ struct GroupRow {
 impl GroupRow {
     fn into_group(self) -> StoreResult<ArmedGroup> {
         Ok(ArmedGroup {
-            instrument: stored(&self.instrument, InstrumentId::parse)?,
-            metric: stored(&self.metric, AlertMetric::parse)?,
+            market: MarketMetric {
+                instrument: stored(&self.instrument, InstrumentId::parse)?,
+                metric: stored(&self.metric, AlertMetric::parse)?,
+            },
             side: self
                 .side
                 .map(|side| stored(&side, AlertSide::parse))
                 .transpose()?,
-            lowest: self.lowest,
-            highest: self.highest,
+            levels: ValueRange {
+                low: self.lowest,
+                high: self.highest,
+            },
             count: self.count,
         })
     }
+}
+
+/// The rows the job can read. One it cannot is skipped and logged under `operation`, so a row
+/// this build does not understand never stops every account's alerts.
+fn readable<Row, T>(
+    rows: Vec<Row>,
+    read: impl Fn(Row) -> StoreResult<T>,
+    operation: &'static str,
+) -> Vec<T> {
+    let total = rows.len();
+    let read: Vec<T> = rows.into_iter().filter_map(|row| read(row).ok()).collect();
+    if read.len() < total {
+        tracing::error!(operation, skipped = total - read.len(), "d1_unreadable");
+    }
+    read
 }
 
 impl AlertRow {
@@ -228,69 +248,47 @@ impl AlertStore for D1Store {
                 vec![text(AlertStatus::Active.as_str()), number(limit)],
             )
             .await?;
-        // A group this build cannot read is left out rather than stopping every account's alerts.
-        let read = rows.len();
-        let groups: Vec<ArmedGroup> = rows
-            .into_iter()
-            .filter_map(|row| row.into_group().ok())
-            .collect();
-        if groups.len() < read {
-            tracing::error!(skipped = read - groups.len(), "armed_groups_unreadable");
-        }
-        Ok(groups)
+        Ok(readable(rows, GroupRow::into_group, "armed_groups"))
     }
 
     async fn due(
         &self,
         bounds: &[LevelBounds],
-        valued: &[(InstrumentId, AlertMetric)],
+        valued: &[MarketMetric],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>> {
-        let valued = serde_json::Value::Array(
-            valued
-                .iter()
-                .map(|(instrument, metric)| {
-                    serde_json::json!([instrument.as_str(), metric.as_str()])
-                })
-                .collect(),
-        );
-        let bounds = serde_json::Value::Array(
-            bounds
-                .iter()
-                .map(|bounds| {
-                    serde_json::json!([
-                        bounds.instrument.as_str(),
-                        bounds.metric.as_str(),
-                        bounds.low,
-                        bounds.high
-                    ])
-                })
-                .collect(),
-        );
+        // The shapes `sql::DUE_ALERTS` reads: `[instrument, metric, low, high]` and
+        // `[instrument, metric]`.
+        let bounds: Vec<serde_json::Value> = bounds
+            .iter()
+            .map(|LevelBounds { market, range }| {
+                serde_json::json!([
+                    market.instrument.as_str(),
+                    market.metric.as_str(),
+                    range.low,
+                    range.high
+                ])
+            })
+            .collect();
+        let valued: Vec<serde_json::Value> = valued
+            .iter()
+            .map(|market| serde_json::json!([market.instrument.as_str(), market.metric.as_str()]))
+            .collect();
         let rows: Vec<AlertRow> = self
             .all(
                 "due_alerts",
                 sql::DUE_ALERTS,
                 vec![
                     text(AlertStatus::Active.as_str()),
-                    text(&bounds.to_string()),
+                    text(&serde_json::Value::from(bounds).to_string()),
                     time(now),
                     number(limit),
-                    text(&valued.to_string()),
+                    text(&serde_json::Value::from(valued).to_string()),
                 ],
             )
             .await?;
-        // One unreadable row must not stop every account's alerts: it is skipped and logged.
-        let read = rows.len();
-        let records: Vec<AlertRecord> = rows
-            .into_iter()
-            .filter_map(|row| row.into_record().ok())
-            .collect();
-        if records.len() < read {
-            tracing::error!(skipped = read - records.len(), "due_alerts_unreadable");
-        }
-        Ok(records)
+        Ok(readable(rows, AlertRow::into_record, "due_alerts"))
     }
 
     async fn update_alert(

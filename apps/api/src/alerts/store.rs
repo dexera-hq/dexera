@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use super::{AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus};
+use super::{
+    AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus,
+    rules::{MarketMetric, ValueRange},
+};
 use crate::{
     clock::Timestamp,
     market::InstrumentId,
@@ -28,6 +31,21 @@ pub struct AlertDefinition {
     pub expires_at: Option<Timestamp>,
     /// Trimmed, single line; absent when the person wrote none.
     pub message: Option<String>,
+}
+
+impl AlertDefinition {
+    /// What it watches.
+    pub fn market_metric(&self) -> MarketMetric {
+        MarketMetric {
+            instrument: self.instrument.clone(),
+            metric: self.metric,
+        }
+    }
+
+    /// Whether its expiration has passed at `now`: it must be edited to run again.
+    pub fn lapsed(&self, now: Timestamp) -> bool {
+        self.expires_at.is_some_and(|at| at <= now)
+    }
 }
 
 /// A stored alert with its evaluation state.
@@ -100,33 +118,32 @@ pub struct Watched {
 /// The armed alerts on one market, metric and side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArmedGroup {
-    pub instrument: InstrumentId,
-    pub metric: AlertMetric,
+    pub market: MarketMetric,
     pub side: Option<AlertSide>,
-    /// The lowest and highest level among them.
-    pub lowest: f64,
-    pub highest: f64,
+    /// From the lowest level among them to the highest.
+    pub levels: ValueRange,
     pub count: u32,
 }
 
-/// The values a market's metric took over a run's minute: an alert below `high`'s level, or
-/// above `low`'s, may have crossed it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LevelBounds {
-    pub instrument: InstrumentId,
-    pub metric: AlertMetric,
-    pub low: f64,
-    pub high: f64,
-}
-
-impl LevelBounds {
-    /// Whether an armed alert at `level` on `side` may have crossed it within these bounds.
-    pub fn reach(&self, side: AlertSide, level: f64) -> bool {
-        match side {
-            AlertSide::Below => level <= self.high,
-            AlertSide::Above => level >= self.low,
+impl ArmedGroup {
+    /// Whether values over `range` may have moved one of these alerts across its level: the
+    /// nearest level on the side they could cross to is within it. Alerts with no side yet move
+    /// on any value, so they are read apart (`AlertStore::due`) and this is false for them.
+    pub fn reached_by(&self, range: ValueRange) -> bool {
+        match self.side {
+            Some(side @ AlertSide::Below) => range.reaches(side, self.levels.low),
+            Some(side @ AlertSide::Above) => range.reaches(side, self.levels.high),
+            None => false,
         }
     }
+}
+
+/// The values a market's metric took over a run: an alert seen below a level up to `range.high`,
+/// or above one down to `range.low`, may have crossed it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBounds {
+    pub market: MarketMetric,
+    pub range: ValueRange,
 }
 
 /// Persistence for alerts. D1 in Workers, memory in tests. Every operation is scoped to the
@@ -151,7 +168,7 @@ pub trait AlertStore: Send + Sync {
     async fn due(
         &self,
         bounds: &[LevelBounds],
-        valued: &[(InstrumentId, AlertMetric)],
+        valued: &[MarketMetric],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>>;
@@ -327,23 +344,20 @@ impl AlertStore for MemoryAlertStore {
             .iter()
             .filter(|alert| alert.status == AlertStatus::Active)
         {
-            let definition = &alert.definition;
-            match groups.iter_mut().find(|group| {
-                group.instrument == definition.instrument
-                    && group.metric == definition.metric
-                    && group.side == alert.side
-            }) {
+            let market = alert.definition.market_metric();
+            let level = ValueRange::point(alert.definition.level);
+            match groups
+                .iter_mut()
+                .find(|group| group.market == market && group.side == alert.side)
+            {
                 Some(group) => {
-                    group.lowest = group.lowest.min(definition.level);
-                    group.highest = group.highest.max(definition.level);
+                    group.levels = group.levels.union(level);
                     group.count += 1;
                 }
                 None => groups.push(ArmedGroup {
-                    instrument: definition.instrument.clone(),
-                    metric: definition.metric,
+                    market,
                     side: alert.side,
-                    lowest: definition.level,
-                    highest: definition.level,
+                    levels: level,
                     count: 1,
                 }),
             }
@@ -355,35 +369,35 @@ impl AlertStore for MemoryAlertStore {
     async fn due(
         &self,
         bounds: &[LevelBounds],
-        valued: &[(InstrumentId, AlertMetric)],
+        valued: &[MarketMetric],
         now: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<AlertRecord>> {
-        let expiring =
-            |alert: &AlertRecord| alert.definition.expires_at.is_some_and(|at| at <= now);
         let mut due: Vec<AlertRecord> = self
             .available()?
             .alerts
             .iter()
             .filter(|alert| {
                 let definition = &alert.definition;
+                let market = definition.market_metric();
                 alert.status == AlertStatus::Active
-                    && ((alert.side.is_none()
-                        && valued.iter().any(|(instrument, metric)| {
-                            *instrument == definition.instrument && *metric == definition.metric
-                        }))
-                        || expiring(alert)
-                        || bounds.iter().any(|bounds| {
-                            bounds.instrument == definition.instrument
-                                && bounds.metric == definition.metric
-                                && alert
-                                    .side
-                                    .is_some_and(|side| bounds.reach(side, definition.level))
-                        }))
+                    && (definition.lapsed(now)
+                        || match alert.side {
+                            None => valued.contains(&market),
+                            Some(side) => bounds.iter().any(|bounds| {
+                                bounds.market == market
+                                    && bounds.range.reaches(side, definition.level)
+                            }),
+                        })
             })
             .cloned()
             .collect();
-        due.sort_by_key(|alert| (alert.side.is_none() && !expiring(alert), alert.updated_at));
+        due.sort_by_key(|alert| {
+            (
+                alert.side.is_none() && !alert.definition.lapsed(now),
+                alert.updated_at,
+            )
+        });
         due.truncate(limit as usize);
         Ok(due)
     }

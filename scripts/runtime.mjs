@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync, writeSync 
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { CRONS } from "./cloudflare.mjs";
 
 export function parsePort(value, name) {
   if (!/^\d+$/.test(String(value)) || Number(value) < 1024 || Number(value) > 65535) {
@@ -22,16 +23,18 @@ export function portsFor(root, env = process.env) {
   return { api, web, inspector: 10000 + (hash % 9999) };
 }
 
-/** The API's per-minute crons in `wrangler.jsonc`: the market ingester's and the alert job's. */
-export const MINUTE_CRONS = ["* * * * *", "*/1 * * * *"];
+/** The API's per-minute crons: the market ingester's and the alert job's. */
+export const MINUTE_CRONS = [CRONS.market_sync, CRONS.alerts];
 
 /**
- * Runs the local API Worker's scheduled event for `cron` now, as Cloudflare would at its time.
- * `wrangler dev` runs no cron on its own; it answers this route instead.
+ * Runs the local API Worker's scheduled event for `cron` (one of `CRONS`) as Cloudflare would,
+ * scheduled at `time` (milliseconds) when given and now otherwise. `wrangler dev` runs no cron on
+ * its own; it answers this route instead.
  */
-export async function runCron(apiPort, cron, { signal } = {}) {
+export async function runCron(apiPort, cron, { signal, time } = {}) {
   const url = new URL(`http://127.0.0.1:${apiPort}/cdn-cgi/handler/scheduled`);
   url.searchParams.set("cron", cron);
+  if (time !== undefined) url.searchParams.set("time", String(time));
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`The ${cron} cron answered ${response.status}.`);
 }

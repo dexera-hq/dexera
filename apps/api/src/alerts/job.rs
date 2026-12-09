@@ -22,7 +22,8 @@ use std::collections::{HashMap, HashSet};
 use futures_util::future;
 
 use super::{
-    AlertMetric, AlertSide, Evaluated, MinuteRange, Reading, evaluate_minute, range_since,
+    AlertMetric,
+    rules::{Evaluated, MarketMetric, MinuteRange, Reading, ValueRange, evaluate_minute},
     store::{AlertStore, ArmedGroup, LevelBounds},
 };
 use crate::{
@@ -105,7 +106,7 @@ pub async fn run(
     }
     let instruments: Vec<InstrumentId> = groups
         .iter()
-        .map(|group| group.instrument.clone())
+        .map(|group| group.market.instrument.clone())
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
@@ -123,12 +124,16 @@ pub async fn run(
         tickers: &tickers,
         ranges: &ranges,
     };
-    let reading = |instrument: &InstrumentId, metric: AlertMetric| readings.of(instrument, metric);
-    let valued: Vec<(InstrumentId, AlertMetric)> = groups
+    let valued: Vec<MarketMetric> = groups
         .iter()
         .filter(|group| group.side.is_none())
-        .filter(|group| reading(&group.instrument, group.metric).value.is_some())
-        .map(|group| (group.instrument.clone(), group.metric))
+        .filter(|group| {
+            readings
+                .of(&group.market.instrument, group.market.metric)
+                .value
+                .is_some()
+        })
+        .map(|group| group.market.clone())
         .collect();
     let due = store
         .due(&bounds(&groups, &readings), &valued, now, MAX_DUE)
@@ -141,11 +146,8 @@ pub async fn run(
         .iter()
         .filter_map(|alert| {
             let definition = &alert.definition;
-            evaluate_minute(
-                alert,
-                reading(&definition.instrument, definition.metric),
-                now,
-            )
+            let reading = readings.of(&definition.instrument, definition.metric);
+            evaluate_minute(alert, reading, now)
         })
         .collect();
     // Alerts that fired are written first; a side that moved or an expiry can wait a minute.
@@ -206,43 +208,32 @@ impl<'a> Readings<'a> {
     }
 }
 
-/// The bounds of each market and metric whose values over the read minutes reach a level on the
-/// side its alerts could cross to: from the lowest to the highest of those minutes and the
-/// current value. A market and metric with no value has none, so only expiry changes its alerts.
+/// The range of each market and metric whose values over the read minutes and now reach a level
+/// on the side its alerts could cross to. A market and metric with no value has none, so only
+/// expiry changes its alerts.
 fn bounds(groups: &[ArmedGroup], readings: &Readings) -> Vec<LevelBounds> {
-    let mut bounds: Vec<LevelBounds> = Vec::new();
+    let mut reached: HashMap<&MarketMetric, ValueRange> = HashMap::new();
     for group in groups {
-        let Some(side) = group.side else {
-            // Alerts with no side are read whatever their level.
+        if reached.contains_key(&group.market) {
+            continue;
+        }
+        let Some(range) = readings
+            .of(&group.market.instrument, group.market.metric)
+            .range()
+        else {
             continue;
         };
-        let reading = readings.of(&group.instrument, group.metric);
-        let Some(value) = reading.value else {
-            continue;
-        };
-        let (low, high) = range_since(reading.minutes, Timestamp::from_unix_ms(0))
-            .map_or((value, value), |(high, low)| {
-                (low.min(value), high.max(value))
-            });
-        let reach = LevelBounds {
-            instrument: group.instrument.clone(),
-            metric: group.metric,
-            low,
-            high,
-        };
-        let reached = match side {
-            AlertSide::Below => reach.reach(side, group.lowest),
-            AlertSide::Above => reach.reach(side, group.highest),
-        };
-        if reached
-            && !bounds.iter().any(|bounds| {
-                bounds.instrument == group.instrument && bounds.metric == group.metric
-            })
-        {
-            bounds.push(reach);
+        if group.reached_by(range) {
+            reached.insert(&group.market, range);
         }
     }
-    bounds
+    reached
+        .into_iter()
+        .map(|(market, range)| LevelBounds {
+            market: market.clone(),
+            range,
+        })
+        .collect()
 }
 
 /// The last `RANGE_MINUTES` closed minutes' highs and lows, oldest first, of the markets where a
@@ -259,13 +250,13 @@ async fn ranges(
     let mut nearest: HashMap<&InstrumentId, f64> = HashMap::new();
     for group in groups
         .iter()
-        .filter(|group| group.metric == AlertMetric::Price)
+        .filter(|group| group.market.metric == AlertMetric::Price)
     {
-        let instrument = &group.instrument;
+        let instrument = &group.market.instrument;
         let Some(price) = tickers.get(instrument).map(|ticker| ticker.last) else {
             continue;
         };
-        let distance = ((group.lowest - price).abs()).min((group.highest - price).abs()) / price;
+        let distance = group.levels.distance(price) / price;
         nearest
             .entry(instrument)
             .and_modify(|nearest| *nearest = nearest.min(distance))
@@ -291,8 +282,10 @@ async fn ranges(
             .filter(|candle| (oldest..=minute).contains(&candle.time_ms))
             .map(|candle| MinuteRange {
                 open: candle.time_ms,
-                high: candle.high,
-                low: candle.low,
+                range: ValueRange {
+                    low: candle.low,
+                    high: candle.high,
+                },
             })
             .collect();
         (!minutes.is_empty()).then(|| (instrument.clone(), minutes))

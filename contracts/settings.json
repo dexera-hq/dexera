@@ -1,5 +1,12 @@
 {
   "auth_secret_min_bytes": 32,
+  "crons": {
+    "alerts": "*/1 * * * *",
+    "cleanup": "17 3 * * *",
+    "market_sync": "* * * * *",
+    "news": "*/5 * * * *",
+    "wallet_history": "*/10 * * * *"
+  },
   "database_binding": "DB",
   "local": {
     "ASSISTANT": "mock",

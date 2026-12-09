@@ -3,6 +3,7 @@
 import {
   type Alert,
   type AlertChanges,
+  type AlertChangesQuery,
   type AlertId,
   type AlertRequest,
   API_LIMITS,
@@ -34,7 +35,7 @@ import {
   NOTIFICATION_KINDS,
   rememberControls,
 } from "@/lib/controls";
-import type { StreamConnection } from "@/lib/live-stream";
+import type { Connection } from "@/lib/follow";
 import { leaveIfSignedOut } from "@/lib/login";
 import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
@@ -73,7 +74,7 @@ type AlertsContext = {
   alerts: readonly Alert[] | null;
   /** Why the alerts could not load, while they cannot. */
   problem: string | null;
-  connection: StreamConnection;
+  connection: Connection;
   /** Newest first, of the kinds the person receives. */
   notifications: readonly Notification[];
   /** Whether the notifications have loaded; until then an empty list says nothing. */
@@ -157,7 +158,7 @@ function AlertsRuntime({
 }) {
   const [alerts, setAlerts] = useState<readonly Alert[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [connection, setConnection] = useState<StreamConnection>("connecting");
+  const [connection, setConnection] = useState<Connection>("connecting");
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   /** Unread notifications of each kind older than the loaded page. */
@@ -241,7 +242,7 @@ function AlertsRuntime({
     // The newest notification seen so far, once there is one.
     let cursor: NotificationId | undefined;
     // The version the last check returned; none until a check read everything.
-    let version: AlertChanges["version"] | undefined;
+    let version: AlertChangesQuery["version"];
     // Names and precision only; without the catalog, alerts read with their ids.
     void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
       .then(setCatalog)
@@ -278,7 +279,7 @@ function AlertsRuntime({
         }
         // A full page leaves more behind: read on at once.
         for (let more = true; more && !signal.aborted; ) {
-          const changes = await fetchAlertChanges(cursor, version, signal);
+          const changes = await fetchAlertChanges({ after: cursor, version }, signal);
           receive(changes);
           more = changes.more;
           version = more ? undefined : changes.version;

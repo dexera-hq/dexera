@@ -93,10 +93,13 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
     let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
     let cron = event.cron();
+    let Some(job) = Job::scheduled(&cron, scheduled.minute()) else {
+        tracing::error!(cron, "scheduled_cron_unknown");
+        return;
+    };
     let budget = write_budget(&env);
     let budget = budget.as_deref();
     let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
-    let job = Job::scheduled(&cron, scheduled.minute());
     if !budget::may_run(job, setting, budget, SystemClock.now()).await {
         return;
     }

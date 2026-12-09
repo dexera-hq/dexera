@@ -7,7 +7,8 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
-import { portsFor } from "../../scripts/runtime.mjs";
+import { CRONS } from "../../scripts/cloudflare.mjs";
+import { portsFor, runCron as runApiCron } from "../../scripts/runtime.mjs";
 
 export { expect };
 
@@ -208,14 +209,10 @@ export async function watchShift(page: Page) {
 export const shiftSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __shift: { shift: number } }).__shift.shift);
 
-/** Runs the API's scheduled handler for `cron` (spaces written as "+"), at `time` when given. */
+/** Runs the API's scheduled handler for `cron`, scheduled at `time` when given. */
 async function runCron(cron: string, time?: number) {
   const { api } = portsFor(resolve(import.meta.dirname, "../.."));
-  const at = time === undefined ? "" : `&time=${time}`;
-  const response = await fetch(
-    `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=${cron}${at}`,
-  );
-  expect(response.ok).toBe(true);
+  await runApiCron(api, cron, { time });
 }
 
 /**
@@ -229,7 +226,7 @@ export async function evaluateAlerts(page: Page) {
 
 /** Runs the alert job's own per-minute cron now. */
 export async function runAlertCron() {
-  await runCron("*/1+*+*+*+*");
+  await runCron(CRONS.alerts);
 }
 
 /** Has `page` check for new alerts and notifications at once, as focusing the tab does. */
@@ -239,7 +236,7 @@ export async function checkNow(page: Page) {
 
 /** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */
 export async function ingestNews() {
-  for (let run = 0; run < 3; run += 1) await runCron("*/5+*+*+*+*");
+  for (let run = 0; run < 3; run += 1) await runCron(CRONS.news);
 }
 
 /**
@@ -252,7 +249,7 @@ export async function ingestNews() {
 export async function ingestContext() {
   const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13, 8, 8, 7, 37];
-  for (const minute of runs) await runCron("*+*+*+*+*", hour + minute * 60_000);
+  for (const minute of runs) await runCron(CRONS.market_sync, hour + minute * 60_000);
 }
 
 /** Signs a new account up and opens Intelligence on `tab`, ready for input. */

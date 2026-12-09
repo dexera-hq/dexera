@@ -402,7 +402,7 @@ each, those whose nearest price level is closest to the price. It then reads onl
 state may change (`AlertStore::due`): a level those minutes reached on the side the alert could
 cross to, an expiry, or no side yet on a market and metric with a value; alerts with no side and
 no expiry come last, so ones that cannot change never fill a run. A quiet stretch reads no alert
-row. `evaluate_minute` walks each price alert through the far extreme of the minutes that opened
+row. `alerts::rules::evaluate_minute` walks each price alert through the far extreme of the minutes that opened
 after it was last written (and after an every-time alert's cooldown), then the current price, so a
 spike that crosses and comes back fires at its extreme, and an alert a run could not write fires
 on the next from the minute it missed. Other markets' price alerts and the metrics with no high or
@@ -412,7 +412,7 @@ ticker that cannot be read, or an instrument no longer listed, holds back only i
 which writes only the evaluation state) requires the revision it was computed from, and the
 notification is inserted in the same batch only if the alert carries that write's claim, so two
 runs, or a run and an edit, record a trigger once. A row the job cannot read is skipped and logged
-(`due_alerts_unreadable`) rather than stopping every account's alerts. Its rows count against the
+(`d1_unreadable` with `operation` `due_alerts` or `armed_groups`) rather than stopping every account's alerts. Its rows count against the
 `dexera-alerts` ledger and `PAUSE_ALERTS` stops it.
 
 A tab checks `GET /v1/alerts/changes` with the version it last saw and its notification cursor

@@ -1,6 +1,7 @@
 import {
   type Alert,
   type AlertChanges,
+  type AlertChangesQuery,
   type AlertId,
   type AlertList,
   type AlertRequest,
@@ -70,13 +71,12 @@ export function clearNotifications(kinds: NotificationKind[]): Promise<void> {
 }
 
 /** What changed since `version`: the person's alerts and their notifications after `after` when
- *  it moved (all of them when `version` is undefined), the version alone when it did not. */
+ *  it moved (all of them without a `version`), the version alone when it did not. */
 export function fetchAlertChanges(
-  after: NotificationId | undefined,
-  version: AlertChanges["version"] | undefined,
+  query: AlertChangesQuery,
   signal: AbortSignal,
 ): Promise<AlertChanges> {
-  return webJson(withQuery(WEB_API.alertChanges, { after, version }), isAlertChanges, { signal });
+  return webJson(withQuery(WEB_API.alertChanges, query), isAlertChanges, { signal });
 }
 
 /**

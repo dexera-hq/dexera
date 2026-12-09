@@ -12,7 +12,8 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { ChartHandle } from "@/components/chart/chart";
 import { upsertBar } from "@/components/chart/math";
 import type { ChartBar } from "@/components/chart/types";
-import { followStream, type StreamConnection } from "@/lib/live-stream";
+import type { Connection } from "@/lib/follow";
+import { followStream } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
 import { ValueStore } from "@/lib/value-store";
 import { failureMessage } from "@/lib/web-client";
@@ -29,7 +30,7 @@ export type MarketStatus =
   | { kind: "error"; message: string };
 
 /** How current the chart is. A delisted market has history only and no stream. */
-export type MarketConnection = StreamConnection | "history";
+export type MarketConnection = Connection | "history";
 
 /** The API's candle times are milliseconds; the chart's are seconds. */
 const chartTime = (ms: number) => ms / 1000;

@@ -53,8 +53,11 @@ test("the API config sets only variables the API reads, and binds its storage", 
     api.d1_databases.map((database) => database.binding).sort(),
     [API_SETTINGS.database_binding, API_SETTINGS.market_database_binding].sort(),
   );
-  assert(api.triggers.crons.includes("* * * * *"), "The market ingester runs every minute");
-  assert(api.triggers.crons.includes("*/1 * * * *"), "The alert job runs every minute on its own");
+  assert.deepEqual(
+    [...api.triggers.crons].sort(),
+    Object.values(API_SETTINGS.crons).sort(),
+    "The API runs exactly the schedules its jobs are for (budget::CRONS)",
+  );
   assert.equal(apiPictures(api).binding, API_SETTINGS.pictures_binding);
   assert.equal(apiPictures(api).bucket_name, "dexera-pictures");
 });

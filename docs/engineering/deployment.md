@@ -124,7 +124,9 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
   A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
 - **Scheduled jobs:** each run is one job in its own invocation (alerts, market sync, news,
-  positioning, statistics, funding, meetings, wallet history, cleanup). Each job runs only while its switches are off and its ledgers
+  positioning, statistics, funding, meetings, wallet history, cleanup). Each cron names its job (`budget::CRONS`, exported in
+  `contracts/settings.json` and held to `wrangler.jsonc` by the deploy tests). A cron the build does
+  not know runs nothing and logs `scheduled_cron_unknown`. Each job runs only while its switches are off and its ledgers
   are within the day's budget (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`,
   `scheduled_job_over_budget` (each run a used-up ledger skips), `write_budget_warning` (75% of the
   day's or the cycle's budget), `write_budget_reached` (the day's; the job waits for 00:00 UTC) and
@@ -231,8 +233,8 @@ deploy token's permissions).
   `PAUSE_STATISTICS` and `PAUSE_CLEANUP`. Pausing alerts stops every alert from firing until it
   resumes, and nobody is told: the panel still lists them as running. Expiries still show, since
   tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
-  until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in `wrangler.jsonc`: a deploy keeps secrets but resets
-  vars. Any value but empty, `0`, `false` or `off` pauses.
+  until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in
+  `wrangler.jsonc`: a deploy keeps secrets but resets vars. Any value but empty, `0`, `false` or `off` pauses.
 
 - Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger
   events). The next deploy restores them from `wrangler.jsonc`; pause the jobs instead to stop them
