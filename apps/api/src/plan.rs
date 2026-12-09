@@ -1,30 +1,137 @@
-//! Cloudflare's free plan, as far as the code is held to it, and what open streams and the
-//! ingester read of it. `manifest` is exported (`contracts/reads.json`), so the harness that
-//! prices a day of reads restates none of it.
-//! <https://developers.cloudflare.com/d1/platform/limits/>
+//! Cloudflare's Workers Paid plan (ADR 0022), as far as the code is held to it, Dexera's own
+//! budgets within it, and what open streams and the ingester read of it. `manifest` is exported
+//! (`contracts/reads.json`), so the harness that prices a day of reads restates none of it.
+//!
+//! Dexera stays inside what the $5 subscription includes, with no overage. Each budget is a share
+//! of what a billing cycle includes (`Allowance::cycle_budget`), and a day's is that over the
+//! cycle's days (`Allowance::daily_budget`). The derivation and the expected use against it are in
+//! docs/engineering/deployment.md, "Plan and budgets".
+//! <https://developers.cloudflare.com/workers/platform/pricing/>
 //! <https://developers.cloudflare.com/workers/platform/limits/>
+//! <https://developers.cloudflare.com/d1/platform/pricing/>
+//! <https://developers.cloudflare.com/r2/pricing/>
 
 use serde_json::{Value, json};
 
 use crate::{
-    alerts, chat, intelligence, market::hyperliquid::sync, moderation, sql, sse, wallets,
-    watchlists,
+    alerts, budget, chat, clock::CivilDate, intelligence, market::hyperliquid::sync, moderation,
+    sql, sse, wallets, watchlists,
 };
 
 /// D1 queries one invocation may make; the rest fail. A batch counts as one.
-pub const QUERIES_PER_INVOCATION: u32 = 50;
-/// Requests to other services one invocation may make; the rest fail.
-pub const FETCHES_PER_INVOCATION: u32 = 50;
-/// Rows every database of the account together may read in a day.
-pub const ROWS_READ_PER_DAY: u64 = 5_000_000;
-/// Requests every Worker of the account together may take in a day.
-pub const REQUESTS_PER_DAY: u64 = 100_000;
+pub const QUERIES_PER_INVOCATION: u32 = 1_000;
+/// Requests to other services one invocation may make by default; the rest fail.
+pub const FETCHES_PER_INVOCATION: u32 = 10_000;
 
-/// The plan, how open streams are paced and the statements they and the ingester repeat.
+/// The day of the month each billing cycle starts on. R2 renews on the 12th; the owner confirms
+/// the Workers subscription's day in the dashboard (Billing, Subscriptions).
+pub const CYCLE_START_DAY: i64 = 12;
+const _: () = assert!(CYCLE_START_DAY >= 1 && CYCLE_START_DAY <= 28);
+/// The longest cycle, whose days give the smallest daily budget, for checks made in advance.
+pub const LONGEST_CYCLE_DAYS: u64 = 31;
+
+/// Workers requests and CPU time: a spend limit stops every Worker at the first cent of overage
+/// until the next cycle, so the margin also covers Cloudflare's metering delay.
+pub const WORKERS_MARGIN_PERCENT: u64 = 85;
+/// D1 and R2, which no spend limit covers: Dexera's own guards stop its writers there.
+pub const STORAGE_MARGIN_PERCENT: u64 = 90;
+/// A ledger's day or cycle that passes this share of its budget logs a warning (`budget`).
+pub const WARNING_PERCENT: u64 = 75;
+/// The share of D1's written rows the scheduled jobs may use; the rest is left to what people do.
+pub const SCHEDULED_WRITE_PERCENT: u64 = 75;
+
+/// What the subscription includes of one thing in a billing cycle, and the share Dexera plans to
+/// use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowance {
+    pub included: u64,
+    pub margin_percent: u64,
+}
+
+impl Allowance {
+    const fn new(included: u64, margin_percent: u64) -> Self {
+        Self {
+            included,
+            margin_percent,
+        }
+    }
+
+    /// What a cycle may use.
+    pub const fn cycle_budget(self) -> u64 {
+        self.included / 100 * self.margin_percent
+    }
+
+    /// What a day of a cycle of `cycle_days` may use.
+    pub const fn daily_budget(self, cycle_days: u64) -> u64 {
+        self.cycle_budget() / cycle_days
+    }
+
+    /// A day's budget in the longest cycle, the smallest.
+    pub const fn least_daily_budget(self) -> u64 {
+        self.daily_budget(LONGEST_CYCLE_DAYS)
+    }
+}
+
+/// Requests, both Workers' and every scheduled run.
+pub const REQUESTS: Allowance = Allowance::new(10_000_000, WORKERS_MARGIN_PERCENT);
+/// CPU milliseconds, both Workers'.
+pub const CPU_MS: Allowance = Allowance::new(30_000_000, WORKERS_MARGIN_PERCENT);
+/// D1 rows read, every database together.
+pub const ROWS_READ: Allowance = Allowance::new(25_000_000_000, STORAGE_MARGIN_PERCENT);
+/// D1 rows written, every database together, indexes included.
+pub const ROWS_WRITTEN: Allowance = Allowance::new(50_000_000, STORAGE_MARGIN_PERCENT);
+/// D1 bytes stored (a month's average), every database together.
+pub const D1_BYTES: Allowance = Allowance::new(5_000_000_000, STORAGE_MARGIN_PERCENT);
+/// R2 writes (Class A: a picture saved). Deleting is free.
+pub const R2_WRITES: Allowance = Allowance::new(1_000_000, STORAGE_MARGIN_PERCENT);
+/// R2 reads (Class B: a picture served).
+pub const R2_READS: Allowance = Allowance::new(10_000_000, STORAGE_MARGIN_PERCENT);
+/// R2 bytes stored.
+pub const R2_BYTES: Allowance = Allowance::new(10_000_000_000, STORAGE_MARGIN_PERCENT);
+
+/// What the scheduled jobs may write in a cycle; `budget::Ledger` shares it between the databases.
+pub const SCHEDULED_ROWS_WRITTEN: u64 = ROWS_WRITTEN.cycle_budget() / 100 * SCHEDULED_WRITE_PERCENT;
+
+/// A billing cycle: its first day and how many days it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cycle {
+    pub start: CivilDate,
+    pub days: u64,
+}
+
+impl Cycle {
+    /// The cycle `date` falls in.
+    pub const fn of(date: CivilDate) -> Self {
+        let (year, month) = if date.day >= CYCLE_START_DAY {
+            (date.year, date.month)
+        } else if date.month == 1 {
+            (date.year - 1, 12)
+        } else {
+            (date.year, date.month - 1)
+        };
+        let (next_year, next_month) = if month == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month + 1)
+        };
+        let start = CivilDate::new(year, month, CYCLE_START_DAY);
+        let next = CivilDate::new(next_year, next_month, CYCLE_START_DAY);
+        Self {
+            start,
+            days: (next.days() - start.days()) as u64,
+        }
+    }
+}
+
+/// The budgets, how open streams are paced and the statements they and the ingester repeat.
 pub fn manifest() -> Value {
     json!({
-        "rows_read_per_day": ROWS_READ_PER_DAY,
-        "requests_per_day": REQUESTS_PER_DAY,
+        "cycle_start_day": CYCLE_START_DAY,
+        "rows_read_per_day": ROWS_READ.least_daily_budget(),
+        "requests_per_day": REQUESTS.least_daily_budget(),
+        "cpu_ms_per_day": CPU_MS.least_daily_budget(),
+        "rows_written_per_day": ROWS_WRITTEN.least_daily_budget(),
+        "scheduled_rows_written_per_day": SCHEDULED_ROWS_WRITTEN / LONGEST_CYCLE_DAYS,
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {
             "poll_seconds": alerts::RHYTHM.quiet.as_secs(),
@@ -69,7 +176,48 @@ pub fn manifest() -> Value {
             .chain(&moderation::block_sql::EXPORTED)
             .chain(&wallets::sql::EXPORTED)
             .chain(&intelligence::sql::EXPORTED)
+            .chain(&budget::sql::EXPORTED)
             .map(|(name, statement)| ((*name).to_owned(), json!(statement)))
             .collect::<serde_json::Map<_, _>>(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cycles_run_from_the_start_day_to_the_next() {
+        let cycle = Cycle::of(CivilDate::new(2026, 12, 9));
+        assert_eq!(cycle.start, CivilDate::new(2026, 11, CYCLE_START_DAY));
+        assert_eq!(cycle.days, 30);
+        let cycle = Cycle::of(CivilDate::new(2026, 12, CYCLE_START_DAY));
+        assert_eq!(
+            (cycle.start, cycle.days),
+            (CivilDate::new(2026, 12, 12), 31)
+        );
+        let cycle = Cycle::of(CivilDate::new(2027, 1, 3));
+        assert_eq!(cycle.start, CivilDate::new(2026, 12, 12));
+        let cycle = Cycle::of(CivilDate::new(2027, 2, 20));
+        assert_eq!(cycle.days, 28);
+    }
+
+    #[test]
+    fn every_budget_keeps_a_margin() {
+        for allowance in [
+            REQUESTS,
+            CPU_MS,
+            ROWS_READ,
+            ROWS_WRITTEN,
+            R2_WRITES,
+            R2_READS,
+        ] {
+            assert!(allowance.cycle_budget() < allowance.included);
+            assert!(
+                allowance.least_daily_budget() * LONGEST_CYCLE_DAYS <= allowance.cycle_budget()
+            );
+        }
+        assert_eq!(REQUESTS.least_daily_budget(), 274_193);
+        assert_eq!(ROWS_WRITTEN.cycle_budget(), 45_000_000);
+    }
 }

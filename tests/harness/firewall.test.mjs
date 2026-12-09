@@ -33,7 +33,7 @@ test("the rule covers the routes that exist, but never the one that signs out", 
   assert.ok(existsSync(resolve(routes, "session/route.ts")));
   assert.match(RULE.expression, /starts_with\(http\.request\.uri\.path, "\/api\/auth\/"\)/);
   assert.match(RULE.expression, /path ne "\/api\/auth\/session"/);
-  // The free plan's only values.
+  // The zone's free plan's only values.
   assert.equal(RULE.ratelimit.period, 10);
   assert.equal(RULE.ratelimit.mitigation_timeout, 10);
 });

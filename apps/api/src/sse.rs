@@ -37,9 +37,15 @@ pub const HEARTBEAT: Duration = Duration::from_secs(15);
 /// After an event, a stream that slows down while quiet reads at its active pace for this long.
 pub const ACTIVE: Duration = Duration::from_secs(30);
 
-/// D1 queries a stream may make, its request's included: all but two of what the plan allows the
-/// invocation, so a stream ends by itself before its queries fail and the client resumes.
-pub const QUERIES: u32 = plan::QUERIES_PER_INVOCATION - 2;
+/// D1 queries a stream may make, its request's included. Dexera's own bound, far under what the
+/// plan allows an invocation: a short stream keeps its CPU time small and bounded under the
+/// Worker's `limits.cpu_ms`, and a reconnect checks the session afresh. Reopening costs one request
+/// and a few rows, well within the budgets in `plan`.
+pub const QUERIES: u32 = 48;
+/// Requests to other services a stream may make, on the same grounds.
+pub const FETCHES: u32 = 50;
+const _: () = assert!(QUERIES < plan::QUERIES_PER_INVOCATION);
+const _: () = assert!(FETCHES < plan::FETCHES_PER_INVOCATION);
 
 /// The reconnection delay polling streams ask clients to wait.
 pub const POLL_RETRY: Duration = Duration::from_secs(2);

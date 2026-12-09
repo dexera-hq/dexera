@@ -137,22 +137,32 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 
 ## Configuration
 
-| Name                 | Kind   | Notes                                                                       |
-| -------------------- | ------ | --------------------------------------------------------------------------- |
-| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`                      |
-| `MARKET_DB`          | D1     | `dexera-market`, stored market data; `apps/api/market-migrations`           |
-| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503              |
-| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests                |
-| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`          |
-| `RESEND_API_KEY`     | Secret | Required for `resend`                                                       |
-| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                          |
-| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                                     |
-| `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503              |
-| `MARKET_HISTORY`     | Var    | `lean` (default, D1 free plan) or `full` (Workers Paid)                     |
-| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet |
-| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                           |
-| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms         |
-| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503            |
+| Name                 | Kind   | Notes                                                                        |
+| -------------------- | ------ | ---------------------------------------------------------------------------- |
+| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`                       |
+| `MARKET_DB`          | D1     | `dexera-market`, stored market data; `apps/api/market-migrations`            |
+| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503               |
+| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests                 |
+| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`           |
+| `RESEND_API_KEY`     | Secret | Required for `resend`                                                        |
+| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                           |
+| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                                      |
+| `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503               |
+| `MARKET_HISTORY`     | Var    | `lean` (default) or `full`, which waits for the market history plan          |
+| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet  |
+| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                            |
+| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms          |
+| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503             |
+| `PAUSE_*`            | Secret | Set to pause scheduled jobs without a deploy (`budget`); unset in normal use |
+
+Each scheduled run is one `budget::Job`. It runs only while its switches (`PAUSE_SCHEDULED_JOBS`
+and its own `PAUSE_*`) are off and the ledgers it writes are within the day's budget, which is a
+share of what Workers Paid includes over the billing cycle's days (`plan.rs`,
+[ADR 0022](../decisions/0022-workers-paid.md)). After it runs, the rows its report says it stored
+are added to `write_budget` in `dexera`; a count that cannot be read stops the job. Picture saves
+count in the same table (`budget::MeteredPictures`). A new job adds a `Job` variant with its
+switch and ledgers, and the rows it adds to `apps/api/tests/write_budget.rs`. Locally, put a
+switch in `apps/api/.dev.vars`.
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -330,11 +340,12 @@ renew them) and list people in the order they started, so renewing never reorder
 room and alert streams share one polling loop (`sse::polling`): a heartbeat on the first quiet
 read and every 15 seconds after, and as often (from the first read) a check that it may go on, here that its session is still live and the person can still open the
 room; it ends then, or at the session's expiry, so signing out or deleting the room stops it
-within 15 seconds. Cloudflare's free plan allows an invocation 50 D1 queries, so every stream
-runs under an `auth::stream::StreamSession`, which authenticates it, checks its session and runs
-its queries through one budget (`sse::Budget`); clients reopen it at once from where it was. A new
+within 15 seconds. Every stream runs under an `auth::stream::StreamSession`, which authenticates
+it, checks its session and runs its queries through one budget (`sse::Budget`, at most
+`sse::QUERIES`, Dexera's own bound far under the 1,000 an invocation Workers Paid allows, so a
+stream's CPU stays small); clients reopen it at once from where it was. A new
 query goes through `session.query`, and raises `queries` in the stream's `RHYTHM` when one read can
-make it. What the plan allows is in `plan.rs`. The daily cron deletes join
+make it. What the plan allows and the budgets are in `plan.rs`. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
 design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 

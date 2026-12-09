@@ -25,7 +25,7 @@ use crate::{
     error::{ApiError, ErrorResponse},
 };
 
-/// Larger logos are refused: reading one takes CPU time, which the Workers free plan limits.
+/// Larger logos are refused: reading one takes CPU time, which `limits.cpu_ms` bounds.
 pub const MAX_LOGO_BYTES: usize = 300 * 1024;
 /// How deep elements may nest.
 const MAX_DEPTH: usize = 32;

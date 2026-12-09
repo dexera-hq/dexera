@@ -1,7 +1,8 @@
-//! Which job the market cron's minute runs. Cloudflare's free plan allows few cron triggers, so
-//! the context sources take minutes of the per-minute trigger rather than triggers of their own:
-//! fourteen minutes an hour, each one source in an invocation of its own, so no run shares its CPU
-//! with another. The market ingester keeps the other 46, about three times what it needs
+//! Which job the market cron's minute runs. The context sources take minutes of the per-minute
+//! trigger rather than triggers of their own (chosen on the free plan's few triggers, kept on
+//! Workers Paid for one schedule to reason about, ADR 0022): fourteen minutes an hour, each one
+//! source in an invocation of its own, so no run shares its CPU with another. The market ingester
+//! keeps the other 46, about three times what it needs
 //! (ADR 0011, ADR 0020).
 
 use super::{meetings::CentralBank, positioning::ReportFamily};

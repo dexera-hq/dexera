@@ -107,8 +107,10 @@ showed for statistics, a funding run would use about 11 ms in the Worker. The re
 
 ## Risks
 
-- A statistics run uses about 44 ms of CPU in production, four times the free plan's limit, against
-  about 2 ms natively. Cloudflare has not cut one yet. Fewer candles per run is the first cut.
+- A statistics run uses about 44 ms of CPU in production against about 2 ms natively. Workers Paid
+  ([ADR 0022](../../decisions/0022-workers-paid.md)) no longer cuts it at 10 ms, and it stays far
+  under the API's `limits.cpu_ms`, but it is CPU every run spends. Fewer candles per run is the
+  first cut if the CPU budget tightens.
 - The CFTC may change a dataset's columns. Rows that fail the checks are counted and skipped, and
   the source's status shows it.
 - The published schedules need a yearly update in code. The banks' pages may change their markup:

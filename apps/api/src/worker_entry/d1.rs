@@ -3,6 +3,7 @@
 mod alerts;
 mod auth;
 mod blocks;
+mod budget;
 mod chat;
 mod intelligence;
 mod market;

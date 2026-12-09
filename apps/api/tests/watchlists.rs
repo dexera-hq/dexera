@@ -10,7 +10,7 @@ use dexera_api::watchlists::{
     MAX_LISTS, MAX_MARKETS, MAX_READS, MemoryWatchlistStore, PRICE_POLL, SHORTEST_BLIND_STREAM,
     SHORTEST_STREAM, WatchlistStore, Watchlists,
 };
-use dexera_api::{clock::Clock, plan};
+use dexera_api::{clock::Clock, sse};
 use serde_json::{Value, json};
 use support::{LiveStream, TestApp};
 
@@ -325,7 +325,7 @@ async fn a_stream_sends_fresh_prices_every_five_seconds_and_ends_as_the_next_are
 }
 
 #[tokio::test]
-async fn a_stream_without_prices_stays_within_the_plan_and_recovers() {
+async fn a_stream_without_prices_stays_within_its_requests_and_recovers() {
     let (app, market) = TestApp::scripted(125.0);
     let token = app.session_token().await;
     save(&app, &token).await;
@@ -335,7 +335,7 @@ async fn a_stream_without_prices_stays_within_the_plan_and_recovers() {
     assert!(events.iter().all(|(_, event)| event["quotes"] == json!([])));
     assert_eq!(opened.until(app.clock.now()), SHORTEST_BLIND_STREAM);
     // Each may take two requests for the prices' statistics, two for the catalog and one for mids.
-    assert!(events.len() * 5 <= plan::FETCHES_PER_INVOCATION as usize);
+    assert!(events.len() * 5 <= sse::FETCHES as usize);
 
     let mut stream = LiveStream::new(open(&app, &token, STREAM).await);
     assert_eq!(stream.next().await.unwrap()["quotes"], json!([]));

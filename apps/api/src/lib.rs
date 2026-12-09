@@ -9,6 +9,7 @@ pub mod alerts;
 pub mod assistant;
 pub mod auth;
 pub mod avatar;
+pub mod budget;
 pub mod chat;
 pub mod clock;
 pub mod config;

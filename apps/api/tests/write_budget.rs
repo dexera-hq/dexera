@@ -1,9 +1,9 @@
-//! D1's free plan allows 100,000 rows written a day for the whole Cloudflare account, both
-//! databases together; past it, every write fails until 00:00 UTC, sign-in included. On
-//! 2026-11-28 the market ingester used that up in about 20 minutes (ADR 0011 amendment). These
-//! tests keep the scheduled jobs' worst case well under the limit, from the code's constants and
-//! the deployed `wrangler.jsonc`, so a change to the cron, the mode or its row budget fails here
-//! first.
+//! The scheduled jobs' writes, from the code's constants and the deployed `wrangler.jsonc`, against
+//! the rows `budget` lets them write a day (`budget::Ledger::daily_budget`, a share of what
+//! Workers Paid includes, ADR 0022). At run time a job stops for the day at its database's budget;
+//! these tests keep the worst case far under it, so a change to the cron, the mode or a row budget
+//! fails here before production stops a job. On 2026-11-28 the ingester used up the free plan's
+//! daily writes in about 20 minutes (ADR 0011 amendment).
 //!
 //! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, on
 //! the minutes of its cron that are its own (`intelligence::slots`); the news ingester's articles,
@@ -20,6 +20,7 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
+    budget::{Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
     clock::DAY,
     config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
     intelligence::{
@@ -29,21 +30,19 @@ use dexera_api::{
         source, stats,
     },
     market::history::HistoryMode,
+    plan,
 };
 use serde_json::Value;
 
-/// D1's free plan: rows written a day, for the whole account.
-/// <https://developers.cloudflare.com/d1/platform/limits/>
-const FREE_PLAN_ROWS_WRITTEN_PER_DAY: usize = 100_000;
+/// Rows the account may write a day, every writer together, within the plan's margin.
+const ROWS_WRITTEN_PER_DAY: usize = plan::ROWS_WRITTEN.least_daily_budget() as usize;
 
-/// The share of the free limit the scheduled jobs may use at worst, leaving the rest to the
-/// account database's own writes (sign-in, sessions, alerts, notifications).
-const SCHEDULED_WRITE_BUDGET: usize = FREE_PLAN_ROWS_WRITTEN_PER_DAY / 2;
+/// The market database's daily budget in the longest billing cycle, the smallest.
+const MARKET_DAILY_BUDGET: u64 = Ledger::MarketRows.daily_budget(plan::LONGEST_CYCLE_DAYS);
 
-/// The ingester's schedule, as `worker_entry::MARKET_SYNC_CRON` matches it.
-const MARKET_SYNC_CRON: &str = "* * * * *";
-/// The news ingester's schedule, as `worker_entry::NEWS_SYNC_CRON` matches it.
-const NEWS_SYNC_CRON: &str = "*/5 * * * *";
+/// What the scheduled jobs may write to the market database at worst: a fifth of its budget,
+/// so the guard in `budget` never stops a job that keeps to its constants.
+const SCHEDULED_WRITE_BUDGET: usize = MARKET_DAILY_BUDGET as usize / 5;
 
 const WRANGLER: &str = include_str!("../wrangler.jsonc");
 
@@ -119,7 +118,7 @@ fn news_runs_per_day() -> usize {
 }
 
 #[test]
-fn the_ingesters_write_well_under_the_free_plan_limit() {
+fn the_ingesters_write_well_under_their_budget() {
     let ingester_runs = ingester_runs_per_day();
     let news_runs = news_runs_per_day();
     assert_eq!(
@@ -157,7 +156,8 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
         "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
-         of the free plan's {FREE_PLAN_ROWS_WRITTEN_PER_DAY}",
+         of the market database's {}",
+        MARKET_DAILY_BUDGET,
     );
 }
 
@@ -223,16 +223,17 @@ fn production_stores_lean_history() {
     assert_eq!(
         wrangler()["vars"][Setting::MarketHistory.name()].as_str(),
         Some(HistoryMode::LEAN),
-        "wrangler.jsonc keeps MARKET_HISTORY=lean while Dexera is on the free plan (ADR 0011)",
+        "wrangler.jsonc keeps MARKET_HISTORY=lean until the market migration and backfill \
+         (docs/plans/active/market-history.md)",
     );
 }
 
 #[test]
-fn full_history_does_not_fit_the_free_plan() {
-    // Why production must not switch to `full` before an upgrade to Workers Paid.
-    assert!(
-        ingester_runs_per_day() * HistoryMode::Full.row_budget() > FREE_PLAN_ROWS_WRITTEN_PER_DAY
-    );
+fn full_history_would_reach_the_daily_budget() {
+    // Why `full` needs the budget raised with it: at its worst it writes more than the market
+    // database's share, and the guard would stop the ingester for the rest of the day.
+    let full = ingester_runs_per_day() * HistoryMode::Full.row_budget();
+    assert!(full as u64 > MARKET_DAILY_BUDGET, "{full}");
     // Lean still has room for the minutes the context sources take: about 11,000 rows a day
     // are needed (ADR 0011), and the slots leave far more.
     assert!(ingester_runs_per_day() * HistoryMode::Lean.row_budget() >= 3 * 11_000);
@@ -257,11 +258,8 @@ fn syncing_wallets_fits_beside_the_rest() {
     assert_eq!(Exact::SyncWallet.quota().per, dexera_api::clock::DAY);
     // Base writes at the account quota, before any changed overflow parts.
     let worst = steps * ROWS_PER_SYNC_STEP;
-    assert!(worst * 20 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 4, "{worst}");
+    assert!(worst * 20 <= ROWS_WRITTEN_PER_DAY / 40, "{worst}");
     // A wallet in view for eight hours, refreshed every five minutes.
     let typical = 8 * 12 * ROWS_PER_SYNC_STEP;
-    assert!(
-        typical * 100 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 5,
-        "{typical}"
-    );
+    assert!(typical * 100 <= ROWS_WRITTEN_PER_DAY / 50, "{typical}");
 }

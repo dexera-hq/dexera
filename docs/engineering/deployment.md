@@ -113,6 +113,13 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
   A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
+- **Scheduled jobs:** each run is one job (market sync, news, positioning,
+  statistics, funding, meetings, wallet history, cleanup)
+  that runs only while its switches are off and its ledgers are within the day's budget
+  (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`, `write_budget_warning` (75% of the
+  day's or the cycle's budget), `write_budget_reached` (the day's; the job waits for 00:00 UTC) and
+  `write_budget_unreadable` (the count failed; the job does not run). See
+  [cost incidents](#cost-incidents).
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
@@ -166,6 +173,76 @@ Each tab that keeps the alert stream open all day adds about 233,000 ms of CPU (
 open), 7 million ms a cycle, 23% of what is included; a visible watchlist adds at most 1,728
 requests a day. CPU is therefore the allowance to watch: about three and a half such tabs spend a
 day's CPU budget. Read the figures again each cycle, and before any public launch.
+
+**Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
+twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); 1,000 ms
+for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
+only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
+picture saves at their day's budget and fail closed. The Workers spend limit is the account's
+backstop. ADR 0016's rate limits and the edge rule bound what one person or address can spend.
+
+## Cost incidents
+
+**Signals.** The usage based billing notification at $7 (Billing, Notifications) means overage has
+started: act at once. Before it, Workers Logs show `write_budget_warning` and
+`write_budget_reached`, and the Workers and D1 dashboards show the cycle's use against the budgets
+above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
+
+**The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
+limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
+Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
+Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs
+stop, and only static assets still load. Nothing in Dexera's logs explains it, because no Worker
+runs. To restore service, raise or remove the Workers limit in Billing, Spend limits (or with
+Cloudflare's [spend management CLI](https://developers.cloudflare.com/billing/manage/spend-management/cli/)),
+check `/api/health`, then find what spent the allowance before setting the limit again. Otherwise
+the block lasts until the cycle resets.
+
+**Stopping spending.** Commands run from `apps/api` with a token that can edit Workers scripts (the
+deploy token's permissions).
+
+- Pause a job without a deploy: a secret applies from the job's next run.
+
+  ```sh
+  printf 1 | pnpm exec wrangler secret put PAUSE_NEWS --name dexera-api   # one job
+  printf 1 | pnpm exec wrangler secret put PAUSE_SCHEDULED_JOBS --name dexera-api  # every job
+  pnpm exec wrangler secret delete PAUSE_NEWS --name dexera-api            # resume it
+  ```
+
+  The switches are `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`, `PAUSE_STATISTICS` and
+  `PAUSE_CLEANUP`. Use secrets, not `vars` in `wrangler.jsonc`: a deploy keeps secrets but resets
+  vars. Any value but empty, `0`, `false` or `off` pauses.
+
+- Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger
+  events). The next deploy restores them from `wrangler.jsonc`; pause the jobs instead to stop them
+  across deploys.
+- Undo a release: `pnpm exec wrangler rollback` in `apps/api` or `apps/web`.
+- Read the ledgers:
+  `pnpm exec wrangler d1 execute dexera --remote --command "SELECT * FROM write_budget ORDER BY day DESC LIMIT 12"`.
+- A flood from outside: add a WAF custom rule or an IP access rule in the dashboard, or turn on
+  Under Attack mode, so Cloudflare answers before a Worker runs.
+
+**What is billed.** Requests Cloudflare stops before a Worker runs are not billed: its DDoS
+protection, the edge rule on `/api/auth/` (`pnpm firewall`), WAF and IP rules, challenges, and
+static assets, which Workers Assets serves without the Worker. Every other request is billed and
+counts toward the spend limit, the API's own rate limit refusals and the web Worker's 404s for
+scanners included (76% of web requests on 2026-12-07). The web Worker's call to the API through
+the service binding is not billed as a second request, but both Workers' CPU counts. Every
+expensive API route has a rate limit class (ADR 0016): streams, the assistant, wallet syncs
+(per account and day), picture saves (per account, and the R2 ledger for everyone) and sign in.
+
+**Worst cases**, past what is included:
+
+| Resource        | Price past included                  | Bound                                                                                                                                                                          |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workers         | $0.30 a M requests, $0.02 a M CPU ms | The spend limit ($0.01, then an outage). Without it, a million API requests at the 750 ms ceiling would cost $15                                                               |
+| D1 rows written | $1.00 a million                      | Jobs stop at 33.75 M a cycle. People's writes are bounded per account by ADR 0016; the 2026-11-28 runaway rate (about 7 M a day) would cost about $7 a day without the ledgers |
+| D1 rows read    | $0.001 a million                     | A billion extra rows cost $1                                                                                                                                                   |
+| D1 storage      | $0.75 a GB-month                     | 10 GB a database: at most about $11 a month for both, past the 5 GB included                                                                                                   |
+| R2 Class A      | $4.50 a million                      | Saves stop at 900,000 a cycle                                                                                                                                                  |
+| R2 Class B      | $0.36 a million                      | Each read is a Worker request, so the spend limit stops them first                                                                                                             |
+| R2 storage      | $0.015 a GB-month                    | 64 KiB a picture: a million orphaned pictures would cost about $1 a month                                                                                                      |
 
 ## Local equivalents
 

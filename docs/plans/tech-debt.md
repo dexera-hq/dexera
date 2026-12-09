@@ -26,14 +26,14 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
-| D1 free plan writes           | Backend owner | Catalog, wallet parts, alert notices and cleanup depend on volume        |
-| D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
-| Stream CPU on the free plan   | Maintainers   | Alert stream cut 2026-12-01 and 12-09 (2.7 ms/s open); cut it or go Paid |
-| Scheduled CPU over 10 ms      | Backend owner | Catalog minute and statistics ~40 ms P50, news 14; not cut yet (12-09)   |
+| Writes outside the ledgers    | Backend owner | Cleanup deletes and people's writes have no ledger; add one if they grow |
+| Alert stream CPU per tab      | Backend owner | 2.7 ms/s: ~3.5 all-day tabs spend a day's CPU; move it before 50% a day  |
+| Billing cycle start day       | Owner         | `plan::CYCLE_START_DAY` is 12 (R2's); confirm the Workers subscription's |
+| Usage readings by hand        | Maintainers   | No script reads the cycle's use; read the dashboards each cycle (12th)   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
-| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
+| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; next: migration, backfill, budget for `full`  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
-| Code sign in CPU, cold        | Backend owner | 15 ms in production (one sample, not cut), 10 ms allowed; watch the cuts |
+| Scanner requests on the web   | Maintainers   | 76% of web requests (12-07) are 404s; a WAF rule if requests near 50%    |
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
