@@ -28,6 +28,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Market context sources: positioning, seasonality, the calendar and an outlook](decisions/0020-market-context-sources.md)
 - [Rare UI where it is preferred over Arc](decisions/0021-rare-ui.md)
 - [Workers Paid, within what it includes](decisions/0022-workers-paid.md)
+- [Alerts evaluated every minute, with or without a tab](decisions/0023-alerts-every-minute.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering

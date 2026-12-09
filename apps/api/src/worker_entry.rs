@@ -85,21 +85,27 @@ async fn fetch(
 
 /// Every scheduled run is one job (`budget::Job::scheduled`): the market ingester each minute,
 /// except the minutes the context sources take (`intelligence::slots`), news every five minutes
-/// and the daily cleanup, each in its own invocation. A job runs only while its switches are off
-/// and its databases are within their daily write budget, and adds what it wrote to the count.
+/// and the daily cleanup, each in its own invocation. Every minute of the market cron runs the
+/// alerts first (`budget::Job::every_minute`). A job runs only while its switches are off and its
+/// ledgers are within their daily write budget, and adds what it wrote to the count.
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
     let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
-    let job = Job::scheduled(&event.cron(), scheduled.minute());
+    let cron = event.cron();
     let budget = write_budget(&env);
     let budget = budget.as_deref();
     let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
-    if !budget::may_run(job, setting, budget, SystemClock.now()).await {
-        return;
+    let jobs = Job::every_minute(&cron)
+        .into_iter()
+        .chain([Job::scheduled(&cron, scheduled.minute())]);
+    for job in jobs {
+        if !budget::may_run(job, setting, budget, SystemClock.now()).await {
+            continue;
+        }
+        let written = run_job(job, scheduled, &env).await;
+        budget::record(job.name(), budget, SystemClock.now(), &written).await;
     }
-    let written = run_job(job, scheduled, &env).await;
-    budget::record(job.name(), budget, SystemClock.now(), &written).await;
 }
 
 /// Runs `job` and returns the rows it wrote to each database, as its report gives them.
@@ -217,6 +223,23 @@ async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)
                 }
             }
             written
+        }
+        Job::Alerts => {
+            let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+            let (Some(alerts), Some(market)) = (
+                alert_services(env),
+                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
+            ) else {
+                tracing::error!("alert_job_unconfigured");
+                return Vec::new();
+            };
+            match alerts::job::run(&*alerts.store, &*market, scheduled, clock.now()).await {
+                Ok(report) => vec![(Ledger::AlertRows, report.rows())],
+                Err(_) => {
+                    tracing::error!("alert_job_failed");
+                    Vec::new()
+                }
+            }
         }
         Job::Cleanup => {
             cleanup(env).await;
@@ -439,12 +462,11 @@ fn chat_services(env: &Env) -> Option<ChatServices> {
     })
 }
 
-/// Alerts over the same D1 database as auth, paced by Worker timers.
+/// Alerts over the same D1 database as auth.
 fn alert_services(env: &Env) -> Option<AlertServices> {
     let database = env.d1(DATABASE_BINDING).ok()?;
     Some(AlertServices {
         store: Arc::new(D1Store(SendWrapper(database))),
-        timer: Arc::new(WorkerTimer),
     })
 }
 

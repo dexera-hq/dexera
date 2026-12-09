@@ -55,8 +55,10 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
             // A new filter or window cancels the news it was loading.
             (request.method() === "GET" && url.pathname.startsWith("/api/intelligence/")) ||
-            // Every dashboard page streams alerts, and leaving the page ends the stream.
-            url.pathname === "/api/alerts/stream");
+            // Every dashboard page checks for alerts and notifications, and leaving it cancels
+            // the check in flight.
+            (request.method() === "GET" && url.pathname === "/api/alerts/changes") ||
+            (request.method() === "GET" && url.pathname === "/api/notifications"));
         if (cancelled) return;
         failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
       });
@@ -214,6 +216,25 @@ async function runCron(cron: string, time?: number) {
     `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=${cron}${at}`,
   );
   expect(response.ok).toBe(true);
+}
+
+/**
+ * Evaluates every armed alert now, as the per-minute cron does in production (the test stack
+ * runs no schedule of its own), then has `page` check at once, as a tab does when it is focused.
+ */
+export async function evaluateAlerts(page: Page) {
+  await runMinuteCron();
+  await checkNow(page);
+}
+
+/** Runs the per-minute cron now: alerts, then the minute's own job. */
+export async function runMinuteCron() {
+  await runCron("*+*+*+*+*");
+}
+
+/** Has `page` check for new alerts and notifications at once, as focusing the tab does. */
+export async function checkNow(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 /** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */

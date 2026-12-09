@@ -360,7 +360,7 @@ api!(
     alerts::restart_alerts[WRITE],
     alerts::delete_alert[WRITE],
     alerts::delete_alerts[WRITE],
-    alerts::alert_stream[STREAM],
+    alerts::alert_changes[READ],
     notifications::list_notifications[READ],
     notifications::mark_notifications[WRITE],
     notifications::clear_notifications[WRITE],
@@ -419,7 +419,7 @@ pub fn router(state: AppState) -> Router {
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
         (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
-        (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
+        (name = "alerts", description = "Alerts on market values, evaluated every minute whether or not the app is open, and the check that tells open tabs what changed"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person"),
         (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, funding history, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them into a lean with its weighted factors, with their provenance; context, never a trading signal")
     )
@@ -496,6 +496,8 @@ fn client_constants() -> Value {
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),
             "alert_refire_seconds": alerts::REFIRE_INTERVAL.as_secs(),
+            "alert_check_seconds": alerts::VISIBLE_CHECK.as_secs(),
+            "alert_hidden_check_seconds": alerts::HIDDEN_CHECK.as_secs(),
             "funding_interval_seconds": market::FUNDING_INTERVAL.as_secs(),
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,

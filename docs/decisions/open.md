@@ -46,7 +46,9 @@ queue, vendor SDK or infrastructure resource is created speculatively. Add a num
 a concrete workflow resolves a row.
 
 On 2026-12-09 the owner moved the account to Workers Paid and set a spend limit so that Dexera stays
-inside what it includes ([ADR 0022](0022-workers-paid.md)). The always-on runtime above now also
-decides the alert stream's CPU, the plan's tightest allowance. The same day the owner kept stored
-market history at `lean` and left Durable Objects (exact rate limits across isolates, ADR 0016's
-proposal 2, and a Hyperliquid relay) for when production shows limit gaps or `hyperliquid_rejected`.
+inside what it includes ([ADR 0022](0022-workers-paid.md)). On the same day the owner had alerts
+evaluated by a per-minute job instead of each tab's stream ([ADR 0023](0023-alerts-every-minute.md)),
+which settles the always-on runtime for alerts; automation and strategies keep that row open. The
+owner also kept stored market history at `lean` and left Durable Objects (exact rate limits across
+isolates, ADR 0016's proposal 2, and a Hyperliquid relay) for when production shows limit gaps or
+`hyperliquid_rejected`.

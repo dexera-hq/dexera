@@ -72,7 +72,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert. 409 once its expiration passed         |
 | `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write. Every listed alert           |
 | `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                              |
-| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second. Alerts, notifications after `after`       |
+| `GET /v1/alerts/changes`                                                    | A tab's check: the version, and when it moved the alerts and notifications   |
 | `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind. Mark every one of the listed kinds (204)     |
 | `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                      |
 | `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                  |
@@ -190,7 +190,7 @@ It lists live perpetuals and USDC spot markets with at least $100,000 of daily v
 the catalog for a minute, mid prices for a second and day ranges for five minutes per isolate,
 and validates every reply. Live updates are sent once a second from the socket's `candle` and
 `activeAssetCtx` messages. A failed, refused or 60 second silent socket ends the stream with an
-error event. `MarketData::tickers` lets the alert stream read many markets with one catalog and
+error event. `MarketData::tickers` lets the alert job read many markets with one catalog and
 mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack offline with
 `DEXERA_MARKET_DATA=mock pnpm dev`.
 
@@ -337,7 +337,7 @@ while something happens and every two seconds otherwise, and who else is typing 
 other read while nobody is). It runs the full message query only when the revision moved past the
 client's. Typing marks last 6 seconds (clients
 renew them) and list people in the order they started, so renewing never reorders them. The
-room and alert streams share one polling loop (`sse::polling`): a heartbeat on the first quiet
+room streams use one polling loop (`sse::polling`): a heartbeat on the first quiet
 read and every 15 seconds after, and as often (from the first read) a check that it may go on, here that its session is still live and the person can still open the
 room; it ends then, or at the session's expiry, so signing out or deleting the room stops it
 within 15 seconds. Every stream runs under an `auth::stream::StreamSession`, which authenticates
@@ -354,8 +354,8 @@ design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 `alerts` serves alerts over the `AlertStore` port (D1 in the Worker, memory in tests) and
 records each trigger as a [notification](#notifications). It is configured with the auth
 services; without it the routes answer 503 in alerts' words, and creating, restarting and
-editing also need market data. The stream opens without it, so notifications still arrive;
-armed alerts then only expire. Every store operation names the owner, so another
+editing also need market data. Checks answer without it, so notifications still arrive; the
+job then does not run. Every store operation names the owner, so another
 account's alert answers 404 like an unknown id. An alert watches a ticker value (`price`, `change_24h` in percent, `volume_24h`
 in the base asset, and on perpetuals `funding_rate` in percent of one hour and `open_interest` in USD
 at the mark price) against a level with a condition (`crossing`, `crossing_up`,
@@ -374,11 +374,11 @@ the current side, read from the ticker when the alert is created, edited or rest
 and less than start without a side, so a value already past the level fires at once. A value
 equal to the level keeps the previous side. `evaluate` is a pure function of the alert, the
 value and the time, tested natively. Saving an edit restarts the alert: it writes only the
-definition and what arming sets (`AlertStore::edit_alert`), so a trigger a stream records
-meanwhile keeps its place in the history, and it moves the revision past any stream's pending
-write. Restarting writes through `restart_alerts` with the revision it read, so an alert edited
+definition and what arming sets (`AlertStore::edit_alert`, which also sets `armed_at`), so a
+trigger the job records meanwhile keeps its place in the history, and it moves the revision past
+the job's pending write. Restarting writes through `restart_alerts` with the revision it read, so an alert edited
 meanwhile keeps the edit; restarting one whose expiration passed answers 409 `alert_expired`. Lists report `expired` as soon as an expiration
-passes, before a stream records it.
+passes, before the job records it.
 
 The bulk routes take an `AlertSelection` of 1 to 100 ids (repeats count once; an empty, longer
 or malformed list is 400) and ignore ids of no alert of the person's. `POST /v1/alerts/restart`
@@ -392,24 +392,40 @@ person's as it now stands. `POST /v1/alerts/delete` deletes the listed alerts in
 whatever it matched, D1's change count (which includes the `ON DELETE SET NULL` rows) is never
 read. Both are static paths, which the router matches before `/v1/alerts/{alert}`.
 
-The alert stream keeps the account's alerts and reads one row each second,
-`accounts.alert_version`, which every change to an alert and every notification moves in its own
-transaction (a trigger for notifications, `MOVE_ALERT_VERSION` for alerts: a new write to `alerts`
-must move it too). When it moved, the stream reads the alerts and the notifications after its
-cursor in one D1 batch. Each second it evaluates the kept alerts against the tickers of the
-instruments they watch, read at once, and writes only when a value changes side or an alert
-expires. The statements streams and the ingester repeat are in `sql.rs`, exported with their pace
-and the plan's limit (`plan::manifest`) as `contracts/reads.json`; `tests/harness/stream-reads.test.mjs`
-runs those and fails when one reads more rows than its budget ([plan](../plans/active/stream-reads.md)). A ticker that cannot be read, or an
-instrument no longer listed, holds back only its own alerts that second; the stream does not
-end for it. A write (`AlertStore::update_alert`, which writes only the evaluation state)
-requires the revision it was computed from, and the notification is inserted in the same batch only if the alert carries that
-write's claim, so two streams for one account record a trigger once. Every stream sends every
-notification after its cursor, of every kind, and the alerts whenever their revisions or
-statuses change. It checks its session every 15 seconds and ends at the session's expiry, or by
-itself within a minute, before its invocation's query and request limits. Notifications copy the alert's definition and the triggering value, so they read
-the same after the alert is edited or deleted (`alert_id` is then null). Nothing evaluates while
-no stream is open; see [the plan](../plans/completed/alerts.md).
+The alert job (`alerts::job`, [ADR 0023](../decisions/0023-alerts-every-minute.md)) evaluates
+every armed alert of every account once a minute, first in the market cron's invocation. It reads
+the armed alerts grouped by market, metric and side from a covering index
+(`AlertStore::armed_groups`), the tickers of those markets in one read, and the closed previous
+minute's 1m candle of at most `MAX_RANGE_READS` markets, those whose nearest price level is
+closest to the price. It then reads only the alerts whose state may change (`AlertStore::due`): a
+level the minute reached on the side the alert could cross to, no side yet, or an expiry. A quiet
+minute reads no alert row. `evaluate_minute` walks each price alert through the minute's far
+extreme, when it was armed (`armed_at`) before the minute opened, then the current price, so a
+spike that crosses and comes back within the minute fires at its extreme. Other markets' price
+alerts and the metrics with no high or low use the current value. A run writes at most `MAX_WRITES`
+alerts, the least recently changed first; the rest wait a minute. With no ticker at all while
+alerts are armed the run writes nothing (`alert_job_blind`); a ticker that cannot be read, or an
+instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
+which writes only the evaluation state) requires the revision it was computed from, and the
+notification is inserted in the same batch only if the alert carries that write's claim, so two
+runs, or a run and an edit, record a trigger once. A row the job cannot read is skipped and logged
+(`due_alerts_unreadable`) rather than stopping every account's alerts. Its rows count against the
+`dexera-alerts` ledger and `PAUSE_ALERTS` stops it.
+
+A tab checks `GET /v1/alerts/changes` with the version it last saw and its notification cursor
+(`after`): every `VISIBLE_CHECK` (15 s) while visible, every `HIDDEN_CHECK` (60 s) while hidden,
+and at once on focus or visibility. The account's `accounts.alert_version` moves with every change
+to an alert and every notification, in its own transaction (a trigger for notifications,
+`MOVE_ALERT_VERSION` for alerts: a new write to `alerts` must move it too). A quiet check reads that
+one row and answers the version alone; a moved one also answers the alerts and up to
+`CHECK_BATCH` notifications after the cursor, with `more` when others wait. The check evaluates
+nothing and writes nothing. The statements the checks, streams, the alert job and the ingester
+repeat are in `sql.rs`, exported with their pace and the plan's limit (`plan::manifest`) as
+`contracts/reads.json`; `tests/harness/stream-reads.test.mjs` runs those and fails when one reads
+more rows, or a trigger writes more, than its budget ([plan](../plans/active/stream-reads.md)).
+Notifications copy the alert's definition and the triggering value, so they read the same after
+the alert is edited or deleted (`alert_id` is then null). See
+[the plan](../plans/completed/alerts.md).
 
 ## Notifications
 
@@ -424,8 +440,8 @@ kind, `delisting`: it copies the alert's definition like an `alert` notification
 `value`, so the contract states each shape exactly (`AlertNotification` always carries the
 triggering value, `DelistingNotification` never does) and the rows need no column beyond
 migration `0004`'s. Inside the API both are `Notice::Alert`, told apart by `AlertCause`.
-Every kind shares one increasing sequence of ids, so the alert
-stream, which reads new notifications with the alerts in its one batch, sends every kind to every
+Every kind shares one increasing sequence of ids, so a tab's alert
+check, which reads new notifications with the alerts in its one batch, brings every kind to every
 open tab; it resumes after `after`, a notification id, or from the start without one. Stored
 kinds are `notifications::store::NotificationKind`, bound into its SQL rather than written
 there; reads select only the kinds this version knows, so a row of a newer kind is passed over

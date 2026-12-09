@@ -66,7 +66,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                                                                                                 |
 | `POST /api/alerts/restart`                                                   | Restart the listed stopped alerts. Answers with every listed alert                                                                                   |
 | `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                                                                                             |
-| `GET /api/alerts/stream`                                                     | Alerts and notifications after `after`. The API's event stream passed through                                                                        |
+| `GET /api/alerts/changes`                                                    | A tab's check: the version, and when it moved the alerts and notifications after `after`                                                             |
 | `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind. Mark every one of the listed kinds                                                                          |
 | `GET, POST /api/wallets`                                                     | The person's wallets, or link the one that signed its message                                                                                        |
 | `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                                                                      |
@@ -139,8 +139,11 @@ wraps the account without the features importing each other.
 
 Alerts run on every dashboard page: `AlertsProvider` (`features/alerts/alerts-provider.tsx`)
 loads the person's alerts, notifications (alert triggers, delisted markets and chat mentions) and the market
-catalog, then keeps them current from the alert stream (which also evaluates the alerts and
-sends every new notification), reconnecting with jittered backoff. Each new notification is a
+catalog, then keeps them current by checking `/api/alerts/changes` (`lib/checks.ts`): every
+15 seconds while the tab is visible, every minute while hidden, and at once on focus or when the tab
+shows again. A check that finds the version unchanged reads only the session and the version; a moved one brings the alerts
+and every new notification. The API's per-minute job evaluates the alerts with or without a tab
+(ADR 0023); a failed check backs off with jitter. Each new notification is a
 toast (Rare UI's `toast`, through `showToast`; an alert's shows its market's logo and, under its title, only the person's message,
 when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
 Audio at the alert volume), as `delivery` in `lib/controls.ts` decides: a kind turned off

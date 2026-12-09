@@ -48,8 +48,7 @@ const isError = (event: { type: string }): event is ErrorEvent => event.type ===
  *
  * Streams end every minute or so, inside Cloudflare's limits. One that worked and ended, or was
  * cut with nothing said to be wrong, opens again at once and nothing is shown as lost. No timer
- * may come between the two: a hidden tab's run as rarely as once a minute, and alerts are
- * evaluated only while a stream is open. Any other end, a stream that lasted no time among them,
+ * may come between the two: a hidden tab's run as rarely as once a minute. Any other end, a stream that lasted no time among them,
  * waits with a jittered backoff, so a server that keeps ending them is never asked in a tight
  * loop.
  */

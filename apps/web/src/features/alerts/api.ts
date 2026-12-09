@@ -1,12 +1,12 @@
 import {
   type Alert,
-  type AlertEvent,
+  type AlertChanges,
   type AlertId,
   type AlertList,
   type AlertRequest,
   type InstrumentId,
   isAlert,
-  isAlertEvent,
+  isAlertChanges,
   isAlertList,
   isMarketEvent,
   isNotificationList,
@@ -18,10 +18,6 @@ import {
 } from "@dexera/api-client";
 import { WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson, webStream, withQuery } from "@/lib/web-client";
-
-export function fetchAlerts(signal?: AbortSignal): Promise<AlertList> {
-  return webJson(WEB_API.alerts, isAlertList, { signal });
-}
 
 export function createAlert(body: AlertRequest): Promise<Alert> {
   return webJson(WEB_API.alerts, isAlert, { method: "POST", json: body, expect: 201 });
@@ -73,14 +69,14 @@ export function clearNotifications(kinds: NotificationKind[]): Promise<void> {
   return webEmpty(WEB_API.notificationsClear, { method: "POST", json: { kinds } });
 }
 
-/** The person's alerts and their notifications after `after` (every one when undefined), until
- *  the server ends the stream (within a minute) or `signal` aborts. */
-export async function* alertEvents(
+/** What changed since `version`: the person's alerts and their notifications after `after` when
+ *  it moved (all of them when `version` is undefined), the version alone when it did not. */
+export function fetchAlertChanges(
   after: NotificationId | undefined,
+  version: AlertChanges["version"] | undefined,
   signal: AbortSignal,
-): AsyncGenerator<AlertEvent> {
-  const path = withQuery(WEB_API.alertStream, { after });
-  yield* readEventStream(await webStream(path, { signal }), isAlertEvent);
+): Promise<AlertChanges> {
+  return webJson(withQuery(WEB_API.alertChanges, { after, version }), isAlertChanges, { signal });
 }
 
 /**

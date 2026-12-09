@@ -13,8 +13,9 @@ import {
   deleteAlerts,
   deleteNotification,
   editAlert,
+  getAlertChanges,
   getNotifications,
-  isAlertEvent,
+  isAlertChanges,
   isAlertId,
   isAlertNotification,
   isAlertRequest,
@@ -28,8 +29,6 @@ import {
   isOneOf,
   markNotification,
   markNotifications,
-  openAlertStream,
-  readEventStream,
   restartAlert,
   restartAlerts,
 } from "../src/index";
@@ -228,26 +227,40 @@ test("notifications are listed, marked and cleared one by one or all at once", a
   assert.equal(isNotificationKinds({ kinds: ["mention"] }), true);
 });
 
-test("alert streams yield validated events from the cursor", async () => {
-  const body = [
-    "retry: 2000\n\n",
-    `data: ${JSON.stringify({ type: "alerts", alerts: [alert] })}\n\n`,
-    `data: ${JSON.stringify({ type: "notification", notification })}\n\n`,
-    `data: ${JSON.stringify({ type: "notification", notification: mention })}\n\n`,
-    'data: {"type":"heartbeat"}\n\n',
-  ].join("");
+test("alert checks send the cursor and the version, and validate what changed", async () => {
   const seen: Request[] = [];
-  const result = await openAlertStream(respond(200, body, seen), TOKEN, { after: 3 });
-  assert.ok(result.ok);
-  assert.equal(seen[0]?.url, "https://api.internal/v1/alerts/stream?after=3");
-  // Before any notification, the cursor is left out.
-  await openAlertStream(respond(200, "", seen), TOKEN, { after: undefined });
-  assert.equal(seen[1]?.url, "https://api.internal/v1/alerts/stream");
-  const events = [];
-  for await (const event of readEventStream(result.data, isAlertEvent)) events.push(event);
-  assert.deepEqual(
-    events.map((event) => event.type),
-    ["alerts", "notification", "notification", "heartbeat"],
+  const quiet = await getAlertChanges(
+    respond(200, { version: 7, notifications: [], more: false }, seen),
+    TOKEN,
+    {
+      after: 3,
+      version: 7,
+    },
+  );
+  assert.ok(quiet.ok);
+  assert.equal(seen[0]?.url, "https://api.internal/v1/alerts/changes?after=3&version=7");
+  assert.equal(quiet.data.alerts, undefined);
+  // A first check, before any notification or version, leaves both out and reads everything.
+  const changed = {
+    version: 8,
+    alerts: [alert],
+    notifications: [notification, mention],
+    more: false,
+  };
+  const first = await getAlertChanges(respond(200, changed, seen), TOKEN, {});
+  assert.ok(first.ok);
+  assert.equal(seen[1]?.url, "https://api.internal/v1/alerts/changes");
+  assert.equal(first.data.notifications?.length, 2);
+  assert.ok(isAlertChanges(changed));
+  assert.ok(!isAlertChanges({ version: -1, notifications: [], more: false }));
+  assert.ok(!isAlertChanges({ version: 1, more: false }));
+  assert.ok(
+    !isAlertChanges({
+      version: 1,
+      notifications: [],
+      more: false,
+      alerts: [{ ...alert, id: "x" }],
+    }),
   );
 });
 

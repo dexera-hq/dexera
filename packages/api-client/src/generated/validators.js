@@ -345,7 +345,7 @@ return errors === 0;
 }
 
 export const validateAlert = validate15;
-const schema21 = {"type":"object","description":"An alert as its owner sees it.","required":["id","instrument","metric","condition","level","frequency","status","trigger_count","created_at","updated_at"],"properties":{"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"expires_at":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"frequency":{"$ref":"#/$defs/AlertFrequency"},"id":{"$ref":"#/$defs/AlertId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"last_triggered_at":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"last_value":{"type":["number","null"],"format":"double","description":"The value that last triggered the alert."},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"description":"The person's own words, shown when the alert triggers.","maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"side":{"oneOf":[{"$ref":"#/$defs/AlertSide","description":"Where the value was last seen relative to the level; absent until it is seen off it."},{"type":"null"}]},"status":{"$ref":"#/$defs/AlertStatus","description":"`expired` as soon as the expiration passes, even before a stream records it."},"trigger_count":{"type":"integer","format":"int32","minimum":0},"updated_at":{"$ref":"#/$defs/Timestamp"}}};
+const schema21 = {"type":"object","description":"An alert as its owner sees it.","required":["id","instrument","metric","condition","level","frequency","status","trigger_count","created_at","updated_at"],"properties":{"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"expires_at":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"frequency":{"$ref":"#/$defs/AlertFrequency"},"id":{"$ref":"#/$defs/AlertId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"last_triggered_at":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"last_value":{"type":["number","null"],"format":"double","description":"The value that last triggered the alert."},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"description":"The person's own words, shown when the alert triggers.","maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"side":{"oneOf":[{"$ref":"#/$defs/AlertSide","description":"Where the value was last seen relative to the level; absent until it is seen off it."},{"type":"null"}]},"status":{"$ref":"#/$defs/AlertStatus","description":"`expired` as soon as the expiration passes, even before the job records it."},"trigger_count":{"type":"integer","format":"int32","minimum":0},"updated_at":{"$ref":"#/$defs/Timestamp"}}};
 const schema22 = {"type":"string","description":"When the watched value triggers the alert, relative to its level.","enum":["crossing","crossing_up","crossing_down","above","below"]};
 const schema23 = {"type":"integer","format":"int64","description":"Unix time in milliseconds."};
 const schema25 = {"type":"string","enum":["once","every_time"]};
@@ -834,37 +834,21 @@ validate15.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertCondition = validate16;
+export const validateAlertChanges = validate16;
+const schema33 = {"type":"object","description":"What changed since a tab's last check.","required":["version","notifications","more"],"properties":{"alerts":{"type":["array","null"],"items":{"$ref":"#/$defs/Alert"},"description":"The person's alerts, newest first, when the version moved; absent when it did not.","maxItems":100},"more":{"type":"boolean","description":"More notifications wait after these: check again at once."},"notifications":{"type":"array","items":{"$ref":"#/$defs/Notification"},"description":"New notifications of every kind after `after`, oldest first: alert triggers, delistings\nand chat mentions.","maxItems":50},"version":{"$ref":"#/$defs/AlertVersion","description":"Pass it to the next check. It moves with every change to the person's alerts and every\nnew notification."}}};
+const schema58 = {"type":"integer","format":"int64","description":"Increases with every change to an account's alerts and notifications.","minimum":0};
+const schema34 = {"oneOf":[{"$ref":"#/$defs/AlertNotification"},{"$ref":"#/$defs/MentionNotification"},{"$ref":"#/$defs/DelistingNotification"}],"description":"A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.","discriminator":{"propertyName":"kind"},"type":"object"};
+const schema35 = {"type":"object","description":"An alert triggered.","required":["kind","id","instrument","metric","condition","level","value","created_at","read"],"properties":{"alert":{"oneOf":[{"$ref":"#/$defs/AlertId","description":"Absent once the alert is deleted."},{"type":"null"}]},"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/NotificationId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"kind":{"type":"string","description":"The `kind` of an alert's notification.","enum":["alert"]},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"read":{"type":"boolean"},"value":{"type":"number","format":"double","description":"The value that triggered the alert."}}};
+const schema39 = {"type":"integer","format":"int64","description":"Increases with every notification of any kind; the alert stream resumes after one.","minimum":1};
 
-function validate16(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data !== "string"){
-validate16.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-if(!(((((data === "crossing") || (data === "crossing_up")) || (data === "crossing_down")) || (data === "above")) || (data === "below"))){
-validate16.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
-return false;
-}
-validate16.errors = vErrors;
-return errors === 0;
-}
-
-export const validateAlertEvent = validate17;
-const schema34 = {"oneOf":[{"type":"object","description":"The account's alerts, newest first: sent first, then whenever any of them changes.","required":["alerts","type"],"properties":{"alerts":{"type":"array","items":{"$ref":"#/$defs/Alert"},"maxItems":100},"type":{"type":"string","enum":["alerts"]}}},{"type":"object","description":"A new notification of any kind: an alert triggered, or someone mentioned the person.","required":["notification","type"],"properties":{"notification":{"$ref":"#/$defs/Notification"},"type":{"type":"string","enum":["notification"]}}},{"type":"object","description":"The stream is open and nothing changed.","required":["type"],"properties":{"type":{"type":"string","enum":["heartbeat"]}}},{"type":"object","description":"Reading or writing alerts or notifications failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/alerts/stream`."};
-const schema35 = {"oneOf":[{"$ref":"#/$defs/AlertNotification"},{"$ref":"#/$defs/MentionNotification"},{"$ref":"#/$defs/DelistingNotification"}],"description":"A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.","discriminator":{"propertyName":"kind"},"type":"object"};
-const schema36 = {"type":"object","description":"An alert triggered.","required":["kind","id","instrument","metric","condition","level","value","created_at","read"],"properties":{"alert":{"oneOf":[{"$ref":"#/$defs/AlertId","description":"Absent once the alert is deleted."},{"type":"null"}]},"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/NotificationId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"kind":{"type":"string","description":"The `kind` of an alert's notification.","enum":["alert"]},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"read":{"type":"boolean"},"value":{"type":"number","format":"double","description":"The value that triggered the alert."}}};
-const schema40 = {"type":"integer","format":"int64","description":"Increases with every notification of any kind; the alert stream resumes after one.","minimum":1};
-
-function validate20(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate19(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((((((((data.kind === undefined) && (missing0 = "kind")) || ((data.id === undefined) && (missing0 = "id"))) || ((data.instrument === undefined) && (missing0 = "instrument"))) || ((data.metric === undefined) && (missing0 = "metric"))) || ((data.condition === undefined) && (missing0 = "condition"))) || ((data.level === undefined) && (missing0 = "level"))) || ((data.value === undefined) && (missing0 = "value"))) || ((data.created_at === undefined) && (missing0 = "created_at"))) || ((data.read === undefined) && (missing0 = "read"))){
-validate20.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate19.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -936,7 +920,7 @@ else {
 vErrors.push(err3);
 }
 errors++;
-validate20.errors = vErrors;
+validate19.errors = vErrors;
 return false;
 }
 else {
@@ -960,11 +944,11 @@ if(data.condition !== undefined){
 let data1 = data.condition;
 const _errs8 = errors;
 if(typeof data1 !== "string"){
-validate20.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate19.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data1 === "crossing") || (data1 === "crossing_up")) || (data1 === "crossing_down")) || (data1 === "above")) || (data1 === "below"))){
-validate20.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
+validate19.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs8 === errors;
@@ -977,7 +961,7 @@ if(data.created_at !== undefined){
 let data2 = data.created_at;
 const _errs11 = errors;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
-validate20.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate19.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -991,13 +975,13 @@ let data3 = data.id;
 const _errs14 = errors;
 const _errs15 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate20.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate19.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs15){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 1 || isNaN(data3)){
-validate20.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate19.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -1015,12 +999,12 @@ const _errs18 = errors;
 if(errors === _errs18){
 if(typeof data4 === "string"){
 if(!pattern5.test(data4)){
-validate20.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+validate19.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
 }
 else {
-validate20.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate19.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1034,11 +1018,11 @@ if(data.kind !== undefined){
 let data5 = data.kind;
 const _errs20 = errors;
 if(typeof data5 !== "string"){
-validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate19.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(data5 === "alert")){
-validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema36.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate19.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema35.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs20 === errors;
@@ -1052,7 +1036,7 @@ let data6 = data.level;
 const _errs22 = errors;
 if(errors === _errs22){
 if(!((typeof data6 == "number") && (isFinite(data6)))){
-validate20.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate19.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -1066,18 +1050,18 @@ if(data.message !== undefined){
 let data7 = data.message;
 const _errs24 = errors;
 if((typeof data7 !== "string") && (data7 !== null)){
-validate20.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema36.properties.message.type},message:"must be string,null"}];
+validate19.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema35.properties.message.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs24){
 if(typeof data7 === "string"){
 if(func2(data7) > 200){
-validate20.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
+validate19.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
 return false;
 }
 else {
 if(func2(data7) < 1){
-validate20.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate19.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
@@ -1093,11 +1077,11 @@ if(data.metric !== undefined){
 let data8 = data.metric;
 const _errs26 = errors;
 if(typeof data8 !== "string"){
-validate20.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate19.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data8 === "price") || (data8 === "change_24h")) || (data8 === "volume_24h")) || (data8 === "funding_rate")) || (data8 === "open_interest"))){
-validate20.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
+validate19.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs26 === errors;
@@ -1109,7 +1093,7 @@ if(valid0){
 if(data.read !== undefined){
 const _errs29 = errors;
 if(typeof data.read !== "boolean"){
-validate20.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+validate19.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
 var valid0 = _errs29 === errors;
@@ -1123,7 +1107,7 @@ let data10 = data.value;
 const _errs31 = errors;
 if(errors === _errs31){
 if(!((typeof data10 == "number") && (isFinite(data10)))){
-validate20.errors = [{instancePath:instancePath+"/value",schemaPath:"#/properties/value/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate19.errors = [{instancePath:instancePath+"/value",schemaPath:"#/properties/value/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -1145,29 +1129,29 @@ var valid0 = true;
 }
 }
 else {
-validate20.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate19.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate20.errors = vErrors;
+validate19.errors = vErrors;
 return errors === 0;
 }
 
-const schema43 = {"type":"object","description":"Someone mentioned the person (`@username`) in a chat message, in a room the person can read.","required":["kind","id","room","room_name","message","author","excerpt","created_at","read"],"properties":{"author":{"$ref":"#/$defs/MentionAuthor"},"created_at":{"$ref":"#/$defs/Timestamp"},"excerpt":{"type":"string","description":"The message as one line: runs of whitespace become single spaces, and a longer message\nis cut with a trailing `…`.","maxLength":140,"minLength":1},"id":{"$ref":"#/$defs/NotificationId"},"kind":{"type":"string","description":"The `kind` of a mention.","enum":["mention"]},"message":{"$ref":"#/$defs/MessageId","description":"The message, in the room's history."},"read":{"type":"boolean"},"room":{"$ref":"#/$defs/RoomId"},"room_name":{"$ref":"#/$defs/RoomName"}}};
-const schema49 = {"type":"integer","format":"int64","description":"Increases with each message posted, in any room.","minimum":1};
-const schema50 = {"type":"string","examples":["0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
-const schema51 = {"type":"string","description":"Letters, digits, spaces and . _ - ' only. Unique across rooms, ignoring case.","maxLength":40,"minLength":3};
-const schema44 = {"type":"object","description":"Who mentioned the person, as they appeared when they posted.","required":["name"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId","description":"The profile picture the author showed. It may since have been replaced, and is then no\nlonger served."},{"type":"null"}]},"name":{"$ref":"#/$defs/AuthorName"}}};
-const schema46 = {"type":"string","description":"The author's username. An account made before usernames existed shows a generated name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell authors apart.","maxLength":20,"minLength":1};
+const schema42 = {"type":"object","description":"Someone mentioned the person (`@username`) in a chat message, in a room the person can read.","required":["kind","id","room","room_name","message","author","excerpt","created_at","read"],"properties":{"author":{"$ref":"#/$defs/MentionAuthor"},"created_at":{"$ref":"#/$defs/Timestamp"},"excerpt":{"type":"string","description":"The message as one line: runs of whitespace become single spaces, and a longer message\nis cut with a trailing `…`.","maxLength":140,"minLength":1},"id":{"$ref":"#/$defs/NotificationId"},"kind":{"type":"string","description":"The `kind` of a mention.","enum":["mention"]},"message":{"$ref":"#/$defs/MessageId","description":"The message, in the room's history."},"read":{"type":"boolean"},"room":{"$ref":"#/$defs/RoomId"},"room_name":{"$ref":"#/$defs/RoomName"}}};
+const schema48 = {"type":"integer","format":"int64","description":"Increases with each message posted, in any room.","minimum":1};
+const schema49 = {"type":"string","examples":["0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d"],"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
+const schema50 = {"type":"string","description":"Letters, digits, spaces and . _ - ' only. Unique across rooms, ignoring case.","maxLength":40,"minLength":3};
+const schema43 = {"type":"object","description":"Who mentioned the person, as they appeared when they posted.","required":["name"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId","description":"The profile picture the author showed. It may since have been replaced, and is then no\nlonger served."},{"type":"null"}]},"name":{"$ref":"#/$defs/AuthorName"}}};
+const schema45 = {"type":"string","description":"The author's username. An account made before usernames existed shows a generated name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell authors apart.","maxLength":20,"minLength":1};
 
-function validate22(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate21(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((data.name === undefined) && (missing0 = "name")){
-validate22.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate21.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -1239,7 +1223,7 @@ else {
 vErrors.push(err3);
 }
 errors++;
-validate22.errors = vErrors;
+validate21.errors = vErrors;
 return false;
 }
 else {
@@ -1266,18 +1250,18 @@ const _errs9 = errors;
 if(errors === _errs9){
 if(typeof data1 === "string"){
 if(func2(data1) > 20){
-validate22.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/maxLength",keyword:"maxLength",params:{limit: 20},message:"must NOT have more than 20 characters"}];
+validate21.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/maxLength",keyword:"maxLength",params:{limit: 20},message:"must NOT have more than 20 characters"}];
 return false;
 }
 else {
 if(func2(data1) < 1){
-validate22.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate21.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate22.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate21.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/AuthorName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1290,30 +1274,30 @@ var valid0 = true;
 }
 }
 else {
-validate22.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate21.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate22.errors = vErrors;
+validate21.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate21(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate20(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((((((((data.kind === undefined) && (missing0 = "kind")) || ((data.id === undefined) && (missing0 = "id"))) || ((data.room === undefined) && (missing0 = "room"))) || ((data.room_name === undefined) && (missing0 = "room_name"))) || ((data.message === undefined) && (missing0 = "message"))) || ((data.author === undefined) && (missing0 = "author"))) || ((data.excerpt === undefined) && (missing0 = "excerpt"))) || ((data.created_at === undefined) && (missing0 = "created_at"))) || ((data.read === undefined) && (missing0 = "read"))){
-validate21.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate20.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
 if(data.author !== undefined){
 const _errs1 = errors;
-if(!(validate22(data.author, {instancePath:instancePath+"/author",parentData:data,parentDataProperty:"author",rootData}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if(!(validate21(data.author, {instancePath:instancePath+"/author",parentData:data,parentDataProperty:"author",rootData}))){
+vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
 var valid0 = _errs1 === errors;
@@ -1326,7 +1310,7 @@ if(data.created_at !== undefined){
 let data1 = data.created_at;
 const _errs2 = errors;
 if(!(((typeof data1 == "number") && (!(data1 % 1) && !isNaN(data1))) && (isFinite(data1)))){
-validate21.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate20.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 var valid0 = _errs2 === errors;
@@ -1341,18 +1325,18 @@ const _errs5 = errors;
 if(errors === _errs5){
 if(typeof data2 === "string"){
 if(func2(data2) > 140){
-validate21.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/maxLength",keyword:"maxLength",params:{limit: 140},message:"must NOT have more than 140 characters"}];
+validate20.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/maxLength",keyword:"maxLength",params:{limit: 140},message:"must NOT have more than 140 characters"}];
 return false;
 }
 else {
 if(func2(data2) < 1){
-validate21.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate20.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
 }
 else {
-validate21.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1367,13 +1351,13 @@ let data3 = data.id;
 const _errs7 = errors;
 const _errs8 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate21.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate20.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs8){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 1 || isNaN(data3)){
-validate21.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate20.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -1388,11 +1372,11 @@ if(data.kind !== undefined){
 let data4 = data.kind;
 const _errs10 = errors;
 if(typeof data4 !== "string"){
-validate21.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(data4 === "mention")){
-validate21.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema43.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate20.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema42.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs10 === errors;
@@ -1406,13 +1390,13 @@ let data5 = data.message;
 const _errs12 = errors;
 const _errs13 = errors;
 if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
-validate21.errors = [{instancePath:instancePath+"/message",schemaPath:"#/$defs/MessageId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate20.errors = [{instancePath:instancePath+"/message",schemaPath:"#/$defs/MessageId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs13){
 if((typeof data5 == "number") && (isFinite(data5))){
 if(data5 < 1 || isNaN(data5)){
-validate21.errors = [{instancePath:instancePath+"/message",schemaPath:"#/$defs/MessageId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate20.errors = [{instancePath:instancePath+"/message",schemaPath:"#/$defs/MessageId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -1426,7 +1410,7 @@ if(valid0){
 if(data.read !== undefined){
 const _errs15 = errors;
 if(typeof data.read !== "boolean"){
-validate21.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+validate20.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
 var valid0 = _errs15 === errors;
@@ -1442,12 +1426,12 @@ const _errs18 = errors;
 if(errors === _errs18){
 if(typeof data7 === "string"){
 if(!pattern0.test(data7)){
-validate21.errors = [{instancePath:instancePath+"/room",schemaPath:"#/$defs/RoomId/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
+validate20.errors = [{instancePath:instancePath+"/room",schemaPath:"#/$defs/RoomId/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
 return false;
 }
 }
 else {
-validate21.errors = [{instancePath:instancePath+"/room",schemaPath:"#/$defs/RoomId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/room",schemaPath:"#/$defs/RoomId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1464,18 +1448,18 @@ const _errs21 = errors;
 if(errors === _errs21){
 if(typeof data8 === "string"){
 if(func2(data8) > 40){
-validate21.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+validate20.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
 return false;
 }
 else {
 if(func2(data8) < 3){
-validate21.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/minLength",keyword:"minLength",params:{limit: 3},message:"must NOT have fewer than 3 characters"}];
+validate20.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/minLength",keyword:"minLength",params:{limit: 3},message:"must NOT have fewer than 3 characters"}];
 return false;
 }
 }
 }
 else {
-validate21.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate20.errors = [{instancePath:instancePath+"/room_name",schemaPath:"#/$defs/RoomName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1495,24 +1479,24 @@ var valid0 = true;
 }
 }
 else {
-validate21.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate20.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate21.errors = vErrors;
+validate20.errors = vErrors;
 return errors === 0;
 }
 
-const schema52 = {"type":"object","description":"A running alert's market was delisted: the alert keeps running and cannot trigger until the\nmarket is listed again. Carries the alert's definition, as an alert notification does.","required":["kind","id","instrument","metric","condition","level","created_at","read"],"properties":{"alert":{"oneOf":[{"$ref":"#/$defs/AlertId","description":"Absent once the alert is deleted."},{"type":"null"}]},"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/NotificationId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"kind":{"type":"string","description":"The `kind` of a delisting.","enum":["delisting"]},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"read":{"type":"boolean"}}};
+const schema51 = {"type":"object","description":"A running alert's market was delisted: the alert keeps running and cannot trigger until the\nmarket is listed again. Carries the alert's definition, as an alert notification does.","required":["kind","id","instrument","metric","condition","level","created_at","read"],"properties":{"alert":{"oneOf":[{"$ref":"#/$defs/AlertId","description":"Absent once the alert is deleted."},{"type":"null"}]},"condition":{"$ref":"#/$defs/AlertCondition"},"created_at":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/NotificationId"},"instrument":{"$ref":"#/$defs/InstrumentId"},"kind":{"type":"string","description":"The `kind` of a delisting.","enum":["delisting"]},"level":{"type":"number","format":"double"},"message":{"type":["string","null"],"maxLength":200,"minLength":1},"metric":{"$ref":"#/$defs/AlertMetric"},"read":{"type":"boolean"}}};
 
-function validate24(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate23(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if(((((((((data.kind === undefined) && (missing0 = "kind")) || ((data.id === undefined) && (missing0 = "id"))) || ((data.instrument === undefined) && (missing0 = "instrument"))) || ((data.metric === undefined) && (missing0 = "metric"))) || ((data.condition === undefined) && (missing0 = "condition"))) || ((data.level === undefined) && (missing0 = "level"))) || ((data.created_at === undefined) && (missing0 = "created_at"))) || ((data.read === undefined) && (missing0 = "read"))){
-validate24.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate23.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -1584,7 +1568,7 @@ else {
 vErrors.push(err3);
 }
 errors++;
-validate24.errors = vErrors;
+validate23.errors = vErrors;
 return false;
 }
 else {
@@ -1608,11 +1592,11 @@ if(data.condition !== undefined){
 let data1 = data.condition;
 const _errs8 = errors;
 if(typeof data1 !== "string"){
-validate24.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate23.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data1 === "crossing") || (data1 === "crossing_up")) || (data1 === "crossing_down")) || (data1 === "above")) || (data1 === "below"))){
-validate24.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
+validate23.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs8 === errors;
@@ -1625,7 +1609,7 @@ if(data.created_at !== undefined){
 let data2 = data.created_at;
 const _errs11 = errors;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
-validate24.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate23.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -1639,13 +1623,13 @@ let data3 = data.id;
 const _errs14 = errors;
 const _errs15 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate24.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate23.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs15){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 1 || isNaN(data3)){
-validate24.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate23.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -1663,12 +1647,12 @@ const _errs18 = errors;
 if(errors === _errs18){
 if(typeof data4 === "string"){
 if(!pattern5.test(data4)){
-validate24.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+validate23.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
 }
 else {
-validate24.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate23.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -1682,11 +1666,11 @@ if(data.kind !== undefined){
 let data5 = data.kind;
 const _errs20 = errors;
 if(typeof data5 !== "string"){
-validate24.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate23.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(data5 === "delisting")){
-validate24.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema52.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate23.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema51.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs20 === errors;
@@ -1700,7 +1684,7 @@ let data6 = data.level;
 const _errs22 = errors;
 if(errors === _errs22){
 if(!((typeof data6 == "number") && (isFinite(data6)))){
-validate24.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate23.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -1714,18 +1698,18 @@ if(data.message !== undefined){
 let data7 = data.message;
 const _errs24 = errors;
 if((typeof data7 !== "string") && (data7 !== null)){
-validate24.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema52.properties.message.type},message:"must be string,null"}];
+validate23.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema51.properties.message.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs24){
 if(typeof data7 === "string"){
 if(func2(data7) > 200){
-validate24.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
+validate23.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
 return false;
 }
 else {
 if(func2(data7) < 1){
-validate24.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate23.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
@@ -1741,11 +1725,11 @@ if(data.metric !== undefined){
 let data8 = data.metric;
 const _errs26 = errors;
 if(typeof data8 !== "string"){
-validate24.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate23.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data8 === "price") || (data8 === "change_24h")) || (data8 === "volume_24h")) || (data8 === "funding_rate")) || (data8 === "open_interest"))){
-validate24.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
+validate23.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs26 === errors;
@@ -1757,7 +1741,7 @@ if(valid0){
 if(data.read !== undefined){
 const _errs29 = errors;
 if(typeof data.read !== "boolean"){
-validate24.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+validate23.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
 var valid0 = _errs29 === errors;
@@ -1777,16 +1761,16 @@ var valid0 = true;
 }
 }
 else {
-validate24.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate23.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate24.errors = vErrors;
+validate23.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate19(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate18(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
@@ -1794,66 +1778,83 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 const tag0 = data.kind;
 if(typeof tag0 == "string"){
 if(tag0 === "alert"){
+if(!(validate19(data, {instancePath,parentData,parentDataProperty,rootData}))){
+vErrors = vErrors === null ? validate19.errors : vErrors.concat(validate19.errors);
+errors = vErrors.length;
+}
+}
+else if(tag0 === "mention"){
 if(!(validate20(data, {instancePath,parentData,parentDataProperty,rootData}))){
 vErrors = vErrors === null ? validate20.errors : vErrors.concat(validate20.errors);
 errors = vErrors.length;
 }
 }
-else if(tag0 === "mention"){
-if(!(validate21(data, {instancePath,parentData,parentDataProperty,rootData}))){
-vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
-errors = vErrors.length;
-}
-}
 else if(tag0 === "delisting"){
-if(!(validate24(data, {instancePath,parentData,parentDataProperty,rootData}))){
-vErrors = vErrors === null ? validate24.errors : vErrors.concat(validate24.errors);
+if(!(validate23(data, {instancePath,parentData,parentDataProperty,rootData}))){
+vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors);
 errors = vErrors.length;
 }
 }
 else {
-validate19.errors = [{instancePath,schemaPath:"#/discriminator",keyword:"discriminator",params:{error: "mapping", tag: "kind", tagValue: tag0},message:"value of tag \"kind\" must be in oneOf"}];
+validate18.errors = [{instancePath,schemaPath:"#/discriminator",keyword:"discriminator",params:{error: "mapping", tag: "kind", tagValue: tag0},message:"value of tag \"kind\" must be in oneOf"}];
 return false;
 }
 }
 else {
-validate19.errors = [{instancePath,schemaPath:"#/discriminator",keyword:"discriminator",params:{error: "tag", tag: "kind", tagValue: tag0},message:"tag \"kind\" must be string"}];
+validate18.errors = [{instancePath,schemaPath:"#/discriminator",keyword:"discriminator",params:{error: "tag", tag: "kind", tagValue: tag0},message:"tag \"kind\" must be string"}];
 return false;
 }
 }
 else {
-validate19.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate18.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate19.errors = vErrors;
+validate18.errors = vErrors;
 return errors === 0;
 }
 
-const schema59 = {"type":"object","required":["code","message"],"properties":{"code":{"$ref":"#/$defs/ErrorCode"},"message":{"type":"string","description":"Safe to show to people."},"retry_after_seconds":{"type":["integer","null"],"format":"int32","description":"Present when the caller should wait before retrying.","minimum":1}}};
-const schema60 = {"type":"string","enum":["watchlist_conflict","unknown_watchlist","invalid_request","invalid_email","invalid_code","invalid_username","invalid_password","username_taken","account_exists","no_account","invalid_credentials","passwords_off","too_many_attempts","rate_limited","repeated_message","email_unavailable","unauthenticated","unknown_instrument","unknown_logo","invalid_room_name","invalid_room_password","room_name_taken","room_limit_reached","unknown_room","room_not_owned","unknown_message","message_not_owned","room_join_refused","unknown_person","unknown_page","unknown_report","block_limit_reached","not_allowed","already_so","last_admin","owner_cannot_leave","timed_out","chat_suspended","their_room_limit","invalid_avatar","unknown_avatar","invalid_alert_level","unsupported_alert_metric","invalid_alert_expiry","invalid_alert_message","alert_limit_reached","unknown_alert","alert_expired","unknown_notification","invalid_signature","wallet_mismatch","contract_wallet","wallet_challenge_expired","wallet_limit_reached","unknown_wallet","venue_unavailable","unknown_article","unknown_market","unavailable"]};
 
-function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate16(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((data.code === undefined) && (missing0 = "code")) || ((data.message === undefined) && (missing0 = "message"))){
-validate29.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+if((((data.version === undefined) && (missing0 = "version")) || ((data.notifications === undefined) && (missing0 = "notifications"))) || ((data.more === undefined) && (missing0 = "more"))){
+validate16.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
-if(data.code !== undefined){
-let data0 = data.code;
+if(data.alerts !== undefined){
+let data0 = data.alerts;
 const _errs1 = errors;
-if(typeof data0 !== "string"){
-validate29.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+if((!(Array.isArray(data0))) && (data0 !== null)){
+validate16.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/type",keyword:"type",params:{type: schema33.properties.alerts.type},message:"must be array,null"}];
 return false;
 }
-if(!(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((data0 === "watchlist_conflict") || (data0 === "unknown_watchlist")) || (data0 === "invalid_request")) || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "repeated_message")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "unknown_person")) || (data0 === "unknown_page")) || (data0 === "unknown_report")) || (data0 === "block_limit_reached")) || (data0 === "not_allowed")) || (data0 === "already_so")) || (data0 === "last_admin")) || (data0 === "owner_cannot_leave")) || (data0 === "timed_out")) || (data0 === "chat_suspended")) || (data0 === "their_room_limit")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "unsupported_alert_metric")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "invalid_signature")) || (data0 === "wallet_mismatch")) || (data0 === "contract_wallet")) || (data0 === "wallet_challenge_expired")) || (data0 === "wallet_limit_reached")) || (data0 === "unknown_wallet")) || (data0 === "venue_unavailable")) || (data0 === "unknown_article")) || (data0 === "unknown_market")) || (data0 === "unavailable"))){
-validate29.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema60.enum},message:"must be equal to one of the allowed values"}];
+if(errors === _errs1){
+if(Array.isArray(data0)){
+if(data0.length > 100){
+validate16.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"}];
 return false;
+}
+else {
+var valid1 = true;
+const len0 = data0.length;
+for(let i0=0; i0<len0; i0++){
+const _errs3 = errors;
+if(!(validate15(data0[i0], {instancePath:instancePath+"/alerts/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
+vErrors = vErrors === null ? validate15.errors : vErrors.concat(validate15.errors);
+errors = vErrors.length;
+}
+var valid1 = _errs3 === errors;
+if(!valid1){
+break;
+}
+}
+}
+}
 }
 var valid0 = _errs1 === errors;
 }
@@ -1861,10 +1862,10 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.message !== undefined){
+if(data.more !== undefined){
 const _errs4 = errors;
-if(typeof data.message !== "string"){
-validate29.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+if(typeof data.more !== "boolean"){
+validate16.errors = [{instancePath:instancePath+"/more",schemaPath:"#/properties/more/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -1873,22 +1874,59 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.retry_after_seconds !== undefined){
-let data2 = data.retry_after_seconds;
+if(data.notifications !== undefined){
+let data3 = data.notifications;
 const _errs6 = errors;
-if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate29.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/type",keyword:"type",params:{type: schema59.properties.retry_after_seconds.type},message:"must be integer,null"}];
-return false;
-}
 if(errors === _errs6){
-if((typeof data2 == "number") && (isFinite(data2))){
-if(data2 < 1 || isNaN(data2)){
-validate29.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+if(Array.isArray(data3)){
+if(data3.length > 50){
+validate16.errors = [{instancePath:instancePath+"/notifications",schemaPath:"#/properties/notifications/maxItems",keyword:"maxItems",params:{limit: 50},message:"must NOT have more than 50 items"}];
 return false;
 }
+else {
+var valid2 = true;
+const len1 = data3.length;
+for(let i1=0; i1<len1; i1++){
+const _errs8 = errors;
+if(!(validate18(data3[i1], {instancePath:instancePath+"/notifications/" + i1,parentData:data3,parentDataProperty:i1,rootData}))){
+vErrors = vErrors === null ? validate18.errors : vErrors.concat(validate18.errors);
+errors = vErrors.length;
+}
+var valid2 = _errs8 === errors;
+if(!valid2){
+break;
+}
+}
+}
+}
+else {
+validate16.errors = [{instancePath:instancePath+"/notifications",schemaPath:"#/properties/notifications/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
 }
 }
 var valid0 = _errs6 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.version !== undefined){
+let data5 = data.version;
+const _errs9 = errors;
+const _errs10 = errors;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+validate16.errors = [{instancePath:instancePath+"/version",schemaPath:"#/$defs/AlertVersion/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs10){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 < 0 || isNaN(data5)){
+validate16.errors = [{instancePath:instancePath+"/version",schemaPath:"#/$defs/AlertVersion/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+var valid0 = _errs9 === errors;
 }
 else {
 var valid0 = true;
@@ -1897,430 +1935,82 @@ var valid0 = true;
 }
 }
 }
+}
 else {
-validate29.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate16.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
+}
+validate16.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAlertCondition = validate28;
+
+function validate28(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
+validate28.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!(((((data === "crossing") || (data === "crossing_up")) || (data === "crossing_down")) || (data === "above")) || (data === "below"))){
+validate28.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+validate28.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAlertFrequency = validate29;
+
+function validate29(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
+validate29.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!((data === "once") || (data === "every_time"))){
+validate29.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema25.enum},message:"must be equal to one of the allowed values"}];
+return false;
 }
 validate29.errors = vErrors;
 return errors === 0;
 }
 
+export const validateAlertId = validate30;
 
-function validate17(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-const _errs0 = errors;
-let valid0 = false;
-let passing0 = null;
-const _errs1 = errors;
-if(errors === _errs1){
-if(data && typeof data == "object" && !Array.isArray(data)){
-let missing0;
-if(((data.alerts === undefined) && (missing0 = "alerts")) || ((data.type === undefined) && (missing0 = "type"))){
-const err0 = {instancePath,schemaPath:"#/oneOf/0/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
-errors++;
-}
-else {
-if(data.alerts !== undefined){
-let data0 = data.alerts;
-const _errs3 = errors;
-if(errors === _errs3){
-if(Array.isArray(data0)){
-if(data0.length > 100){
-const err1 = {instancePath:instancePath+"/alerts",schemaPath:"#/oneOf/0/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
-errors++;
-}
-else {
-var valid2 = true;
-const len0 = data0.length;
-for(let i0=0; i0<len0; i0++){
-const _errs5 = errors;
-if(!(validate15(data0[i0], {instancePath:instancePath+"/alerts/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
-vErrors = vErrors === null ? validate15.errors : vErrors.concat(validate15.errors);
-errors = vErrors.length;
-}
-var valid2 = _errs5 === errors;
-if(!valid2){
-break;
-}
-}
-}
-}
-else {
-const err2 = {instancePath:instancePath+"/alerts",schemaPath:"#/oneOf/0/properties/alerts/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
-errors++;
-}
-}
-var valid1 = _errs3 === errors;
-}
-else {
-var valid1 = true;
-}
-if(valid1){
-if(data.type !== undefined){
-let data2 = data.type;
-const _errs6 = errors;
-if(typeof data2 !== "string"){
-const err3 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/properties/type/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
-errors++;
-}
-if(!(data2 === "alerts")){
-const err4 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/properties/type/enum",keyword:"enum",params:{allowedValues: schema34.oneOf[0].properties.type.enum},message:"must be equal to one of the allowed values"};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
-errors++;
-}
-var valid1 = _errs6 === errors;
-}
-else {
-var valid1 = true;
-}
-}
-}
-}
-else {
-const err5 = {instancePath,schemaPath:"#/oneOf/0/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
-errors++;
-}
-}
-var _valid0 = _errs1 === errors;
-if(_valid0){
-valid0 = true;
-passing0 = 0;
-}
-const _errs8 = errors;
-if(errors === _errs8){
-if(data && typeof data == "object" && !Array.isArray(data)){
-let missing1;
-if(((data.notification === undefined) && (missing1 = "notification")) || ((data.type === undefined) && (missing1 = "type"))){
-const err6 = {instancePath,schemaPath:"#/oneOf/1/required",keyword:"required",params:{missingProperty: missing1},message:"must have required property '"+missing1+"'"};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
-errors++;
-}
-else {
-if(data.notification !== undefined){
-const _errs10 = errors;
-if(!(validate19(data.notification, {instancePath:instancePath+"/notification",parentData:data,parentDataProperty:"notification",rootData}))){
-vErrors = vErrors === null ? validate19.errors : vErrors.concat(validate19.errors);
-errors = vErrors.length;
-}
-var valid3 = _errs10 === errors;
-}
-else {
-var valid3 = true;
-}
-if(valid3){
-if(data.type !== undefined){
-let data4 = data.type;
-const _errs11 = errors;
-if(typeof data4 !== "string"){
-const err7 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
-errors++;
-}
-if(!(data4 === "notification")){
-const err8 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema34.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
-errors++;
-}
-var valid3 = _errs11 === errors;
-}
-else {
-var valid3 = true;
-}
-}
-}
-}
-else {
-const err9 = {instancePath,schemaPath:"#/oneOf/1/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
-errors++;
-}
-}
-var _valid0 = _errs8 === errors;
-if(_valid0 && valid0){
-valid0 = false;
-passing0 = [passing0, 1];
-}
-else {
-if(_valid0){
-valid0 = true;
-passing0 = 1;
-}
-const _errs13 = errors;
-if(errors === _errs13){
-if(data && typeof data == "object" && !Array.isArray(data)){
-let missing2;
-if((data.type === undefined) && (missing2 = "type")){
-const err10 = {instancePath,schemaPath:"#/oneOf/2/required",keyword:"required",params:{missingProperty: missing2},message:"must have required property '"+missing2+"'"};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
-errors++;
-}
-else {
-if(data.type !== undefined){
-let data5 = data.type;
-if(typeof data5 !== "string"){
-const err11 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
-errors++;
-}
-if(!(data5 === "heartbeat")){
-const err12 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/enum",keyword:"enum",params:{allowedValues: schema34.oneOf[2].properties.type.enum},message:"must be equal to one of the allowed values"};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
-errors++;
-}
-}
-}
-}
-else {
-const err13 = {instancePath,schemaPath:"#/oneOf/2/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
-errors++;
-}
-}
-var _valid0 = _errs13 === errors;
-if(_valid0 && valid0){
-valid0 = false;
-passing0 = [passing0, 2];
-}
-else {
-if(_valid0){
-valid0 = true;
-passing0 = 2;
-}
-const _errs17 = errors;
-if(errors === _errs17){
-if(data && typeof data == "object" && !Array.isArray(data)){
-let missing3;
-if(((data.error === undefined) && (missing3 = "error")) || ((data.type === undefined) && (missing3 = "type"))){
-const err14 = {instancePath,schemaPath:"#/oneOf/3/required",keyword:"required",params:{missingProperty: missing3},message:"must have required property '"+missing3+"'"};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
-errors++;
-}
-else {
-if(data.error !== undefined){
-const _errs19 = errors;
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
-errors = vErrors.length;
-}
-var valid5 = _errs19 === errors;
-}
-else {
-var valid5 = true;
-}
-if(valid5){
-if(data.type !== undefined){
-let data7 = data.type;
-const _errs20 = errors;
-if(typeof data7 !== "string"){
-const err15 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/3/properties/type/type",keyword:"type",params:{type: "string"},message:"must be string"};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
-errors++;
-}
-if(!(data7 === "error")){
-const err16 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/3/properties/type/enum",keyword:"enum",params:{allowedValues: schema34.oneOf[3].properties.type.enum},message:"must be equal to one of the allowed values"};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
-errors++;
-}
-var valid5 = _errs20 === errors;
-}
-else {
-var valid5 = true;
-}
-}
-}
-}
-else {
-const err17 = {instancePath,schemaPath:"#/oneOf/3/type",keyword:"type",params:{type: "object"},message:"must be object"};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
-errors++;
-}
-}
-var _valid0 = _errs17 === errors;
-if(_valid0 && valid0){
-valid0 = false;
-passing0 = [passing0, 3];
-}
-else {
-if(_valid0){
-valid0 = true;
-passing0 = 3;
-}
-}
-}
-}
-if(!valid0){
-const err18 = {instancePath,schemaPath:"#/oneOf",keyword:"oneOf",params:{passingSchemas: passing0},message:"must match exactly one schema in oneOf"};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
-errors++;
-validate17.errors = vErrors;
-return false;
-}
-else {
-errors = _errs0;
-if(vErrors !== null){
-if(_errs0){
-vErrors.length = _errs0;
-}
-else {
-vErrors = null;
-}
-}
-}
-validate17.errors = vErrors;
-return errors === 0;
-}
-
-export const validateAlertFrequency = validate31;
-
-function validate31(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data !== "string"){
-validate31.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-if(!((data === "once") || (data === "every_time"))){
-validate31.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema25.enum},message:"must be equal to one of the allowed values"}];
-return false;
-}
-validate31.errors = vErrors;
-return errors === 0;
-}
-
-export const validateAlertId = validate32;
-
-function validate32(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate30(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(typeof data === "string"){
 if(!pattern0.test(data)){
-validate32.errors = [{instancePath,schemaPath:"#/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
+validate30.errors = [{instancePath,schemaPath:"#/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
 return false;
 }
 }
 else {
-validate32.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate30.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
-validate32.errors = vErrors;
+validate30.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertList = validate33;
-const schema63 = {"type":"object","required":["alerts"],"properties":{"alerts":{"type":"array","items":{"$ref":"#/$defs/Alert"},"description":"Newest first.","maxItems":100}}};
+export const validateAlertList = validate31;
+const schema62 = {"type":"object","required":["alerts"],"properties":{"alerts":{"type":"array","items":{"$ref":"#/$defs/Alert"},"description":"Newest first.","maxItems":100}}};
 
-function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate31(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((data.alerts === undefined) && (missing0 = "alerts")){
-validate33.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate31.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -2330,7 +2020,7 @@ const _errs1 = errors;
 if(errors === _errs1){
 if(Array.isArray(data0)){
 if(data0.length > 100){
-validate33.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"}];
+validate31.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"}];
 return false;
 }
 else {
@@ -2350,7 +2040,7 @@ break;
 }
 }
 else {
-validate33.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+validate31.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/type",keyword:"type",params:{type: "array"},message:"must be array"}];
 return false;
 }
 }
@@ -2358,41 +2048,41 @@ return false;
 }
 }
 else {
-validate33.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate31.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
+}
+validate31.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAlertMetric = validate33;
+
+function validate33(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
+validate33.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!(((((data === "price") || (data === "change_24h")) || (data === "volume_24h")) || (data === "funding_rate")) || (data === "open_interest"))){
+validate33.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
+return false;
 }
 validate33.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertMetric = validate35;
+export const validateAlertNotification = validate34;
 
-function validate35(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data !== "string"){
-validate35.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-if(!(((((data === "price") || (data === "change_24h")) || (data === "volume_24h")) || (data === "funding_rate")) || (data === "open_interest"))){
-validate35.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
-return false;
-}
-validate35.errors = vErrors;
-return errors === 0;
-}
-
-export const validateAlertNotification = validate36;
-
-function validate36(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate34(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((((((((data.kind === undefined) && (missing0 = "kind")) || ((data.id === undefined) && (missing0 = "id"))) || ((data.instrument === undefined) && (missing0 = "instrument"))) || ((data.metric === undefined) && (missing0 = "metric"))) || ((data.condition === undefined) && (missing0 = "condition"))) || ((data.level === undefined) && (missing0 = "level"))) || ((data.value === undefined) && (missing0 = "value"))) || ((data.created_at === undefined) && (missing0 = "created_at"))) || ((data.read === undefined) && (missing0 = "read"))){
-validate36.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate34.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -2464,7 +2154,7 @@ else {
 vErrors.push(err3);
 }
 errors++;
-validate36.errors = vErrors;
+validate34.errors = vErrors;
 return false;
 }
 else {
@@ -2488,11 +2178,11 @@ if(data.condition !== undefined){
 let data1 = data.condition;
 const _errs8 = errors;
 if(typeof data1 !== "string"){
-validate36.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate34.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data1 === "crossing") || (data1 === "crossing_up")) || (data1 === "crossing_down")) || (data1 === "above")) || (data1 === "below"))){
-validate36.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
+validate34.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs8 === errors;
@@ -2505,7 +2195,7 @@ if(data.created_at !== undefined){
 let data2 = data.created_at;
 const _errs11 = errors;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
-validate36.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate34.errors = [{instancePath:instancePath+"/created_at",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -2519,13 +2209,13 @@ let data3 = data.id;
 const _errs14 = errors;
 const _errs15 = errors;
 if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
-validate36.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate34.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs15){
 if((typeof data3 == "number") && (isFinite(data3))){
 if(data3 < 1 || isNaN(data3)){
-validate36.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate34.errors = [{instancePath:instancePath+"/id",schemaPath:"#/$defs/NotificationId/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -2543,12 +2233,12 @@ const _errs18 = errors;
 if(errors === _errs18){
 if(typeof data4 === "string"){
 if(!pattern5.test(data4)){
-validate36.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+validate34.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
 }
 else {
-validate36.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate34.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -2562,11 +2252,11 @@ if(data.kind !== undefined){
 let data5 = data.kind;
 const _errs20 = errors;
 if(typeof data5 !== "string"){
-validate36.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate34.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(data5 === "alert")){
-validate36.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema36.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate34.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema35.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs20 === errors;
@@ -2580,7 +2270,7 @@ let data6 = data.level;
 const _errs22 = errors;
 if(errors === _errs22){
 if(!((typeof data6 == "number") && (isFinite(data6)))){
-validate36.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate34.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -2594,18 +2284,18 @@ if(data.message !== undefined){
 let data7 = data.message;
 const _errs24 = errors;
 if((typeof data7 !== "string") && (data7 !== null)){
-validate36.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema36.properties.message.type},message:"must be string,null"}];
+validate34.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema35.properties.message.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs24){
 if(typeof data7 === "string"){
 if(func2(data7) > 200){
-validate36.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
+validate34.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
 return false;
 }
 else {
 if(func2(data7) < 1){
-validate36.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+validate34.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
 return false;
 }
 }
@@ -2621,11 +2311,11 @@ if(data.metric !== undefined){
 let data8 = data.metric;
 const _errs26 = errors;
 if(typeof data8 !== "string"){
-validate36.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate34.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data8 === "price") || (data8 === "change_24h")) || (data8 === "volume_24h")) || (data8 === "funding_rate")) || (data8 === "open_interest"))){
-validate36.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
+validate34.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs26 === errors;
@@ -2637,7 +2327,7 @@ if(valid0){
 if(data.read !== undefined){
 const _errs29 = errors;
 if(typeof data.read !== "boolean"){
-validate36.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
+validate34.errors = [{instancePath:instancePath+"/read",schemaPath:"#/properties/read/type",keyword:"type",params:{type: "boolean"},message:"must be boolean"}];
 return false;
 }
 var valid0 = _errs29 === errors;
@@ -2651,7 +2341,7 @@ let data10 = data.value;
 const _errs31 = errors;
 if(errors === _errs31){
 if(!((typeof data10 == "number") && (isFinite(data10)))){
-validate36.errors = [{instancePath:instancePath+"/value",schemaPath:"#/properties/value/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate34.errors = [{instancePath:instancePath+"/value",schemaPath:"#/properties/value/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -2673,32 +2363,32 @@ var valid0 = true;
 }
 }
 else {
-validate36.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate34.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate36.errors = vErrors;
+validate34.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertRequest = validate37;
-const schema72 = {"type":"object","description":"What an alert watches and when it fires. Creating and editing take the same fields.","required":["instrument","metric","condition","level","frequency"],"properties":{"condition":{"$ref":"#/$defs/AlertCondition"},"expires_at":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Leave it out for an alert that never expires. At most 365 days ahead."},{"type":"null"}]},"frequency":{"$ref":"#/$defs/AlertFrequency"},"instrument":{"$ref":"#/$defs/InstrumentId"},"level":{"type":"number","format":"double","description":"Above zero for price and volume (at most 10^12); for the 24 hour change, a percentage\nfrom -100 to 10,000."},"message":{"type":["string","null"],"description":"Trimmed; empty means none. One line.","maxLength":200},"metric":{"$ref":"#/$defs/AlertMetric"}},"additionalProperties":false};
+export const validateAlertRequest = validate35;
+const schema71 = {"type":"object","description":"What an alert watches and when it fires. Creating and editing take the same fields.","required":["instrument","metric","condition","level","frequency"],"properties":{"condition":{"$ref":"#/$defs/AlertCondition"},"expires_at":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Leave it out for an alert that never expires. At most 365 days ahead."},{"type":"null"}]},"frequency":{"$ref":"#/$defs/AlertFrequency"},"instrument":{"$ref":"#/$defs/InstrumentId"},"level":{"type":"number","format":"double","description":"Above zero for price and volume (at most 10^12); for the 24 hour change, a percentage\nfrom -100 to 10,000."},"message":{"type":["string","null"],"description":"Trimmed; empty means none. One line.","maxLength":200},"metric":{"$ref":"#/$defs/AlertMetric"}},"additionalProperties":false};
 
-function validate37(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate35(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((((data.instrument === undefined) && (missing0 = "instrument")) || ((data.metric === undefined) && (missing0 = "metric"))) || ((data.condition === undefined) && (missing0 = "condition"))) || ((data.level === undefined) && (missing0 = "level"))) || ((data.frequency === undefined) && (missing0 = "frequency"))){
-validate37.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate35.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
 const _errs1 = errors;
 for(const key0 in data){
 if(!(((((((key0 === "condition") || (key0 === "expires_at")) || (key0 === "frequency")) || (key0 === "instrument")) || (key0 === "level")) || (key0 === "message")) || (key0 === "metric"))){
-validate37.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+validate35.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
 }
@@ -2708,11 +2398,11 @@ if(data.condition !== undefined){
 let data0 = data.condition;
 const _errs2 = errors;
 if(typeof data0 !== "string"){
-validate37.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate35.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data0 === "crossing") || (data0 === "crossing_up")) || (data0 === "crossing_down")) || (data0 === "above")) || (data0 === "below"))){
-validate37.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
+validate35.errors = [{instancePath:instancePath+"/condition",schemaPath:"#/$defs/AlertCondition/enum",keyword:"enum",params:{allowedValues: schema22.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs2 === errors;
@@ -2774,7 +2464,7 @@ else {
 vErrors.push(err2);
 }
 errors++;
-validate37.errors = vErrors;
+validate35.errors = vErrors;
 return false;
 }
 else {
@@ -2798,11 +2488,11 @@ if(data.frequency !== undefined){
 let data2 = data.frequency;
 const _errs12 = errors;
 if(typeof data2 !== "string"){
-validate37.errors = [{instancePath:instancePath+"/frequency",schemaPath:"#/$defs/AlertFrequency/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate35.errors = [{instancePath:instancePath+"/frequency",schemaPath:"#/$defs/AlertFrequency/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!((data2 === "once") || (data2 === "every_time"))){
-validate37.errors = [{instancePath:instancePath+"/frequency",schemaPath:"#/$defs/AlertFrequency/enum",keyword:"enum",params:{allowedValues: schema25.enum},message:"must be equal to one of the allowed values"}];
+validate35.errors = [{instancePath:instancePath+"/frequency",schemaPath:"#/$defs/AlertFrequency/enum",keyword:"enum",params:{allowedValues: schema25.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs12 === errors;
@@ -2818,12 +2508,12 @@ const _errs16 = errors;
 if(errors === _errs16){
 if(typeof data3 === "string"){
 if(!pattern5.test(data3)){
-validate37.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+validate35.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
 }
 else {
-validate37.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate35.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -2838,7 +2528,7 @@ let data4 = data.level;
 const _errs18 = errors;
 if(errors === _errs18){
 if(!((typeof data4 == "number") && (isFinite(data4)))){
-validate37.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+validate35.errors = [{instancePath:instancePath+"/level",schemaPath:"#/properties/level/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
 }
@@ -2852,13 +2542,13 @@ if(data.message !== undefined){
 let data5 = data.message;
 const _errs20 = errors;
 if((typeof data5 !== "string") && (data5 !== null)){
-validate37.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema72.properties.message.type},message:"must be string,null"}];
+validate35.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema71.properties.message.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs20){
 if(typeof data5 === "string"){
 if(func2(data5) > 200){
-validate37.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
+validate35.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/maxLength",keyword:"maxLength",params:{limit: 200},message:"must NOT have more than 200 characters"}];
 return false;
 }
 }
@@ -2873,11 +2563,11 @@ if(data.metric !== undefined){
 let data6 = data.metric;
 const _errs22 = errors;
 if(typeof data6 !== "string"){
-validate37.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate35.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((((data6 === "price") || (data6 === "change_24h")) || (data6 === "volume_24h")) || (data6 === "funding_rate")) || (data6 === "open_interest"))){
-validate37.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
+validate35.errors = [{instancePath:instancePath+"/metric",schemaPath:"#/$defs/AlertMetric/enum",keyword:"enum",params:{allowedValues: schema29.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs22 === errors;
@@ -2895,32 +2585,32 @@ var valid0 = true;
 }
 }
 else {
-validate37.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate35.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate37.errors = vErrors;
+validate35.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertSelection = validate38;
-const schema78 = {"type":"object","description":"Alerts of the person's to act on together.","required":["alerts"],"properties":{"alerts":{"type":"array","items":{"$ref":"#/$defs/AlertId"},"description":"Ids repeated count once; ids of no alert of the person's are ignored.","maxItems":100,"minItems":1}},"additionalProperties":false};
+export const validateAlertSelection = validate36;
+const schema77 = {"type":"object","description":"Alerts of the person's to act on together.","required":["alerts"],"properties":{"alerts":{"type":"array","items":{"$ref":"#/$defs/AlertId"},"description":"Ids repeated count once; ids of no alert of the person's are ignored.","maxItems":100,"minItems":1}},"additionalProperties":false};
 
-function validate38(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate36(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((data.alerts === undefined) && (missing0 = "alerts")){
-validate38.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate36.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
 const _errs1 = errors;
 for(const key0 in data){
 if(!(key0 === "alerts")){
-validate38.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+validate36.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
 }
@@ -2932,12 +2622,12 @@ const _errs2 = errors;
 if(errors === _errs2){
 if(Array.isArray(data0)){
 if(data0.length > 100){
-validate38.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"}];
+validate36.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/maxItems",keyword:"maxItems",params:{limit: 100},message:"must NOT have more than 100 items"}];
 return false;
 }
 else {
 if(data0.length < 1){
-validate38.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"}];
+validate36.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"}];
 return false;
 }
 else {
@@ -2950,12 +2640,12 @@ const _errs5 = errors;
 if(errors === _errs5){
 if(typeof data1 === "string"){
 if(!pattern0.test(data1)){
-validate38.errors = [{instancePath:instancePath+"/alerts/" + i0,schemaPath:"#/$defs/AlertId/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
+validate36.errors = [{instancePath:instancePath+"/alerts/" + i0,schemaPath:"#/$defs/AlertId/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},message:"must match pattern \""+"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"+"\""}];
 return false;
 }
 }
 else {
-validate38.errors = [{instancePath:instancePath+"/alerts/" + i0,schemaPath:"#/$defs/AlertId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate36.errors = [{instancePath:instancePath+"/alerts/" + i0,schemaPath:"#/$defs/AlertId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -2968,7 +2658,7 @@ break;
 }
 }
 else {
-validate38.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+validate36.errors = [{instancePath:instancePath+"/alerts",schemaPath:"#/properties/alerts/type",keyword:"type",params:{type: "array"},message:"must be array"}];
 return false;
 }
 }
@@ -2977,32 +2667,71 @@ return false;
 }
 }
 else {
-validate38.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate36.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
+}
+validate36.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAlertSide = validate37;
+
+function validate37(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
+validate37.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!((data === "above") || (data === "below"))){
+validate37.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema30.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+validate37.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAlertStatus = validate38;
+
+function validate38(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
+validate38.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!(((data === "active") || (data === "triggered")) || (data === "expired"))){
+validate38.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema31.enum},message:"must be equal to one of the allowed values"}];
+return false;
 }
 validate38.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertSide = validate39;
+export const validateAlertVersion = validate39;
 
 function validate39(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
-if(typeof data !== "string"){
-validate39.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
+validate39.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
-if(!((data === "above") || (data === "below"))){
-validate39.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema30.enum},message:"must be equal to one of the allowed values"}];
+if(errors === 0){
+if((typeof data == "number") && (isFinite(data))){
+if(data < 0 || isNaN(data)){
+validate39.errors = [{instancePath,schemaPath:"#/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
 return false;
+}
+}
 }
 validate39.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAlertStatus = validate40;
+export const validateApiService = validate40;
+const schema82 = {"type":"string","enum":["dexera-api"]};
 
 function validate40(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -3011,92 +2740,74 @@ if(typeof data !== "string"){
 validate40.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-if(!(((data === "active") || (data === "triggered")) || (data === "expired"))){
-validate40.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema31.enum},message:"must be equal to one of the allowed values"}];
+if(!(data === "dexera-api")){
+validate40.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema82.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate40.errors = vErrors;
 return errors === 0;
 }
 
-export const validateApiService = validate41;
-const schema82 = {"type":"string","enum":["dexera-api"]};
-
-function validate41(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data !== "string"){
-validate41.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-if(!(data === "dexera-api")){
-validate41.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema82.enum},message:"must be equal to one of the allowed values"}];
-return false;
-}
-validate41.errors = vErrors;
-return errors === 0;
-}
-
-export const validateArticleId = validate42;
+export const validateArticleId = validate41;
 const schema83 = {"type":"string","examples":["3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f"],"pattern":"^[0-9a-f]{32}$"};
 const pattern17 = new RegExp("^[0-9a-f]{32}$", "u");
 
-function validate42(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate41(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(typeof data === "string"){
 if(!pattern17.test(data)){
-validate42.errors = [{instancePath,schemaPath:"#/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{32}$"},message:"must match pattern \""+"^[0-9a-f]{32}$"+"\""}];
+validate41.errors = [{instancePath,schemaPath:"#/pattern",keyword:"pattern",params:{pattern: "^[0-9a-f]{32}$"},message:"must match pattern \""+"^[0-9a-f]{32}$"+"\""}];
 return false;
 }
 }
 else {
+validate41.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+validate41.errors = vErrors;
+return errors === 0;
+}
+
+export const validateAssistantAttachment = validate42;
+const schema84 = {"type":"string","description":"Account data the person attaches to a question. The client names the kind only: the API\nreads it for the signed-in account, so a request can never attach another account's data.","enum":["latest_trade","open_positions","open_orders","portfolio"]};
+
+function validate42(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data !== "string"){
 validate42.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
+if(!((((data === "latest_trade") || (data === "open_positions")) || (data === "open_orders")) || (data === "portfolio"))){
+validate42.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema84.enum},message:"must be equal to one of the allowed values"}];
+return false;
 }
 validate42.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAssistantAttachment = validate43;
-const schema84 = {"type":"string","description":"Account data the person attaches to a question. The client names the kind only: the API\nreads it for the signed-in account, so a request can never attach another account's data.","enum":["latest_trade","open_positions","open_orders","portfolio"]};
-
-function validate43(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data !== "string"){
-validate43.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
-return false;
-}
-if(!((((data === "latest_trade") || (data === "open_positions")) || (data === "open_orders")) || (data === "portfolio"))){
-validate43.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema84.enum},message:"must be equal to one of the allowed values"}];
-return false;
-}
-validate43.errors = vErrors;
-return errors === 0;
-}
-
-export const validateAssistantContext = validate44;
+export const validateAssistantContext = validate43;
 const schema85 = {"type":"object","description":"What the person is looking at when they ask.","required":["instrument","interval"],"properties":{"instrument":{"$ref":"#/$defs/InstrumentId"},"interval":{"$ref":"#/$defs/Interval"}},"additionalProperties":false};
 const schema87 = {"type":"string","description":"Candle width. Candles open on multiples of the width since the Unix epoch (UTC).","enum":["1m","5m","15m","1h","4h","1d"]};
 
-function validate44(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate43(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if(((data.instrument === undefined) && (missing0 = "instrument")) || ((data.interval === undefined) && (missing0 = "interval"))){
-validate44.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate43.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
 const _errs1 = errors;
 for(const key0 in data){
 if(!((key0 === "instrument") || (key0 === "interval"))){
-validate44.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+validate43.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
 return false;
 break;
 }
@@ -3109,12 +2820,12 @@ const _errs3 = errors;
 if(errors === _errs3){
 if(typeof data0 === "string"){
 if(!pattern5.test(data0)){
-validate44.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+validate43.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
 return false;
 }
 }
 else {
-validate44.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate43.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 }
@@ -3128,11 +2839,11 @@ if(data.interval !== undefined){
 let data1 = data.interval;
 const _errs5 = errors;
 if(typeof data1 !== "string"){
-validate44.errors = [{instancePath:instancePath+"/interval",schemaPath:"#/$defs/Interval/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate43.errors = [{instancePath:instancePath+"/interval",schemaPath:"#/$defs/Interval/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!((((((data1 === "1m") || (data1 === "5m")) || (data1 === "15m")) || (data1 === "1h")) || (data1 === "4h")) || (data1 === "1d"))){
-validate44.errors = [{instancePath:instancePath+"/interval",schemaPath:"#/$defs/Interval/enum",keyword:"enum",params:{allowedValues: schema87.enum},message:"must be equal to one of the allowed values"}];
+validate43.errors = [{instancePath:instancePath+"/interval",schemaPath:"#/$defs/Interval/enum",keyword:"enum",params:{allowedValues: schema87.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs5 === errors;
@@ -3145,29 +2856,29 @@ var valid0 = true;
 }
 }
 else {
-validate44.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate43.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate44.errors = vErrors;
+validate43.errors = vErrors;
 return errors === 0;
 }
 
-export const validateAssistantEvent = validate45;
+export const validateAssistantEvent = validate44;
 const schema88 = {"oneOf":[{"type":"object","description":"The next piece of the assistant's reasoning. Concatenate in order.","required":["text","type"],"properties":{"text":{"type":"string"},"type":{"type":"string","enum":["reasoning"]}}},{"type":"object","description":"A tool call started.","required":["tool","type"],"properties":{"tool":{"$ref":"#/$defs/ToolCall"},"type":{"type":"string","enum":["tool_started"]}}},{"type":"object","description":"The tool call `id` ended. `summary` describes the result for people.","required":["id","status","summary","type"],"properties":{"id":{"type":"integer","format":"int32","minimum":0},"status":{"$ref":"#/$defs/ToolStatus"},"summary":{"type":"string"},"type":{"type":"string","enum":["tool_finished"]}}},{"type":"object","required":["citation","type"],"properties":{"citation":{"$ref":"#/$defs/Citation"},"type":{"type":"string","enum":["citation"]}}},{"type":"object","description":"The assistant declined part of the question and answers the rest with evidence. Sent\nbefore the reply text, at most once.","required":["reason","type"],"properties":{"reason":{"$ref":"#/$defs/DeclineReason"},"type":{"type":"string","enum":["declined"]}}},{"type":"object","description":"The next piece of reply text. Concatenate deltas in order.","required":["text","type"],"properties":{"text":{"type":"string"},"type":{"type":"string","enum":["delta"]}}},{"type":"object","description":"The reply is complete.","required":["type"],"properties":{"type":{"type":"string","enum":["done"]}}},{"type":"object","description":"The reply failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `POST /v1/assistant/replies`."};
 const schema91 = {"type":"string","enum":["completed","failed"]};
 const schema95 = {"type":"string","description":"Why the assistant declined part of a question.","enum":["trade_signal"]};
 const schema89 = {"type":"object","description":"A tool call the assistant started.","required":["id","name","label"],"properties":{"id":{"type":"integer","format":"int32","description":"Unique within the reply; `tool_finished` refers to it.","minimum":1},"label":{"type":"string","description":"What the call does, for people, such as \"Reading 48 1h candles\"."},"name":{"$ref":"#/$defs/ToolName"}}};
 const schema90 = {"type":"string","description":"Evidence-gathering tools the assistant can call.","enum":["market_candles","market_ticker","news_search","account_data"]};
 
-function validate46(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate45(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((data.id === undefined) && (missing0 = "id")) || ((data.name === undefined) && (missing0 = "name"))) || ((data.label === undefined) && (missing0 = "label"))){
-validate46.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate45.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -3175,13 +2886,13 @@ if(data.id !== undefined){
 let data0 = data.id;
 const _errs1 = errors;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
-validate46.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate45.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs1){
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 < 1 || isNaN(data0)){
-validate46.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate45.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -3195,7 +2906,7 @@ if(valid0){
 if(data.label !== undefined){
 const _errs3 = errors;
 if(typeof data.label !== "string"){
-validate46.errors = [{instancePath:instancePath+"/label",schemaPath:"#/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate45.errors = [{instancePath:instancePath+"/label",schemaPath:"#/properties/label/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -3208,11 +2919,11 @@ if(data.name !== undefined){
 let data2 = data.name;
 const _errs5 = errors;
 if(typeof data2 !== "string"){
-validate46.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/ToolName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate45.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/ToolName/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!((((data2 === "market_candles") || (data2 === "market_ticker")) || (data2 === "news_search")) || (data2 === "account_data"))){
-validate46.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/ToolName/enum",keyword:"enum",params:{allowedValues: schema90.enum},message:"must be equal to one of the allowed values"}];
+validate45.errors = [{instancePath:instancePath+"/name",schemaPath:"#/$defs/ToolName/enum",keyword:"enum",params:{allowedValues: schema90.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs5 === errors;
@@ -3225,25 +2936,25 @@ var valid0 = true;
 }
 }
 else {
-validate46.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate45.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate46.errors = vErrors;
+validate45.errors = vErrors;
 return errors === 0;
 }
 
 const schema92 = {"type":"object","description":"A piece of evidence the reply cites as `[id]`.","required":["id","kind","title","source","observed_at_ms"],"properties":{"id":{"type":"integer","format":"int32","minimum":1},"kind":{"$ref":"#/$defs/EvidenceKind"},"observed_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the evidence was published or observed."},"source":{"type":"string","description":"Publisher or dataset."},"title":{"type":"string"},"url":{"type":["string","null"],"description":"The source's page. Only `https` links are sent; the API drops any other."}}};
 const schema93 = {"type":"string","enum":["market_data","news","account"]};
 
-function validate48(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate47(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
 if((((((data.id === undefined) && (missing0 = "id")) || ((data.kind === undefined) && (missing0 = "kind"))) || ((data.title === undefined) && (missing0 = "title"))) || ((data.source === undefined) && (missing0 = "source"))) || ((data.observed_at_ms === undefined) && (missing0 = "observed_at_ms"))){
-validate48.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+validate47.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
 else {
@@ -3251,13 +2962,13 @@ if(data.id !== undefined){
 let data0 = data.id;
 const _errs1 = errors;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
-validate48.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate47.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 if(errors === _errs1){
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 < 1 || isNaN(data0)){
-validate48.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+validate47.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
 return false;
 }
 }
@@ -3272,11 +2983,11 @@ if(data.kind !== undefined){
 let data1 = data.kind;
 const _errs3 = errors;
 if(typeof data1 !== "string"){
-validate48.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EvidenceKind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate47.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EvidenceKind/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 if(!(((data1 === "market_data") || (data1 === "news")) || (data1 === "account"))){
-validate48.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EvidenceKind/enum",keyword:"enum",params:{allowedValues: schema93.enum},message:"must be equal to one of the allowed values"}];
+validate47.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EvidenceKind/enum",keyword:"enum",params:{allowedValues: schema93.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -3289,7 +3000,7 @@ if(data.observed_at_ms !== undefined){
 let data2 = data.observed_at_ms;
 const _errs6 = errors;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
-validate48.errors = [{instancePath:instancePath+"/observed_at_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+validate47.errors = [{instancePath:instancePath+"/observed_at_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
 return false;
 }
 var valid0 = _errs6 === errors;
@@ -3301,7 +3012,7 @@ if(valid0){
 if(data.source !== undefined){
 const _errs9 = errors;
 if(typeof data.source !== "string"){
-validate48.errors = [{instancePath:instancePath+"/source",schemaPath:"#/properties/source/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate47.errors = [{instancePath:instancePath+"/source",schemaPath:"#/properties/source/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -3313,7 +3024,7 @@ if(valid0){
 if(data.title !== undefined){
 const _errs11 = errors;
 if(typeof data.title !== "string"){
-validate48.errors = [{instancePath:instancePath+"/title",schemaPath:"#/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+validate47.errors = [{instancePath:instancePath+"/title",schemaPath:"#/properties/title/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -3326,7 +3037,7 @@ if(data.url !== undefined){
 let data5 = data.url;
 const _errs13 = errors;
 if((typeof data5 !== "string") && (data5 !== null)){
-validate48.errors = [{instancePath:instancePath+"/url",schemaPath:"#/properties/url/type",keyword:"type",params:{type: schema92.properties.url.type},message:"must be string,null"}];
+validate47.errors = [{instancePath:instancePath+"/url",schemaPath:"#/properties/url/type",keyword:"type",params:{type: schema92.properties.url.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs13 === errors;
@@ -3342,16 +3053,92 @@ var valid0 = true;
 }
 }
 else {
-validate48.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+validate47.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
 return false;
 }
 }
-validate48.errors = vErrors;
+validate47.errors = vErrors;
+return errors === 0;
+}
+
+const schema96 = {"type":"object","required":["code","message"],"properties":{"code":{"$ref":"#/$defs/ErrorCode"},"message":{"type":"string","description":"Safe to show to people."},"retry_after_seconds":{"type":["integer","null"],"format":"int32","description":"Present when the caller should wait before retrying.","minimum":1}}};
+const schema97 = {"type":"string","enum":["watchlist_conflict","unknown_watchlist","invalid_request","invalid_email","invalid_code","invalid_username","invalid_password","username_taken","account_exists","no_account","invalid_credentials","passwords_off","too_many_attempts","rate_limited","repeated_message","email_unavailable","unauthenticated","unknown_instrument","unknown_logo","invalid_room_name","invalid_room_password","room_name_taken","room_limit_reached","unknown_room","room_not_owned","unknown_message","message_not_owned","room_join_refused","unknown_person","unknown_page","unknown_report","block_limit_reached","not_allowed","already_so","last_admin","owner_cannot_leave","timed_out","chat_suspended","their_room_limit","invalid_avatar","unknown_avatar","invalid_alert_level","unsupported_alert_metric","invalid_alert_expiry","invalid_alert_message","alert_limit_reached","unknown_alert","alert_expired","unknown_notification","invalid_signature","wallet_mismatch","contract_wallet","wallet_challenge_expired","wallet_limit_reached","unknown_wallet","venue_unavailable","unknown_article","unknown_market","unavailable"]};
+
+function validate49(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if(((data.code === undefined) && (missing0 = "code")) || ((data.message === undefined) && (missing0 = "message"))){
+validate49.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+if(data.code !== undefined){
+let data0 = data.code;
+const _errs1 = errors;
+if(typeof data0 !== "string"){
+validate49.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((data0 === "watchlist_conflict") || (data0 === "unknown_watchlist")) || (data0 === "invalid_request")) || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "repeated_message")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "unknown_person")) || (data0 === "unknown_page")) || (data0 === "unknown_report")) || (data0 === "block_limit_reached")) || (data0 === "not_allowed")) || (data0 === "already_so")) || (data0 === "last_admin")) || (data0 === "owner_cannot_leave")) || (data0 === "timed_out")) || (data0 === "chat_suspended")) || (data0 === "their_room_limit")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "unsupported_alert_metric")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "invalid_signature")) || (data0 === "wallet_mismatch")) || (data0 === "contract_wallet")) || (data0 === "wallet_challenge_expired")) || (data0 === "wallet_limit_reached")) || (data0 === "unknown_wallet")) || (data0 === "venue_unavailable")) || (data0 === "unknown_article")) || (data0 === "unknown_market")) || (data0 === "unavailable"))){
+validate49.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema97.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+var valid0 = _errs1 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.message !== undefined){
+const _errs4 = errors;
+if(typeof data.message !== "string"){
+validate49.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+var valid0 = _errs4 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.retry_after_seconds !== undefined){
+let data2 = data.retry_after_seconds;
+const _errs6 = errors;
+if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
+validate49.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/type",keyword:"type",params:{type: schema96.properties.retry_after_seconds.type},message:"must be integer,null"}];
+return false;
+}
+if(errors === _errs6){
+if((typeof data2 == "number") && (isFinite(data2))){
+if(data2 < 1 || isNaN(data2)){
+validate49.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"}];
+return false;
+}
+}
+}
+var valid0 = _errs6 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+}
+else {
+validate49.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate49.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate45(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+function validate44(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -3454,8 +3241,8 @@ errors++;
 else {
 if(data.tool !== undefined){
 const _errs9 = errors;
-if(!(validate46(data.tool, {instancePath:instancePath+"/tool",parentData:data,parentDataProperty:"tool",rootData}))){
-vErrors = vErrors === null ? validate46.errors : vErrors.concat(validate46.errors);
+if(!(validate45(data.tool, {instancePath:instancePath+"/tool",parentData:data,parentDataProperty:"tool",rootData}))){
+vErrors = vErrors === null ? validate45.errors : vErrors.concat(validate45.errors);
 errors = vErrors.length;
 }
 var valid2 = _errs9 === errors;
@@ -3682,8 +3469,8 @@ errors++;
 else {
 if(data.citation !== undefined){
 const _errs25 = errors;
-if(!(validate48(data.citation, {instancePath:instancePath+"/citation",parentData:data,parentDataProperty:"citation",rootData}))){
-vErrors = vErrors === null ? validate48.errors : vErrors.concat(validate48.errors);
+if(!(validate47(data.citation, {instancePath:instancePath+"/citation",parentData:data,parentDataProperty:"citation",rootData}))){
+vErrors = vErrors === null ? validate47.errors : vErrors.concat(validate47.errors);
 errors = vErrors.length;
 }
 var valid5 = _errs25 === errors;
@@ -4003,8 +3790,8 @@ errors++;
 else {
 if(data.error !== undefined){
 const _errs47 = errors;
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if(!(validate49(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
+vErrors = vErrors === null ? validate49.errors : vErrors.concat(validate49.errors);
 errors = vErrors.length;
 }
 var valid10 = _errs47 === errors;
@@ -4081,7 +3868,7 @@ else {
 vErrors.push(err41);
 }
 errors++;
-validate45.errors = vErrors;
+validate44.errors = vErrors;
 return false;
 }
 else {
@@ -4095,15 +3882,15 @@ vErrors = null;
 }
 }
 }
-validate45.errors = vErrors;
+validate44.errors = vErrors;
 return errors === 0;
 }
 
 export const validateAssistantRequest = validate51;
-const schema96 = {"type":"object","required":["messages","context"],"properties":{"attachments":{"type":"array","items":{"$ref":"#/$defs/AssistantAttachment"},"description":"Account data attached to the question, each kind at most once.","maxItems":4,"uniqueItems":true},"context":{"$ref":"#/$defs/AssistantContext"},"messages":{"type":"array","items":{"$ref":"#/$defs/ChatMessage"},"description":"Oldest first, ending with the person's question.","maxItems":20,"minItems":1}},"additionalProperties":false};
+const schema98 = {"type":"object","required":["messages","context"],"properties":{"attachments":{"type":"array","items":{"$ref":"#/$defs/AssistantAttachment"},"description":"Account data attached to the question, each kind at most once.","maxItems":4,"uniqueItems":true},"context":{"$ref":"#/$defs/AssistantContext"},"messages":{"type":"array","items":{"$ref":"#/$defs/ChatMessage"},"description":"Oldest first, ending with the person's question.","maxItems":20,"minItems":1}},"additionalProperties":false};
 const func0 = runtime1;
-const schema98 = {"type":"object","required":["role","content"],"properties":{"content":{"type":"string","maxLength":2000,"minLength":1},"role":{"$ref":"#/$defs/ChatRole"}},"additionalProperties":false};
-const schema99 = {"type":"string","enum":["user","assistant"]};
+const schema100 = {"type":"object","required":["role","content"],"properties":{"content":{"type":"string","maxLength":2000,"minLength":1},"role":{"$ref":"#/$defs/ChatRole"}},"additionalProperties":false};
+const schema101 = {"type":"string","enum":["user","assistant"]};
 
 function validate53(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4160,7 +3947,7 @@ validate53.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/Chat
 return false;
 }
 if(!((data1 === "user") || (data1 === "assistant"))){
-validate53.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/ChatRole/enum",keyword:"enum",params:{allowedValues: schema99.enum},message:"must be equal to one of the allowed values"}];
+validate53.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/ChatRole/enum",keyword:"enum",params:{allowedValues: schema101.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -4261,8 +4048,8 @@ var valid0 = true;
 if(valid0){
 if(data.context !== undefined){
 const _errs7 = errors;
-if(!(validate44(data.context, {instancePath:instancePath+"/context",parentData:data,parentDataProperty:"context",rootData}))){
-vErrors = vErrors === null ? validate44.errors : vErrors.concat(validate44.errors);
+if(!(validate43(data.context, {instancePath:instancePath+"/context",parentData:data,parentDataProperty:"context",rootData}))){
+vErrors = vErrors === null ? validate43.errors : vErrors.concat(validate43.errors);
 errors = vErrors.length;
 }
 var valid0 = _errs7 === errors;
@@ -4327,7 +4114,7 @@ return errors === 0;
 }
 
 export const validateAuditAction = validate55;
-const schema100 = {"type":"string","description":"What the log records.","enum":["delete_message","time_out","end_time_out","remove","ban","readmit","make_moderator","unmake_moderator","transfer","delete_room","suspend","end_suspension","set_role","view_report","close_report","reopen_report"]};
+const schema102 = {"type":"string","description":"What the log records.","enum":["delete_message","time_out","end_time_out","remove","ban","readmit","make_moderator","unmake_moderator","transfer","delete_room","suspend","end_suspension","set_role","view_report","close_report","reopen_report"]};
 
 function validate55(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4337,7 +4124,7 @@ validate55.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!((((((((((((((((data === "delete_message") || (data === "time_out")) || (data === "end_time_out")) || (data === "remove")) || (data === "ban")) || (data === "readmit")) || (data === "make_moderator")) || (data === "unmake_moderator")) || (data === "transfer")) || (data === "delete_room")) || (data === "suspend")) || (data === "end_suspension")) || (data === "set_role")) || (data === "view_report")) || (data === "close_report")) || (data === "reopen_report"))){
-validate55.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema100.enum},message:"must be equal to one of the allowed values"}];
+validate55.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema102.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate55.errors = vErrors;
@@ -4345,9 +4132,9 @@ return errors === 0;
 }
 
 export const validateAuditEntry = validate56;
-const schema101 = {"type":"object","description":"Rooms and people as they appear beside an action.","required":["id","action","authority","at_ms"],"properties":{"action":{"$ref":"#/$defs/AuditAction"},"actor":{"type":["string","null"],"description":"Who did it, as they were named then. Absent for staff in a room's own log."},"at_ms":{"$ref":"#/$defs/Timestamp"},"authority":{"$ref":"#/$defs/Authority"},"id":{"$ref":"#/$defs/AuditId"},"reason":{"type":["string","null"]},"role":{"oneOf":[{"$ref":"#/$defs/PlatformRole","description":"The role given."},{"type":"null"}]},"room":{"type":["string","null"]},"target":{"type":["string","null"]},"until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Until when, for a timeout or a suspension with an end."},{"type":"null"}]}}};
-const schema104 = {"type":"string","description":"What someone acted as.","enum":["owner","moderator","staff_moderator","admin","operator"]};
-const schema105 = {"type":"integer","format":"int64","description":"Increases with everything the log records.","minimum":1};
+const schema103 = {"type":"object","description":"Rooms and people as they appear beside an action.","required":["id","action","authority","at_ms"],"properties":{"action":{"$ref":"#/$defs/AuditAction"},"actor":{"type":["string","null"],"description":"Who did it, as they were named then. Absent for staff in a room's own log."},"at_ms":{"$ref":"#/$defs/Timestamp"},"authority":{"$ref":"#/$defs/Authority"},"id":{"$ref":"#/$defs/AuditId"},"reason":{"type":["string","null"]},"role":{"oneOf":[{"$ref":"#/$defs/PlatformRole","description":"The role given."},{"type":"null"}]},"room":{"type":["string","null"]},"target":{"type":["string","null"]},"until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Until when, for a timeout or a suspension with an end."},{"type":"null"}]}}};
+const schema106 = {"type":"string","description":"What someone acted as.","enum":["owner","moderator","staff_moderator","admin","operator"]};
+const schema107 = {"type":"integer","format":"int64","description":"Increases with everything the log records.","minimum":1};
 
 function validate56(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4368,7 +4155,7 @@ validate56.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/Au
 return false;
 }
 if(!((((((((((((((((data0 === "delete_message") || (data0 === "time_out")) || (data0 === "end_time_out")) || (data0 === "remove")) || (data0 === "ban")) || (data0 === "readmit")) || (data0 === "make_moderator")) || (data0 === "unmake_moderator")) || (data0 === "transfer")) || (data0 === "delete_room")) || (data0 === "suspend")) || (data0 === "end_suspension")) || (data0 === "set_role")) || (data0 === "view_report")) || (data0 === "close_report")) || (data0 === "reopen_report"))){
-validate56.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/AuditAction/enum",keyword:"enum",params:{allowedValues: schema100.enum},message:"must be equal to one of the allowed values"}];
+validate56.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/AuditAction/enum",keyword:"enum",params:{allowedValues: schema102.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -4381,7 +4168,7 @@ if(data.actor !== undefined){
 let data1 = data.actor;
 const _errs4 = errors;
 if((typeof data1 !== "string") && (data1 !== null)){
-validate56.errors = [{instancePath:instancePath+"/actor",schemaPath:"#/properties/actor/type",keyword:"type",params:{type: schema101.properties.actor.type},message:"must be string,null"}];
+validate56.errors = [{instancePath:instancePath+"/actor",schemaPath:"#/properties/actor/type",keyword:"type",params:{type: schema103.properties.actor.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -4411,7 +4198,7 @@ validate56.errors = [{instancePath:instancePath+"/authority",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data3 === "owner") || (data3 === "moderator")) || (data3 === "staff_moderator")) || (data3 === "admin")) || (data3 === "operator"))){
-validate56.errors = [{instancePath:instancePath+"/authority",schemaPath:"#/$defs/Authority/enum",keyword:"enum",params:{allowedValues: schema104.enum},message:"must be equal to one of the allowed values"}];
+validate56.errors = [{instancePath:instancePath+"/authority",schemaPath:"#/$defs/Authority/enum",keyword:"enum",params:{allowedValues: schema106.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -4446,7 +4233,7 @@ if(data.reason !== undefined){
 let data5 = data.reason;
 const _errs15 = errors;
 if((typeof data5 !== "string") && (data5 !== null)){
-validate56.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/type",keyword:"type",params:{type: schema101.properties.reason.type},message:"must be string,null"}];
+validate56.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/properties/reason/type",keyword:"type",params:{type: schema103.properties.reason.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs15 === errors;
@@ -4542,7 +4329,7 @@ if(data.room !== undefined){
 let data7 = data.room;
 const _errs24 = errors;
 if((typeof data7 !== "string") && (data7 !== null)){
-validate56.errors = [{instancePath:instancePath+"/room",schemaPath:"#/properties/room/type",keyword:"type",params:{type: schema101.properties.room.type},message:"must be string,null"}];
+validate56.errors = [{instancePath:instancePath+"/room",schemaPath:"#/properties/room/type",keyword:"type",params:{type: schema103.properties.room.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs24 === errors;
@@ -4555,7 +4342,7 @@ if(data.target !== undefined){
 let data8 = data.target;
 const _errs26 = errors;
 if((typeof data8 !== "string") && (data8 !== null)){
-validate56.errors = [{instancePath:instancePath+"/target",schemaPath:"#/properties/target/type",keyword:"type",params:{type: schema101.properties.target.type},message:"must be string,null"}];
+validate56.errors = [{instancePath:instancePath+"/target",schemaPath:"#/properties/target/type",keyword:"type",params:{type: schema103.properties.target.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs26 === errors;
@@ -4678,7 +4465,7 @@ return errors === 0;
 }
 
 export const validateAuditLog = validate58;
-const schema109 = {"type":"object","required":["entries","has_more"],"properties":{"entries":{"type":"array","items":{"$ref":"#/$defs/AuditEntry"},"description":"Newest first.","maxItems":50},"has_more":{"type":"boolean","description":"True when older entries exist; request them with `before` set to the last id."}}};
+const schema111 = {"type":"object","required":["entries","has_more"],"properties":{"entries":{"type":"array","items":{"$ref":"#/$defs/AuditEntry"},"description":"Newest first.","maxItems":50},"has_more":{"type":"boolean","description":"True when older entries exist; request them with `before` set to the last id."}}};
 
 function validate58(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4787,7 +4574,7 @@ validate61.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((((data === "owner") || (data === "moderator")) || (data === "staff_moderator")) || (data === "admin")) || (data === "operator"))){
-validate61.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema104.enum},message:"must be equal to one of the allowed values"}];
+validate61.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema106.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate61.errors = vErrors;
@@ -4816,7 +4603,7 @@ return errors === 0;
 }
 
 export const validateAvatarType = validate63;
-const schema113 = {"type":"string","description":"The image types pictures are accepted and served as.","enum":["image/png","image/jpeg","image/webp"]};
+const schema115 = {"type":"string","description":"The image types pictures are accepted and served as.","enum":["image/png","image/jpeg","image/webp"]};
 
 function validate63(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4826,7 +4613,7 @@ validate63.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((data === "image/png") || (data === "image/jpeg")) || (data === "image/webp"))){
-validate63.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema113.enum},message:"must be equal to one of the allowed values"}];
+validate63.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema115.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate63.errors = vErrors;
@@ -4834,7 +4621,7 @@ return errors === 0;
 }
 
 export const validateAvatarUpload = validate64;
-const schema114 = {"type":"object","required":["image"],"properties":{"image":{"type":"string","description":"A PNG, JPEG or WebP image of at most 64 KiB, as standard base64.","maxLength":87384,"minLength":1}},"additionalProperties":false};
+const schema116 = {"type":"object","required":["image"],"properties":{"image":{"type":"string","description":"A PNG, JPEG or WebP image of at most 64 KiB, as standard base64.","maxLength":87384,"minLength":1}},"additionalProperties":false};
 
 function validate64(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -4891,8 +4678,8 @@ return errors === 0;
 }
 
 export const validateBlockList = validate65;
-const schema115 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/BlockedPerson"},"description":"Newest first.","maxItems":500}}};
-const schema116 = {"type":"object","required":["id","name","since_ms"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"name":{"$ref":"#/$defs/AuthorName"},"since_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema117 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/BlockedPerson"},"description":"Newest first.","maxItems":500}}};
+const schema118 = {"type":"object","required":["id","name","since_ms"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"name":{"$ref":"#/$defs/AuthorName"},"since_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate66(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -5301,11 +5088,11 @@ return errors === 0;
 }
 
 export const validateCalendarEvent = validate69;
-const schema126 = {"type":"object","description":"One scheduled event.","required":["id","kind","importance","at_ms","markets","tentative","approximate_time"],"properties":{"approximate_time":{"type":"boolean","description":"The publisher sets no time: `at_ms` is when it usually comes."},"at_ms":{"$ref":"#/$defs/Timestamp"},"bank":{"oneOf":[{"$ref":"#/$defs/CentralBank","description":"Whose rate decision; only on rate decisions."},{"type":"null"}]},"id":{"type":"string","description":"Its kind and time, unique in the calendar."},"importance":{"$ref":"#/$defs/EventImportance"},"kind":{"$ref":"#/$defs/EventKind"},"markets":{"type":"array","items":{"$ref":"#/$defs/InstrumentId"},"description":"The markets it usually moves most."},"note":{"oneOf":[{"$ref":"#/$defs/EventNote"},{"type":"null"}]},"tentative":{"type":"boolean","description":"Not confirmed yet: computed from the usual rule, or marked tentative by its publisher."}}};
-const schema128 = {"type":"string","description":"A central bank whose rate decisions the calendar lists.","enum":["fed","ecb","boj"]};
-const schema129 = {"type":"string","description":"How much an event usually moves markets, least first.","enum":["low","medium","high"]};
-const schema130 = {"type":"string","description":"What a scheduled event is.","enum":["rate_decision","inflation","jobs","positioning_release","options_expiry","futures_expiry"]};
-const schema132 = {"type":"string","description":"More about an event, for its label.","enum":["projections","quarterly","delayed"]};
+const schema128 = {"type":"object","description":"One scheduled event.","required":["id","kind","importance","at_ms","markets","tentative","approximate_time"],"properties":{"approximate_time":{"type":"boolean","description":"The publisher sets no time: `at_ms` is when it usually comes."},"at_ms":{"$ref":"#/$defs/Timestamp"},"bank":{"oneOf":[{"$ref":"#/$defs/CentralBank","description":"Whose rate decision; only on rate decisions."},{"type":"null"}]},"id":{"type":"string","description":"Its kind and time, unique in the calendar."},"importance":{"$ref":"#/$defs/EventImportance"},"kind":{"$ref":"#/$defs/EventKind"},"markets":{"type":"array","items":{"$ref":"#/$defs/InstrumentId"},"description":"The markets it usually moves most."},"note":{"oneOf":[{"$ref":"#/$defs/EventNote"},{"type":"null"}]},"tentative":{"type":"boolean","description":"Not confirmed yet: computed from the usual rule, or marked tentative by its publisher."}}};
+const schema130 = {"type":"string","description":"A central bank whose rate decisions the calendar lists.","enum":["fed","ecb","boj"]};
+const schema131 = {"type":"string","description":"How much an event usually moves markets, least first.","enum":["low","medium","high"]};
+const schema132 = {"type":"string","description":"What a scheduled event is.","enum":["rate_decision","inflation","jobs","positioning_release","options_expiry","futures_expiry"]};
+const schema134 = {"type":"string","description":"More about an event, for its label.","enum":["projections","quarterly","delayed"]};
 
 function validate69(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -5361,7 +5148,7 @@ vErrors.push(err0);
 errors++;
 }
 if(!(((data2 === "fed") || (data2 === "ecb")) || (data2 === "boj"))){
-const err1 = {instancePath:instancePath+"/bank",schemaPath:"#/$defs/CentralBank/enum",keyword:"enum",params:{allowedValues: schema128.enum},message:"must be equal to one of the allowed values"};
+const err1 = {instancePath:instancePath+"/bank",schemaPath:"#/$defs/CentralBank/enum",keyword:"enum",params:{allowedValues: schema130.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err1];
 }
@@ -5446,7 +5233,7 @@ validate69.errors = [{instancePath:instancePath+"/importance",schemaPath:"#/$def
 return false;
 }
 if(!(((data4 === "low") || (data4 === "medium")) || (data4 === "high"))){
-validate69.errors = [{instancePath:instancePath+"/importance",schemaPath:"#/$defs/EventImportance/enum",keyword:"enum",params:{allowedValues: schema129.enum},message:"must be equal to one of the allowed values"}];
+validate69.errors = [{instancePath:instancePath+"/importance",schemaPath:"#/$defs/EventImportance/enum",keyword:"enum",params:{allowedValues: schema131.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs15 === errors;
@@ -5463,7 +5250,7 @@ validate69.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Even
 return false;
 }
 if(!((((((data5 === "rate_decision") || (data5 === "inflation")) || (data5 === "jobs")) || (data5 === "positioning_release")) || (data5 === "options_expiry")) || (data5 === "futures_expiry"))){
-validate69.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EventKind/enum",keyword:"enum",params:{allowedValues: schema130.enum},message:"must be equal to one of the allowed values"}];
+validate69.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/EventKind/enum",keyword:"enum",params:{allowedValues: schema132.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs18 === errors;
@@ -5530,7 +5317,7 @@ vErrors.push(err4);
 errors++;
 }
 if(!(((data8 === "projections") || (data8 === "quarterly")) || (data8 === "delayed"))){
-const err5 = {instancePath:instancePath+"/note",schemaPath:"#/$defs/EventNote/enum",keyword:"enum",params:{allowedValues: schema132.enum},message:"must be equal to one of the allowed values"};
+const err5 = {instancePath:instancePath+"/note",schemaPath:"#/$defs/EventNote/enum",keyword:"enum",params:{allowedValues: schema134.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err5];
 }
@@ -5626,7 +5413,7 @@ return errors === 0;
 }
 
 export const validateCalendarPage = validate70;
-const schema133 = {"type":"object","description":"The events of a span, in time order.","required":["start_ms","end_ms","events","published_until_ms","partial"],"properties":{"end_ms":{"$ref":"#/$defs/Timestamp"},"events":{"type":"array","items":{"$ref":"#/$defs/CalendarEvent"}},"partial":{"type":"boolean","description":"The banks' meetings could not be read: their decisions are missing."},"published_until_ms":{"$ref":"#/$defs/Timestamp","description":"Published schedules are known to here; after it only computed events are listed."},"start_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema135 = {"type":"object","description":"The events of a span, in time order.","required":["start_ms","end_ms","events","published_until_ms","partial"],"properties":{"end_ms":{"$ref":"#/$defs/Timestamp"},"events":{"type":"array","items":{"$ref":"#/$defs/CalendarEvent"}},"partial":{"type":"boolean","description":"The banks' meetings could not be read: their decisions are missing."},"published_until_ms":{"$ref":"#/$defs/Timestamp","description":"Published schedules are known to here; after it only computed events are listed."},"start_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate70(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -5735,7 +5522,7 @@ return errors === 0;
 }
 
 export const validateCandle = validate72;
-const schema137 = {"type":"object","description":"One OHLCV bar. `volume` is in the base asset.","required":["time_ms","open","high","low","close","volume"],"properties":{"close":{"type":"number","format":"double"},"high":{"type":"number","format":"double"},"low":{"type":"number","format":"double"},"open":{"type":"number","format":"double"},"time_ms":{"$ref":"#/$defs/Timestamp","description":"Open time."},"volume":{"type":"number","format":"double","minimum":0}}};
+const schema139 = {"type":"object","description":"One OHLCV bar. `volume` is in the base asset.","required":["time_ms","open","high","low","close","volume"],"properties":{"close":{"type":"number","format":"double"},"high":{"type":"number","format":"double"},"low":{"type":"number","format":"double"},"open":{"type":"number","format":"double"},"time_ms":{"$ref":"#/$defs/Timestamp","description":"Open time."},"volume":{"type":"number","format":"double","minimum":0}}};
 
 function validate72(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -5858,8 +5645,8 @@ return errors === 0;
 }
 
 export const validateCandleSeries = validate73;
-const schema139 = {"type":"object","required":["instrument","interval","candles","source"],"properties":{"candles":{"type":"array","items":{"$ref":"#/$defs/Candle"},"description":"Oldest first. The last candle may still be forming.","maxItems":1000},"instrument":{"$ref":"#/$defs/InstrumentId"},"interval":{"$ref":"#/$defs/Interval"},"source":{"$ref":"#/$defs/DataSource"}}};
-const schema142 = {"type":"string","description":"Where market data came from. Every response names it so the interface can say so.","enum":["simulated","hyperliquid"]};
+const schema141 = {"type":"object","required":["instrument","interval","candles","source"],"properties":{"candles":{"type":"array","items":{"$ref":"#/$defs/Candle"},"description":"Oldest first. The last candle may still be forming.","maxItems":1000},"instrument":{"$ref":"#/$defs/InstrumentId"},"interval":{"$ref":"#/$defs/Interval"},"source":{"$ref":"#/$defs/DataSource"}}};
+const schema144 = {"type":"string","description":"Where market data came from. Every response names it so the interface can say so.","enum":["simulated","hyperliquid"]};
 
 function validate73(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -5955,7 +5742,7 @@ validate73.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/Da
 return false;
 }
 if(!((data4 === "simulated") || (data4 === "hyperliquid"))){
-validate73.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate73.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs10 === errors;
@@ -5978,7 +5765,7 @@ return errors === 0;
 }
 
 export const validateCategorySet = validate75;
-const schema143 = {"type":"string","description":"Category names, comma separated; an article in any of them matches","pattern":"^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"};
+const schema145 = {"type":"string","description":"Category names, comma separated; an article in any of them matches","pattern":"^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"};
 const pattern26 = new RegExp("^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$", "u");
 
 function validate75(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -6010,7 +5797,7 @@ validate76.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((data === "fed") || (data === "ecb")) || (data === "boj"))){
-validate76.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema128.enum},message:"must be equal to one of the allowed values"}];
+validate76.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema130.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate76.errors = vErrors;
@@ -6018,7 +5805,7 @@ return errors === 0;
 }
 
 export const validateChainId = validate77;
-const schema145 = {"type":"integer","maximum":9007199254740991,"minimum":1};
+const schema147 = {"type":"integer","maximum":9007199254740991,"minimum":1};
 
 function validate77(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6046,7 +5833,7 @@ return errors === 0;
 }
 
 export const validateChallengeId = validate78;
-const schema146 = {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
+const schema148 = {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
 
 function validate78(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6068,7 +5855,7 @@ return errors === 0;
 }
 
 export const validateChatAuthor = validate79;
-const schema147 = {"type":"object","required":["id","name","mine","blocked"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId","description":"The author's current profile picture, if they uploaded one."},{"type":"null"}]},"blocked":{"type":"boolean","description":"Whether the signed-in person blocked them. Clients fold what they wrote away."},"id":{"$ref":"#/$defs/AccountId"},"mine":{"type":"boolean","description":"True when the signed-in person wrote the message."},"name":{"$ref":"#/$defs/AuthorName"}}};
+const schema149 = {"type":"object","required":["id","name","mine","blocked"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId","description":"The author's current profile picture, if they uploaded one."},{"type":"null"}]},"blocked":{"type":"boolean","description":"Whether the signed-in person blocked them. Clients fold what they wrote away."},"id":{"$ref":"#/$defs/AccountId"},"mine":{"type":"boolean","description":"True when the signed-in person wrote the message."},"name":{"$ref":"#/$defs/AuthorName"}}};
 
 function validate79(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6314,7 +6101,7 @@ validate80.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/Chat
 return false;
 }
 if(!((data1 === "user") || (data1 === "assistant"))){
-validate80.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/ChatRole/enum",keyword:"enum",params:{allowedValues: schema99.enum},message:"must be equal to one of the allowed values"}];
+validate80.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/ChatRole/enum",keyword:"enum",params:{allowedValues: schema101.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -6345,7 +6132,7 @@ validate81.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!((data === "user") || (data === "assistant"))){
-validate81.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema99.enum},message:"must be equal to one of the allowed values"}];
+validate81.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema101.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate81.errors = vErrors;
@@ -6353,8 +6140,8 @@ return errors === 0;
 }
 
 export const validateChatRoom = validate82;
-const schema154 = {"type":"object","required":["id","name","visibility","owned","moderates","left"],"properties":{"id":{"$ref":"#/$defs/RoomId"},"left":{"type":"boolean","description":"Whether the person left it, which only a public room still lists."},"moderates":{"type":"boolean","description":"Whether the person moderates it: as its owner, its moderator or, when it is public, staff."},"name":{"$ref":"#/$defs/RoomName"},"owned":{"type":"boolean","description":"True for the room's owner: its creator, or whoever they gave it to."},"timed_out_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Until when the person may not speak there."},{"type":"null"}]},"visibility":{"$ref":"#/$defs/RoomVisibility"}}};
-const schema158 = {"type":"string","enum":["public","private"]};
+const schema156 = {"type":"object","required":["id","name","visibility","owned","moderates","left"],"properties":{"id":{"$ref":"#/$defs/RoomId"},"left":{"type":"boolean","description":"Whether the person left it, which only a public room still lists."},"moderates":{"type":"boolean","description":"Whether the person moderates it: as its owner, its moderator or, when it is public, staff."},"name":{"$ref":"#/$defs/RoomName"},"owned":{"type":"boolean","description":"True for the room's owner: its creator, or whoever they gave it to."},"timed_out_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Until when the person may not speak there."},{"type":"null"}]},"visibility":{"$ref":"#/$defs/RoomVisibility"}}};
+const schema160 = {"type":"string","enum":["public","private"]};
 
 function validate82(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6534,7 +6321,7 @@ validate82.errors = [{instancePath:instancePath+"/visibility",schemaPath:"#/$def
 return false;
 }
 if(!((data6 === "public") || (data6 === "private"))){
-validate82.errors = [{instancePath:instancePath+"/visibility",schemaPath:"#/$defs/RoomVisibility/enum",keyword:"enum",params:{allowedValues: schema158.enum},message:"must be equal to one of the allowed values"}];
+validate82.errors = [{instancePath:instancePath+"/visibility",schemaPath:"#/$defs/RoomVisibility/enum",keyword:"enum",params:{allowedValues: schema160.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs20 === errors;
@@ -6676,7 +6463,7 @@ return errors === 0;
 }
 
 export const validateCotMarket = validate84;
-const schema162 = {"type":"string","description":"The futures markets whose positioning Dexera follows. Each is read from one report\nfamily and may stand for one of Dexera's perpetuals.","enum":["bitcoin","ether","solana","xrp","gold","silver","crude_oil","sp500","nasdaq100","dollar_index","treasury_10y","vix"]};
+const schema164 = {"type":"string","description":"The futures markets whose positioning Dexera follows. Each is read from one report\nfamily and may stand for one of Dexera's perpetuals.","enum":["bitcoin","ether","solana","xrp","gold","silver","crude_oil","sp500","nasdaq100","dollar_index","treasury_10y","vix"]};
 
 function validate84(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6686,7 +6473,7 @@ validate84.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!((((((((((((data === "bitcoin") || (data === "ether")) || (data === "solana")) || (data === "xrp")) || (data === "gold")) || (data === "silver")) || (data === "crude_oil")) || (data === "sp500")) || (data === "nasdaq100")) || (data === "dollar_index")) || (data === "treasury_10y")) || (data === "vix"))){
-validate84.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema162.enum},message:"must be equal to one of the allowed values"}];
+validate84.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema164.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate84.errors = vErrors;
@@ -6694,8 +6481,8 @@ return errors === 0;
 }
 
 export const validateCreateRoomRequest = validate85;
-const schema163 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/RoomName"},"password":{"oneOf":[{"$ref":"#/$defs/RoomPassword","description":"Makes the room private. Leave it out for a public room."},{"type":"null"}]}},"additionalProperties":false};
-const schema165 = {"type":"string","description":"A private room's password. Never trimmed.","maxLength":64,"minLength":6};
+const schema165 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/RoomName"},"password":{"oneOf":[{"$ref":"#/$defs/RoomPassword","description":"Makes the room private. Leave it out for a public room."},{"type":"null"}]}},"additionalProperties":false};
+const schema167 = {"type":"string","description":"A private room's password. Never trimmed.","maxLength":64,"minLength":6};
 
 function validate85(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6858,7 +6645,7 @@ return errors === 0;
 }
 
 export const validateCrowding = validate86;
-const schema166 = {"type":"string","description":"Where the speculators' net sits in its last three years.","enum":["crowded_short","short","neutral","long","crowded_long"]};
+const schema168 = {"type":"string","description":"Where the speculators' net sits in its last three years.","enum":["crowded_short","short","neutral","long","crowded_long"]};
 
 function validate86(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6868,7 +6655,7 @@ validate86.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((((data === "crowded_short") || (data === "short")) || (data === "neutral")) || (data === "long")) || (data === "crowded_long"))){
-validate86.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate86.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate86.errors = vErrors;
@@ -6876,7 +6663,7 @@ return errors === 0;
 }
 
 export const validateCurvePoint = validate87;
-const schema167 = {"type":"object","description":"The average year's path at the end of one of its weeks.","required":["week","mean_pct","samples"],"properties":{"mean_pct":{"type":"number","format":"double","description":"Cumulative from the year's start."},"samples":{"type":"integer","format":"int32","description":"Years that week was read in.","minimum":0},"week":{"type":"integer","format":"int32","description":"0 to 52.","minimum":0}}};
+const schema169 = {"type":"object","description":"The average year's path at the end of one of its weeks.","required":["week","mean_pct","samples"],"properties":{"mean_pct":{"type":"number","format":"double","description":"Cumulative from the year's start."},"samples":{"type":"integer","format":"int32","description":"Years that week was read in.","minimum":0},"week":{"type":"integer","format":"int32","description":"0 to 52.","minimum":0}}};
 
 function validate87(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -6968,7 +6755,7 @@ validate88.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!((data === "simulated") || (data === "hyperliquid"))){
-validate88.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate88.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate88.errors = vErrors;
@@ -7175,7 +6962,7 @@ validate90.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties
 return false;
 }
 if(!(data5 === "delisting")){
-validate90.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema52.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate90.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema51.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs20 === errors;
@@ -7203,7 +6990,7 @@ if(data.message !== undefined){
 let data7 = data.message;
 const _errs24 = errors;
 if((typeof data7 !== "string") && (data7 !== null)){
-validate90.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema52.properties.message.type},message:"must be string,null"}];
+validate90.errors = [{instancePath:instancePath+"/message",schemaPath:"#/properties/message/type",keyword:"type",params:{type: schema51.properties.message.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs24){
@@ -7296,7 +7083,7 @@ return errors === 0;
 }
 
 export const validateEmailCode = validate92;
-const schema178 = {"type":"string","pattern":"^[0-9]{6}$"};
+const schema180 = {"type":"string","pattern":"^[0-9]{6}$"};
 const pattern33 = new RegExp("^[0-9]{6}$", "u");
 
 function validate92(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -7319,7 +7106,7 @@ return errors === 0;
 }
 
 export const validateEmailCodeAccepted = validate93;
-const schema179 = {"type":"object","required":["expires_in_seconds","resend_after_seconds"],"properties":{"expires_in_seconds":{"type":"integer","format":"int32","minimum":1},"resend_after_seconds":{"type":"integer","format":"int32","minimum":1}}};
+const schema181 = {"type":"object","required":["expires_in_seconds","resend_after_seconds"],"properties":{"expires_in_seconds":{"type":"integer","format":"int32","minimum":1},"resend_after_seconds":{"type":"integer","format":"int32","minimum":1}}};
 
 function validate93(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7386,7 +7173,7 @@ return errors === 0;
 }
 
 export const validateEmailCodeRequest = validate94;
-const schema180 = {"type":"object","required":["email"],"properties":{"email":{"$ref":"#/$defs/EmailAddress"},"username":{"oneOf":[{"$ref":"#/$defs/Username","description":"When signing up, the username to create: a malformed or taken name is refused before\nany email is sent."},{"type":"null"}]}},"additionalProperties":false};
+const schema182 = {"type":"object","required":["email"],"properties":{"email":{"$ref":"#/$defs/EmailAddress"},"username":{"oneOf":[{"$ref":"#/$defs/Username","description":"When signing up, the username to create: a malformed or taken name is refused before\nany email is sent."},{"type":"null"}]}},"additionalProperties":false};
 
 function validate94(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7551,7 +7338,7 @@ validate95.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/Erro
 return false;
 }
 if(!(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((data0 === "watchlist_conflict") || (data0 === "unknown_watchlist")) || (data0 === "invalid_request")) || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "repeated_message")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "unknown_person")) || (data0 === "unknown_page")) || (data0 === "unknown_report")) || (data0 === "block_limit_reached")) || (data0 === "not_allowed")) || (data0 === "already_so")) || (data0 === "last_admin")) || (data0 === "owner_cannot_leave")) || (data0 === "timed_out")) || (data0 === "chat_suspended")) || (data0 === "their_room_limit")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "unsupported_alert_metric")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "invalid_signature")) || (data0 === "wallet_mismatch")) || (data0 === "contract_wallet")) || (data0 === "wallet_challenge_expired")) || (data0 === "wallet_limit_reached")) || (data0 === "unknown_wallet")) || (data0 === "venue_unavailable")) || (data0 === "unknown_article")) || (data0 === "unknown_market")) || (data0 === "unavailable"))){
-validate95.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema60.enum},message:"must be equal to one of the allowed values"}];
+validate95.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema97.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -7576,7 +7363,7 @@ if(data.retry_after_seconds !== undefined){
 let data2 = data.retry_after_seconds;
 const _errs6 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate95.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/type",keyword:"type",params:{type: schema59.properties.retry_after_seconds.type},message:"must be integer,null"}];
+validate95.errors = [{instancePath:instancePath+"/retry_after_seconds",schemaPath:"#/properties/retry_after_seconds/type",keyword:"type",params:{type: schema96.properties.retry_after_seconds.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs6){
@@ -7615,7 +7402,7 @@ validate96.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((data === "watchlist_conflict") || (data === "unknown_watchlist")) || (data === "invalid_request")) || (data === "invalid_email")) || (data === "invalid_code")) || (data === "invalid_username")) || (data === "invalid_password")) || (data === "username_taken")) || (data === "account_exists")) || (data === "no_account")) || (data === "invalid_credentials")) || (data === "passwords_off")) || (data === "too_many_attempts")) || (data === "rate_limited")) || (data === "repeated_message")) || (data === "email_unavailable")) || (data === "unauthenticated")) || (data === "unknown_instrument")) || (data === "unknown_logo")) || (data === "invalid_room_name")) || (data === "invalid_room_password")) || (data === "room_name_taken")) || (data === "room_limit_reached")) || (data === "unknown_room")) || (data === "room_not_owned")) || (data === "unknown_message")) || (data === "message_not_owned")) || (data === "room_join_refused")) || (data === "unknown_person")) || (data === "unknown_page")) || (data === "unknown_report")) || (data === "block_limit_reached")) || (data === "not_allowed")) || (data === "already_so")) || (data === "last_admin")) || (data === "owner_cannot_leave")) || (data === "timed_out")) || (data === "chat_suspended")) || (data === "their_room_limit")) || (data === "invalid_avatar")) || (data === "unknown_avatar")) || (data === "invalid_alert_level")) || (data === "unsupported_alert_metric")) || (data === "invalid_alert_expiry")) || (data === "invalid_alert_message")) || (data === "alert_limit_reached")) || (data === "unknown_alert")) || (data === "alert_expired")) || (data === "unknown_notification")) || (data === "invalid_signature")) || (data === "wallet_mismatch")) || (data === "contract_wallet")) || (data === "wallet_challenge_expired")) || (data === "wallet_limit_reached")) || (data === "unknown_wallet")) || (data === "venue_unavailable")) || (data === "unknown_article")) || (data === "unknown_market")) || (data === "unavailable"))){
-validate96.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema60.enum},message:"must be equal to one of the allowed values"}];
+validate96.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema97.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate96.errors = vErrors;
@@ -7623,7 +7410,7 @@ return errors === 0;
 }
 
 export const validateErrorResponse = validate97;
-const schema186 = {"type":"object","description":"Stable error shape for every non-2xx API response.","required":["error"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"}}};
+const schema188 = {"type":"object","description":"Stable error shape for every non-2xx API response.","required":["error"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"}}};
 
 function validate97(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7637,8 +7424,8 @@ return false;
 }
 else {
 if(data.error !== undefined){
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if(!(validate49(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
+vErrors = vErrors === null ? validate49.errors : vErrors.concat(validate49.errors);
 errors = vErrors.length;
 }
 }
@@ -7663,7 +7450,7 @@ validate99.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{ty
 return false;
 }
 if(!(((data === "low") || (data === "medium")) || (data === "high"))){
-validate99.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema129.enum},message:"must be equal to one of the allowed values"}];
+validate99.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema131.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate99.errors = vErrors;
@@ -7680,7 +7467,7 @@ validate100.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((((data === "rate_decision") || (data === "inflation")) || (data === "jobs")) || (data === "positioning_release")) || (data === "options_expiry")) || (data === "futures_expiry"))){
-validate100.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema130.enum},message:"must be equal to one of the allowed values"}];
+validate100.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema132.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate100.errors = vErrors;
@@ -7697,7 +7484,7 @@ validate101.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "projections") || (data === "quarterly")) || (data === "delayed"))){
-validate101.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema132.enum},message:"must be equal to one of the allowed values"}];
+validate101.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema134.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate101.errors = vErrors;
@@ -7722,7 +7509,7 @@ return errors === 0;
 }
 
 export const validateEvidencePlace = validate103;
-const schema191 = {"type":"string","description":"Where an evidence term was found.","enum":["headline","body"]};
+const schema193 = {"type":"string","description":"Where an evidence term was found.","enum":["headline","body"]};
 
 function validate103(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7732,7 +7519,7 @@ validate103.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "headline") || (data === "body"))){
-validate103.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema191.enum},message:"must be equal to one of the allowed values"}];
+validate103.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema193.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate103.errors = vErrors;
@@ -7740,7 +7527,7 @@ return errors === 0;
 }
 
 export const validateFactorKind = validate104;
-const schema192 = {"type":"string","description":"Which source a factor comes from.","enum":["news","positioning","seasonality","volatility","catalyst","funding"]};
+const schema194 = {"type":"string","description":"Which source a factor comes from.","enum":["news","positioning","seasonality","volatility","catalyst","funding"]};
 
 function validate104(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7750,7 +7537,7 @@ validate104.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((((data === "news") || (data === "positioning")) || (data === "seasonality")) || (data === "volatility")) || (data === "catalyst")) || (data === "funding"))){
-validate104.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema192.enum},message:"must be equal to one of the allowed values"}];
+validate104.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema194.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate104.errors = vErrors;
@@ -7758,7 +7545,7 @@ return errors === 0;
 }
 
 export const validateFactorReason = validate105;
-const schema193 = {"type":"string","description":"Why a factor leans the way it does. The page words each one.","enum":["news_leaning","news_split","crowded_long","crowded_short","speculators_buying","speculators_selling","seasonally_strong","seasonally_weak","volatility_compressed","volatility_elevated","event_ahead","funding_crowded_long","funding_crowded_short","price_up_funding_down","price_down_funding_up"]};
+const schema195 = {"type":"string","description":"Why a factor leans the way it does. The page words each one.","enum":["news_leaning","news_split","crowded_long","crowded_short","speculators_buying","speculators_selling","seasonally_strong","seasonally_weak","volatility_compressed","volatility_elevated","event_ahead","funding_crowded_long","funding_crowded_short","price_up_funding_down","price_down_funding_up"]};
 
 function validate105(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7768,7 +7555,7 @@ validate105.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((((((((((((((data === "news_leaning") || (data === "news_split")) || (data === "crowded_long")) || (data === "crowded_short")) || (data === "speculators_buying")) || (data === "speculators_selling")) || (data === "seasonally_strong")) || (data === "seasonally_weak")) || (data === "volatility_compressed")) || (data === "volatility_elevated")) || (data === "event_ahead")) || (data === "funding_crowded_long")) || (data === "funding_crowded_short")) || (data === "price_up_funding_down")) || (data === "price_down_funding_up"))){
-validate105.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema193.enum},message:"must be equal to one of the allowed values"}];
+validate105.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema195.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate105.errors = vErrors;
@@ -7776,7 +7563,7 @@ return errors === 0;
 }
 
 export const validateFeedId = validate106;
-const schema194 = {"type":"string","description":"A news feed an article comes from (ADR 0019).","enum":["investinglive","simulated"]};
+const schema196 = {"type":"string","description":"A news feed an article comes from (ADR 0019).","enum":["investinglive","simulated"]};
 
 function validate106(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7786,7 +7573,7 @@ validate106.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "investinglive") || (data === "simulated"))){
-validate106.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema194.enum},message:"must be equal to one of the allowed values"}];
+validate106.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema196.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate106.errors = vErrors;
@@ -7794,10 +7581,10 @@ return errors === 0;
 }
 
 export const validateFundingBrief = validate107;
-const schema195 = {"type":"object","description":"Where a market's funding stands, from its summary.","required":["latest_apr_pct","percentile","crowding","streak","divergence","latest_ms","stale"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"divergence":{"$ref":"#/$defs/FundingDivergence"},"latest_apr_pct":{"type":"number","format":"double"},"latest_ms":{"$ref":"#/$defs/Timestamp"},"mean_30d_apr_pct":{"type":["number","null"],"format":"double","description":"The last 30 days' mean, when there are any."},"percentile":{"type":"integer","format":"int32","description":"Where the latest sits in the last 90 days (or the history there is), 0 to 100.","maximum":100,"minimum":0},"stale":{"type":"boolean"},"streak":{"$ref":"#/$defs/FundingStreak"}}};
-const schema197 = {"type":"string","description":"Whether funding moved against the price over the last week.","enum":["none","price_up_funding_down","price_down_funding_up"]};
-const schema199 = {"type":"object","description":"How long funding has been the sign it is now.","required":["side","hours"],"properties":{"hours":{"type":"integer","format":"int32","minimum":0},"side":{"$ref":"#/$defs/FundingSide"}}};
-const schema200 = {"type":"string","description":"Which side has been paying.","enum":["positive","negative","flat"]};
+const schema197 = {"type":"object","description":"Where a market's funding stands, from its summary.","required":["latest_apr_pct","percentile","crowding","streak","divergence","latest_ms","stale"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"divergence":{"$ref":"#/$defs/FundingDivergence"},"latest_apr_pct":{"type":"number","format":"double"},"latest_ms":{"$ref":"#/$defs/Timestamp"},"mean_30d_apr_pct":{"type":["number","null"],"format":"double","description":"The last 30 days' mean, when there are any."},"percentile":{"type":"integer","format":"int32","description":"Where the latest sits in the last 90 days (or the history there is), 0 to 100.","maximum":100,"minimum":0},"stale":{"type":"boolean"},"streak":{"$ref":"#/$defs/FundingStreak"}}};
+const schema199 = {"type":"string","description":"Whether funding moved against the price over the last week.","enum":["none","price_up_funding_down","price_down_funding_up"]};
+const schema201 = {"type":"object","description":"How long funding has been the sign it is now.","required":["side","hours"],"properties":{"hours":{"type":"integer","format":"int32","minimum":0},"side":{"$ref":"#/$defs/FundingSide"}}};
+const schema202 = {"type":"string","description":"Which side has been paying.","enum":["positive","negative","flat"]};
 
 function validate108(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7839,7 +7626,7 @@ validate108.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/Fun
 return false;
 }
 if(!(((data1 === "positive") || (data1 === "negative")) || (data1 === "flat"))){
-validate108.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/FundingSide/enum",keyword:"enum",params:{allowedValues: schema200.enum},message:"must be equal to one of the allowed values"}];
+validate108.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/FundingSide/enum",keyword:"enum",params:{allowedValues: schema202.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -7879,7 +7666,7 @@ validate107.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data0 === "crowded_short") || (data0 === "short")) || (data0 === "neutral")) || (data0 === "long")) || (data0 === "crowded_long"))){
-validate107.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate107.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -7896,7 +7683,7 @@ validate107.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$de
 return false;
 }
 if(!(((data1 === "none") || (data1 === "price_up_funding_down")) || (data1 === "price_down_funding_up"))){
-validate107.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema197.enum},message:"must be equal to one of the allowed values"}];
+validate107.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema199.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -7937,7 +7724,7 @@ if(data.mean_30d_apr_pct !== undefined){
 let data4 = data.mean_30d_apr_pct;
 const _errs12 = errors;
 if((!((typeof data4 == "number") && (isFinite(data4)))) && (data4 !== null)){
-validate107.errors = [{instancePath:instancePath+"/mean_30d_apr_pct",schemaPath:"#/properties/mean_30d_apr_pct/type",keyword:"type",params:{type: schema195.properties.mean_30d_apr_pct.type},message:"must be number,null"}];
+validate107.errors = [{instancePath:instancePath+"/mean_30d_apr_pct",schemaPath:"#/properties/mean_30d_apr_pct/type",keyword:"type",params:{type: schema197.properties.mean_30d_apr_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs12 === errors;
@@ -8024,7 +7811,7 @@ validate110.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "none") || (data === "price_up_funding_down")) || (data === "price_down_funding_up"))){
-validate110.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema197.enum},message:"must be equal to one of the allowed values"}];
+validate110.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema199.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate110.errors = vErrors;
@@ -8032,9 +7819,9 @@ return errors === 0;
 }
 
 export const validateFundingHistory = validate111;
-const schema202 = {"type":"object","description":"One market's funding hour by hour, for its chart.","required":["summary","stale","start_ms","step_ms","apr_pct"],"properties":{"apr_pct":{"type":"array","items":{"type":["number","null"],"format":"double"},"description":"Annualized percent, two decimals; null for an hour without a settlement."},"stale":{"type":"boolean"},"start_ms":{"$ref":"#/$defs/Timestamp","description":"The hour of the first value."},"step_ms":{"type":"integer","format":"int64","description":"Milliseconds between values: an hour."},"summary":{"$ref":"#/$defs/FundingSummary"}}};
-const schema204 = {"type":"object","description":"One market's funding, summarized when it was read.","required":["instrument","model","computed_at_ms","latest_ms","latest_rate","latest_apr_pct","windows","streak","crowding","trend_apr_pct","divergence","first_ms","daily_apr_pct"],"properties":{"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"crowding":{"$ref":"#/$defs/Crowding","description":"Whether the crowd pays a lot to be one side, from the latest rate against 90 days."},"daily_apr_pct":{"type":"array","items":{"type":"number","format":"double"},"description":"The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest\nfirst: the overview's sparkline."},"divergence":{"$ref":"#/$defs/FundingDivergence"},"first_ms":{"$ref":"#/$defs/Timestamp","description":"The first settlement held."},"instrument":{"$ref":"#/$defs/InstrumentId"},"latest_apr_pct":{"type":"number","format":"double"},"latest_ms":{"$ref":"#/$defs/Timestamp","description":"The hour of the latest settlement."},"latest_rate":{"type":"number","format":"double","description":"The latest hourly rate, as a ratio."},"model":{"type":"string"},"price_change_7d_pct":{"type":["number","null"],"format":"double","description":"The price's change over the last seven days, when the provider had it."},"streak":{"$ref":"#/$defs/FundingStreak"},"trend_apr_pct":{"type":"number","format":"double","description":"The last week's mean against the last month's, annualized percentage points."},"windows":{"type":"array","items":{"$ref":"#/$defs/FundingWindow"},"description":"7, 30 and 90 days, those with any history.\nShortest first; `FundingSummary::longest` is the history's whole."}}};
-const schema211 = {"type":"object","description":"The latest rate against one window of history before it.","required":["days","hours","mean_apr_pct","min_apr_pct","max_apr_pct","percentile","positive_share"],"properties":{"days":{"type":"integer","format":"int32","description":"7, 30 or 90.","minimum":0},"hours":{"type":"integer","format":"int32","description":"Settlements in it; fewer than `days * 24` while the history fills.","minimum":0},"max_apr_pct":{"type":"number","format":"double"},"mean_apr_pct":{"type":"number","format":"double","description":"Annualized, in percent."},"min_apr_pct":{"type":"number","format":"double"},"percentile":{"type":"integer","format":"int32","description":"Where the latest rate sits among the window's, 0 to 100.","maximum":100,"minimum":0},"positive_share":{"type":"integer","format":"int32","description":"Share of its hours longs paid, 0 to 100.","maximum":100,"minimum":0}}};
+const schema204 = {"type":"object","description":"One market's funding hour by hour, for its chart.","required":["summary","stale","start_ms","step_ms","apr_pct"],"properties":{"apr_pct":{"type":"array","items":{"type":["number","null"],"format":"double"},"description":"Annualized percent, two decimals; null for an hour without a settlement."},"stale":{"type":"boolean"},"start_ms":{"$ref":"#/$defs/Timestamp","description":"The hour of the first value."},"step_ms":{"type":"integer","format":"int64","description":"Milliseconds between values: an hour."},"summary":{"$ref":"#/$defs/FundingSummary"}}};
+const schema206 = {"type":"object","description":"One market's funding, summarized when it was read.","required":["instrument","model","computed_at_ms","latest_ms","latest_rate","latest_apr_pct","windows","streak","crowding","trend_apr_pct","divergence","first_ms","daily_apr_pct"],"properties":{"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"crowding":{"$ref":"#/$defs/Crowding","description":"Whether the crowd pays a lot to be one side, from the latest rate against 90 days."},"daily_apr_pct":{"type":"array","items":{"type":"number","format":"double"},"description":"The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest\nfirst: the overview's sparkline."},"divergence":{"$ref":"#/$defs/FundingDivergence"},"first_ms":{"$ref":"#/$defs/Timestamp","description":"The first settlement held."},"instrument":{"$ref":"#/$defs/InstrumentId"},"latest_apr_pct":{"type":"number","format":"double"},"latest_ms":{"$ref":"#/$defs/Timestamp","description":"The hour of the latest settlement."},"latest_rate":{"type":"number","format":"double","description":"The latest hourly rate, as a ratio."},"model":{"type":"string"},"price_change_7d_pct":{"type":["number","null"],"format":"double","description":"The price's change over the last seven days, when the provider had it."},"streak":{"$ref":"#/$defs/FundingStreak"},"trend_apr_pct":{"type":"number","format":"double","description":"The last week's mean against the last month's, annualized percentage points."},"windows":{"type":"array","items":{"$ref":"#/$defs/FundingWindow"},"description":"7, 30 and 90 days, those with any history.\nShortest first; `FundingSummary::longest` is the history's whole."}}};
+const schema213 = {"type":"object","description":"The latest rate against one window of history before it.","required":["days","hours","mean_apr_pct","min_apr_pct","max_apr_pct","percentile","positive_share"],"properties":{"days":{"type":"integer","format":"int32","description":"7, 30 or 90.","minimum":0},"hours":{"type":"integer","format":"int32","description":"Settlements in it; fewer than `days * 24` while the history fills.","minimum":0},"max_apr_pct":{"type":"number","format":"double"},"mean_apr_pct":{"type":"number","format":"double","description":"Annualized, in percent."},"min_apr_pct":{"type":"number","format":"double"},"percentile":{"type":"integer","format":"int32","description":"Where the latest rate sits among the window's, 0 to 100.","maximum":100,"minimum":0},"positive_share":{"type":"integer","format":"int32","description":"Share of its hours longs paid, 0 to 100.","maximum":100,"minimum":0}}};
 
 function validate112(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -8068,7 +7855,7 @@ validate112.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data1 === "crowded_short") || (data1 === "short")) || (data1 === "neutral")) || (data1 === "long")) || (data1 === "crowded_long"))){
-validate112.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate112.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -8118,7 +7905,7 @@ validate112.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$de
 return false;
 }
 if(!(((data4 === "none") || (data4 === "price_up_funding_down")) || (data4 === "price_down_funding_up"))){
-validate112.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema197.enum},message:"must be equal to one of the allowed values"}];
+validate112.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema199.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -8221,7 +8008,7 @@ if(data.price_change_7d_pct !== undefined){
 let data11 = data.price_change_7d_pct;
 const _errs29 = errors;
 if((!((typeof data11 == "number") && (isFinite(data11)))) && (data11 !== null)){
-validate112.errors = [{instancePath:instancePath+"/price_change_7d_pct",schemaPath:"#/properties/price_change_7d_pct/type",keyword:"type",params:{type: schema204.properties.price_change_7d_pct.type},message:"must be number,null"}];
+validate112.errors = [{instancePath:instancePath+"/price_change_7d_pct",schemaPath:"#/properties/price_change_7d_pct/type",keyword:"type",params:{type: schema206.properties.price_change_7d_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs29 === errors;
@@ -8492,7 +8279,7 @@ for(let i0=0; i0<len0; i0++){
 let data1 = data0[i0];
 const _errs3 = errors;
 if((!((typeof data1 == "number") && (isFinite(data1)))) && (data1 !== null)){
-validate111.errors = [{instancePath:instancePath+"/apr_pct/" + i0,schemaPath:"#/properties/apr_pct/items/type",keyword:"type",params:{type: schema202.properties.apr_pct.items.type},message:"must be number,null"}];
+validate111.errors = [{instancePath:instancePath+"/apr_pct/" + i0,schemaPath:"#/properties/apr_pct/items/type",keyword:"type",params:{type: schema204.properties.apr_pct.items.type},message:"must be number,null"}];
 return false;
 }
 var valid1 = _errs3 === errors;
@@ -8577,8 +8364,8 @@ return errors === 0;
 }
 
 export const validateFundingOverview = validate115;
-const schema212 = {"type":"object","description":"Every tracked market's funding read so far, in the tracked order.","required":["markets","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/MarketFunding"}},"read_at_ms":{"$ref":"#/$defs/Timestamp"}}};
-const schema213 = {"type":"object","description":"One market's summary as the page reads it.","required":["summary","stale"],"properties":{"stale":{"type":"boolean","description":"No settlement stored for `STALE_AFTER`: the page marks it late."},"summary":{"$ref":"#/$defs/FundingSummary"}}};
+const schema214 = {"type":"object","description":"Every tracked market's funding read so far, in the tracked order.","required":["markets","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/MarketFunding"}},"read_at_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema215 = {"type":"object","description":"One market's summary as the page reads it.","required":["summary","stale"],"properties":{"stale":{"type":"boolean","description":"No settlement stored for `STALE_AFTER`: the page marks it late."},"summary":{"$ref":"#/$defs/FundingSummary"}}};
 
 function validate116(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -8702,7 +8489,7 @@ validate119.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "positive") || (data === "negative")) || (data === "flat"))){
-validate119.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema200.enum},message:"must be equal to one of the allowed values"}];
+validate119.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema202.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate119.errors = vErrors;
@@ -8751,7 +8538,7 @@ validate120.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/Fun
 return false;
 }
 if(!(((data1 === "positive") || (data1 === "negative")) || (data1 === "flat"))){
-validate120.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/FundingSide/enum",keyword:"enum",params:{allowedValues: schema200.enum},message:"must be equal to one of the allowed values"}];
+validate120.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/FundingSide/enum",keyword:"enum",params:{allowedValues: schema202.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -8805,7 +8592,7 @@ validate121.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data1 === "crowded_short") || (data1 === "short")) || (data1 === "neutral")) || (data1 === "long")) || (data1 === "crowded_long"))){
-validate121.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate121.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -8855,7 +8642,7 @@ validate121.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$de
 return false;
 }
 if(!(((data4 === "none") || (data4 === "price_up_funding_down")) || (data4 === "price_down_funding_up"))){
-validate121.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema197.enum},message:"must be equal to one of the allowed values"}];
+validate121.errors = [{instancePath:instancePath+"/divergence",schemaPath:"#/$defs/FundingDivergence/enum",keyword:"enum",params:{allowedValues: schema199.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs11 === errors;
@@ -8958,7 +8745,7 @@ if(data.price_change_7d_pct !== undefined){
 let data11 = data.price_change_7d_pct;
 const _errs29 = errors;
 if((!((typeof data11 == "number") && (isFinite(data11)))) && (data11 !== null)){
-validate121.errors = [{instancePath:instancePath+"/price_change_7d_pct",schemaPath:"#/properties/price_change_7d_pct/type",keyword:"type",params:{type: schema204.properties.price_change_7d_pct.type},message:"must be number,null"}];
+validate121.errors = [{instancePath:instancePath+"/price_change_7d_pct",schemaPath:"#/properties/price_change_7d_pct/type",keyword:"type",params:{type: schema206.properties.price_change_7d_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs29 === errors;
@@ -9377,8 +9164,8 @@ return errors === 0;
 }
 
 export const validateGroupPosition = validate124;
-const schema227 = {"type":"object","description":"One group in one week.","required":["group","long","short","net"],"properties":{"change":{"type":["integer","null"],"format":"int64","description":"Net minus the week before's; absent for the oldest week."},"group":{"$ref":"#/$defs/TraderGroup"},"long":{"type":"integer","format":"int64"},"net":{"type":"integer","format":"int64","description":"Long minus short."},"short":{"type":"integer","format":"int64"}}};
-const schema228 = {"type":"string","description":"A group of traders in a report, in its family's order (`ReportFamily::groups`).","enum":["dealers","asset_managers","leveraged_funds","producers","swap_dealers","managed_money","other_reportables","small_traders"]};
+const schema229 = {"type":"object","description":"One group in one week.","required":["group","long","short","net"],"properties":{"change":{"type":["integer","null"],"format":"int64","description":"Net minus the week before's; absent for the oldest week."},"group":{"$ref":"#/$defs/TraderGroup"},"long":{"type":"integer","format":"int64"},"net":{"type":"integer","format":"int64","description":"Long minus short."},"short":{"type":"integer","format":"int64"}}};
+const schema230 = {"type":"string","description":"A group of traders in a report, in its family's order (`ReportFamily::groups`).","enum":["dealers","asset_managers","leveraged_funds","producers","swap_dealers","managed_money","other_reportables","small_traders"]};
 
 function validate124(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9395,7 +9182,7 @@ if(data.change !== undefined){
 let data0 = data.change;
 const _errs1 = errors;
 if((!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))) && (data0 !== null)){
-validate124.errors = [{instancePath:instancePath+"/change",schemaPath:"#/properties/change/type",keyword:"type",params:{type: schema227.properties.change.type},message:"must be integer,null"}];
+validate124.errors = [{instancePath:instancePath+"/change",schemaPath:"#/properties/change/type",keyword:"type",params:{type: schema229.properties.change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -9412,7 +9199,7 @@ validate124.errors = [{instancePath:instancePath+"/group",schemaPath:"#/$defs/Tr
 return false;
 }
 if(!((((((((data1 === "dealers") || (data1 === "asset_managers")) || (data1 === "leveraged_funds")) || (data1 === "producers")) || (data1 === "swap_dealers")) || (data1 === "managed_money")) || (data1 === "other_reportables")) || (data1 === "small_traders"))){
-validate124.errors = [{instancePath:instancePath+"/group",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema228.enum},message:"must be equal to one of the allowed values"}];
+validate124.errors = [{instancePath:instancePath+"/group",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema230.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -9475,8 +9262,8 @@ return errors === 0;
 }
 
 export const validateHealthResponse = validate125;
-const schema229 = {"type":"object","required":["status","service"],"properties":{"service":{"$ref":"#/$defs/ApiService"},"status":{"$ref":"#/$defs/HealthStatus"}}};
-const schema231 = {"type":"string","enum":["ok","unavailable"]};
+const schema231 = {"type":"object","required":["status","service"],"properties":{"service":{"$ref":"#/$defs/ApiService"},"status":{"$ref":"#/$defs/HealthStatus"}}};
+const schema233 = {"type":"string","enum":["ok","unavailable"]};
 
 function validate125(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9514,7 +9301,7 @@ validate125.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/H
 return false;
 }
 if(!((data1 === "ok") || (data1 === "unavailable"))){
-validate125.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/HealthStatus/enum",keyword:"enum",params:{allowedValues: schema231.enum},message:"must be equal to one of the allowed values"}];
+validate125.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/HealthStatus/enum",keyword:"enum",params:{allowedValues: schema233.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -9544,7 +9331,7 @@ validate126.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "ok") || (data === "unavailable"))){
-validate126.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema231.enum},message:"must be equal to one of the allowed values"}];
+validate126.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema233.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate126.errors = vErrors;
@@ -9552,7 +9339,7 @@ return errors === 0;
 }
 
 export const validateHourStat = validate127;
-const schema233 = {"type":"object","description":"One UTC hour of the day, from hourly candles.","required":["mean_pct","hit_rate","ups","mean_abs_pct","samples"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_abs_pct":{"type":"number","format":"double","description":"The average size of the hour's move, either way."},"mean_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The hours that closed higher, exactly.","minimum":0}}};
+const schema235 = {"type":"object","description":"One UTC hour of the day, from hourly candles.","required":["mean_pct","hit_rate","ups","mean_abs_pct","samples"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_abs_pct":{"type":"number","format":"double","description":"The average size of the hour's move, either way."},"mean_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The hours that closed higher, exactly.","minimum":0}}};
 
 function validate127(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9679,7 +9466,7 @@ return errors === 0;
 }
 
 export const validateImpactChannel = validate128;
-const schema234 = {"type":"string","description":"Why a market was linked to an item.","enum":["mention","monetary_policy","risk_sentiment"]};
+const schema236 = {"type":"string","description":"Why a market was linked to an item.","enum":["mention","monetary_policy","risk_sentiment"]};
 
 function validate128(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9689,7 +9476,7 @@ validate128.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "mention") || (data === "monetary_policy")) || (data === "risk_sentiment"))){
-validate128.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema234.enum},message:"must be equal to one of the allowed values"}];
+validate128.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema236.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate128.errors = vErrors;
@@ -9697,7 +9484,7 @@ return errors === 0;
 }
 
 export const validateImpactDirection = validate129;
-const schema235 = {"type":"string","description":"Which way an item's wording leans for a market.","enum":["up","down","mixed","unclear"]};
+const schema237 = {"type":"string","description":"Which way an item's wording leans for a market.","enum":["up","down","mixed","unclear"]};
 
 function validate129(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9707,7 +9494,7 @@ validate129.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((data === "up") || (data === "down")) || (data === "mixed")) || (data === "unclear"))){
-validate129.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema235.enum},message:"must be equal to one of the allowed values"}];
+validate129.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema237.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate129.errors = vErrors;
@@ -9715,7 +9502,7 @@ return errors === 0;
 }
 
 export const validateImpactEvidence = validate130;
-const schema236 = {"type":"object","description":"A term that tied an item to a market, from Dexera's dictionary, and where it was found.","required":["term","place"],"properties":{"place":{"$ref":"#/$defs/EvidencePlace"},"term":{"type":"string"}}};
+const schema238 = {"type":"object","description":"A term that tied an item to a market, from Dexera's dictionary, and where it was found.","required":["term","place"],"properties":{"place":{"$ref":"#/$defs/EvidencePlace"},"term":{"type":"string"}}};
 
 function validate130(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9736,7 +9523,7 @@ validate130.errors = [{instancePath:instancePath+"/place",schemaPath:"#/$defs/Ev
 return false;
 }
 if(!((data0 === "headline") || (data0 === "body"))){
-validate130.errors = [{instancePath:instancePath+"/place",schemaPath:"#/$defs/EvidencePlace/enum",keyword:"enum",params:{allowedValues: schema191.enum},message:"must be equal to one of the allowed values"}];
+validate130.errors = [{instancePath:instancePath+"/place",schemaPath:"#/$defs/EvidencePlace/enum",keyword:"enum",params:{allowedValues: schema193.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -9769,7 +9556,7 @@ return errors === 0;
 }
 
 export const validateImpactHorizon = validate131;
-const schema238 = {"type":"string","description":"How long such a story usually takes to play out.","enum":["intraday","days","weeks"]};
+const schema240 = {"type":"string","description":"How long such a story usually takes to play out.","enum":["intraday","days","weeks"]};
 
 function validate131(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9779,7 +9566,7 @@ validate131.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "intraday") || (data === "days")) || (data === "weeks"))){
-validate131.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema238.enum},message:"must be equal to one of the allowed values"}];
+validate131.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema240.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate131.errors = vErrors;
@@ -9787,7 +9574,7 @@ return errors === 0;
 }
 
 export const validateImpactStrength = validate132;
-const schema239 = {"type":"string","enum":["low","medium","high"]};
+const schema241 = {"type":"string","enum":["low","medium","high"]};
 
 function validate132(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9797,7 +9584,7 @@ validate132.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "low") || (data === "medium")) || (data === "high"))){
-validate132.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema239.enum},message:"must be equal to one of the allowed values"}];
+validate132.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema241.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate132.errors = vErrors;
@@ -9805,7 +9592,7 @@ return errors === 0;
 }
 
 export const validateImpactTally = validate133;
-const schema240 = {"type":"object","description":"What the news said about one market over a span: the stories and which way they lean.","required":["articles","up","down","mixed","net"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"down":{"type":"integer","format":"int32","minimum":0},"mixed":{"type":"integer","format":"int32","description":"Mixed or unclear.","minimum":0},"net":{"type":"integer","format":"int32","description":"Strength-weighted up minus down (1 to 3 each)."},"up":{"type":"integer","format":"int32","minimum":0}}};
+const schema242 = {"type":"object","description":"What the news said about one market over a span: the stories and which way they lean.","required":["articles","up","down","mixed","net"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"down":{"type":"integer","format":"int32","minimum":0},"mixed":{"type":"integer","format":"int32","description":"Mixed or unclear.","minimum":0},"net":{"type":"integer","format":"int32","description":"Strength-weighted up minus down (1 to 3 each)."},"up":{"type":"integer","format":"int32","minimum":0}}};
 
 function validate133(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9930,8 +9717,8 @@ return errors === 0;
 }
 
 export const validateInstrument = validate134;
-const schema241 = {"type":"object","required":["id","base","name","quote","kind","price_decimals","venue"],"properties":{"base":{"type":"string","description":"Asset being priced, such as `BTC`."},"id":{"$ref":"#/$defs/InstrumentId"},"kind":{"$ref":"#/$defs/InstrumentKind"},"name":{"type":"string","description":"The base asset's name, such as `Bitcoin`."},"price_decimals":{"type":"integer","format":"int32","description":"Digits after the decimal point in prices.","maximum":8,"minimum":0},"quote":{"type":"string","description":"Asset prices are quoted in, such as `USDC`."},"venue":{"type":"string","description":"Where the instrument trades, such as an exchange's name."}}};
-const schema243 = {"type":"string","enum":["spot","perpetual"]};
+const schema243 = {"type":"object","required":["id","base","name","quote","kind","price_decimals","venue"],"properties":{"base":{"type":"string","description":"Asset being priced, such as `BTC`."},"id":{"$ref":"#/$defs/InstrumentId"},"kind":{"$ref":"#/$defs/InstrumentKind"},"name":{"type":"string","description":"The base asset's name, such as `Bitcoin`."},"price_decimals":{"type":"integer","format":"int32","description":"Digits after the decimal point in prices.","maximum":8,"minimum":0},"quote":{"type":"string","description":"Asset prices are quoted in, such as `USDC`."},"venue":{"type":"string","description":"Where the instrument trades, such as an exchange's name."}}};
+const schema245 = {"type":"string","enum":["spot","perpetual"]};
 
 function validate134(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -9986,7 +9773,7 @@ validate134.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Ins
 return false;
 }
 if(!((data2 === "spot") || (data2 === "perpetual"))){
-validate134.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/InstrumentKind/enum",keyword:"enum",params:{allowedValues: schema243.enum},message:"must be equal to one of the allowed values"}];
+validate134.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/InstrumentKind/enum",keyword:"enum",params:{allowedValues: schema245.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs6 === errors;
@@ -10105,7 +9892,7 @@ validate136.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "spot") || (data === "perpetual"))){
-validate136.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema243.enum},message:"must be equal to one of the allowed values"}];
+validate136.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema245.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate136.errors = vErrors;
@@ -10113,7 +9900,7 @@ return errors === 0;
 }
 
 export const validateInstrumentList = validate137;
-const schema246 = {"type":"object","required":["instruments","delisted","source"],"properties":{"delisted":{"type":"array","items":{"$ref":"#/$defs/Instrument"},"description":"Markets Dexera no longer lists: the venue delisted them, or a spot market's volume stayed\nlow for a week. Their stored candles can still be read; they have no ticker or live\nupdates. Listed for naming alerts and history."},"instruments":{"type":"array","items":{"$ref":"#/$defs/Instrument"},"description":"The markets the terminal lists, in catalog order."},"source":{"$ref":"#/$defs/DataSource"}}};
+const schema248 = {"type":"object","required":["instruments","delisted","source"],"properties":{"delisted":{"type":"array","items":{"$ref":"#/$defs/Instrument"},"description":"Markets Dexera no longer lists: the venue delisted them, or a spot market's volume stayed\nlow for a week. Their stored candles can still be read; they have no ticker or live\nupdates. Listed for naming alerts and history."},"instruments":{"type":"array","items":{"$ref":"#/$defs/Instrument"},"description":"The markets the terminal lists, in catalog order."},"source":{"$ref":"#/$defs/DataSource"}}};
 
 function validate137(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -10194,7 +9981,7 @@ validate137.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/D
 return false;
 }
 if(!((data4 === "simulated") || (data4 === "hyperliquid"))){
-validate137.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate137.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -10233,7 +10020,7 @@ return errors === 0;
 }
 
 export const validateJoinRoomRequest = validate141;
-const schema249 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/RoomName"},"password":{"oneOf":[{"$ref":"#/$defs/RoomPassword","description":"Needed for a private room; a public room needs none."},{"type":"null"}]}},"additionalProperties":false};
+const schema251 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/RoomName"},"password":{"oneOf":[{"$ref":"#/$defs/RoomPassword","description":"Needed for a private room; a public room needs none."},{"type":"null"}]}},"additionalProperties":false};
 
 function validate141(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -10396,10 +10183,10 @@ return errors === 0;
 }
 
 export const validateMarketEvent = validate142;
-const schema252 = {"oneOf":[{"allOf":[{"$ref":"#/$defs/MarketUpdate"},{"type":"object","required":["type"],"properties":{"type":{"type":"string","enum":["update"]}}}]},{"type":"object","description":"The provider failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/market/stream`."};
-const schema253 = {"type":"object","description":"A live update: the forming candle, the candle that just closed (once per interval), and\nthe ticker.","required":["candle","ticker"],"properties":{"candle":{"$ref":"#/$defs/Candle","description":"The forming candle. Replaces any candle with the same `time_ms`."},"closed":{"oneOf":[{"$ref":"#/$defs/Candle","description":"The previous candle's final values, sent once when a new candle opens."},{"type":"null"}]},"ticker":{"$ref":"#/$defs/Ticker"}}};
-const schema254 = {"type":"object","description":"Rolling 24 hour statistics at `time_ms`.","required":["time_ms","last","open_24h","high_24h","low_24h","volume_24h"],"properties":{"high_24h":{"type":"number","format":"double"},"last":{"type":"number","format":"double"},"low_24h":{"type":"number","format":"double"},"open_24h":{"type":"number","format":"double","description":"Price 24 hours before `time_ms`."},"perpetual":{"oneOf":[{"$ref":"#/$defs/PerpetualTicker","description":"A perpetual's contract statistics. Absent on spot markets, and on a perpetual while the\nvenue does not report them."},{"type":"null"}]},"time_ms":{"$ref":"#/$defs/Timestamp"},"volume_24h":{"type":"number","format":"double","minimum":0}}};
-const schema255 = {"type":"object","description":"A perpetual's contract statistics at the ticker's `time_ms`.","required":["mark","oracle","funding_rate","next_funding_ms","open_interest"],"properties":{"funding_rate":{"type":"number","format":"double","description":"Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a\nratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs."},"mark":{"type":"number","format":"double","description":"Mark price, which margin and liquidations use.","exclusiveMinimum":0},"max_leverage":{"type":["integer","null"],"format":"int32","description":"The most leverage the venue allows, such as `40` for 40x; absent when it does not say.","minimum":1},"next_funding_ms":{"$ref":"#/$defs/Timestamp","description":"When the next funding settles."},"open_interest":{"type":"number","format":"double","description":"Open interest in USD, valued at the mark price.","minimum":0},"oracle":{"type":"number","format":"double","description":"The venue's index price, from spot markets.","exclusiveMinimum":0}}};
+const schema254 = {"oneOf":[{"allOf":[{"$ref":"#/$defs/MarketUpdate"},{"type":"object","required":["type"],"properties":{"type":{"type":"string","enum":["update"]}}}]},{"type":"object","description":"The provider failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/market/stream`."};
+const schema255 = {"type":"object","description":"A live update: the forming candle, the candle that just closed (once per interval), and\nthe ticker.","required":["candle","ticker"],"properties":{"candle":{"$ref":"#/$defs/Candle","description":"The forming candle. Replaces any candle with the same `time_ms`."},"closed":{"oneOf":[{"$ref":"#/$defs/Candle","description":"The previous candle's final values, sent once when a new candle opens."},{"type":"null"}]},"ticker":{"$ref":"#/$defs/Ticker"}}};
+const schema256 = {"type":"object","description":"Rolling 24 hour statistics at `time_ms`.","required":["time_ms","last","open_24h","high_24h","low_24h","volume_24h"],"properties":{"high_24h":{"type":"number","format":"double"},"last":{"type":"number","format":"double"},"low_24h":{"type":"number","format":"double"},"open_24h":{"type":"number","format":"double","description":"Price 24 hours before `time_ms`."},"perpetual":{"oneOf":[{"$ref":"#/$defs/PerpetualTicker","description":"A perpetual's contract statistics. Absent on spot markets, and on a perpetual while the\nvenue does not report them."},{"type":"null"}]},"time_ms":{"$ref":"#/$defs/Timestamp"},"volume_24h":{"type":"number","format":"double","minimum":0}}};
+const schema257 = {"type":"object","description":"A perpetual's contract statistics at the ticker's `time_ms`.","required":["mark","oracle","funding_rate","next_funding_ms","open_interest"],"properties":{"funding_rate":{"type":"number","format":"double","description":"Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a\nratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs."},"mark":{"type":"number","format":"double","description":"Mark price, which margin and liquidations use.","exclusiveMinimum":0},"max_leverage":{"type":["integer","null"],"format":"int32","description":"The most leverage the venue allows, such as `40` for 40x; absent when it does not say.","minimum":1},"next_funding_ms":{"$ref":"#/$defs/Timestamp","description":"When the next funding settles."},"open_interest":{"type":"number","format":"double","description":"Open interest in USD, valued at the mark price.","minimum":0},"oracle":{"type":"number","format":"double","description":"The venue's index price, from spot markets.","exclusiveMinimum":0}}};
 
 function validate147(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -10452,7 +10239,7 @@ if(data.max_leverage !== undefined){
 let data2 = data.max_leverage;
 const _errs5 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate147.errors = [{instancePath:instancePath+"/max_leverage",schemaPath:"#/properties/max_leverage/type",keyword:"type",params:{type: schema255.properties.max_leverage.type},message:"must be integer,null"}];
+validate147.errors = [{instancePath:instancePath+"/max_leverage",schemaPath:"#/properties/max_leverage/type",keyword:"type",params:{type: schema257.properties.max_leverage.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs5){
@@ -10886,7 +10673,7 @@ vErrors.push(err1);
 errors++;
 }
 if(!(data0 === "update")){
-const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/allOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema252.oneOf[0].allOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/allOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema254.oneOf[0].allOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err2];
 }
@@ -10933,8 +10720,8 @@ errors++;
 else {
 if(data.error !== undefined){
 const _errs9 = errors;
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if(!(validate49(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
+vErrors = vErrors === null ? validate49.errors : vErrors.concat(validate49.errors);
 errors = vErrors.length;
 }
 var valid3 = _errs9 === errors;
@@ -10957,7 +10744,7 @@ vErrors.push(err5);
 errors++;
 }
 if(!(data2 === "error")){
-const err6 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema252.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err6 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema254.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err6];
 }
@@ -11072,7 +10859,7 @@ return errors === 0;
 }
 
 export const validateMarketImpact = validate154;
-const schema259 = {"type":"object","description":"How an item may influence one market. Context, not a signal.","required":["instrument","channel","direction","strength","horizon","confidence","evidence"],"properties":{"channel":{"$ref":"#/$defs/ImpactChannel"},"confidence":{"type":"integer","format":"int32","description":"0 to 100. A keyword model never says more than 70.","maximum":100,"minimum":0},"direction":{"$ref":"#/$defs/ImpactDirection"},"evidence":{"type":"array","items":{"$ref":"#/$defs/ImpactEvidence"}},"horizon":{"$ref":"#/$defs/ImpactHorizon"},"instrument":{"$ref":"#/$defs/InstrumentId"},"strength":{"$ref":"#/$defs/ImpactStrength"}}};
+const schema261 = {"type":"object","description":"How an item may influence one market. Context, not a signal.","required":["instrument","channel","direction","strength","horizon","confidence","evidence"],"properties":{"channel":{"$ref":"#/$defs/ImpactChannel"},"confidence":{"type":"integer","format":"int32","description":"0 to 100. A keyword model never says more than 70.","maximum":100,"minimum":0},"direction":{"$ref":"#/$defs/ImpactDirection"},"evidence":{"type":"array","items":{"$ref":"#/$defs/ImpactEvidence"}},"horizon":{"$ref":"#/$defs/ImpactHorizon"},"instrument":{"$ref":"#/$defs/InstrumentId"},"strength":{"$ref":"#/$defs/ImpactStrength"}}};
 
 function validate154(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -11093,7 +10880,7 @@ validate154.errors = [{instancePath:instancePath+"/channel",schemaPath:"#/$defs/
 return false;
 }
 if(!(((data0 === "mention") || (data0 === "monetary_policy")) || (data0 === "risk_sentiment"))){
-validate154.errors = [{instancePath:instancePath+"/channel",schemaPath:"#/$defs/ImpactChannel/enum",keyword:"enum",params:{allowedValues: schema234.enum},message:"must be equal to one of the allowed values"}];
+validate154.errors = [{instancePath:instancePath+"/channel",schemaPath:"#/$defs/ImpactChannel/enum",keyword:"enum",params:{allowedValues: schema236.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -11137,7 +10924,7 @@ validate154.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$def
 return false;
 }
 if(!((((data2 === "up") || (data2 === "down")) || (data2 === "mixed")) || (data2 === "unclear"))){
-validate154.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema235.enum},message:"must be equal to one of the allowed values"}];
+validate154.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema237.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs6 === errors;
@@ -11184,7 +10971,7 @@ validate154.errors = [{instancePath:instancePath+"/horizon",schemaPath:"#/$defs/
 return false;
 }
 if(!(((data5 === "intraday") || (data5 === "days")) || (data5 === "weeks"))){
-validate154.errors = [{instancePath:instancePath+"/horizon",schemaPath:"#/$defs/ImpactHorizon/enum",keyword:"enum",params:{allowedValues: schema238.enum},message:"must be equal to one of the allowed values"}];
+validate154.errors = [{instancePath:instancePath+"/horizon",schemaPath:"#/$defs/ImpactHorizon/enum",keyword:"enum",params:{allowedValues: schema240.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs12 === errors;
@@ -11223,7 +11010,7 @@ validate154.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs
 return false;
 }
 if(!(((data7 === "low") || (data7 === "medium")) || (data7 === "high"))){
-validate154.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema239.enum},message:"must be equal to one of the allowed values"}];
+validate154.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema241.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs18 === errors;
@@ -11249,8 +11036,8 @@ return errors === 0;
 }
 
 export const validateMarketOutlook = validate156;
-const schema265 = {"type":"object","description":"Everything Intelligence knows about one market, and the reading it adds up to.","required":["instrument","lean","score","confidence","factors","news"],"properties":{"confidence":{"type":"integer","format":"int32","description":"0 to `max_confidence`.","maximum":100,"minimum":0},"factors":{"type":"array","items":{"$ref":"#/$defs/OutlookFactor"}},"funding":{"oneOf":[{"$ref":"#/$defs/FundingBrief"},{"type":"null"}]},"instrument":{"$ref":"#/$defs/InstrumentId"},"lean":{"$ref":"#/$defs/ImpactDirection","description":"Which way the factors lean together; unclear when they do not."},"news":{"$ref":"#/$defs/ImpactTally","description":"The last day's news about it."},"next_event":{"oneOf":[{"$ref":"#/$defs/CalendarEvent","description":"The next event of medium importance or more within 72 hours."},{"type":"null"}]},"positioning":{"oneOf":[{"$ref":"#/$defs/PositioningBrief"},{"type":"null"}]},"score":{"type":"integer","format":"int32","description":"The factors' weights added up: at least 2 leans up, at most -2 down."},"seasonality":{"oneOf":[{"$ref":"#/$defs/SeasonalSnapshot"},{"type":"null"}]},"volatility":{"oneOf":[{"$ref":"#/$defs/Volatility"},{"type":"null"}]}}};
-const schema266 = {"type":"object","description":"One source's say on a market.","required":["kind","reason","direction","strength","weight"],"properties":{"direction":{"$ref":"#/$defs/ImpactDirection","description":"Unclear for factors that say how much, not which way."},"kind":{"$ref":"#/$defs/FactorKind","description":"The reason's source (`FactorReason::kind`)."},"reason":{"$ref":"#/$defs/FactorReason"},"strength":{"$ref":"#/$defs/ImpactStrength"},"weight":{"type":"integer","format":"int32","description":"What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it\nsays how much rather than which way."}}};
+const schema267 = {"type":"object","description":"Everything Intelligence knows about one market, and the reading it adds up to.","required":["instrument","lean","score","confidence","factors","news"],"properties":{"confidence":{"type":"integer","format":"int32","description":"0 to `max_confidence`.","maximum":100,"minimum":0},"factors":{"type":"array","items":{"$ref":"#/$defs/OutlookFactor"}},"funding":{"oneOf":[{"$ref":"#/$defs/FundingBrief"},{"type":"null"}]},"instrument":{"$ref":"#/$defs/InstrumentId"},"lean":{"$ref":"#/$defs/ImpactDirection","description":"Which way the factors lean together; unclear when they do not."},"news":{"$ref":"#/$defs/ImpactTally","description":"The last day's news about it."},"next_event":{"oneOf":[{"$ref":"#/$defs/CalendarEvent","description":"The next event of medium importance or more within 72 hours."},{"type":"null"}]},"positioning":{"oneOf":[{"$ref":"#/$defs/PositioningBrief"},{"type":"null"}]},"score":{"type":"integer","format":"int32","description":"The factors' weights added up: at least 2 leans up, at most -2 down."},"seasonality":{"oneOf":[{"$ref":"#/$defs/SeasonalSnapshot"},{"type":"null"}]},"volatility":{"oneOf":[{"$ref":"#/$defs/Volatility"},{"type":"null"}]}}};
+const schema268 = {"type":"object","description":"One source's say on a market.","required":["kind","reason","direction","strength","weight"],"properties":{"direction":{"$ref":"#/$defs/ImpactDirection","description":"Unclear for factors that say how much, not which way."},"kind":{"$ref":"#/$defs/FactorKind","description":"The reason's source (`FactorReason::kind`)."},"reason":{"$ref":"#/$defs/FactorReason"},"strength":{"$ref":"#/$defs/ImpactStrength"},"weight":{"type":"integer","format":"int32","description":"What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it\nsays how much rather than which way."}}};
 
 function validate157(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -11271,7 +11058,7 @@ validate157.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$def
 return false;
 }
 if(!((((data0 === "up") || (data0 === "down")) || (data0 === "mixed")) || (data0 === "unclear"))){
-validate157.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema235.enum},message:"must be equal to one of the allowed values"}];
+validate157.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema237.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -11288,7 +11075,7 @@ validate157.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Fac
 return false;
 }
 if(!((((((data1 === "news") || (data1 === "positioning")) || (data1 === "seasonality")) || (data1 === "volatility")) || (data1 === "catalyst")) || (data1 === "funding"))){
-validate157.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/FactorKind/enum",keyword:"enum",params:{allowedValues: schema192.enum},message:"must be equal to one of the allowed values"}];
+validate157.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/FactorKind/enum",keyword:"enum",params:{allowedValues: schema194.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -11305,7 +11092,7 @@ validate157.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/F
 return false;
 }
 if(!(((((((((((((((data2 === "news_leaning") || (data2 === "news_split")) || (data2 === "crowded_long")) || (data2 === "crowded_short")) || (data2 === "speculators_buying")) || (data2 === "speculators_selling")) || (data2 === "seasonally_strong")) || (data2 === "seasonally_weak")) || (data2 === "volatility_compressed")) || (data2 === "volatility_elevated")) || (data2 === "event_ahead")) || (data2 === "funding_crowded_long")) || (data2 === "funding_crowded_short")) || (data2 === "price_up_funding_down")) || (data2 === "price_down_funding_up"))){
-validate157.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/FactorReason/enum",keyword:"enum",params:{allowedValues: schema193.enum},message:"must be equal to one of the allowed values"}];
+validate157.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/FactorReason/enum",keyword:"enum",params:{allowedValues: schema195.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -11322,7 +11109,7 @@ validate157.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs
 return false;
 }
 if(!(((data3 === "low") || (data3 === "medium")) || (data3 === "high"))){
-validate157.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema239.enum},message:"must be equal to one of the allowed values"}];
+validate157.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema241.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs10 === errors;
@@ -11358,7 +11145,7 @@ validate157.errors = vErrors;
 return errors === 0;
 }
 
-const schema274 = {"type":"object","description":"Where a market's speculators stand, from the futures market that stands for it.","required":["market","percentile","crowding","net_share","open_interest","report_date_ms","stale"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"market":{"$ref":"#/$defs/CotMarket"},"net_change":{"type":["integer","null"],"format":"int64"},"net_share":{"type":"number","format":"double"},"open_interest":{"type":"integer","format":"int64"},"percentile":{"type":"integer","format":"int32","maximum":100,"minimum":0},"report_date_ms":{"$ref":"#/$defs/Timestamp"},"stale":{"type":"boolean"}}};
+const schema276 = {"type":"object","description":"Where a market's speculators stand, from the futures market that stands for it.","required":["market","percentile","crowding","net_share","open_interest","report_date_ms","stale"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"market":{"$ref":"#/$defs/CotMarket"},"net_change":{"type":["integer","null"],"format":"int64"},"net_share":{"type":"number","format":"double"},"open_interest":{"type":"integer","format":"int64"},"percentile":{"type":"integer","format":"int32","maximum":100,"minimum":0},"report_date_ms":{"$ref":"#/$defs/Timestamp"},"stale":{"type":"boolean"}}};
 
 function validate161(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -11379,7 +11166,7 @@ validate161.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data0 === "crowded_short") || (data0 === "short")) || (data0 === "neutral")) || (data0 === "long")) || (data0 === "crowded_long"))){
-validate161.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate161.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -11396,7 +11183,7 @@ validate161.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/C
 return false;
 }
 if(!((((((((((((data1 === "bitcoin") || (data1 === "ether")) || (data1 === "solana")) || (data1 === "xrp")) || (data1 === "gold")) || (data1 === "silver")) || (data1 === "crude_oil")) || (data1 === "sp500")) || (data1 === "nasdaq100")) || (data1 === "dollar_index")) || (data1 === "treasury_10y")) || (data1 === "vix"))){
-validate161.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema162.enum},message:"must be equal to one of the allowed values"}];
+validate161.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema164.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -11409,7 +11196,7 @@ if(data.net_change !== undefined){
 let data2 = data.net_change;
 const _errs7 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate161.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema274.properties.net_change.type},message:"must be integer,null"}];
+validate161.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema276.properties.net_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -11515,8 +11302,8 @@ validate161.errors = vErrors;
 return errors === 0;
 }
 
-const schema278 = {"type":"object","description":"This month and the weeks ahead in past years.","required":["month","month_mean_pct","month_median_pct","month_hit_rate","month_samples","ahead","years","computed_at_ms","stale"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow"},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"month":{"type":"integer","format":"int32","description":"1 to 12, the current month (UTC).","minimum":0},"month_hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"month_mean_pct":{"type":"number","format":"double"},"month_median_pct":{"type":"number","format":"double"},"month_samples":{"type":"integer","format":"int32","minimum":0},"month_to_date_pct":{"type":["number","null"],"format":"double","description":"Absent when the statistics were computed in an earlier month."},"stale":{"type":"boolean"},"years":{"type":"integer","format":"int32","minimum":0}}};
-const schema279 = {"type":"object","description":"How the weeks ahead went in past years.","required":["weeks","mean_pct","hit_rate","ups","years"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"ups":{"type":"integer","format":"int32","description":"The years the window closed higher, exactly.","minimum":0},"weeks":{"type":"integer","format":"int32","minimum":0},"years":{"type":"integer","format":"int32","minimum":0}}};
+const schema280 = {"type":"object","description":"This month and the weeks ahead in past years.","required":["month","month_mean_pct","month_median_pct","month_hit_rate","month_samples","ahead","years","computed_at_ms","stale"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow"},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"month":{"type":"integer","format":"int32","description":"1 to 12, the current month (UTC).","minimum":0},"month_hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"month_mean_pct":{"type":"number","format":"double"},"month_median_pct":{"type":"number","format":"double"},"month_samples":{"type":"integer","format":"int32","minimum":0},"month_to_date_pct":{"type":["number","null"],"format":"double","description":"Absent when the statistics were computed in an earlier month."},"stale":{"type":"boolean"},"years":{"type":"integer","format":"int32","minimum":0}}};
+const schema281 = {"type":"object","description":"How the weeks ahead went in past years.","required":["weeks","mean_pct","hit_rate","ups","years"],"properties":{"hit_rate":{"type":"integer","format":"int32","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"ups":{"type":"integer","format":"int32","description":"The years the window closed higher, exactly.","minimum":0},"weeks":{"type":"integer","format":"int32","minimum":0},"years":{"type":"integer","format":"int32","minimum":0}}};
 
 function validate163(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -11778,7 +11565,7 @@ if(data.month_to_date_pct !== undefined){
 let data12 = data.month_to_date_pct;
 const _errs27 = errors;
 if((!((typeof data12 == "number") && (isFinite(data12)))) && (data12 !== null)){
-validate163.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema278.properties.month_to_date_pct.type},message:"must be number,null"}];
+validate163.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema280.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs27 === errors;
@@ -11839,8 +11626,8 @@ validate163.errors = vErrors;
 return errors === 0;
 }
 
-const schema281 = {"type":"object","description":"Realized volatility, annualized over 365 days.","required":["d7_pct","d30_pct","d90_pct","percentile","regime"],"properties":{"d30_pct":{"type":"number","format":"double"},"d7_pct":{"type":"number","format":"double"},"d90_pct":{"type":"number","format":"double"},"percentile":{"type":"integer","format":"int32","description":"Where the 30 day figure sits among the year's, 0 to 100.","maximum":100,"minimum":0},"regime":{"$ref":"#/$defs/VolRegime"}}};
-const schema282 = {"type":"string","description":"Where a market's 30 day realized volatility sits in its last year.","enum":["compressed","normal","elevated","extreme"]};
+const schema283 = {"type":"object","description":"Realized volatility, annualized over 365 days.","required":["d7_pct","d30_pct","d90_pct","percentile","regime"],"properties":{"d30_pct":{"type":"number","format":"double"},"d7_pct":{"type":"number","format":"double"},"d90_pct":{"type":"number","format":"double"},"percentile":{"type":"integer","format":"int32","description":"Where the 30 day figure sits among the year's, 0 to 100.","maximum":100,"minimum":0},"regime":{"$ref":"#/$defs/VolRegime"}}};
+const schema284 = {"type":"string","description":"Where a market's 30 day realized volatility sits in its last year.","enum":["compressed","normal","elevated","extreme"]};
 
 function validate165(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -11933,7 +11720,7 @@ validate165.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/V
 return false;
 }
 if(!((((data4 === "compressed") || (data4 === "normal")) || (data4 === "elevated")) || (data4 === "extreme"))){
-validate165.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/VolRegime/enum",keyword:"enum",params:{allowedValues: schema282.enum},message:"must be equal to one of the allowed values"}];
+validate165.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/VolRegime/enum",keyword:"enum",params:{allowedValues: schema284.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -12122,7 +11909,7 @@ validate156.errors = [{instancePath:instancePath+"/lean",schemaPath:"#/$defs/Imp
 return false;
 }
 if(!((((data5 === "up") || (data5 === "down")) || (data5 === "mixed")) || (data5 === "unclear"))){
-validate156.errors = [{instancePath:instancePath+"/lean",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema235.enum},message:"must be equal to one of the allowed values"}];
+validate156.errors = [{instancePath:instancePath+"/lean",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema237.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs14 === errors;
@@ -12558,8 +12345,8 @@ return errors === 0;
 }
 
 export const validateMarketPulse = validate167;
-const schema283 = {"type":"object","description":"How news touched one market over the window.","required":["instrument","tally","buckets"],"properties":{"buckets":{"type":"array","items":{"$ref":"#/$defs/PulseBucket"},"description":"Oldest first, one per `bucket_ms`."},"instrument":{"$ref":"#/$defs/InstrumentId"},"tally":{"$ref":"#/$defs/ImpactTally"}}};
-const schema284 = {"type":"object","description":"One bucket of a market's or category's timeline.","required":["articles","net"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"net":{"type":"integer","format":"int32","description":"Strength-weighted up minus down (1 to 3 each); mixed and unclear count as articles only."}}};
+const schema285 = {"type":"object","description":"How news touched one market over the window.","required":["instrument","tally","buckets"],"properties":{"buckets":{"type":"array","items":{"$ref":"#/$defs/PulseBucket"},"description":"Oldest first, one per `bucket_ms`."},"instrument":{"$ref":"#/$defs/InstrumentId"},"tally":{"$ref":"#/$defs/ImpactTally"}}};
+const schema286 = {"type":"object","description":"One bucket of a market's or category's timeline.","required":["articles","net"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"net":{"type":"integer","format":"int32","description":"Strength-weighted up minus down (1 to 3 each); mixed and unclear count as articles only."}}};
 
 function validate167(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -12809,10 +12596,10 @@ return errors === 0;
 }
 
 export const validateMarketSeasonality = validate168;
-const schema287 = {"type":"object","description":"One market's statistics as the page reads them.","required":["stats","stale"],"properties":{"stale":{"type":"boolean","description":"Not computed for `STALE_AFTER`: the page marks it late."},"stats":{"$ref":"#/$defs/MarketStats"}}};
-const schema288 = {"type":"object","description":"One market's statistics, as computed and stored.","required":["instrument","model","computed_at_ms","first_day_ms","last_close","years","months","weekdays","hours","curve","this_year","this_week","ahead"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow","description":"The weeks just ahead, in past years."},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"curve":{"type":"array","items":{"$ref":"#/$defs/CurvePoint"},"description":"The average year, one point a week, from past years only."},"first_day_ms":{"$ref":"#/$defs/Timestamp","description":"The first daily candle read."},"hours":{"type":"array","items":{"$ref":"#/$defs/HourStat"},"description":"00:00 UTC first."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last_close":{"type":"number","format":"double"},"model":{"type":"string"},"month_to_date_pct":{"type":["number","null"],"format":"double"},"months":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"January first."},"range":{"oneOf":[{"$ref":"#/$defs/PriceRange"},{"type":"null"}]},"this_week":{"type":"integer","format":"int32","description":"The week of the year it was computed in.","minimum":0},"this_year":{"type":"array","items":{"type":"number","format":"double"},"description":"This year so far, cumulative, one point a week."},"volatility":{"oneOf":[{"$ref":"#/$defs/Volatility"},{"type":"null"}]},"weekdays":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"Monday first, UTC days."},"year_to_date_pct":{"type":["number","null"],"format":"double"},"years":{"type":"integer","format":"int32","description":"Calendar years with candles.","minimum":0}}};
-const schema295 = {"type":"object","description":"Returns over one kind of period (a calendar month, a weekday), across every one read.","required":["mean_pct","median_pct","hit_rate","ups","samples"],"properties":{"best_pct":{"type":"number","format":"double","description":"Absent without samples (NaN is not JSON)."},"hit_rate":{"type":"integer","format":"int32","description":"Share of the periods that closed higher, 0 to 100.","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"median_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The periods that closed higher, exactly.","minimum":0},"worst_pct":{"type":"number","format":"double"}}};
-const schema296 = {"type":"object","description":"The last year's high and low, and how far the price is from each.","required":["high_52w","low_52w","from_high_pct","from_low_pct"],"properties":{"from_high_pct":{"type":"number","format":"double"},"from_low_pct":{"type":"number","format":"double"},"high_52w":{"type":"number","format":"double"},"low_52w":{"type":"number","format":"double"}}};
+const schema289 = {"type":"object","description":"One market's statistics as the page reads them.","required":["stats","stale"],"properties":{"stale":{"type":"boolean","description":"Not computed for `STALE_AFTER`: the page marks it late."},"stats":{"$ref":"#/$defs/MarketStats"}}};
+const schema290 = {"type":"object","description":"One market's statistics, as computed and stored.","required":["instrument","model","computed_at_ms","first_day_ms","last_close","years","months","weekdays","hours","curve","this_year","this_week","ahead"],"properties":{"ahead":{"$ref":"#/$defs/SeasonalWindow","description":"The weeks just ahead, in past years."},"computed_at_ms":{"$ref":"#/$defs/Timestamp"},"curve":{"type":"array","items":{"$ref":"#/$defs/CurvePoint"},"description":"The average year, one point a week, from past years only."},"first_day_ms":{"$ref":"#/$defs/Timestamp","description":"The first daily candle read."},"hours":{"type":"array","items":{"$ref":"#/$defs/HourStat"},"description":"00:00 UTC first."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last_close":{"type":"number","format":"double"},"model":{"type":"string"},"month_to_date_pct":{"type":["number","null"],"format":"double"},"months":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"January first."},"range":{"oneOf":[{"$ref":"#/$defs/PriceRange"},{"type":"null"}]},"this_week":{"type":"integer","format":"int32","description":"The week of the year it was computed in.","minimum":0},"this_year":{"type":"array","items":{"type":"number","format":"double"},"description":"This year so far, cumulative, one point a week."},"volatility":{"oneOf":[{"$ref":"#/$defs/Volatility"},{"type":"null"}]},"weekdays":{"type":"array","items":{"$ref":"#/$defs/PeriodStat"},"description":"Monday first, UTC days."},"year_to_date_pct":{"type":["number","null"],"format":"double"},"years":{"type":"integer","format":"int32","description":"Calendar years with candles.","minimum":0}}};
+const schema297 = {"type":"object","description":"Returns over one kind of period (a calendar month, a weekday), across every one read.","required":["mean_pct","median_pct","hit_rate","ups","samples"],"properties":{"best_pct":{"type":"number","format":"double","description":"Absent without samples (NaN is not JSON)."},"hit_rate":{"type":"integer","format":"int32","description":"Share of the periods that closed higher, 0 to 100.","maximum":100,"minimum":0},"mean_pct":{"type":"number","format":"double"},"median_pct":{"type":"number","format":"double"},"samples":{"type":"integer","format":"int32","minimum":0},"ups":{"type":"integer","format":"int32","description":"The periods that closed higher, exactly.","minimum":0},"worst_pct":{"type":"number","format":"double"}}};
+const schema298 = {"type":"object","description":"The last year's high and low, and how far the price is from each.","required":["high_52w","low_52w","from_high_pct","from_low_pct"],"properties":{"from_high_pct":{"type":"number","format":"double"},"from_low_pct":{"type":"number","format":"double"},"high_52w":{"type":"number","format":"double"},"low_52w":{"type":"number","format":"double"}}};
 
 function validate169(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -13283,7 +13070,7 @@ if(data.month_to_date_pct !== undefined){
 let data23 = data.month_to_date_pct;
 const _errs53 = errors;
 if((!((typeof data23 == "number") && (isFinite(data23)))) && (data23 !== null)){
-validate169.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema288.properties.month_to_date_pct.type},message:"must be number,null"}];
+validate169.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema290.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs53 === errors;
@@ -13948,7 +13735,7 @@ if(data.year_to_date_pct !== undefined){
 let data51 = data.year_to_date_pct;
 const _errs119 = errors;
 if((!((typeof data51 == "number") && (isFinite(data51)))) && (data51 !== null)){
-validate169.errors = [{instancePath:instancePath+"/year_to_date_pct",schemaPath:"#/properties/year_to_date_pct/type",keyword:"type",params:{type: schema288.properties.year_to_date_pct.type},message:"must be number,null"}];
+validate169.errors = [{instancePath:instancePath+"/year_to_date_pct",schemaPath:"#/properties/year_to_date_pct/type",keyword:"type",params:{type: schema290.properties.year_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs119 === errors;
@@ -14052,7 +13839,7 @@ return errors === 0;
 }
 
 export const validateMarketSet = validate172;
-const schema298 = {"type":"string","description":"Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches","pattern":"^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$"};
+const schema300 = {"type":"string","description":"Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches","pattern":"^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$"};
 const pattern43 = new RegExp("^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$", "u");
 
 function validate172(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -14545,7 +14332,7 @@ if(data.month_to_date_pct !== undefined){
 let data23 = data.month_to_date_pct;
 const _errs53 = errors;
 if((!((typeof data23 == "number") && (isFinite(data23)))) && (data23 !== null)){
-validate173.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema288.properties.month_to_date_pct.type},message:"must be number,null"}];
+validate173.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema290.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs53 === errors;
@@ -15210,7 +14997,7 @@ if(data.year_to_date_pct !== undefined){
 let data51 = data.year_to_date_pct;
 const _errs119 = errors;
 if((!((typeof data51 == "number") && (isFinite(data51)))) && (data51 !== null)){
-validate173.errors = [{instancePath:instancePath+"/year_to_date_pct",schemaPath:"#/properties/year_to_date_pct/type",keyword:"type",params:{type: schema288.properties.year_to_date_pct.type},message:"must be number,null"}];
+validate173.errors = [{instancePath:instancePath+"/year_to_date_pct",schemaPath:"#/properties/year_to_date_pct/type",keyword:"type",params:{type: schema290.properties.year_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs119 === errors;
@@ -15537,8 +15324,8 @@ return false;
 else {
 if(data.author !== undefined){
 const _errs1 = errors;
-if(!(validate22(data.author, {instancePath:instancePath+"/author",parentData:data,parentDataProperty:"author",rootData}))){
-vErrors = vErrors === null ? validate22.errors : vErrors.concat(validate22.errors);
+if(!(validate21(data.author, {instancePath:instancePath+"/author",parentData:data,parentDataProperty:"author",rootData}))){
+vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
 errors = vErrors.length;
 }
 var valid0 = _errs1 === errors;
@@ -15617,7 +15404,7 @@ validate180.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/propertie
 return false;
 }
 if(!(data4 === "mention")){
-validate180.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema43.properties.kind.enum},message:"must be equal to one of the allowed values"}];
+validate180.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/properties/kind/enum",keyword:"enum",params:{allowedValues: schema42.properties.kind.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs10 === errors;
@@ -15750,8 +15537,8 @@ return errors === 0;
 }
 
 export const validateMessageRemoval = validate183;
-const schema320 = {"type":"object","properties":{"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false};
-const schema321 = {"type":"string","description":"Why, kept in the log. One line.","maxLength":200,"minLength":1};
+const schema322 = {"type":"object","properties":{"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false};
+const schema323 = {"type":"string","description":"Why, kept in the log. One line.","maxLength":200,"minLength":1};
 
 function validate183(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -15873,10 +15660,10 @@ return errors === 0;
 }
 
 export const validateNewsArticle = validate184;
-const schema322 = {"type":"object","description":"A story, as Dexera keeps it.","required":["id","source","url","headline","summary","published_at_ms","ingested_at_ms","categories","impacts","terms","provenance"],"properties":{"author":{"type":["string","null"]},"categories":{"type":"array","items":{"$ref":"#/$defs/NewsCategory"},"description":"The first is the main one."},"headline":{"type":"string","description":"The source's headline, tidied by the rewriter."},"id":{"$ref":"#/$defs/ArticleId"},"impacts":{"type":"array","items":{"$ref":"#/$defs/MarketImpact"}},"ingested_at_ms":{"$ref":"#/$defs/Timestamp"},"provenance":{"$ref":"#/$defs/Provenance"},"published_at_ms":{"$ref":"#/$defs/Timestamp"},"section":{"type":["string","null"],"description":"The source's own section, as it names it."},"source":{"$ref":"#/$defs/FeedId"},"summary":{"type":"string","description":"Written by Dexera from its own classification and impact, never from the story's text."},"terms":{"type":"array","items":{"type":"string"},"description":"The dictionary terms that decided the categories."},"url":{"type":"string","description":"The story's page at its source, always `https` on the source's own host."}}};
-const schema323 = {"type":"string","description":"What a story is about. Dexera's own taxonomy, the same for every source.","enum":["central_banks","macro","crypto","regulation","commodities","equities","forex","geopolitics","technical"]};
-const schema326 = {"type":"object","description":"What made an article: the source's licence and the versions of Dexera's stages.","required":["classifier","rewriter","impact_model","stored"],"properties":{"classifier":{"type":"string"},"impact_model":{"type":"string"},"rewriter":{"type":"string"},"stored":{"type":"array","items":{"$ref":"#/$defs/StoredField"},"description":"What the source's licence lets Dexera keep; nothing else of the source is stored."}}};
-const schema327 = {"type":"string","description":"What Dexera keeps and shows of a feed's stories.","enum":["headline","link","published_at","byline","section"]};
+const schema324 = {"type":"object","description":"A story, as Dexera keeps it.","required":["id","source","url","headline","summary","published_at_ms","ingested_at_ms","categories","impacts","terms","provenance"],"properties":{"author":{"type":["string","null"]},"categories":{"type":"array","items":{"$ref":"#/$defs/NewsCategory"},"description":"The first is the main one."},"headline":{"type":"string","description":"The source's headline, tidied by the rewriter."},"id":{"$ref":"#/$defs/ArticleId"},"impacts":{"type":"array","items":{"$ref":"#/$defs/MarketImpact"}},"ingested_at_ms":{"$ref":"#/$defs/Timestamp"},"provenance":{"$ref":"#/$defs/Provenance"},"published_at_ms":{"$ref":"#/$defs/Timestamp"},"section":{"type":["string","null"],"description":"The source's own section, as it names it."},"source":{"$ref":"#/$defs/FeedId"},"summary":{"type":"string","description":"Written by Dexera from its own classification and impact, never from the story's text."},"terms":{"type":"array","items":{"type":"string"},"description":"The dictionary terms that decided the categories."},"url":{"type":"string","description":"The story's page at its source, always `https` on the source's own host."}}};
+const schema325 = {"type":"string","description":"What a story is about. Dexera's own taxonomy, the same for every source.","enum":["central_banks","macro","crypto","regulation","commodities","equities","forex","geopolitics","technical"]};
+const schema328 = {"type":"object","description":"What made an article: the source's licence and the versions of Dexera's stages.","required":["classifier","rewriter","impact_model","stored"],"properties":{"classifier":{"type":"string"},"impact_model":{"type":"string"},"rewriter":{"type":"string"},"stored":{"type":"array","items":{"$ref":"#/$defs/StoredField"},"description":"What the source's licence lets Dexera keep; nothing else of the source is stored."}}};
+const schema329 = {"type":"string","description":"What Dexera keeps and shows of a feed's stories.","enum":["headline","link","published_at","byline","section"]};
 
 function validate186(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -15940,7 +15727,7 @@ validate186.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$
 return false;
 }
 if(!(((((data4 === "headline") || (data4 === "link")) || (data4 === "published_at")) || (data4 === "byline")) || (data4 === "section"))){
-validate186.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$defs/StoredField/enum",keyword:"enum",params:{allowedValues: schema327.enum},message:"must be equal to one of the allowed values"}];
+validate186.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$defs/StoredField/enum",keyword:"enum",params:{allowedValues: schema329.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs9 === errors;
@@ -15989,7 +15776,7 @@ if(data.author !== undefined){
 let data0 = data.author;
 const _errs1 = errors;
 if((typeof data0 !== "string") && (data0 !== null)){
-validate184.errors = [{instancePath:instancePath+"/author",schemaPath:"#/properties/author/type",keyword:"type",params:{type: schema322.properties.author.type},message:"must be string,null"}];
+validate184.errors = [{instancePath:instancePath+"/author",schemaPath:"#/properties/author/type",keyword:"type",params:{type: schema324.properties.author.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -16013,7 +15800,7 @@ validate184.errors = [{instancePath:instancePath+"/categories/" + i0,schemaPath:
 return false;
 }
 if(!(((((((((data2 === "central_banks") || (data2 === "macro")) || (data2 === "crypto")) || (data2 === "regulation")) || (data2 === "commodities")) || (data2 === "equities")) || (data2 === "forex")) || (data2 === "geopolitics")) || (data2 === "technical"))){
-validate184.errors = [{instancePath:instancePath+"/categories/" + i0,schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema323.enum},message:"must be equal to one of the allowed values"}];
+validate184.errors = [{instancePath:instancePath+"/categories/" + i0,schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema325.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs5 === errors;
@@ -16139,7 +15926,7 @@ if(data.section !== undefined){
 let data10 = data.section;
 const _errs23 = errors;
 if((typeof data10 !== "string") && (data10 !== null)){
-validate184.errors = [{instancePath:instancePath+"/section",schemaPath:"#/properties/section/type",keyword:"type",params:{type: schema322.properties.section.type},message:"must be string,null"}];
+validate184.errors = [{instancePath:instancePath+"/section",schemaPath:"#/properties/section/type",keyword:"type",params:{type: schema324.properties.section.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs23 === errors;
@@ -16156,7 +15943,7 @@ validate184.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/F
 return false;
 }
 if(!((data11 === "investinglive") || (data11 === "simulated"))){
-validate184.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/FeedId/enum",keyword:"enum",params:{allowedValues: schema194.enum},message:"must be equal to one of the allowed values"}];
+validate184.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/FeedId/enum",keyword:"enum",params:{allowedValues: schema196.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs25 === errors;
@@ -16251,7 +16038,7 @@ validate188.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((((((((data === "central_banks") || (data === "macro")) || (data === "crypto")) || (data === "regulation")) || (data === "commodities")) || (data === "equities")) || (data === "forex")) || (data === "geopolitics")) || (data === "technical"))){
-validate188.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema323.enum},message:"must be equal to one of the allowed values"}];
+validate188.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema325.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate188.errors = vErrors;
@@ -16259,7 +16046,7 @@ return errors === 0;
 }
 
 export const validateNewsCursor = validate189;
-const schema331 = {"type":"string","description":"Where the next page starts; pass it back as `before`","pattern":"^[0-9]{1,16}\\.[0-9a-f]{32}$"};
+const schema333 = {"type":"string","description":"Where the next page starts; pass it back as `before`","pattern":"^[0-9]{1,16}\\.[0-9a-f]{32}$"};
 const pattern48 = new RegExp("^[0-9]{1,16}\\.[0-9a-f]{32}$", "u");
 
 function validate189(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -16282,8 +16069,8 @@ return errors === 0;
 }
 
 export const validateNewsOverview = validate190;
-const schema332 = {"type":"object","description":"News over a span of at most a day: every tracked market and every category, in their declared\norders, an hour a bucket.","required":["start_ms","end_ms","bucket_ms","markets","topics","stories","read_at_ms"],"properties":{"bucket_ms":{"type":"integer","format":"int64","minimum":1},"end_ms":{"$ref":"#/$defs/Timestamp"},"markets":{"type":"array","items":{"$ref":"#/$defs/MarketPulse"}},"read_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the overview was read; it may be up to a minute old."},"start_ms":{"$ref":"#/$defs/Timestamp"},"stories":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`."},"topics":{"type":"array","items":{"$ref":"#/$defs/TopicPulse"}}}};
-const schema336 = {"type":"object","description":"How many stories a category had over the window.","required":["category","articles","buckets"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"buckets":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Oldest first, one per `bucket_ms`."},"category":{"$ref":"#/$defs/NewsCategory"}}};
+const schema334 = {"type":"object","description":"News over a span of at most a day: every tracked market and every category, in their declared\norders, an hour a bucket.","required":["start_ms","end_ms","bucket_ms","markets","topics","stories","read_at_ms"],"properties":{"bucket_ms":{"type":"integer","format":"int64","minimum":1},"end_ms":{"$ref":"#/$defs/Timestamp"},"markets":{"type":"array","items":{"$ref":"#/$defs/MarketPulse"}},"read_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the overview was read; it may be up to a minute old."},"start_ms":{"$ref":"#/$defs/Timestamp"},"stories":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`."},"topics":{"type":"array","items":{"$ref":"#/$defs/TopicPulse"}}}};
+const schema338 = {"type":"object","description":"How many stories a category had over the window.","required":["category","articles","buckets"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"buckets":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Oldest first, one per `bucket_ms`."},"category":{"$ref":"#/$defs/NewsCategory"}}};
 
 function validate192(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -16364,7 +16151,7 @@ validate192.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs
 return false;
 }
 if(!(((((((((data3 === "central_banks") || (data3 === "macro")) || (data3 === "crypto")) || (data3 === "regulation")) || (data3 === "commodities")) || (data3 === "equities")) || (data3 === "forex")) || (data3 === "geopolitics")) || (data3 === "technical"))){
-validate192.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema323.enum},message:"must be equal to one of the allowed values"}];
+validate192.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema325.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -16573,7 +16360,7 @@ return errors === 0;
 }
 
 export const validateNewsPage = validate194;
-const schema338 = {"type":"object","description":"A page of articles, newest first.","required":["articles"],"properties":{"articles":{"type":"array","items":{"$ref":"#/$defs/NewsArticle"}},"next":{"oneOf":[{"$ref":"#/$defs/NewsCursor","description":"Absent on the last page."},{"type":"null"}]}}};
+const schema340 = {"type":"object","description":"A page of articles, newest first.","required":["articles"],"properties":{"articles":{"type":"array","items":{"$ref":"#/$defs/NewsArticle"}},"next":{"oneOf":[{"$ref":"#/$defs/NewsCursor","description":"Absent on the last page."},{"type":"null"}]}}};
 
 function validate194(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -16725,20 +16512,20 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 const tag0 = data.kind;
 if(typeof tag0 == "string"){
 if(tag0 === "alert"){
+if(!(validate19(data, {instancePath,parentData,parentDataProperty,rootData}))){
+vErrors = vErrors === null ? validate19.errors : vErrors.concat(validate19.errors);
+errors = vErrors.length;
+}
+}
+else if(tag0 === "mention"){
 if(!(validate20(data, {instancePath,parentData,parentDataProperty,rootData}))){
 vErrors = vErrors === null ? validate20.errors : vErrors.concat(validate20.errors);
 errors = vErrors.length;
 }
 }
-else if(tag0 === "mention"){
-if(!(validate21(data, {instancePath,parentData,parentDataProperty,rootData}))){
-vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors);
-errors = vErrors.length;
-}
-}
 else if(tag0 === "delisting"){
-if(!(validate24(data, {instancePath,parentData,parentDataProperty,rootData}))){
-vErrors = vErrors === null ? validate24.errors : vErrors.concat(validate24.errors);
+if(!(validate23(data, {instancePath,parentData,parentDataProperty,rootData}))){
+vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors);
 errors = vErrors.length;
 }
 }
@@ -16762,7 +16549,7 @@ return errors === 0;
 }
 
 export const validateNotificationCounts = validate200;
-const schema341 = {"type":"object","description":"Unread notifications of each kind, over all of the person's, including any past the page.","required":["alert","mention","delisting"],"properties":{"alert":{"type":"integer","format":"int32","minimum":0},"delisting":{"type":"integer","format":"int32","minimum":0},"mention":{"type":"integer","format":"int32","minimum":0}}};
+const schema343 = {"type":"object","description":"Unread notifications of each kind, over all of the person's, including any past the page.","required":["alert","mention","delisting"],"properties":{"alert":{"type":"integer","format":"int32","minimum":0},"delisting":{"type":"integer","format":"int32","minimum":0},"mention":{"type":"integer","format":"int32","minimum":0}}};
 
 function validate200(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -16872,7 +16659,7 @@ return errors === 0;
 }
 
 export const validateNotificationKind = validate202;
-const schema343 = {"type":"string","description":"Which kind of notification a record is, as payloads tag it and storage keeps it.","enum":["alert","mention","delisting"]};
+const schema345 = {"type":"string","description":"Which kind of notification a record is, as payloads tag it and storage keeps it.","enum":["alert","mention","delisting"]};
 
 function validate202(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -16882,7 +16669,7 @@ validate202.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "alert") || (data === "mention")) || (data === "delisting"))){
-validate202.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema343.enum},message:"must be equal to one of the allowed values"}];
+validate202.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema345.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate202.errors = vErrors;
@@ -16890,7 +16677,7 @@ return errors === 0;
 }
 
 export const validateNotificationKinds = validate203;
-const schema344 = {"type":"object","description":"Kinds of notification to act on together: the ones the person sees, so those they turned off\nstay as they are.","required":["kinds"],"properties":{"kinds":{"type":"array","items":{"$ref":"#/$defs/NotificationKind"},"description":"Kinds repeated count once.","maxItems":3,"minItems":1}},"additionalProperties":false};
+const schema346 = {"type":"object","description":"Kinds of notification to act on together: the ones the person sees, so those they turned off\nstay as they are.","required":["kinds"],"properties":{"kinds":{"type":"array","items":{"$ref":"#/$defs/NotificationKind"},"description":"Kinds repeated count once.","maxItems":3,"minItems":1}},"additionalProperties":false};
 
 function validate203(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -16937,7 +16724,7 @@ validate203.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$d
 return false;
 }
 if(!(((data1 === "alert") || (data1 === "mention")) || (data1 === "delisting"))){
-validate203.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$defs/NotificationKind/enum",keyword:"enum",params:{allowedValues: schema343.enum},message:"must be equal to one of the allowed values"}];
+validate203.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$defs/NotificationKind/enum",keyword:"enum",params:{allowedValues: schema345.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs4 === errors;
@@ -16967,7 +16754,7 @@ return errors === 0;
 }
 
 export const validateNotificationKindsUpdate = validate204;
-const schema346 = {"type":"object","description":"Marks every notification of the listed kinds read or unread.","required":["read","kinds"],"properties":{"kinds":{"type":"array","items":{"$ref":"#/$defs/NotificationKind"},"description":"Kinds repeated count once.","maxItems":3,"minItems":1},"read":{"type":"boolean"}},"additionalProperties":false};
+const schema348 = {"type":"object","description":"Marks every notification of the listed kinds read or unread.","required":["read","kinds"],"properties":{"kinds":{"type":"array","items":{"$ref":"#/$defs/NotificationKind"},"description":"Kinds repeated count once.","maxItems":3,"minItems":1},"read":{"type":"boolean"}},"additionalProperties":false};
 
 function validate204(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -17014,7 +16801,7 @@ validate204.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$d
 return false;
 }
 if(!(((data1 === "alert") || (data1 === "mention")) || (data1 === "delisting"))){
-validate204.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$defs/NotificationKind/enum",keyword:"enum",params:{allowedValues: schema343.enum},message:"must be equal to one of the allowed values"}];
+validate204.errors = [{instancePath:instancePath+"/kinds/" + i0,schemaPath:"#/$defs/NotificationKind/enum",keyword:"enum",params:{allowedValues: schema345.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs4 === errors;
@@ -17061,7 +16848,7 @@ return errors === 0;
 }
 
 export const validateNotificationList = validate205;
-const schema348 = {"type":"object","required":["notifications","unread"],"properties":{"notifications":{"type":"array","items":{"$ref":"#/$defs/Notification"},"description":"Newest first, every kind.","maxItems":50},"unread":{"$ref":"#/$defs/NotificationCounts"}}};
+const schema350 = {"type":"object","required":["notifications","unread"],"properties":{"notifications":{"type":"array","items":{"$ref":"#/$defs/Notification"},"description":"Newest first, every kind.","maxItems":50},"unread":{"$ref":"#/$defs/NotificationCounts"}}};
 
 function validate205(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -17088,8 +16875,8 @@ var valid1 = true;
 const len0 = data0.length;
 for(let i0=0; i0<len0; i0++){
 const _errs3 = errors;
-if(!(validate19(data0[i0], {instancePath:instancePath+"/notifications/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
-vErrors = vErrors === null ? validate19.errors : vErrors.concat(validate19.errors);
+if(!(validate18(data0[i0], {instancePath:instancePath+"/notifications/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
+vErrors = vErrors === null ? validate18.errors : vErrors.concat(validate18.errors);
 errors = vErrors.length;
 }
 var valid1 = _errs3 === errors;
@@ -17211,7 +16998,7 @@ return errors === 0;
 }
 
 export const validateNotificationUpdate = validate207;
-const schema350 = {"type":"object","required":["read"],"properties":{"read":{"type":"boolean"}},"additionalProperties":false};
+const schema352 = {"type":"object","required":["read"],"properties":{"read":{"type":"boolean"}},"additionalProperties":false};
 
 function validate207(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -17272,7 +17059,7 @@ validate208.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$def
 return false;
 }
 if(!((((data0 === "up") || (data0 === "down")) || (data0 === "mixed")) || (data0 === "unclear"))){
-validate208.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema235.enum},message:"must be equal to one of the allowed values"}];
+validate208.errors = [{instancePath:instancePath+"/direction",schemaPath:"#/$defs/ImpactDirection/enum",keyword:"enum",params:{allowedValues: schema237.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -17289,7 +17076,7 @@ validate208.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Fac
 return false;
 }
 if(!((((((data1 === "news") || (data1 === "positioning")) || (data1 === "seasonality")) || (data1 === "volatility")) || (data1 === "catalyst")) || (data1 === "funding"))){
-validate208.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/FactorKind/enum",keyword:"enum",params:{allowedValues: schema192.enum},message:"must be equal to one of the allowed values"}];
+validate208.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/FactorKind/enum",keyword:"enum",params:{allowedValues: schema194.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -17306,7 +17093,7 @@ validate208.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/F
 return false;
 }
 if(!(((((((((((((((data2 === "news_leaning") || (data2 === "news_split")) || (data2 === "crowded_long")) || (data2 === "crowded_short")) || (data2 === "speculators_buying")) || (data2 === "speculators_selling")) || (data2 === "seasonally_strong")) || (data2 === "seasonally_weak")) || (data2 === "volatility_compressed")) || (data2 === "volatility_elevated")) || (data2 === "event_ahead")) || (data2 === "funding_crowded_long")) || (data2 === "funding_crowded_short")) || (data2 === "price_up_funding_down")) || (data2 === "price_down_funding_up"))){
-validate208.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/FactorReason/enum",keyword:"enum",params:{allowedValues: schema193.enum},message:"must be equal to one of the allowed values"}];
+validate208.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/FactorReason/enum",keyword:"enum",params:{allowedValues: schema195.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -17323,7 +17110,7 @@ validate208.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs
 return false;
 }
 if(!(((data3 === "low") || (data3 === "medium")) || (data3 === "high"))){
-validate208.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema239.enum},message:"must be equal to one of the allowed values"}];
+validate208.errors = [{instancePath:instancePath+"/strength",schemaPath:"#/$defs/ImpactStrength/enum",keyword:"enum",params:{allowedValues: schema241.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs10 === errors;
@@ -17360,8 +17147,8 @@ return errors === 0;
 }
 
 export const validateOutlookOverview = validate209;
-const schema356 = {"type":"object","description":"Every tracked market's outlook, in the tracked order.","required":["markets","model","max_confidence","sources","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/MarketOutlook"}},"max_confidence":{"type":"integer","format":"int32","maximum":100,"minimum":0},"model":{"type":"string","description":"The rules' version."},"read_at_ms":{"$ref":"#/$defs/Timestamp"},"sources":{"$ref":"#/$defs/OutlookSources","description":"Which sources could be read; a missing one leaves its parts out."}}};
-const schema358 = {"type":"object","description":"Whether each source answered.","required":["news","positioning","statistics","funding"],"properties":{"funding":{"type":"boolean"},"news":{"type":"boolean"},"positioning":{"type":"boolean"},"statistics":{"type":"boolean"}}};
+const schema358 = {"type":"object","description":"Every tracked market's outlook, in the tracked order.","required":["markets","model","max_confidence","sources","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/MarketOutlook"}},"max_confidence":{"type":"integer","format":"int32","maximum":100,"minimum":0},"model":{"type":"string","description":"The rules' version."},"read_at_ms":{"$ref":"#/$defs/Timestamp"},"sources":{"$ref":"#/$defs/OutlookSources","description":"Which sources could be read; a missing one leaves its parts out."}}};
+const schema360 = {"type":"object","description":"Whether each source answered.","required":["news","positioning","statistics","funding"],"properties":{"funding":{"type":"boolean"},"news":{"type":"boolean"},"positioning":{"type":"boolean"},"statistics":{"type":"boolean"}}};
 
 function validate209(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -17620,7 +17407,7 @@ return errors === 0;
 }
 
 export const validatePasswordSessionRequest = validate212;
-const schema360 = {"type":"object","required":["login","password"],"properties":{"login":{"type":"string","description":"The account's username or email address.","maxLength":254,"minLength":1},"password":{"$ref":"#/$defs/AccountPassword"}},"additionalProperties":false};
+const schema362 = {"type":"object","required":["login","password"],"properties":{"login":{"type":"string","description":"The account's username or email address.","maxLength":254,"minLength":1},"password":{"$ref":"#/$defs/AccountPassword"}},"additionalProperties":false};
 
 function validate212(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -17920,7 +17707,7 @@ if(data.max_leverage !== undefined){
 let data2 = data.max_leverage;
 const _errs5 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate214.errors = [{instancePath:instancePath+"/max_leverage",schemaPath:"#/properties/max_leverage/type",keyword:"type",params:{type: schema255.properties.max_leverage.type},message:"must be integer,null"}];
+validate214.errors = [{instancePath:instancePath+"/max_leverage",schemaPath:"#/properties/max_leverage/type",keyword:"type",params:{type: schema257.properties.max_leverage.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs5){
@@ -18008,8 +17795,8 @@ return errors === 0;
 }
 
 export const validatePlatformActionRequest = validate215;
-const schema365 = {"oneOf":[{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["suspend"]},"days":{"oneOf":[{"$ref":"#/$defs/SuspensionDays","description":"How long. Without it, it has no end."},{"type":"null"}]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["end_suspension"]}},"additionalProperties":false},{"type":"object","required":["role","action"],"properties":{"action":{"type":"string","enum":["set_role"]},"role":{"$ref":"#/$defs/PlatformRole"}},"additionalProperties":false}],"description":"What to do to someone, with what it takes."};
-const schema366 = {"type":"integer","description":"How long, in days.","maximum":365,"minimum":1};
+const schema367 = {"oneOf":[{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["suspend"]},"days":{"oneOf":[{"$ref":"#/$defs/SuspensionDays","description":"How long. Without it, it has no end."},{"type":"null"}]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["end_suspension"]}},"additionalProperties":false},{"type":"object","required":["role","action"],"properties":{"action":{"type":"string","enum":["set_role"]},"role":{"$ref":"#/$defs/PlatformRole"}},"additionalProperties":false}],"description":"What to do to someone, with what it takes."};
+const schema368 = {"type":"integer","description":"How long, in days.","maximum":365,"minimum":1};
 
 function validate215(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -18061,7 +17848,7 @@ vErrors.push(err2);
 errors++;
 }
 if(!(data0 === "suspend")){
-const err3 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/0/properties/action/enum",keyword:"enum",params:{allowedValues: schema365.oneOf[0].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err3 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/0/properties/action/enum",keyword:"enum",params:{allowedValues: schema367.oneOf[0].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err3];
 }
@@ -18335,7 +18122,7 @@ vErrors.push(err17);
 errors++;
 }
 if(!(data3 === "end_suspension")){
-const err18 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/1/properties/action/enum",keyword:"enum",params:{allowedValues: schema365.oneOf[1].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err18 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/1/properties/action/enum",keyword:"enum",params:{allowedValues: schema367.oneOf[1].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err18];
 }
@@ -18413,7 +18200,7 @@ vErrors.push(err22);
 errors++;
 }
 if(!(data4 === "set_role")){
-const err23 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/2/properties/action/enum",keyword:"enum",params:{allowedValues: schema365.oneOf[2].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err23 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/2/properties/action/enum",keyword:"enum",params:{allowedValues: schema367.oneOf[2].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err23];
 }
@@ -18511,7 +18298,7 @@ return errors === 0;
 }
 
 export const validatePlatformPerson = validate216;
-const schema369 = {"type":"object","description":"A person as staff see them.","required":["id","name","role","you","suspended","may_suspend","may_become"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"may_become":{"type":"array","items":{"$ref":"#/$defs/PlatformRole"},"description":"The roles the viewer may give them now.","maxItems":3},"may_suspend":{"type":"boolean","description":"Whether the viewer may suspend them, or end it."},"name":{"$ref":"#/$defs/AuthorName"},"role":{"$ref":"#/$defs/PlatformRole"},"suspended":{"type":"boolean"},"suspended_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Absent when it has no end."},{"type":"null"}]},"you":{"type":"boolean"}}};
+const schema371 = {"type":"object","description":"A person as staff see them.","required":["id","name","role","you","suspended","may_suspend","may_become"],"properties":{"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"may_become":{"type":"array","items":{"$ref":"#/$defs/PlatformRole"},"description":"The roles the viewer may give them now.","maxItems":3},"may_suspend":{"type":"boolean","description":"Whether the viewer may suspend them, or end it."},"name":{"$ref":"#/$defs/AuthorName"},"role":{"$ref":"#/$defs/PlatformRole"},"suspended":{"type":"boolean"},"suspended_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Absent when it has no end."},{"type":"null"}]},"you":{"type":"boolean"}}};
 
 function validate216(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -18865,7 +18652,7 @@ return errors === 0;
 }
 
 export const validatePortfolioAmount = validate218;
-const schema377 = {"type":"string","description":"USD amount as a decimal string, two fractional digits. Calculated in integer cents.","maxLength":24,"pattern":"^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$"};
+const schema379 = {"type":"string","description":"USD amount as a decimal string, two fractional digits. Calculated in integer cents.","maxLength":24,"pattern":"^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$"};
 const pattern52 = new RegExp("^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$", "u");
 
 function validate218(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -18894,8 +18681,8 @@ return errors === 0;
 }
 
 export const validatePortfolioAssetSeries = validate219;
-const schema378 = {"type":"object","required":["asset","stats","values","flat"],"properties":{"asset":{"type":"string"},"flat":{"type":"boolean"},"stats":{"$ref":"#/$defs/PortfolioStatistics"},"values":{"type":"array","items":{"$ref":"#/$defs/PortfolioAmount"},"maxItems":366}}};
-const schema379 = {"type":"object","required":["count","wins","losses","realized"],"properties":{"average":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"average_loss":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"average_win":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"best":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"count":{"type":"integer","format":"int32","minimum":0},"holding_days":{"type":["number","null"],"format":"double"},"losses":{"type":"integer","format":"int32","minimum":0},"payoff":{"type":["number","null"],"format":"double"},"profit_factor":{"type":["number","null"],"format":"double"},"realized":{"$ref":"#/$defs/PortfolioAmount"},"win_rate":{"type":["number","null"],"format":"double"},"wins":{"type":"integer","format":"int32","minimum":0},"worst":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]}}};
+const schema380 = {"type":"object","required":["asset","stats","values","flat"],"properties":{"asset":{"type":"string"},"flat":{"type":"boolean"},"stats":{"$ref":"#/$defs/PortfolioStatistics"},"values":{"type":"array","items":{"$ref":"#/$defs/PortfolioAmount"},"maxItems":366}}};
+const schema381 = {"type":"object","required":["count","wins","losses","realized"],"properties":{"average":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"average_loss":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"average_win":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"best":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"count":{"type":"integer","format":"int32","minimum":0},"holding_days":{"type":["number","null"],"format":"double"},"losses":{"type":"integer","format":"int32","minimum":0},"payoff":{"type":["number","null"],"format":"double"},"profit_factor":{"type":["number","null"],"format":"double"},"realized":{"$ref":"#/$defs/PortfolioAmount"},"win_rate":{"type":["number","null"],"format":"double"},"wins":{"type":"integer","format":"int32","minimum":0},"worst":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]}}};
 
 function validate220(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -19333,7 +19120,7 @@ if(data.holding_days !== undefined){
 let data5 = data.holding_days;
 const _errs31 = errors;
 if((!((typeof data5 == "number") && (isFinite(data5)))) && (data5 !== null)){
-validate220.errors = [{instancePath:instancePath+"/holding_days",schemaPath:"#/properties/holding_days/type",keyword:"type",params:{type: schema379.properties.holding_days.type},message:"must be number,null"}];
+validate220.errors = [{instancePath:instancePath+"/holding_days",schemaPath:"#/properties/holding_days/type",keyword:"type",params:{type: schema381.properties.holding_days.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs31 === errors;
@@ -19367,7 +19154,7 @@ if(data.payoff !== undefined){
 let data7 = data.payoff;
 const _errs35 = errors;
 if((!((typeof data7 == "number") && (isFinite(data7)))) && (data7 !== null)){
-validate220.errors = [{instancePath:instancePath+"/payoff",schemaPath:"#/properties/payoff/type",keyword:"type",params:{type: schema379.properties.payoff.type},message:"must be number,null"}];
+validate220.errors = [{instancePath:instancePath+"/payoff",schemaPath:"#/properties/payoff/type",keyword:"type",params:{type: schema381.properties.payoff.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs35 === errors;
@@ -19380,7 +19167,7 @@ if(data.profit_factor !== undefined){
 let data8 = data.profit_factor;
 const _errs37 = errors;
 if((!((typeof data8 == "number") && (isFinite(data8)))) && (data8 !== null)){
-validate220.errors = [{instancePath:instancePath+"/profit_factor",schemaPath:"#/properties/profit_factor/type",keyword:"type",params:{type: schema379.properties.profit_factor.type},message:"must be number,null"}];
+validate220.errors = [{instancePath:instancePath+"/profit_factor",schemaPath:"#/properties/profit_factor/type",keyword:"type",params:{type: schema381.properties.profit_factor.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs37 === errors;
@@ -19421,7 +19208,7 @@ if(data.win_rate !== undefined){
 let data10 = data.win_rate;
 const _errs42 = errors;
 if((!((typeof data10 == "number") && (isFinite(data10)))) && (data10 !== null)){
-validate220.errors = [{instancePath:instancePath+"/win_rate",schemaPath:"#/properties/win_rate/type",keyword:"type",params:{type: schema379.properties.win_rate.type},message:"must be number,null"}];
+validate220.errors = [{instancePath:instancePath+"/win_rate",schemaPath:"#/properties/win_rate/type",keyword:"type",params:{type: schema381.properties.win_rate.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs42 === errors;
@@ -19687,7 +19474,7 @@ return errors === 0;
 }
 
 export const validatePortfolioBalance = validate222;
-const schema387 = {"type":"object","description":"A spot balance as the venue reports it.","required":["token","total"],"properties":{"token":{"type":"string","maxLength":64},"total":{"type":"string","maxLength":32},"value":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Absent when the venue has no dollar price for the token."},{"type":"null"}]}}};
+const schema389 = {"type":"object","description":"A spot balance as the venue reports it.","required":["token","total"],"properties":{"token":{"type":"string","maxLength":64},"total":{"type":"string","maxLength":32},"value":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Absent when the venue has no dollar price for the token."},{"type":"null"}]}}};
 
 function validate222(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -19855,8 +19642,8 @@ return errors === 0;
 }
 
 export const validatePortfolioContribution = validate223;
-const schema389 = {"type":"object","required":["id","kind","value"],"properties":{"id":{"type":"string","description":"The market's name, or the kind's.","maxLength":64},"kind":{"$ref":"#/$defs/PortfolioContributionKind"},"value":{"$ref":"#/$defs/PortfolioAmount"}}};
-const schema390 = {"type":"string","enum":["account","transfers","market","remainder"]};
+const schema391 = {"type":"object","required":["id","kind","value"],"properties":{"id":{"type":"string","description":"The market's name, or the kind's.","maxLength":64},"kind":{"$ref":"#/$defs/PortfolioContributionKind"},"value":{"$ref":"#/$defs/PortfolioAmount"}}};
+const schema392 = {"type":"string","enum":["account","transfers","market","remainder"]};
 
 function validate223(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -19898,7 +19685,7 @@ validate223.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Por
 return false;
 }
 if(!((((data1 === "account") || (data1 === "transfers")) || (data1 === "market")) || (data1 === "remainder"))){
-validate223.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/PortfolioContributionKind/enum",keyword:"enum",params:{allowedValues: schema390.enum},message:"must be equal to one of the allowed values"}];
+validate223.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/PortfolioContributionKind/enum",keyword:"enum",params:{allowedValues: schema392.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs3 === errors;
@@ -19957,7 +19744,7 @@ validate224.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((data === "account") || (data === "transfers")) || (data === "market")) || (data === "remainder"))){
-validate224.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema390.enum},message:"must be equal to one of the allowed values"}];
+validate224.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema392.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate224.errors = vErrors;
@@ -19965,7 +19752,7 @@ return errors === 0;
 }
 
 export const validatePortfolioCurrency = validate225;
-const schema393 = {"type":"string","enum":["USD"]};
+const schema395 = {"type":"string","enum":["USD"]};
 
 function validate225(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -19975,7 +19762,7 @@ validate225.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(data === "USD")){
-validate225.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema393.enum},message:"must be equal to one of the allowed values"}];
+validate225.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema395.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate225.errors = vErrors;
@@ -19983,8 +19770,8 @@ return errors === 0;
 }
 
 export const validatePortfolioExposure = validate226;
-const schema394 = {"type":"object","required":["long","short","gross","net","pairs"],"properties":{"gross":{"$ref":"#/$defs/PortfolioAmount"},"long":{"$ref":"#/$defs/PortfolioAmount"},"net":{"$ref":"#/$defs/PortfolioAmount"},"pairs":{"type":"array","items":{"$ref":"#/$defs/PortfolioPairExposure"},"description":"Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.","maxItems":256},"short":{"$ref":"#/$defs/PortfolioAmount"}}};
-const schema398 = {"type":"object","required":["instrument","long","short","gross","net","share_pct"],"properties":{"gross":{"$ref":"#/$defs/PortfolioAmount"},"instrument":{"type":"string","maxLength":64},"long":{"$ref":"#/$defs/PortfolioAmount"},"net":{"$ref":"#/$defs/PortfolioAmount"},"share_pct":{"type":"number","format":"double","description":"Share of the entire portfolio's gross open notional, not its equity or net exposure."},"short":{"$ref":"#/$defs/PortfolioAmount"}}};
+const schema396 = {"type":"object","required":["long","short","gross","net","pairs"],"properties":{"gross":{"$ref":"#/$defs/PortfolioAmount"},"long":{"$ref":"#/$defs/PortfolioAmount"},"net":{"$ref":"#/$defs/PortfolioAmount"},"pairs":{"type":"array","items":{"$ref":"#/$defs/PortfolioPairExposure"},"description":"Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.","maxItems":256},"short":{"$ref":"#/$defs/PortfolioAmount"}}};
+const schema400 = {"type":"object","required":["instrument","long","short","gross","net","share_pct"],"properties":{"gross":{"$ref":"#/$defs/PortfolioAmount"},"instrument":{"type":"string","maxLength":64},"long":{"$ref":"#/$defs/PortfolioAmount"},"net":{"$ref":"#/$defs/PortfolioAmount"},"share_pct":{"type":"number","format":"double","description":"Share of the entire portfolio's gross open notional, not its equity or net exposure."},"short":{"$ref":"#/$defs/PortfolioAmount"}}};
 
 function validate227(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -20335,8 +20122,8 @@ return errors === 0;
 }
 
 export const validatePortfolioMovement = validate229;
-const schema404 = {"type":"object","required":["kind","value","from","to","entries"],"properties":{"entries":{"type":"array","items":{"$ref":"#/$defs/PortfolioContribution"},"maxItems":101},"from":{"$ref":"#/$defs/PortfolioAmount"},"kind":{"$ref":"#/$defs/PortfolioMovementKind"},"to":{"$ref":"#/$defs/PortfolioAmount"},"value":{"$ref":"#/$defs/PortfolioAmount"}}};
-const schema406 = {"type":"string","enum":["start","transfers","gains","losses","funding","fees","other","end"]};
+const schema406 = {"type":"object","required":["kind","value","from","to","entries"],"properties":{"entries":{"type":"array","items":{"$ref":"#/$defs/PortfolioContribution"},"maxItems":101},"from":{"$ref":"#/$defs/PortfolioAmount"},"kind":{"$ref":"#/$defs/PortfolioMovementKind"},"to":{"$ref":"#/$defs/PortfolioAmount"},"value":{"$ref":"#/$defs/PortfolioAmount"}}};
+const schema408 = {"type":"string","enum":["start","transfers","gains","losses","funding","fees","other","end"]};
 
 function validate229(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -20421,7 +20208,7 @@ validate229.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Por
 return false;
 }
 if(!((((((((data3 === "start") || (data3 === "transfers")) || (data3 === "gains")) || (data3 === "losses")) || (data3 === "funding")) || (data3 === "fees")) || (data3 === "other")) || (data3 === "end"))){
-validate229.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/PortfolioMovementKind/enum",keyword:"enum",params:{allowedValues: schema406.enum},message:"must be equal to one of the allowed values"}];
+validate229.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/PortfolioMovementKind/enum",keyword:"enum",params:{allowedValues: schema408.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -20510,7 +20297,7 @@ validate231.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((((((data === "start") || (data === "transfers")) || (data === "gains")) || (data === "losses")) || (data === "funding")) || (data === "fees")) || (data === "other")) || (data === "end"))){
-validate231.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema406.enum},message:"must be equal to one of the allowed values"}];
+validate231.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema408.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate231.errors = vErrors;
@@ -20518,7 +20305,7 @@ return errors === 0;
 }
 
 export const validatePortfolioOutcome = validate232;
-const schema410 = {"type":"string","enum":["all","wins","losses"]};
+const schema412 = {"type":"string","enum":["all","wins","losses"]};
 
 function validate232(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -20528,7 +20315,7 @@ validate232.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "all") || (data === "wins")) || (data === "losses"))){
-validate232.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema410.enum},message:"must be equal to one of the allowed values"}];
+validate232.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema412.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate232.errors = vErrors;
@@ -20712,7 +20499,7 @@ return errors === 0;
 }
 
 export const validatePortfolioPeriod = validate234;
-const schema416 = {"type":"string","enum":["7d","30d","all"]};
+const schema418 = {"type":"string","enum":["7d","30d","all"]};
 
 function validate234(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -20722,7 +20509,7 @@ validate234.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "7d") || (data === "30d")) || (data === "all"))){
-validate234.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema416.enum},message:"must be equal to one of the allowed values"}];
+validate234.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema418.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate234.errors = vErrors;
@@ -20730,7 +20517,7 @@ return errors === 0;
 }
 
 export const validatePortfolioPoint = validate235;
-const schema417 = {"type":"object","required":["at_ms","equity","pnl"],"properties":{"at_ms":{"$ref":"#/$defs/Timestamp"},"drawdown_pct":{"type":["number","null"],"format":"double","description":"Absent when money moved in or out, which would read as profit or loss."},"equity":{"$ref":"#/$defs/PortfolioAmount"},"pnl":{"$ref":"#/$defs/PortfolioAmount","description":"The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."},"realized":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Net closed P&L since this curve's opening boundary; its first point is zero. Absent when the\nperiod is not wholly known."},{"type":"null"}]}}};
+const schema419 = {"type":"object","required":["at_ms","equity","pnl"],"properties":{"at_ms":{"$ref":"#/$defs/Timestamp"},"drawdown_pct":{"type":["number","null"],"format":"double","description":"Absent when money moved in or out, which would read as profit or loss."},"equity":{"$ref":"#/$defs/PortfolioAmount"},"pnl":{"$ref":"#/$defs/PortfolioAmount","description":"The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."},"realized":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Net closed P&L since this curve's opening boundary; its first point is zero. Absent when the\nperiod is not wholly known."},{"type":"null"}]}}};
 
 function validate235(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -20760,7 +20547,7 @@ if(data.drawdown_pct !== undefined){
 let data1 = data.drawdown_pct;
 const _errs4 = errors;
 if((!((typeof data1 == "number") && (isFinite(data1)))) && (data1 !== null)){
-validate235.errors = [{instancePath:instancePath+"/drawdown_pct",schemaPath:"#/properties/drawdown_pct/type",keyword:"type",params:{type: schema417.properties.drawdown_pct.type},message:"must be number,null"}];
+validate235.errors = [{instancePath:instancePath+"/drawdown_pct",schemaPath:"#/properties/drawdown_pct/type",keyword:"type",params:{type: schema419.properties.drawdown_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -20940,10 +20727,10 @@ return errors === 0;
 }
 
 export const validatePortfolioPosition = validate236;
-const schema422 = {"type":"object","description":"An open position, as the venue reports it.","required":["id","asset","side","quantity","mark_price","unrealized","notional"],"properties":{"asset":{"type":"string","maxLength":64},"entry_price":{"oneOf":[{"$ref":"#/$defs/PortfolioPrice"},{"type":"null"}]},"id":{"type":"string","maxLength":64},"mark_price":{"$ref":"#/$defs/PortfolioPrice"},"notional":{"$ref":"#/$defs/PortfolioAmount"},"quantity":{"$ref":"#/$defs/PortfolioQuantity"},"side":{"$ref":"#/$defs/PortfolioSide"},"unrealized":{"$ref":"#/$defs/PortfolioAmount"}}};
-const schema423 = {"type":"string","description":"Nonnegative USD price, eight fractional digits.","maxLength":24,"pattern":"^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"};
-const schema426 = {"type":"string","description":"Nonnegative base-asset quantity, six fractional digits.","maxLength":24,"pattern":"^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$"};
-const schema427 = {"type":"string","enum":["long","short"]};
+const schema424 = {"type":"object","description":"An open position, as the venue reports it.","required":["id","asset","side","quantity","mark_price","unrealized","notional"],"properties":{"asset":{"type":"string","maxLength":64},"entry_price":{"oneOf":[{"$ref":"#/$defs/PortfolioPrice"},{"type":"null"}]},"id":{"type":"string","maxLength":64},"mark_price":{"$ref":"#/$defs/PortfolioPrice"},"notional":{"$ref":"#/$defs/PortfolioAmount"},"quantity":{"$ref":"#/$defs/PortfolioQuantity"},"side":{"$ref":"#/$defs/PortfolioSide"},"unrealized":{"$ref":"#/$defs/PortfolioAmount"}}};
+const schema425 = {"type":"string","description":"Nonnegative USD price, eight fractional digits.","maxLength":24,"pattern":"^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"};
+const schema428 = {"type":"string","description":"Nonnegative base-asset quantity, six fractional digits.","maxLength":24,"pattern":"^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$"};
+const schema429 = {"type":"string","enum":["long","short"]};
 const pattern80 = new RegExp("^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$", "u");
 const pattern83 = new RegExp("^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$", "u");
 
@@ -21192,7 +20979,7 @@ validate236.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/Por
 return false;
 }
 if(!((data6 === "long") || (data6 === "short"))){
-validate236.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema427.enum},message:"must be equal to one of the allowed values"}];
+validate236.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema429.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs21 === errors;
@@ -21310,7 +21097,7 @@ validate239.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "long") || (data === "short"))){
-validate239.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema427.enum},message:"must be equal to one of the allowed values"}];
+validate239.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema429.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate239.errors = vErrors;
@@ -21318,8 +21105,8 @@ return errors === 0;
 }
 
 export const validatePortfolioSnapshot = validate240;
-const schema432 = {"type":"object","required":["source","currency","calculation_version","observed_at_ms","period","curve","trades","closed_ids","filtered_ids","closed_count","matching_count","trade_offset","filtered_net","positions","assets","exposure","movements","wallets"],"properties":{"assets":{"type":"array","items":{"$ref":"#/$defs/PortfolioAssetSeries"},"description":"The assets with the most closed trades, with alphabetical ties.","maxItems":8},"available_from_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"calculation_version":{"type":"integer","format":"int32","maximum":4,"minimum":4},"closed_count":{"type":"integer","format":"int32","minimum":0},"closed_ids":{"type":"array","items":{"type":"string"},"description":"Closed records in the selected period, unaffected by history filters.","maxItems":500},"currency":{"$ref":"#/$defs/PortfolioCurrency"},"curve":{"type":"array","items":{"$ref":"#/$defs/PortfolioPoint"},"description":"Oldest first; the last is now. Empty when there is nothing to show.","maxItems":366},"equity_change_pct":{"type":["number","null"],"format":"double","description":"How much equity moved. Absent when money moved in or out, like `max_drawdown_pct`."},"exposure":{"$ref":"#/$defs/PortfolioExposure"},"fees_to_gains_pct":{"type":["number","null"],"format":"double"},"filtered_ids":{"type":"array","items":{"type":"string"},"maxItems":500},"filtered_net":{"$ref":"#/$defs/PortfolioAmount"},"matching_count":{"type":"integer","format":"int32","minimum":0},"max_drawdown_pct":{"type":["number","null"],"format":"double"},"movements":{"type":"array","items":{"$ref":"#/$defs/PortfolioMovement"},"maxItems":8},"observed_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the wallet read longest ago was read."},"period":{"$ref":"#/$defs/PortfolioPeriod"},"positions":{"type":"array","items":{"$ref":"#/$defs/PortfolioPosition"},"maxItems":256},"source":{"$ref":"#/$defs/DataSource","description":"Where the records come from. Simulated only in local development."},"stats":{"oneOf":[{"$ref":"#/$defs/PortfolioStatistics","description":"Absent when the period's trades are not wholly known."},{"type":"null"}]},"trade_offset":{"type":"integer","format":"int32","minimum":0},"trades":{"type":"array","items":{"$ref":"#/$defs/PortfolioTrade"},"maxItems":1000},"wallets":{"$ref":"#/$defs/PortfolioWallets"}}};
-const schema439 = {"type":"object","description":"A closed trade: a position from flat to flat.","required":["id","asset","side","quantity","closed_at_ms","exit_price","liquidated"],"properties":{"asset":{"type":"string","maxLength":64},"closed_at_ms":{"$ref":"#/$defs/Timestamp"},"entry_price":{"oneOf":[{"$ref":"#/$defs/PortfolioPrice"},{"type":"null"}]},"exit_price":{"$ref":"#/$defs/PortfolioPrice"},"fees":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"funding":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"gross_pnl":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Gross result, fees and funding are absent unless the whole trade is known, and then so is\nits net result. Nothing stands in for what is not known."},{"type":"null"}]},"id":{"type":"string","maxLength":64},"liquidated":{"type":"boolean"},"net_pnl":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"opened_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Absent when it was opened before the history that could be read."},{"type":"null"}]},"quantity":{"$ref":"#/$defs/PortfolioQuantity"},"side":{"$ref":"#/$defs/PortfolioSide"}}};
+const schema434 = {"type":"object","required":["source","currency","calculation_version","observed_at_ms","period","curve","trades","closed_ids","filtered_ids","closed_count","matching_count","trade_offset","filtered_net","positions","assets","exposure","movements","wallets"],"properties":{"assets":{"type":"array","items":{"$ref":"#/$defs/PortfolioAssetSeries"},"description":"The assets with the most closed trades, with alphabetical ties.","maxItems":8},"available_from_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"calculation_version":{"type":"integer","format":"int32","maximum":4,"minimum":4},"closed_count":{"type":"integer","format":"int32","minimum":0},"closed_ids":{"type":"array","items":{"type":"string"},"description":"Closed records in the selected period, unaffected by history filters.","maxItems":500},"currency":{"$ref":"#/$defs/PortfolioCurrency"},"curve":{"type":"array","items":{"$ref":"#/$defs/PortfolioPoint"},"description":"Oldest first; the last is now. Empty when there is nothing to show.","maxItems":366},"equity_change_pct":{"type":["number","null"],"format":"double","description":"How much equity moved. Absent when money moved in or out, like `max_drawdown_pct`."},"exposure":{"$ref":"#/$defs/PortfolioExposure"},"fees_to_gains_pct":{"type":["number","null"],"format":"double"},"filtered_ids":{"type":"array","items":{"type":"string"},"maxItems":500},"filtered_net":{"$ref":"#/$defs/PortfolioAmount"},"matching_count":{"type":"integer","format":"int32","minimum":0},"max_drawdown_pct":{"type":["number","null"],"format":"double"},"movements":{"type":"array","items":{"$ref":"#/$defs/PortfolioMovement"},"maxItems":8},"observed_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the wallet read longest ago was read."},"period":{"$ref":"#/$defs/PortfolioPeriod"},"positions":{"type":"array","items":{"$ref":"#/$defs/PortfolioPosition"},"maxItems":256},"source":{"$ref":"#/$defs/DataSource","description":"Where the records come from. Simulated only in local development."},"stats":{"oneOf":[{"$ref":"#/$defs/PortfolioStatistics","description":"Absent when the period's trades are not wholly known."},{"type":"null"}]},"trade_offset":{"type":"integer","format":"int32","minimum":0},"trades":{"type":"array","items":{"$ref":"#/$defs/PortfolioTrade"},"maxItems":1000},"wallets":{"$ref":"#/$defs/PortfolioWallets"}}};
+const schema441 = {"type":"object","description":"A closed trade: a position from flat to flat.","required":["id","asset","side","quantity","closed_at_ms","exit_price","liquidated"],"properties":{"asset":{"type":"string","maxLength":64},"closed_at_ms":{"$ref":"#/$defs/Timestamp"},"entry_price":{"oneOf":[{"$ref":"#/$defs/PortfolioPrice"},{"type":"null"}]},"exit_price":{"$ref":"#/$defs/PortfolioPrice"},"fees":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"funding":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"gross_pnl":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Gross result, fees and funding are absent unless the whole trade is known, and then so is\nits net result. Nothing stands in for what is not known."},{"type":"null"}]},"id":{"type":"string","maxLength":64},"liquidated":{"type":"boolean"},"net_pnl":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount"},{"type":"null"}]},"opened_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Absent when it was opened before the history that could be read."},{"type":"null"}]},"quantity":{"$ref":"#/$defs/PortfolioQuantity"},"side":{"$ref":"#/$defs/PortfolioSide"}}};
 
 function validate247(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -22036,7 +21823,7 @@ validate247.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/Por
 return false;
 }
 if(!((data12 === "long") || (data12 === "short"))){
-validate247.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema427.enum},message:"must be equal to one of the allowed values"}];
+validate247.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema429.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs58 === errors;
@@ -22067,7 +21854,7 @@ validate247.errors = vErrors;
 return errors === 0;
 }
 
-const schema450 = {"type":"object","description":"What the figures rest on: what was read of the linked wallets, what was not, and how it compares\nwith the venue.","required":["included","unread","covered","partial_trades","trades_cut","balances"],"properties":{"balances":{"type":"array","items":{"$ref":"#/$defs/PortfolioBalance"},"maxItems":100},"covered":{"type":"boolean","description":"True when every event of the period was read and has a value in dollars."},"difference":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"How far the venue's change in equity is from its P&L and the transfers read. Zero agrees."},{"type":"null"}]},"included":{"type":"integer","format":"int32","description":"Wallets these figures are about.","minimum":0},"partial_trades":{"type":"integer","format":"int32","description":"Trades of the period whose opening or costs are unknown: in the list, in no statistic.","minimum":0},"position_differences":{"type":["integer","null"],"format":"int32","description":"Markets whose position, rebuilt from fills, differs from the venue's. Absent while reading.","minimum":0},"sub_accounts":{"type":["integer","null"],"format":"int32","description":"Sub-accounts, in no figure. Absent when the venue did not say.","minimum":0},"trades_cut":{"type":"boolean","description":"True when the list holds only the newest trades of the period."},"trades_from_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Trades are known from here on. Absent while nothing was read."},{"type":"null"}]},"transfers":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Deposits less withdrawals in the period. Absent when unknown."},{"type":"null"}]},"unread":{"type":"integer","format":"int32","description":"Wallets nothing was read of yet; no figure includes them.","minimum":0},"vaults":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Vault deposits, in equity. Absent when the venue did not say."},{"type":"null"}]}}};
+const schema452 = {"type":"object","description":"What the figures rest on: what was read of the linked wallets, what was not, and how it compares\nwith the venue.","required":["included","unread","covered","partial_trades","trades_cut","balances"],"properties":{"balances":{"type":"array","items":{"$ref":"#/$defs/PortfolioBalance"},"maxItems":100},"covered":{"type":"boolean","description":"True when every event of the period was read and has a value in dollars."},"difference":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"How far the venue's change in equity is from its P&L and the transfers read. Zero agrees."},{"type":"null"}]},"included":{"type":"integer","format":"int32","description":"Wallets these figures are about.","minimum":0},"partial_trades":{"type":"integer","format":"int32","description":"Trades of the period whose opening or costs are unknown: in the list, in no statistic.","minimum":0},"position_differences":{"type":["integer","null"],"format":"int32","description":"Markets whose position, rebuilt from fills, differs from the venue's. Absent while reading.","minimum":0},"sub_accounts":{"type":["integer","null"],"format":"int32","description":"Sub-accounts, in no figure. Absent when the venue did not say.","minimum":0},"trades_cut":{"type":"boolean","description":"True when the list holds only the newest trades of the period."},"trades_from_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"Trades are known from here on. Absent while nothing was read."},{"type":"null"}]},"transfers":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Deposits less withdrawals in the period. Absent when unknown."},{"type":"null"}]},"unread":{"type":"integer","format":"int32","description":"Wallets nothing was read of yet; no figure includes them.","minimum":0},"vaults":{"oneOf":[{"$ref":"#/$defs/PortfolioAmount","description":"Vault deposits, in equity. Absent when the venue did not say."},{"type":"null"}]}}};
 
 function validate249(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -22274,7 +22061,7 @@ if(data.position_differences !== undefined){
 let data6 = data.position_differences;
 const _errs17 = errors;
 if((!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))) && (data6 !== null)){
-validate249.errors = [{instancePath:instancePath+"/position_differences",schemaPath:"#/properties/position_differences/type",keyword:"type",params:{type: schema450.properties.position_differences.type},message:"must be integer,null"}];
+validate249.errors = [{instancePath:instancePath+"/position_differences",schemaPath:"#/properties/position_differences/type",keyword:"type",params:{type: schema452.properties.position_differences.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs17){
@@ -22295,7 +22082,7 @@ if(data.sub_accounts !== undefined){
 let data7 = data.sub_accounts;
 const _errs19 = errors;
 if((!(((typeof data7 == "number") && (!(data7 % 1) && !isNaN(data7))) && (isFinite(data7)))) && (data7 !== null)){
-validate249.errors = [{instancePath:instancePath+"/sub_accounts",schemaPath:"#/properties/sub_accounts/type",keyword:"type",params:{type: schema450.properties.sub_accounts.type},message:"must be integer,null"}];
+validate249.errors = [{instancePath:instancePath+"/sub_accounts",schemaPath:"#/properties/sub_accounts/type",keyword:"type",params:{type: schema452.properties.sub_accounts.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs19){
@@ -22852,7 +22639,7 @@ validate240.errors = [{instancePath:instancePath+"/currency",schemaPath:"#/$defs
 return false;
 }
 if(!(data7 === "USD")){
-validate240.errors = [{instancePath:instancePath+"/currency",schemaPath:"#/$defs/PortfolioCurrency/enum",keyword:"enum",params:{allowedValues: schema393.enum},message:"must be equal to one of the allowed values"}];
+validate240.errors = [{instancePath:instancePath+"/currency",schemaPath:"#/$defs/PortfolioCurrency/enum",keyword:"enum",params:{allowedValues: schema395.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs19 === errors;
@@ -22901,7 +22688,7 @@ if(data.equity_change_pct !== undefined){
 let data10 = data.equity_change_pct;
 const _errs25 = errors;
 if((!((typeof data10 == "number") && (isFinite(data10)))) && (data10 !== null)){
-validate240.errors = [{instancePath:instancePath+"/equity_change_pct",schemaPath:"#/properties/equity_change_pct/type",keyword:"type",params:{type: schema432.properties.equity_change_pct.type},message:"must be number,null"}];
+validate240.errors = [{instancePath:instancePath+"/equity_change_pct",schemaPath:"#/properties/equity_change_pct/type",keyword:"type",params:{type: schema434.properties.equity_change_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs25 === errors;
@@ -22926,7 +22713,7 @@ if(data.fees_to_gains_pct !== undefined){
 let data12 = data.fees_to_gains_pct;
 const _errs28 = errors;
 if((!((typeof data12 == "number") && (isFinite(data12)))) && (data12 !== null)){
-validate240.errors = [{instancePath:instancePath+"/fees_to_gains_pct",schemaPath:"#/properties/fees_to_gains_pct/type",keyword:"type",params:{type: schema432.properties.fees_to_gains_pct.type},message:"must be number,null"}];
+validate240.errors = [{instancePath:instancePath+"/fees_to_gains_pct",schemaPath:"#/properties/fees_to_gains_pct/type",keyword:"type",params:{type: schema434.properties.fees_to_gains_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs28 === errors;
@@ -23024,7 +22811,7 @@ if(data.max_drawdown_pct !== undefined){
 let data17 = data.max_drawdown_pct;
 const _errs39 = errors;
 if((!((typeof data17 == "number") && (isFinite(data17)))) && (data17 !== null)){
-validate240.errors = [{instancePath:instancePath+"/max_drawdown_pct",schemaPath:"#/properties/max_drawdown_pct/type",keyword:"type",params:{type: schema432.properties.max_drawdown_pct.type},message:"must be number,null"}];
+validate240.errors = [{instancePath:instancePath+"/max_drawdown_pct",schemaPath:"#/properties/max_drawdown_pct/type",keyword:"type",params:{type: schema434.properties.max_drawdown_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs39 === errors;
@@ -23090,7 +22877,7 @@ validate240.errors = [{instancePath:instancePath+"/period",schemaPath:"#/$defs/P
 return false;
 }
 if(!(((data21 === "7d") || (data21 === "30d")) || (data21 === "all"))){
-validate240.errors = [{instancePath:instancePath+"/period",schemaPath:"#/$defs/PortfolioPeriod/enum",keyword:"enum",params:{allowedValues: schema416.enum},message:"must be equal to one of the allowed values"}];
+validate240.errors = [{instancePath:instancePath+"/period",schemaPath:"#/$defs/PortfolioPeriod/enum",keyword:"enum",params:{allowedValues: schema418.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs47 === errors;
@@ -23143,7 +22930,7 @@ validate240.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/D
 return false;
 }
 if(!((data24 === "simulated") || (data24 === "hyperliquid"))){
-validate240.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate240.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs53 === errors;
@@ -23758,7 +23545,7 @@ if(data.holding_days !== undefined){
 let data5 = data.holding_days;
 const _errs31 = errors;
 if((!((typeof data5 == "number") && (isFinite(data5)))) && (data5 !== null)){
-validate252.errors = [{instancePath:instancePath+"/holding_days",schemaPath:"#/properties/holding_days/type",keyword:"type",params:{type: schema379.properties.holding_days.type},message:"must be number,null"}];
+validate252.errors = [{instancePath:instancePath+"/holding_days",schemaPath:"#/properties/holding_days/type",keyword:"type",params:{type: schema381.properties.holding_days.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs31 === errors;
@@ -23792,7 +23579,7 @@ if(data.payoff !== undefined){
 let data7 = data.payoff;
 const _errs35 = errors;
 if((!((typeof data7 == "number") && (isFinite(data7)))) && (data7 !== null)){
-validate252.errors = [{instancePath:instancePath+"/payoff",schemaPath:"#/properties/payoff/type",keyword:"type",params:{type: schema379.properties.payoff.type},message:"must be number,null"}];
+validate252.errors = [{instancePath:instancePath+"/payoff",schemaPath:"#/properties/payoff/type",keyword:"type",params:{type: schema381.properties.payoff.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs35 === errors;
@@ -23805,7 +23592,7 @@ if(data.profit_factor !== undefined){
 let data8 = data.profit_factor;
 const _errs37 = errors;
 if((!((typeof data8 == "number") && (isFinite(data8)))) && (data8 !== null)){
-validate252.errors = [{instancePath:instancePath+"/profit_factor",schemaPath:"#/properties/profit_factor/type",keyword:"type",params:{type: schema379.properties.profit_factor.type},message:"must be number,null"}];
+validate252.errors = [{instancePath:instancePath+"/profit_factor",schemaPath:"#/properties/profit_factor/type",keyword:"type",params:{type: schema381.properties.profit_factor.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs37 === errors;
@@ -23846,7 +23633,7 @@ if(data.win_rate !== undefined){
 let data10 = data.win_rate;
 const _errs42 = errors;
 if((!((typeof data10 == "number") && (isFinite(data10)))) && (data10 !== null)){
-validate252.errors = [{instancePath:instancePath+"/win_rate",schemaPath:"#/properties/win_rate/type",keyword:"type",params:{type: schema379.properties.win_rate.type},message:"must be number,null"}];
+validate252.errors = [{instancePath:instancePath+"/win_rate",schemaPath:"#/properties/win_rate/type",keyword:"type",params:{type: schema381.properties.win_rate.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs42 === errors;
@@ -24715,7 +24502,7 @@ validate253.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/Por
 return false;
 }
 if(!((data12 === "long") || (data12 === "short"))){
-validate253.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema427.enum},message:"must be equal to one of the allowed values"}];
+validate253.errors = [{instancePath:instancePath+"/side",schemaPath:"#/$defs/PortfolioSide/enum",keyword:"enum",params:{allowedValues: schema429.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs58 === errors;
@@ -24953,7 +24740,7 @@ if(data.position_differences !== undefined){
 let data6 = data.position_differences;
 const _errs17 = errors;
 if((!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))) && (data6 !== null)){
-validate254.errors = [{instancePath:instancePath+"/position_differences",schemaPath:"#/properties/position_differences/type",keyword:"type",params:{type: schema450.properties.position_differences.type},message:"must be integer,null"}];
+validate254.errors = [{instancePath:instancePath+"/position_differences",schemaPath:"#/properties/position_differences/type",keyword:"type",params:{type: schema452.properties.position_differences.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs17){
@@ -24974,7 +24761,7 @@ if(data.sub_accounts !== undefined){
 let data7 = data.sub_accounts;
 const _errs19 = errors;
 if((!(((typeof data7 == "number") && (!(data7 % 1) && !isNaN(data7))) && (isFinite(data7)))) && (data7 !== null)){
-validate254.errors = [{instancePath:instancePath+"/sub_accounts",schemaPath:"#/properties/sub_accounts/type",keyword:"type",params:{type: schema450.properties.sub_accounts.type},message:"must be integer,null"}];
+validate254.errors = [{instancePath:instancePath+"/sub_accounts",schemaPath:"#/properties/sub_accounts/type",keyword:"type",params:{type: schema452.properties.sub_accounts.type},message:"must be integer,null"}];
 return false;
 }
 if(errors === _errs19){
@@ -25339,7 +25126,7 @@ validate256.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data0 === "crowded_short") || (data0 === "short")) || (data0 === "neutral")) || (data0 === "long")) || (data0 === "crowded_long"))){
-validate256.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate256.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -25356,7 +25143,7 @@ validate256.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/C
 return false;
 }
 if(!((((((((((((data1 === "bitcoin") || (data1 === "ether")) || (data1 === "solana")) || (data1 === "xrp")) || (data1 === "gold")) || (data1 === "silver")) || (data1 === "crude_oil")) || (data1 === "sp500")) || (data1 === "nasdaq100")) || (data1 === "dollar_index")) || (data1 === "treasury_10y")) || (data1 === "vix"))){
-validate256.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema162.enum},message:"must be equal to one of the allowed values"}];
+validate256.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema164.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -25369,7 +25156,7 @@ if(data.net_change !== undefined){
 let data2 = data.net_change;
 const _errs7 = errors;
 if((!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))) && (data2 !== null)){
-validate256.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema274.properties.net_change.type},message:"must be integer,null"}];
+validate256.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema276.properties.net_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -25476,9 +25263,9 @@ return errors === 0;
 }
 
 export const validatePositioningHistory = validate257;
-const schema482 = {"type":"object","description":"One market's stored weeks with its summary.","required":["summary","groups","weeks"],"properties":{"groups":{"type":"array","items":{"$ref":"#/$defs/TraderGroup"}},"summary":{"$ref":"#/$defs/PositioningSummary"},"weeks":{"type":"array","items":{"$ref":"#/$defs/PositioningWeek"},"description":"Oldest first."}}};
-const schema484 = {"type":"object","description":"Where the speculators stand now, against their last three years.","required":["market","family","speculators","report_date_ms","released_at_ms","stale","open_interest","net","net_share","percentile","z_score","crowding","streak","weeks","recent"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"family":{"$ref":"#/$defs/ReportFamily"},"instrument":{"oneOf":[{"$ref":"#/$defs/InstrumentId","description":"The perpetual it stands for, when Dexera lists one."},{"type":"null"}]},"market":{"$ref":"#/$defs/CotMarket"},"net":{"type":"integer","format":"int64"},"net_change":{"type":["integer","null"],"format":"int64"},"net_share":{"type":"number","format":"double","description":"Net as a share of open interest, -100 to 100."},"open_interest":{"type":"integer","format":"int64"},"open_interest_change":{"type":["integer","null"],"format":"int64"},"percentile":{"type":"integer","format":"int32","description":"Share of the weeks looked back over whose net was at or below this one's, 0 to 100.","maximum":100,"minimum":0},"recent":{"type":"array","items":{"type":"integer","format":"int64"},"description":"The speculators' net over the last 52 weeks, oldest first."},"released_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the report came out (`release_of`)."},"report_date_ms":{"$ref":"#/$defs/Timestamp"},"speculators":{"$ref":"#/$defs/TraderGroup","description":"The group read: leveraged funds or managed money."},"stale":{"type":"boolean","description":"No report for `STALE_AFTER`: the latest may have been missed."},"streak":{"type":"integer","format":"int32","description":"Weeks in a row the net has risen (positive) or fallen (negative), up to now."},"weeks":{"type":"integer","format":"int32","description":"Weeks looked back over: up to 156.","minimum":0},"z_score":{"type":"number","format":"double","description":"Standard deviations from the mean net over the weeks looked back over."}}};
-const schema486 = {"type":"string","description":"A report's breakdown of traders. Financial and commodity markets name theirs differently.","enum":["financial","commodities"]};
+const schema484 = {"type":"object","description":"One market's stored weeks with its summary.","required":["summary","groups","weeks"],"properties":{"groups":{"type":"array","items":{"$ref":"#/$defs/TraderGroup"}},"summary":{"$ref":"#/$defs/PositioningSummary"},"weeks":{"type":"array","items":{"$ref":"#/$defs/PositioningWeek"},"description":"Oldest first."}}};
+const schema486 = {"type":"object","description":"Where the speculators stand now, against their last three years.","required":["market","family","speculators","report_date_ms","released_at_ms","stale","open_interest","net","net_share","percentile","z_score","crowding","streak","weeks","recent"],"properties":{"crowding":{"$ref":"#/$defs/Crowding"},"family":{"$ref":"#/$defs/ReportFamily"},"instrument":{"oneOf":[{"$ref":"#/$defs/InstrumentId","description":"The perpetual it stands for, when Dexera lists one."},{"type":"null"}]},"market":{"$ref":"#/$defs/CotMarket"},"net":{"type":"integer","format":"int64"},"net_change":{"type":["integer","null"],"format":"int64"},"net_share":{"type":"number","format":"double","description":"Net as a share of open interest, -100 to 100."},"open_interest":{"type":"integer","format":"int64"},"open_interest_change":{"type":["integer","null"],"format":"int64"},"percentile":{"type":"integer","format":"int32","description":"Share of the weeks looked back over whose net was at or below this one's, 0 to 100.","maximum":100,"minimum":0},"recent":{"type":"array","items":{"type":"integer","format":"int64"},"description":"The speculators' net over the last 52 weeks, oldest first."},"released_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the report came out (`release_of`)."},"report_date_ms":{"$ref":"#/$defs/Timestamp"},"speculators":{"$ref":"#/$defs/TraderGroup","description":"The group read: leveraged funds or managed money."},"stale":{"type":"boolean","description":"No report for `STALE_AFTER`: the latest may have been missed."},"streak":{"type":"integer","format":"int32","description":"Weeks in a row the net has risen (positive) or fallen (negative), up to now."},"weeks":{"type":"integer","format":"int32","description":"Weeks looked back over: up to 156.","minimum":0},"z_score":{"type":"number","format":"double","description":"Standard deviations from the mean net over the weeks looked back over."}}};
+const schema488 = {"type":"string","description":"A report's breakdown of traders. Financial and commodity markets name theirs differently.","enum":["financial","commodities"]};
 
 function validate258(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -25499,7 +25286,7 @@ validate258.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data0 === "crowded_short") || (data0 === "short")) || (data0 === "neutral")) || (data0 === "long")) || (data0 === "crowded_long"))){
-validate258.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate258.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -25516,7 +25303,7 @@ validate258.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/R
 return false;
 }
 if(!((data1 === "financial") || (data1 === "commodities"))){
-validate258.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/ReportFamily/enum",keyword:"enum",params:{allowedValues: schema486.enum},message:"must be equal to one of the allowed values"}];
+validate258.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/ReportFamily/enum",keyword:"enum",params:{allowedValues: schema488.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -25621,7 +25408,7 @@ validate258.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/C
 return false;
 }
 if(!((((((((((((data3 === "bitcoin") || (data3 === "ether")) || (data3 === "solana")) || (data3 === "xrp")) || (data3 === "gold")) || (data3 === "silver")) || (data3 === "crude_oil")) || (data3 === "sp500")) || (data3 === "nasdaq100")) || (data3 === "dollar_index")) || (data3 === "treasury_10y")) || (data3 === "vix"))){
-validate258.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema162.enum},message:"must be equal to one of the allowed values"}];
+validate258.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema164.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs14 === errors;
@@ -25647,7 +25434,7 @@ if(data.net_change !== undefined){
 let data5 = data.net_change;
 const _errs19 = errors;
 if((!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))) && (data5 !== null)){
-validate258.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema484.properties.net_change.type},message:"must be integer,null"}];
+validate258.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema486.properties.net_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs19 === errors;
@@ -25688,7 +25475,7 @@ if(data.open_interest_change !== undefined){
 let data8 = data.open_interest_change;
 const _errs25 = errors;
 if((!(((typeof data8 == "number") && (!(data8 % 1) && !isNaN(data8))) && (isFinite(data8)))) && (data8 !== null)){
-validate258.errors = [{instancePath:instancePath+"/open_interest_change",schemaPath:"#/properties/open_interest_change/type",keyword:"type",params:{type: schema484.properties.open_interest_change.type},message:"must be integer,null"}];
+validate258.errors = [{instancePath:instancePath+"/open_interest_change",schemaPath:"#/properties/open_interest_change/type",keyword:"type",params:{type: schema486.properties.open_interest_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs25 === errors;
@@ -25789,7 +25576,7 @@ validate258.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$d
 return false;
 }
 if(!((((((((data14 === "dealers") || (data14 === "asset_managers")) || (data14 === "leveraged_funds")) || (data14 === "producers")) || (data14 === "swap_dealers")) || (data14 === "managed_money")) || (data14 === "other_reportables")) || (data14 === "small_traders"))){
-validate258.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema228.enum},message:"must be equal to one of the allowed values"}];
+validate258.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema230.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs39 === errors;
@@ -25886,7 +25673,7 @@ validate258.errors = vErrors;
 return errors === 0;
 }
 
-const schema492 = {"type":"object","description":"A week of one market.","required":["report_date_ms","open_interest","groups"],"properties":{"groups":{"type":"array","items":{"$ref":"#/$defs/GroupPosition"},"description":"In the family's order."},"open_interest":{"type":"integer","format":"int64"},"report_date_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema494 = {"type":"object","description":"A week of one market.","required":["report_date_ms","open_interest","groups"],"properties":{"groups":{"type":"array","items":{"$ref":"#/$defs/GroupPosition"},"description":"In the family's order."},"open_interest":{"type":"integer","format":"int64"},"report_date_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate260(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -25994,7 +25781,7 @@ validate257.errors = [{instancePath:instancePath+"/groups/" + i0,schemaPath:"#/$
 return false;
 }
 if(!((((((((data1 === "dealers") || (data1 === "asset_managers")) || (data1 === "leveraged_funds")) || (data1 === "producers")) || (data1 === "swap_dealers")) || (data1 === "managed_money")) || (data1 === "other_reportables")) || (data1 === "small_traders"))){
-validate257.errors = [{instancePath:instancePath+"/groups/" + i0,schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema228.enum},message:"must be equal to one of the allowed values"}];
+validate257.errors = [{instancePath:instancePath+"/groups/" + i0,schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema230.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs3 === errors;
@@ -26069,7 +25856,7 @@ return errors === 0;
 }
 
 export const validatePositioningOverview = validate263;
-const schema494 = {"type":"object","description":"Every followed market's latest week.","required":["markets","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/PositioningSummary"},"description":"In `CotMarket` order; markets without a stored report are left out."},"read_at_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema496 = {"type":"object","description":"Every followed market's latest week.","required":["markets","read_at_ms"],"properties":{"markets":{"type":"array","items":{"$ref":"#/$defs/PositioningSummary"},"description":"In `CotMarket` order; markets without a stored report are left out."},"read_at_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate263(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -26157,7 +25944,7 @@ validate265.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs
 return false;
 }
 if(!(((((data0 === "crowded_short") || (data0 === "short")) || (data0 === "neutral")) || (data0 === "long")) || (data0 === "crowded_long"))){
-validate265.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema166.enum},message:"must be equal to one of the allowed values"}];
+validate265.errors = [{instancePath:instancePath+"/crowding",schemaPath:"#/$defs/Crowding/enum",keyword:"enum",params:{allowedValues: schema168.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs1 === errors;
@@ -26174,7 +25961,7 @@ validate265.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/R
 return false;
 }
 if(!((data1 === "financial") || (data1 === "commodities"))){
-validate265.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/ReportFamily/enum",keyword:"enum",params:{allowedValues: schema486.enum},message:"must be equal to one of the allowed values"}];
+validate265.errors = [{instancePath:instancePath+"/family",schemaPath:"#/$defs/ReportFamily/enum",keyword:"enum",params:{allowedValues: schema488.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -26279,7 +26066,7 @@ validate265.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/C
 return false;
 }
 if(!((((((((((((data3 === "bitcoin") || (data3 === "ether")) || (data3 === "solana")) || (data3 === "xrp")) || (data3 === "gold")) || (data3 === "silver")) || (data3 === "crude_oil")) || (data3 === "sp500")) || (data3 === "nasdaq100")) || (data3 === "dollar_index")) || (data3 === "treasury_10y")) || (data3 === "vix"))){
-validate265.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema162.enum},message:"must be equal to one of the allowed values"}];
+validate265.errors = [{instancePath:instancePath+"/market",schemaPath:"#/$defs/CotMarket/enum",keyword:"enum",params:{allowedValues: schema164.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs14 === errors;
@@ -26305,7 +26092,7 @@ if(data.net_change !== undefined){
 let data5 = data.net_change;
 const _errs19 = errors;
 if((!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))) && (data5 !== null)){
-validate265.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema484.properties.net_change.type},message:"must be integer,null"}];
+validate265.errors = [{instancePath:instancePath+"/net_change",schemaPath:"#/properties/net_change/type",keyword:"type",params:{type: schema486.properties.net_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs19 === errors;
@@ -26346,7 +26133,7 @@ if(data.open_interest_change !== undefined){
 let data8 = data.open_interest_change;
 const _errs25 = errors;
 if((!(((typeof data8 == "number") && (!(data8 % 1) && !isNaN(data8))) && (isFinite(data8)))) && (data8 !== null)){
-validate265.errors = [{instancePath:instancePath+"/open_interest_change",schemaPath:"#/properties/open_interest_change/type",keyword:"type",params:{type: schema484.properties.open_interest_change.type},message:"must be integer,null"}];
+validate265.errors = [{instancePath:instancePath+"/open_interest_change",schemaPath:"#/properties/open_interest_change/type",keyword:"type",params:{type: schema486.properties.open_interest_change.type},message:"must be integer,null"}];
 return false;
 }
 var valid0 = _errs25 === errors;
@@ -26447,7 +26234,7 @@ validate265.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$d
 return false;
 }
 if(!((((((((data14 === "dealers") || (data14 === "asset_managers")) || (data14 === "leveraged_funds")) || (data14 === "producers")) || (data14 === "swap_dealers")) || (data14 === "managed_money")) || (data14 === "other_reportables")) || (data14 === "small_traders"))){
-validate265.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema228.enum},message:"must be equal to one of the allowed values"}];
+validate265.errors = [{instancePath:instancePath+"/speculators",schemaPath:"#/$defs/TraderGroup/enum",keyword:"enum",params:{allowedValues: schema230.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs39 === errors;
@@ -26775,7 +26562,7 @@ validate269.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$
 return false;
 }
 if(!(((((data4 === "headline") || (data4 === "link")) || (data4 === "published_at")) || (data4 === "byline")) || (data4 === "section"))){
-validate269.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$defs/StoredField/enum",keyword:"enum",params:{allowedValues: schema327.enum},message:"must be equal to one of the allowed values"}];
+validate269.errors = [{instancePath:instancePath+"/stored/" + i0,schemaPath:"#/$defs/StoredField/enum",keyword:"enum",params:{allowedValues: schema329.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs9 === errors;
@@ -26867,7 +26654,7 @@ return errors === 0;
 }
 
 export const validateReaction = validate271;
-const schema510 = {"type":"string","description":"A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.","enum":["like","love","laugh","wow","sad","fire","rocket","eyes"]};
+const schema512 = {"type":"string","description":"A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.","enum":["like","love","laugh","wow","sad","fire","rocket","eyes"]};
 
 function validate271(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -26877,7 +26664,7 @@ validate271.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((((((data === "like") || (data === "love")) || (data === "laugh")) || (data === "wow")) || (data === "sad")) || (data === "fire")) || (data === "rocket")) || (data === "eyes"))){
-validate271.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema510.enum},message:"must be equal to one of the allowed values"}];
+validate271.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema512.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate271.errors = vErrors;
@@ -26912,7 +26699,7 @@ return errors === 0;
 }
 
 export const validateRegistrationRequest = validate273;
-const schema512 = {"type":"object","required":["email","code","username"],"properties":{"code":{"$ref":"#/$defs/EmailCode"},"email":{"$ref":"#/$defs/EmailAddress"},"password":{"oneOf":[{"$ref":"#/$defs/AccountPassword","description":"Required while passwords are on, and refused while they are off."},{"type":"null"}]},"username":{"$ref":"#/$defs/Username"}},"additionalProperties":false};
+const schema514 = {"type":"object","required":["email","code","username"],"properties":{"code":{"$ref":"#/$defs/EmailCode"},"email":{"$ref":"#/$defs/EmailAddress"},"password":{"oneOf":[{"$ref":"#/$defs/AccountPassword","description":"Required while passwords are on, and refused while they are off."},{"type":"null"}]},"username":{"$ref":"#/$defs/Username"}},"additionalProperties":false};
 
 function validate273(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -27115,11 +26902,11 @@ return errors === 0;
 }
 
 export const validateReport = validate274;
-const schema517 = {"type":"object","description":"A report as those who handle it see it.","required":["id","kind","status","private","person","person_id","message_there","reports","reasons","created_at_ms"],"properties":{"body":{"type":["string","null"],"description":"The message as it was first reported. In the queue, absent for a private room: it is shown\nonce the report is opened, which is recorded.","maxLength":1000},"created_at_ms":{"$ref":"#/$defs/Timestamp"},"handled_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"handled_by":{"type":["string","null"]},"id":{"$ref":"#/$defs/ReportId"},"kind":{"$ref":"#/$defs/ReportKind"},"message":{"oneOf":[{"$ref":"#/$defs/MessageId"},{"type":"null"}]},"message_there":{"type":"boolean","description":"Whether the message is still in the room."},"note":{"type":["string","null"],"maxLength":200},"person":{"$ref":"#/$defs/AuthorName","description":"Whom it is about: the author, the person, or the room's owner."},"person_id":{"$ref":"#/$defs/AccountId"},"private":{"type":"boolean"},"reasons":{"type":"array","items":{"$ref":"#/$defs/ReportReason"},"maxItems":9},"reports":{"type":"integer","format":"int32","minimum":1},"room":{"type":["string","null"],"description":"Absent when the person was met in a private room."},"room_id":{"oneOf":[{"$ref":"#/$defs/RoomId","description":"The room, when it is public and the report is about it or a message there."},{"type":"null"}]},"sent_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"status":{"$ref":"#/$defs/ReportStatus"}}};
-const schema520 = {"type":"integer","format":"int64","description":"Increases with each thing reported.","minimum":1};
-const schema521 = {"type":"string","enum":["message","person","room"]};
-const schema525 = {"type":"string","description":"Why something is reported.","enum":["spam","scam","harassment","hate","sexual","violence","illegal","impersonation","other"]};
-const schema528 = {"type":"string","enum":["open","resolved","dismissed"]};
+const schema519 = {"type":"object","description":"A report as those who handle it see it.","required":["id","kind","status","private","person","person_id","message_there","reports","reasons","created_at_ms"],"properties":{"body":{"type":["string","null"],"description":"The message as it was first reported. In the queue, absent for a private room: it is shown\nonce the report is opened, which is recorded.","maxLength":1000},"created_at_ms":{"$ref":"#/$defs/Timestamp"},"handled_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"handled_by":{"type":["string","null"]},"id":{"$ref":"#/$defs/ReportId"},"kind":{"$ref":"#/$defs/ReportKind"},"message":{"oneOf":[{"$ref":"#/$defs/MessageId"},{"type":"null"}]},"message_there":{"type":"boolean","description":"Whether the message is still in the room."},"note":{"type":["string","null"],"maxLength":200},"person":{"$ref":"#/$defs/AuthorName","description":"Whom it is about: the author, the person, or the room's owner."},"person_id":{"$ref":"#/$defs/AccountId"},"private":{"type":"boolean"},"reasons":{"type":"array","items":{"$ref":"#/$defs/ReportReason"},"maxItems":9},"reports":{"type":"integer","format":"int32","minimum":1},"room":{"type":["string","null"],"description":"Absent when the person was met in a private room."},"room_id":{"oneOf":[{"$ref":"#/$defs/RoomId","description":"The room, when it is public and the report is about it or a message there."},{"type":"null"}]},"sent_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"status":{"$ref":"#/$defs/ReportStatus"}}};
+const schema522 = {"type":"integer","format":"int64","description":"Increases with each thing reported.","minimum":1};
+const schema523 = {"type":"string","enum":["message","person","room"]};
+const schema527 = {"type":"string","description":"Why something is reported.","enum":["spam","scam","harassment","hate","sexual","violence","illegal","impersonation","other"]};
+const schema530 = {"type":"string","enum":["open","resolved","dismissed"]};
 
 function validate274(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -27136,7 +26923,7 @@ if(data.body !== undefined){
 let data0 = data.body;
 const _errs1 = errors;
 if((typeof data0 !== "string") && (data0 !== null)){
-validate274.errors = [{instancePath:instancePath+"/body",schemaPath:"#/properties/body/type",keyword:"type",params:{type: schema517.properties.body.type},message:"must be string,null"}];
+validate274.errors = [{instancePath:instancePath+"/body",schemaPath:"#/properties/body/type",keyword:"type",params:{type: schema519.properties.body.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs1){
@@ -27243,7 +27030,7 @@ if(data.handled_by !== undefined){
 let data3 = data.handled_by;
 const _errs13 = errors;
 if((typeof data3 !== "string") && (data3 !== null)){
-validate274.errors = [{instancePath:instancePath+"/handled_by",schemaPath:"#/properties/handled_by/type",keyword:"type",params:{type: schema517.properties.handled_by.type},message:"must be string,null"}];
+validate274.errors = [{instancePath:instancePath+"/handled_by",schemaPath:"#/properties/handled_by/type",keyword:"type",params:{type: schema519.properties.handled_by.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs13 === errors;
@@ -27282,7 +27069,7 @@ validate274.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/Rep
 return false;
 }
 if(!(((data5 === "message") || (data5 === "person")) || (data5 === "room"))){
-validate274.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/ReportKind/enum",keyword:"enum",params:{allowedValues: schema521.enum},message:"must be equal to one of the allowed values"}];
+validate274.errors = [{instancePath:instancePath+"/kind",schemaPath:"#/$defs/ReportKind/enum",keyword:"enum",params:{allowedValues: schema523.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs18 === errors;
@@ -27395,7 +27182,7 @@ if(data.note !== undefined){
 let data8 = data.note;
 const _errs30 = errors;
 if((typeof data8 !== "string") && (data8 !== null)){
-validate274.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema517.properties.note.type},message:"must be string,null"}];
+validate274.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema519.properties.note.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs30){
@@ -27494,7 +27281,7 @@ validate274.errors = [{instancePath:instancePath+"/reasons/" + i0,schemaPath:"#/
 return false;
 }
 if(!(((((((((data13 === "spam") || (data13 === "scam")) || (data13 === "harassment")) || (data13 === "hate")) || (data13 === "sexual")) || (data13 === "violence")) || (data13 === "illegal")) || (data13 === "impersonation")) || (data13 === "other"))){
-validate274.errors = [{instancePath:instancePath+"/reasons/" + i0,schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema525.enum},message:"must be equal to one of the allowed values"}];
+validate274.errors = [{instancePath:instancePath+"/reasons/" + i0,schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema527.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid10 = _errs42 === errors;
@@ -27540,7 +27327,7 @@ if(data.room !== undefined){
 let data15 = data.room;
 const _errs47 = errors;
 if((typeof data15 !== "string") && (data15 !== null)){
-validate274.errors = [{instancePath:instancePath+"/room",schemaPath:"#/properties/room/type",keyword:"type",params:{type: schema517.properties.room.type},message:"must be string,null"}];
+validate274.errors = [{instancePath:instancePath+"/room",schemaPath:"#/properties/room/type",keyword:"type",params:{type: schema519.properties.room.type},message:"must be string,null"}];
 return false;
 }
 var valid0 = _errs47 === errors;
@@ -27718,7 +27505,7 @@ validate274.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/R
 return false;
 }
 if(!(((data18 === "open") || (data18 === "resolved")) || (data18 === "dismissed"))){
-validate274.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/ReportStatus/enum",keyword:"enum",params:{allowedValues: schema528.enum},message:"must be equal to one of the allowed values"}];
+validate274.errors = [{instancePath:instancePath+"/status",schemaPath:"#/$defs/ReportStatus/enum",keyword:"enum",params:{allowedValues: schema530.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs63 === errors;
@@ -27755,7 +27542,7 @@ return errors === 0;
 }
 
 export const validateReportAction = validate275;
-const schema529 = {"type":"string","enum":["resolve","dismiss","reopen","delete_message"]};
+const schema531 = {"type":"string","enum":["resolve","dismiss","reopen","delete_message"]};
 
 function validate275(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -27765,7 +27552,7 @@ validate275.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((data === "resolve") || (data === "dismiss")) || (data === "reopen")) || (data === "delete_message"))){
-validate275.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema529.enum},message:"must be equal to one of the allowed values"}];
+validate275.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema531.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate275.errors = vErrors;
@@ -27773,7 +27560,7 @@ return errors === 0;
 }
 
 export const validateReportActionRequest = validate276;
-const schema530 = {"type":"object","required":["action"],"properties":{"action":{"$ref":"#/$defs/ReportAction"},"note":{"oneOf":[{"$ref":"#/$defs/Reason","description":"Kept with the report and in the log."},{"type":"null"}]}},"additionalProperties":false};
+const schema532 = {"type":"object","required":["action"],"properties":{"action":{"$ref":"#/$defs/ReportAction"},"note":{"oneOf":[{"$ref":"#/$defs/Reason","description":"Kept with the report and in the log."},{"type":"null"}]}},"additionalProperties":false};
 
 function validate276(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -27803,7 +27590,7 @@ validate276.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/R
 return false;
 }
 if(!((((data0 === "resolve") || (data0 === "dismiss")) || (data0 === "reopen")) || (data0 === "delete_message"))){
-validate276.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/ReportAction/enum",keyword:"enum",params:{allowedValues: schema529.enum},message:"must be equal to one of the allowed values"}];
+validate276.errors = [{instancePath:instancePath+"/action",schemaPath:"#/$defs/ReportAction/enum",keyword:"enum",params:{allowedValues: schema531.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs2 === errors;
@@ -27925,10 +27712,10 @@ return errors === 0;
 }
 
 export const validateReportDetail = validate277;
-const schema533 = {"type":"object","required":["report","reporters","context","may_delete","may_suspend","suspended"],"properties":{"context":{"type":"array","items":{"$ref":"#/$defs/RoomMessage"},"description":"The conversation around the message, oldest first. Empty for a private room.","maxItems":11},"may_delete":{"type":"boolean","description":"Whether the viewer may delete the message."},"may_suspend":{"type":"boolean","description":"Whether the viewer may suspend the person, or end it."},"report":{"$ref":"#/$defs/Report"},"reporters":{"type":"array","items":{"$ref":"#/$defs/Reporter"},"description":"Who reported it; nobody when the viewer owns the room.","maxItems":20},"suspended":{"type":"boolean"}}};
-const schema534 = {"type":"object","required":["id","revision","author","body","sent_at_ms","reactions","reported"],"properties":{"author":{"$ref":"#/$defs/ChatAuthor"},"body":{"type":"string","description":"Plain text.","maxLength":1000,"minLength":1},"edited_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"When its author last edited it."},{"type":"null"}]},"id":{"$ref":"#/$defs/MessageId","description":"History pages by it."},"reactions":{"type":"array","items":{"$ref":"#/$defs/RoomReaction"},"description":"Each kind of reaction once, in the order they were first added.","maxItems":8},"reply":{"oneOf":[{"$ref":"#/$defs/RoomReply","description":"The message this one replies to."},{"type":"null"}]},"reported":{"type":"boolean","description":"Whether a report of it is open. Only those who moderate the room and stand above its author\nlearn of it."},"revision":{"$ref":"#/$defs/Revision","description":"The room's revision of the message's latest change. Streams resume after the highest\nrevision a client has seen."},"sent_at_ms":{"$ref":"#/$defs/Timestamp"}}};
-const schema541 = {"type":"integer","format":"int64","description":"Increases with every change; 0 before the first.","minimum":0};
-const schema537 = {"type":"object","description":"How many people added one reaction to a message.","required":["reaction","count","mine"],"properties":{"count":{"type":"integer","format":"int32","minimum":1},"mine":{"type":"boolean","description":"True when the signed-in person is one of them."},"reaction":{"$ref":"#/$defs/Reaction"}}};
+const schema535 = {"type":"object","required":["report","reporters","context","may_delete","may_suspend","suspended"],"properties":{"context":{"type":"array","items":{"$ref":"#/$defs/RoomMessage"},"description":"The conversation around the message, oldest first. Empty for a private room.","maxItems":11},"may_delete":{"type":"boolean","description":"Whether the viewer may delete the message."},"may_suspend":{"type":"boolean","description":"Whether the viewer may suspend the person, or end it."},"report":{"$ref":"#/$defs/Report"},"reporters":{"type":"array","items":{"$ref":"#/$defs/Reporter"},"description":"Who reported it; nobody when the viewer owns the room.","maxItems":20},"suspended":{"type":"boolean"}}};
+const schema536 = {"type":"object","required":["id","revision","author","body","sent_at_ms","reactions","reported"],"properties":{"author":{"$ref":"#/$defs/ChatAuthor"},"body":{"type":"string","description":"Plain text.","maxLength":1000,"minLength":1},"edited_at_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp","description":"When its author last edited it."},{"type":"null"}]},"id":{"$ref":"#/$defs/MessageId","description":"History pages by it."},"reactions":{"type":"array","items":{"$ref":"#/$defs/RoomReaction"},"description":"Each kind of reaction once, in the order they were first added.","maxItems":8},"reply":{"oneOf":[{"$ref":"#/$defs/RoomReply","description":"The message this one replies to."},{"type":"null"}]},"reported":{"type":"boolean","description":"Whether a report of it is open. Only those who moderate the room and stand above its author\nlearn of it."},"revision":{"$ref":"#/$defs/Revision","description":"The room's revision of the message's latest change. Streams resume after the highest\nrevision a client has seen."},"sent_at_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema543 = {"type":"integer","format":"int64","description":"Increases with every change; 0 before the first.","minimum":0};
+const schema539 = {"type":"object","description":"How many people added one reaction to a message.","required":["reaction","count","mine"],"properties":{"count":{"type":"integer","format":"int32","minimum":1},"mine":{"type":"boolean","description":"True when the signed-in person is one of them."},"reaction":{"$ref":"#/$defs/Reaction"}}};
 
 function validate280(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -27982,7 +27769,7 @@ validate280.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs
 return false;
 }
 if(!((((((((data2 === "like") || (data2 === "love")) || (data2 === "laugh")) || (data2 === "wow")) || (data2 === "sad")) || (data2 === "fire")) || (data2 === "rocket")) || (data2 === "eyes"))){
-validate280.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs/Reaction/enum",keyword:"enum",params:{allowedValues: schema510.enum},message:"must be equal to one of the allowed values"}];
+validate280.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs/Reaction/enum",keyword:"enum",params:{allowedValues: schema512.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs5 === errors;
@@ -28003,7 +27790,7 @@ validate280.errors = vErrors;
 return errors === 0;
 }
 
-const schema539 = {"type":"object","description":"The message a reply answers.","required":["id","author"],"properties":{"author":{"$ref":"#/$defs/ChatAuthor"},"excerpt":{"type":["string","null"],"description":"The start of its text. Absent once it is deleted.","maxLength":100,"minLength":1},"id":{"$ref":"#/$defs/MessageId"}}};
+const schema541 = {"type":"object","description":"The message a reply answers.","required":["id","author"],"properties":{"author":{"$ref":"#/$defs/ChatAuthor"},"excerpt":{"type":["string","null"],"description":"The start of its text. Absent once it is deleted.","maxLength":100,"minLength":1},"id":{"$ref":"#/$defs/MessageId"}}};
 
 function validate282(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -28032,7 +27819,7 @@ if(data.excerpt !== undefined){
 let data1 = data.excerpt;
 const _errs2 = errors;
 if((typeof data1 !== "string") && (data1 !== null)){
-validate282.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: schema539.properties.excerpt.type},message:"must be string,null"}];
+validate282.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: schema541.properties.excerpt.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs2){
@@ -28403,7 +28190,7 @@ validate278.errors = vErrors;
 return errors === 0;
 }
 
-const schema543 = {"type":"object","description":"Someone who reported it.","required":["name","reason","at_ms"],"properties":{"at_ms":{"$ref":"#/$defs/Timestamp"},"name":{"$ref":"#/$defs/AuthorName"},"note":{"type":["string","null"],"maxLength":500},"reason":{"$ref":"#/$defs/ReportReason"}}};
+const schema545 = {"type":"object","description":"Someone who reported it.","required":["name","reason","at_ms"],"properties":{"at_ms":{"$ref":"#/$defs/Timestamp"},"name":{"$ref":"#/$defs/AuthorName"},"note":{"type":["string","null"],"maxLength":500},"reason":{"$ref":"#/$defs/ReportReason"}}};
 
 function validate287(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -28461,7 +28248,7 @@ if(data.note !== undefined){
 let data2 = data.note;
 const _errs7 = errors;
 if((typeof data2 !== "string") && (data2 !== null)){
-validate287.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema543.properties.note.type},message:"must be string,null"}];
+validate287.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema545.properties.note.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs7){
@@ -28486,7 +28273,7 @@ validate287.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/R
 return false;
 }
 if(!(((((((((data3 === "spam") || (data3 === "scam")) || (data3 === "harassment")) || (data3 === "hate")) || (data3 === "sexual")) || (data3 === "violence")) || (data3 === "illegal")) || (data3 === "impersonation")) || (data3 === "other"))){
-validate287.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema525.enum},message:"must be equal to one of the allowed values"}];
+validate287.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema527.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -28665,7 +28452,7 @@ validate289.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "financial") || (data === "commodities"))){
-validate289.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema486.enum},message:"must be equal to one of the allowed values"}];
+validate289.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema488.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate289.errors = vErrors;
@@ -28703,7 +28490,7 @@ validate291.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "message") || (data === "person")) || (data === "room"))){
-validate291.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema521.enum},message:"must be equal to one of the allowed values"}];
+validate291.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema523.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate291.errors = vErrors;
@@ -28711,7 +28498,7 @@ return errors === 0;
 }
 
 export const validateReportNote = validate292;
-const schema550 = {"type":"string","description":"What staff should know beyond the reason.","maxLength":500,"minLength":1};
+const schema552 = {"type":"string","description":"What staff should know beyond the reason.","maxLength":500,"minLength":1};
 
 function validate292(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -28739,7 +28526,7 @@ return errors === 0;
 }
 
 export const validateReportPage = validate293;
-const schema551 = {"type":"object","required":["reports","has_more"],"properties":{"has_more":{"type":"boolean"},"reports":{"type":"array","items":{"$ref":"#/$defs/Report"},"description":"Newest first.","maxItems":25}}};
+const schema553 = {"type":"object","required":["reports","has_more"],"properties":{"has_more":{"type":"boolean"},"reports":{"type":"array","items":{"$ref":"#/$defs/Report"},"description":"Newest first.","maxItems":25}}};
 
 function validate293(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -28821,7 +28608,7 @@ validate295.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((((((((data === "spam") || (data === "scam")) || (data === "harassment")) || (data === "hate")) || (data === "sexual")) || (data === "violence")) || (data === "illegal")) || (data === "impersonation")) || (data === "other"))){
-validate295.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema525.enum},message:"must be equal to one of the allowed values"}];
+validate295.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema527.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate295.errors = vErrors;
@@ -28829,8 +28616,8 @@ return errors === 0;
 }
 
 export const validateReportRequest = validate296;
-const schema553 = {"type":"object","required":["subject","room","reason"],"properties":{"note":{"oneOf":[{"$ref":"#/$defs/ReportNote"},{"type":"null"}]},"reason":{"$ref":"#/$defs/ReportReason"},"room":{"$ref":"#/$defs/RoomId","description":"The room, the message's room, or the room the person was met in."},"subject":{"$ref":"#/$defs/ReportSubject"}},"additionalProperties":false};
-const schema557 = {"oneOf":[{"type":"object","required":["message","kind"],"properties":{"kind":{"type":"string","enum":["message"]},"message":{"$ref":"#/$defs/MessageId"}},"additionalProperties":false},{"type":"object","required":["person","kind"],"properties":{"kind":{"type":"string","enum":["person"]},"person":{"$ref":"#/$defs/AccountId"}},"additionalProperties":false},{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["room"]}},"additionalProperties":false}],"description":"What is reported."};
+const schema555 = {"type":"object","required":["subject","room","reason"],"properties":{"note":{"oneOf":[{"$ref":"#/$defs/ReportNote"},{"type":"null"}]},"reason":{"$ref":"#/$defs/ReportReason"},"room":{"$ref":"#/$defs/RoomId","description":"The room, the message's room, or the room the person was met in."},"subject":{"$ref":"#/$defs/ReportSubject"}},"additionalProperties":false};
+const schema559 = {"oneOf":[{"type":"object","required":["message","kind"],"properties":{"kind":{"type":"string","enum":["message"]},"message":{"$ref":"#/$defs/MessageId"}},"additionalProperties":false},{"type":"object","required":["person","kind"],"properties":{"kind":{"type":"string","enum":["person"]},"person":{"$ref":"#/$defs/AccountId"}},"additionalProperties":false},{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["room"]}},"additionalProperties":false}],"description":"What is reported."};
 
 function validate297(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -28882,7 +28669,7 @@ vErrors.push(err2);
 errors++;
 }
 if(!(data0 === "message")){
-const err3 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/0/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[0].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err3 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/0/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[0].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err3];
 }
@@ -28994,7 +28781,7 @@ vErrors.push(err9);
 errors++;
 }
 if(!(data2 === "person")){
-const err10 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/1/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[1].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err10 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/1/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[1].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -29110,7 +28897,7 @@ vErrors.push(err16);
 errors++;
 }
 if(!(data4 === "room")){
-const err17 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/2/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[2].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err17 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/2/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[2].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err17];
 }
@@ -29302,7 +29089,7 @@ validate296.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/R
 return false;
 }
 if(!(((((((((data1 === "spam") || (data1 === "scam")) || (data1 === "harassment")) || (data1 === "hate")) || (data1 === "sexual")) || (data1 === "violence")) || (data1 === "illegal")) || (data1 === "impersonation")) || (data1 === "other"))){
-validate296.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema525.enum},message:"must be equal to one of the allowed values"}];
+validate296.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema527.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -29369,7 +29156,7 @@ validate299.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "open") || (data === "resolved")) || (data === "dismissed"))){
-validate299.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema528.enum},message:"must be equal to one of the allowed values"}];
+validate299.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema530.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate299.errors = vErrors;
@@ -29428,7 +29215,7 @@ vErrors.push(err2);
 errors++;
 }
 if(!(data0 === "message")){
-const err3 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/0/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[0].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err3 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/0/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[0].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err3];
 }
@@ -29540,7 +29327,7 @@ vErrors.push(err9);
 errors++;
 }
 if(!(data2 === "person")){
-const err10 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/1/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[1].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err10 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/1/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[1].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -29656,7 +29443,7 @@ vErrors.push(err16);
 errors++;
 }
 if(!(data4 === "room")){
-const err17 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/2/properties/kind/enum",keyword:"enum",params:{allowedValues: schema557.oneOf[2].properties.kind.enum},message:"must be equal to one of the allowed values"};
+const err17 = {instancePath:instancePath+"/kind",schemaPath:"#/oneOf/2/properties/kind/enum",keyword:"enum",params:{allowedValues: schema559.oneOf[2].properties.kind.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err17];
 }
@@ -29777,7 +29564,7 @@ if(data.note !== undefined){
 let data2 = data.note;
 const _errs7 = errors;
 if((typeof data2 !== "string") && (data2 !== null)){
-validate301.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema543.properties.note.type},message:"must be string,null"}];
+validate301.errors = [{instancePath:instancePath+"/note",schemaPath:"#/properties/note/type",keyword:"type",params:{type: schema545.properties.note.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs7){
@@ -29802,7 +29589,7 @@ validate301.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/R
 return false;
 }
 if(!(((((((((data3 === "spam") || (data3 === "scam")) || (data3 === "harassment")) || (data3 === "hate")) || (data3 === "sexual")) || (data3 === "violence")) || (data3 === "illegal")) || (data3 === "impersonation")) || (data3 === "other"))){
-validate301.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema525.enum},message:"must be equal to one of the allowed values"}];
+validate301.errors = [{instancePath:instancePath+"/reason",schemaPath:"#/$defs/ReportReason/enum",keyword:"enum",params:{allowedValues: schema527.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -29846,7 +29633,7 @@ return errors === 0;
 }
 
 export const validateRoomAction = validate303;
-const schema569 = {"type":"string","description":"What someone with power in a room can do to a person there.","enum":["delete_message","time_out","end_time_out","remove","ban","readmit","make_moderator","unmake_moderator","transfer"]};
+const schema571 = {"type":"string","description":"What someone with power in a room can do to a person there.","enum":["delete_message","time_out","end_time_out","remove","ban","readmit","make_moderator","unmake_moderator","transfer"]};
 
 function validate303(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -29856,7 +29643,7 @@ validate303.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((((((((data === "delete_message") || (data === "time_out")) || (data === "end_time_out")) || (data === "remove")) || (data === "ban")) || (data === "readmit")) || (data === "make_moderator")) || (data === "unmake_moderator")) || (data === "transfer"))){
-validate303.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema569.enum},message:"must be equal to one of the allowed values"}];
+validate303.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema571.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate303.errors = vErrors;
@@ -29864,8 +29651,8 @@ return errors === 0;
 }
 
 export const validateRoomActionRequest = validate304;
-const schema570 = {"oneOf":[{"type":"object","required":["minutes","action"],"properties":{"action":{"type":"string","enum":["time_out"]},"minutes":{"$ref":"#/$defs/TimeOutMinutes"},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["end_time_out"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["remove"]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["ban"]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["readmit"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["make_moderator"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["unmake_moderator"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["transfer"]}},"additionalProperties":false}],"description":"What to do to someone, with what it takes."};
-const schema571 = {"type":"integer","description":"How long, in minutes; four weeks at most.","maximum":40320,"minimum":1};
+const schema572 = {"oneOf":[{"type":"object","required":["minutes","action"],"properties":{"action":{"type":"string","enum":["time_out"]},"minutes":{"$ref":"#/$defs/TimeOutMinutes"},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["end_time_out"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["remove"]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["ban"]},"reason":{"oneOf":[{"$ref":"#/$defs/Reason"},{"type":"null"}]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["readmit"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["make_moderator"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["unmake_moderator"]}},"additionalProperties":false},{"type":"object","required":["action"],"properties":{"action":{"type":"string","enum":["transfer"]}},"additionalProperties":false}],"description":"What to do to someone, with what it takes."};
+const schema573 = {"type":"integer","description":"How long, in minutes; four weeks at most.","maximum":40320,"minimum":1};
 
 function validate304(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -29917,7 +29704,7 @@ vErrors.push(err2);
 errors++;
 }
 if(!(data0 === "time_out")){
-const err3 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/0/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[0].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err3 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/0/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[0].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err3];
 }
@@ -30139,7 +29926,7 @@ vErrors.push(err15);
 errors++;
 }
 if(!(data3 === "end_time_out")){
-const err16 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/1/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[1].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err16 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/1/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[1].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err16];
 }
@@ -30217,7 +30004,7 @@ vErrors.push(err20);
 errors++;
 }
 if(!(data4 === "remove")){
-const err21 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/2/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[2].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err21 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/2/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[2].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err21];
 }
@@ -30398,7 +30185,7 @@ vErrors.push(err30);
 errors++;
 }
 if(!(data6 === "ban")){
-const err31 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/3/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[3].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err31 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/3/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[3].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err31];
 }
@@ -30578,7 +30365,7 @@ vErrors.push(err40);
 errors++;
 }
 if(!(data8 === "readmit")){
-const err41 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/4/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[4].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err41 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/4/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[4].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err41];
 }
@@ -30655,7 +30442,7 @@ vErrors.push(err45);
 errors++;
 }
 if(!(data9 === "make_moderator")){
-const err46 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/5/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[5].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err46 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/5/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[5].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err46];
 }
@@ -30732,7 +30519,7 @@ vErrors.push(err50);
 errors++;
 }
 if(!(data10 === "unmake_moderator")){
-const err51 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/6/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[6].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err51 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/6/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[6].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err51];
 }
@@ -30809,7 +30596,7 @@ vErrors.push(err55);
 errors++;
 }
 if(!(data11 === "transfer")){
-const err56 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/7/properties/action/enum",keyword:"enum",params:{allowedValues: schema570.oneOf[7].properties.action.enum},message:"must be equal to one of the allowed values"};
+const err56 = {instancePath:instancePath+"/action",schemaPath:"#/oneOf/7/properties/action/enum",keyword:"enum",params:{allowedValues: schema572.oneOf[7].properties.action.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err56];
 }
@@ -30878,7 +30665,7 @@ return errors === 0;
 }
 
 export const validateRoomDirectory = validate305;
-const schema575 = {"type":"object","description":"What the room picker shows: the rooms the person can open.","required":["rooms"],"properties":{"rooms":{"type":"array","items":{"$ref":"#/$defs/ChatRoom"},"description":"Private rooms the person created or joined first, then public rooms, each by name.","maxItems":200}}};
+const schema577 = {"type":"object","description":"What the room picker shows: the rooms the person can open.","required":["rooms"],"properties":{"rooms":{"type":"array","items":{"$ref":"#/$defs/ChatRoom"},"description":"Private rooms the person created or joined first, then public rooms, each by name.","maxItems":200}}};
 
 function validate305(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -30934,7 +30721,7 @@ return errors === 0;
 }
 
 export const validateRoomEvent = validate307;
-const schema576 = {"oneOf":[{"type":"object","description":"A new or changed message, in revision order. Clients replace a message they have with\nthe same id.","required":["message","type"],"properties":{"message":{"$ref":"#/$defs/RoomMessage"},"type":{"type":"string","enum":["message"]}}},{"type":"object","description":"A message was deleted.","required":["id","revision","type"],"properties":{"id":{"$ref":"#/$defs/MessageId"},"revision":{"$ref":"#/$defs/Revision"},"type":{"type":"string","enum":["deleted"]}}},{"type":"object","description":"The usernames of the other people typing, sent when they change. Empty when nobody is.","required":["people","type"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/AuthorName"},"maxItems":10},"type":{"type":"string","enum":["typing"]}}},{"type":"object","description":"A message was reported, or its report was closed. Sent only to those who moderate the room.","required":["id","reported","type"],"properties":{"id":{"$ref":"#/$defs/MessageId"},"reported":{"type":"boolean"},"type":{"type":"string","enum":["reported"]}}},{"type":"object","description":"What the person may do in the room changed.","required":["room","type"],"properties":{"room":{"$ref":"#/$defs/ChatRoom"},"type":{"type":"string","enum":["standing"]}}},{"type":"object","description":"The stream is open and nothing new arrived. Sent first when the room is quiet.","required":["type"],"properties":{"type":{"type":"string","enum":["heartbeat"]}}},{"type":"object","description":"Reading the room failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of a room's stream."};
+const schema578 = {"oneOf":[{"type":"object","description":"A new or changed message, in revision order. Clients replace a message they have with\nthe same id.","required":["message","type"],"properties":{"message":{"$ref":"#/$defs/RoomMessage"},"type":{"type":"string","enum":["message"]}}},{"type":"object","description":"A message was deleted.","required":["id","revision","type"],"properties":{"id":{"$ref":"#/$defs/MessageId"},"revision":{"$ref":"#/$defs/Revision"},"type":{"type":"string","enum":["deleted"]}}},{"type":"object","description":"The usernames of the other people typing, sent when they change. Empty when nobody is.","required":["people","type"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/AuthorName"},"maxItems":10},"type":{"type":"string","enum":["typing"]}}},{"type":"object","description":"A message was reported, or its report was closed. Sent only to those who moderate the room.","required":["id","reported","type"],"properties":{"id":{"$ref":"#/$defs/MessageId"},"reported":{"type":"boolean"},"type":{"type":"string","enum":["reported"]}}},{"type":"object","description":"What the person may do in the room changed.","required":["room","type"],"properties":{"room":{"$ref":"#/$defs/ChatRoom"},"type":{"type":"string","enum":["standing"]}}},{"type":"object","description":"The stream is open and nothing new arrived. Sent first when the room is quiet.","required":["type"],"properties":{"type":{"type":"string","enum":["heartbeat"]}}},{"type":"object","description":"Reading the room failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of a room's stream."};
 
 function validate307(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -30983,7 +30770,7 @@ vErrors.push(err1);
 errors++;
 }
 if(!(data1 === "message")){
-const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[0].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[0].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err2];
 }
@@ -31113,7 +30900,7 @@ vErrors.push(err9);
 errors++;
 }
 if(!(data4 === "deleted")){
-const err10 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err10 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -31263,7 +31050,7 @@ vErrors.push(err18);
 errors++;
 }
 if(!(data7 === "typing")){
-const err19 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[2].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err19 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[2].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err19];
 }
@@ -31382,7 +31169,7 @@ vErrors.push(err25);
 errors++;
 }
 if(!(data10 === "reported")){
-const err26 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/3/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[3].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err26 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/3/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[3].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err26];
 }
@@ -31462,7 +31249,7 @@ vErrors.push(err29);
 errors++;
 }
 if(!(data12 === "standing")){
-const err30 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/4/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[4].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err30 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/4/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[4].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err30];
 }
@@ -31528,7 +31315,7 @@ vErrors.push(err33);
 errors++;
 }
 if(!(data13 === "heartbeat")){
-const err34 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/5/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[5].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err34 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/5/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[5].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err34];
 }
@@ -31578,8 +31365,8 @@ errors++;
 else {
 if(data.error !== undefined){
 const _errs45 = errors;
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if(!(validate49(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
+vErrors = vErrors === null ? validate49.errors : vErrors.concat(validate49.errors);
 errors = vErrors.length;
 }
 var valid12 = _errs45 === errors;
@@ -31602,7 +31389,7 @@ vErrors.push(err37);
 errors++;
 }
 if(!(data15 === "error")){
-const err38 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/6/properties/type/enum",keyword:"enum",params:{allowedValues: schema576.oneOf[6].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err38 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/6/properties/type/enum",keyword:"enum",params:{allowedValues: schema578.oneOf[6].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err38];
 }
@@ -32010,7 +31797,7 @@ return errors === 0;
 }
 
 export const validateRoomMessageEdit = validate316;
-const schema587 = {"type":"object","required":["body"],"properties":{"body":{"type":"string","description":"The new text. Trimmed before it is stored.","maxLength":1000,"minLength":1}},"additionalProperties":false};
+const schema589 = {"type":"object","required":["body"],"properties":{"body":{"type":"string","description":"The new text. Trimmed before it is stored.","maxLength":1000,"minLength":1}},"additionalProperties":false};
 
 function validate316(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -32067,7 +31854,7 @@ return errors === 0;
 }
 
 export const validateRoomMessagePage = validate317;
-const schema588 = {"type":"object","required":["messages","has_more"],"properties":{"has_more":{"type":"boolean","description":"True when older messages exist; request them with `before` set to the first id."},"messages":{"type":"array","items":{"$ref":"#/$defs/RoomMessage"},"description":"Oldest first.","maxItems":50}}};
+const schema590 = {"type":"object","required":["messages","has_more"],"properties":{"has_more":{"type":"boolean","description":"True when older messages exist; request them with `before` set to the first id."},"messages":{"type":"array","items":{"$ref":"#/$defs/RoomMessage"},"description":"Oldest first.","maxItems":50}}};
 
 function validate317(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -32140,7 +31927,7 @@ return errors === 0;
 }
 
 export const validateRoomMessageRequest = validate319;
-const schema589 = {"type":"object","required":["body"],"properties":{"body":{"type":"string","description":"Trimmed before it is stored.","maxLength":1000,"minLength":1},"reply_to":{"oneOf":[{"$ref":"#/$defs/MessageId","description":"The id of a message in the same room this one replies to."},{"type":"null"}]}},"additionalProperties":false};
+const schema591 = {"type":"object","required":["body"],"properties":{"body":{"type":"string","description":"Trimmed before it is stored.","maxLength":1000,"minLength":1},"reply_to":{"oneOf":[{"$ref":"#/$defs/MessageId","description":"The id of a message in the same room this one replies to."},{"type":"null"}]}},"additionalProperties":false};
 
 function validate319(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -32344,10 +32131,10 @@ return errors === 0;
 }
 
 export const validateRoomPeople = validate322;
-const schema593 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/RoomPerson"},"description":"The owner, the moderators, and the members when the room is private. For those with power\nthere, also people timed out or shut out.","maxItems":200}}};
-const schema594 = {"type":"object","description":"Someone in a room, as the viewer may see and treat them.","required":["id","name","role","staff","you","actions"],"properties":{"actions":{"type":"array","items":{"$ref":"#/$defs/RoomAction"},"description":"What the viewer may do to them now.","maxItems":9},"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"name":{"$ref":"#/$defs/AuthorName"},"role":{"$ref":"#/$defs/RoomRole"},"shut_out":{"oneOf":[{"$ref":"#/$defs/ShutOut"},{"type":"null"}]},"staff":{"type":"boolean","description":"On the platform's staff."},"timed_out_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"you":{"type":"boolean"}}};
-const schema599 = {"type":"string","description":"What someone is in a room.","enum":["owner","moderator","member"]};
-const schema600 = {"type":"string","description":"How someone was shut out of a room. Neither comes back with the password. Moderators let\npeople they removed back in; only the owner or staff lift a ban.","enum":["removed","banned"]};
+const schema595 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/RoomPerson"},"description":"The owner, the moderators, and the members when the room is private. For those with power\nthere, also people timed out or shut out.","maxItems":200}}};
+const schema596 = {"type":"object","description":"Someone in a room, as the viewer may see and treat them.","required":["id","name","role","staff","you","actions"],"properties":{"actions":{"type":"array","items":{"$ref":"#/$defs/RoomAction"},"description":"What the viewer may do to them now.","maxItems":9},"avatar":{"oneOf":[{"$ref":"#/$defs/AvatarId"},{"type":"null"}]},"id":{"$ref":"#/$defs/AccountId"},"name":{"$ref":"#/$defs/AuthorName"},"role":{"$ref":"#/$defs/RoomRole"},"shut_out":{"oneOf":[{"$ref":"#/$defs/ShutOut"},{"type":"null"}]},"staff":{"type":"boolean","description":"On the platform's staff."},"timed_out_until_ms":{"oneOf":[{"$ref":"#/$defs/Timestamp"},{"type":"null"}]},"you":{"type":"boolean"}}};
+const schema601 = {"type":"string","description":"What someone is in a room.","enum":["owner","moderator","member"]};
+const schema602 = {"type":"string","description":"How someone was shut out of a room. Neither comes back with the password. Moderators let\npeople they removed back in; only the owner or staff lift a ban.","enum":["removed","banned"]};
 
 function validate323(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -32380,7 +32167,7 @@ validate323.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/
 return false;
 }
 if(!(((((((((data1 === "delete_message") || (data1 === "time_out")) || (data1 === "end_time_out")) || (data1 === "remove")) || (data1 === "ban")) || (data1 === "readmit")) || (data1 === "make_moderator")) || (data1 === "unmake_moderator")) || (data1 === "transfer"))){
-validate323.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/$defs/RoomAction/enum",keyword:"enum",params:{allowedValues: schema569.enum},message:"must be equal to one of the allowed values"}];
+validate323.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/$defs/RoomAction/enum",keyword:"enum",params:{allowedValues: schema571.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs3 === errors;
@@ -32547,7 +32334,7 @@ validate323.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/Roo
 return false;
 }
 if(!(((data5 === "owner") || (data5 === "moderator")) || (data5 === "member"))){
-validate323.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/RoomRole/enum",keyword:"enum",params:{allowedValues: schema599.enum},message:"must be equal to one of the allowed values"}];
+validate323.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/RoomRole/enum",keyword:"enum",params:{allowedValues: schema601.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs19 === errors;
@@ -32574,7 +32361,7 @@ vErrors.push(err4);
 errors++;
 }
 if(!((data6 === "removed") || (data6 === "banned"))){
-const err5 = {instancePath:instancePath+"/shut_out",schemaPath:"#/$defs/ShutOut/enum",keyword:"enum",params:{allowedValues: schema600.enum},message:"must be equal to one of the allowed values"};
+const err5 = {instancePath:instancePath+"/shut_out",schemaPath:"#/$defs/ShutOut/enum",keyword:"enum",params:{allowedValues: schema602.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err5];
 }
@@ -32841,7 +32628,7 @@ validate325.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/
 return false;
 }
 if(!(((((((((data1 === "delete_message") || (data1 === "time_out")) || (data1 === "end_time_out")) || (data1 === "remove")) || (data1 === "ban")) || (data1 === "readmit")) || (data1 === "make_moderator")) || (data1 === "unmake_moderator")) || (data1 === "transfer"))){
-validate325.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/$defs/RoomAction/enum",keyword:"enum",params:{allowedValues: schema569.enum},message:"must be equal to one of the allowed values"}];
+validate325.errors = [{instancePath:instancePath+"/actions/" + i0,schemaPath:"#/$defs/RoomAction/enum",keyword:"enum",params:{allowedValues: schema571.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid1 = _errs3 === errors;
@@ -33008,7 +32795,7 @@ validate325.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/Roo
 return false;
 }
 if(!(((data5 === "owner") || (data5 === "moderator")) || (data5 === "member"))){
-validate325.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/RoomRole/enum",keyword:"enum",params:{allowedValues: schema599.enum},message:"must be equal to one of the allowed values"}];
+validate325.errors = [{instancePath:instancePath+"/role",schemaPath:"#/$defs/RoomRole/enum",keyword:"enum",params:{allowedValues: schema601.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs19 === errors;
@@ -33035,7 +32822,7 @@ vErrors.push(err4);
 errors++;
 }
 if(!((data6 === "removed") || (data6 === "banned"))){
-const err5 = {instancePath:instancePath+"/shut_out",schemaPath:"#/$defs/ShutOut/enum",keyword:"enum",params:{allowedValues: schema600.enum},message:"must be equal to one of the allowed values"};
+const err5 = {instancePath:instancePath+"/shut_out",schemaPath:"#/$defs/ShutOut/enum",keyword:"enum",params:{allowedValues: schema602.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err5];
 }
@@ -33269,7 +33056,7 @@ validate326.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs
 return false;
 }
 if(!((((((((data2 === "like") || (data2 === "love")) || (data2 === "laugh")) || (data2 === "wow")) || (data2 === "sad")) || (data2 === "fire")) || (data2 === "rocket")) || (data2 === "eyes"))){
-validate326.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs/Reaction/enum",keyword:"enum",params:{allowedValues: schema510.enum},message:"must be equal to one of the allowed values"}];
+validate326.errors = [{instancePath:instancePath+"/reaction",schemaPath:"#/$defs/Reaction/enum",keyword:"enum",params:{allowedValues: schema512.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs5 === errors;
@@ -33319,7 +33106,7 @@ if(data.excerpt !== undefined){
 let data1 = data.excerpt;
 const _errs2 = errors;
 if((typeof data1 !== "string") && (data1 !== null)){
-validate327.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: schema539.properties.excerpt.type},message:"must be string,null"}];
+validate327.errors = [{instancePath:instancePath+"/excerpt",schemaPath:"#/properties/excerpt/type",keyword:"type",params:{type: schema541.properties.excerpt.type},message:"must be string,null"}];
 return false;
 }
 if(errors === _errs2){
@@ -33386,7 +33173,7 @@ validate329.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((data === "owner") || (data === "moderator")) || (data === "member"))){
-validate329.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema599.enum},message:"must be equal to one of the allowed values"}];
+validate329.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema601.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate329.errors = vErrors;
@@ -33403,7 +33190,7 @@ validate330.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "public") || (data === "private"))){
-validate330.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema158.enum},message:"must be equal to one of the allowed values"}];
+validate330.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema160.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate330.errors = vErrors;
@@ -33672,7 +33459,7 @@ if(data.month_to_date_pct !== undefined){
 let data12 = data.month_to_date_pct;
 const _errs27 = errors;
 if((!((typeof data12 == "number") && (isFinite(data12)))) && (data12 !== null)){
-validate331.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema278.properties.month_to_date_pct.type},message:"must be number,null"}];
+validate331.errors = [{instancePath:instancePath+"/month_to_date_pct",schemaPath:"#/properties/month_to_date_pct/type",keyword:"type",params:{type: schema280.properties.month_to_date_pct.type},message:"must be number,null"}];
 return false;
 }
 var valid0 = _errs27 === errors;
@@ -33866,8 +33653,8 @@ return errors === 0;
 }
 
 export const validateSessionCreated = validate333;
-const schema620 = {"type":"object","required":["token","expires_at_ms","account","account_created"],"properties":{"account":{"$ref":"#/$defs/Account"},"account_created":{"type":"boolean","description":"True when this request created the account (sign up)."},"expires_at_ms":{"$ref":"#/$defs/Timestamp"},"token":{"$ref":"#/$defs/SessionToken"}}};
-const schema622 = {"type":"string","description":"Bearer session token. Store it only in an HttpOnly cookie.","pattern":"^[A-Za-z0-9_-]{43}$"};
+const schema622 = {"type":"object","required":["token","expires_at_ms","account","account_created"],"properties":{"account":{"$ref":"#/$defs/Account"},"account_created":{"type":"boolean","description":"True when this request created the account (sign up)."},"expires_at_ms":{"$ref":"#/$defs/Timestamp"},"token":{"$ref":"#/$defs/SessionToken"}}};
+const schema624 = {"type":"string","description":"Bearer session token. Store it only in an HttpOnly cookie.","pattern":"^[A-Za-z0-9_-]{43}$"};
 const pattern128 = new RegExp("^[A-Za-z0-9_-]{43}$", "u");
 
 function validate333(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -33954,7 +33741,7 @@ return errors === 0;
 }
 
 export const validateSessionRequest = validate335;
-const schema623 = {"type":"object","required":["email","code"],"properties":{"code":{"$ref":"#/$defs/EmailCode"},"email":{"$ref":"#/$defs/EmailAddress"}},"additionalProperties":false};
+const schema625 = {"type":"object","required":["email","code"],"properties":{"code":{"$ref":"#/$defs/EmailCode"},"email":{"$ref":"#/$defs/EmailAddress"}},"additionalProperties":false};
 
 function validate335(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -34033,7 +33820,7 @@ return errors === 0;
 }
 
 export const validateSessionResponse = validate336;
-const schema626 = {"type":"object","required":["account","expires_at_ms"],"properties":{"account":{"$ref":"#/$defs/Account"},"expires_at_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema628 = {"type":"object","required":["account","expires_at_ms"],"properties":{"account":{"$ref":"#/$defs/Account"},"expires_at_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate336(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -34113,7 +33900,7 @@ validate339.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((data === "removed") || (data === "banned"))){
-validate339.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema600.enum},message:"must be equal to one of the allowed values"}];
+validate339.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema602.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate339.errors = vErrors;
@@ -34121,7 +33908,7 @@ return errors === 0;
 }
 
 export const validateStaff = validate340;
-const schema630 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/PlatformPerson"},"maxItems":200}}};
+const schema632 = {"type":"object","required":["people"],"properties":{"people":{"type":"array","items":{"$ref":"#/$defs/PlatformPerson"},"maxItems":200}}};
 
 function validate340(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -34186,7 +33973,7 @@ validate342.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!(((((data === "headline") || (data === "link")) || (data === "published_at")) || (data === "byline")) || (data === "section"))){
-validate342.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema327.enum},message:"must be equal to one of the allowed values"}];
+validate342.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema329.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate342.errors = vErrors;
@@ -34640,7 +34427,7 @@ validate351.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs
 return false;
 }
 if(!(((((((((data3 === "central_banks") || (data3 === "macro")) || (data3 === "crypto")) || (data3 === "regulation")) || (data3 === "commodities")) || (data3 === "equities")) || (data3 === "forex")) || (data3 === "geopolitics")) || (data3 === "technical"))){
-validate351.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema323.enum},message:"must be equal to one of the allowed values"}];
+validate351.errors = [{instancePath:instancePath+"/category",schemaPath:"#/$defs/NewsCategory/enum",keyword:"enum",params:{allowedValues: schema325.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs7 === errors;
@@ -34671,7 +34458,7 @@ validate352.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((((((data === "dealers") || (data === "asset_managers")) || (data === "leveraged_funds")) || (data === "producers")) || (data === "swap_dealers")) || (data === "managed_money")) || (data === "other_reportables")) || (data === "small_traders"))){
-validate352.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema228.enum},message:"must be equal to one of the allowed values"}];
+validate352.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema230.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate352.errors = vErrors;
@@ -34700,7 +34487,7 @@ return errors === 0;
 }
 
 export const validateUsernameChange = validate354;
-const schema645 = {"type":"object","required":["username"],"properties":{"username":{"$ref":"#/$defs/Username"}},"additionalProperties":false};
+const schema647 = {"type":"object","required":["username"],"properties":{"username":{"$ref":"#/$defs/Username"}},"additionalProperties":false};
 
 function validate354(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -34760,7 +34547,7 @@ validate355.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{t
 return false;
 }
 if(!((((data === "compressed") || (data === "normal")) || (data === "elevated")) || (data === "extreme"))){
-validate355.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema282.enum},message:"must be equal to one of the allowed values"}];
+validate355.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema284.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 validate355.errors = vErrors;
@@ -34860,7 +34647,7 @@ validate356.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/V
 return false;
 }
 if(!((((data4 === "compressed") || (data4 === "normal")) || (data4 === "elevated")) || (data4 === "extreme"))){
-validate356.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/VolRegime/enum",keyword:"enum",params:{allowedValues: schema282.enum},message:"must be equal to one of the allowed values"}];
+validate356.errors = [{instancePath:instancePath+"/regime",schemaPath:"#/$defs/VolRegime/enum",keyword:"enum",params:{allowedValues: schema284.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs9 === errors;
@@ -34884,12 +34671,12 @@ return errors === 0;
 }
 
 export const validateWallet = validate357;
-const schema650 = {"type":"object","description":"A linked wallet, as only its owner sees it.","required":["id","address","name","linked_at_ms","verified_at_ms"],"properties":{"address":{"$ref":"#/$defs/WalletAddress"},"id":{"$ref":"#/$defs/WalletId"},"linked_at_ms":{"$ref":"#/$defs/Timestamp"},"name":{"$ref":"#/$defs/WalletName"},"sync":{"oneOf":[{"$ref":"#/$defs/WalletSync","description":"How far reading it got. Absent before its first step."},{"type":"null"}]},"verified_at_ms":{"$ref":"#/$defs/Timestamp","description":"When ownership was last proved."}}};
-const schema651 = {"type":"string","description":"An EVM address, with its EIP-55 checksum.","pattern":"^0x[0-9a-fA-F]{40}$"};
-const schema652 = {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
-const schema654 = {"type":"string","description":"What its owner calls a wallet. One line.","maxLength":40,"minLength":1};
+const schema652 = {"type":"object","description":"A linked wallet, as only its owner sees it.","required":["id","address","name","linked_at_ms","verified_at_ms"],"properties":{"address":{"$ref":"#/$defs/WalletAddress"},"id":{"$ref":"#/$defs/WalletId"},"linked_at_ms":{"$ref":"#/$defs/Timestamp"},"name":{"$ref":"#/$defs/WalletName"},"sync":{"oneOf":[{"$ref":"#/$defs/WalletSync","description":"How far reading it got. Absent before its first step."},{"type":"null"}]},"verified_at_ms":{"$ref":"#/$defs/Timestamp","description":"When ownership was last proved."}}};
+const schema653 = {"type":"string","description":"An EVM address, with its EIP-55 checksum.","pattern":"^0x[0-9a-fA-F]{40}$"};
+const schema654 = {"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"};
+const schema656 = {"type":"string","description":"What its owner calls a wallet. One line.","maxLength":40,"minLength":1};
 const pattern133 = new RegExp("^0x[0-9a-fA-F]{40}$", "u");
-const schema655 = {"type":"object","description":"How far reading a wallet got.","required":["complete","progress_pct","as_of_ms","from_ms","empty"],"properties":{"as_of_ms":{"$ref":"#/$defs/Timestamp","description":"When the venue was last read."},"complete":{"type":"boolean","description":"False while the first read goes on: call again."},"empty":{"type":"boolean","description":"The venue knows nothing of the address: there is no history to read."},"from_ms":{"$ref":"#/$defs/Timestamp","description":"Closed trades, fees and funding are known from here on."},"progress_pct":{"type":"integer","format":"int32","description":"How much of the first read is done, in percent.","maximum":100,"minimum":0}}};
+const schema657 = {"type":"object","description":"How far reading a wallet got.","required":["complete","progress_pct","as_of_ms","from_ms","empty"],"properties":{"as_of_ms":{"$ref":"#/$defs/Timestamp","description":"When the venue was last read."},"complete":{"type":"boolean","description":"False while the first read goes on: call again."},"empty":{"type":"boolean","description":"The venue knows nothing of the address: there is no history to read."},"from_ms":{"$ref":"#/$defs/Timestamp","description":"Closed trades, fees and funding are known from here on."},"progress_pct":{"type":"integer","format":"int32","description":"How much of the first read is done, in percent.","maximum":100,"minimum":0}}};
 
 function validate358(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35207,7 +34994,7 @@ return errors === 0;
 }
 
 export const validateWalletChallenge = validate361;
-const schema660 = {"type":"object","description":"What to ask the wallet to sign, exactly as it is.","required":["id","message","expires_at_ms"],"properties":{"expires_at_ms":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/ChallengeId"},"message":{"type":"string","description":"An EIP-4361 message. It says it moves no funds and grants no permission.","maxLength":2000}}};
+const schema662 = {"type":"object","description":"What to ask the wallet to sign, exactly as it is.","required":["id","message","expires_at_ms"],"properties":{"expires_at_ms":{"$ref":"#/$defs/Timestamp"},"id":{"$ref":"#/$defs/ChallengeId"},"message":{"type":"string","description":"An EIP-4361 message. It says it moves no funds and grants no permission.","maxLength":2000}}};
 
 function validate361(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35289,7 +35076,7 @@ return errors === 0;
 }
 
 export const validateWalletChallengeRequest = validate362;
-const schema663 = {"type":"object","required":["address","chain_id"],"properties":{"address":{"$ref":"#/$defs/WalletAddress","description":"The address the wallet gave."},"chain_id":{"$ref":"#/$defs/ChainId","description":"The chain the wallet is on. An address is the same on each, so any is accepted."}},"additionalProperties":false};
+const schema665 = {"type":"object","required":["address","chain_id"],"properties":{"address":{"$ref":"#/$defs/WalletAddress","description":"The address the wallet gave."},"chain_id":{"$ref":"#/$defs/ChainId","description":"The chain the wallet is on. An address is the same on each, so any is accepted."}},"additionalProperties":false};
 
 function validate362(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35395,7 +35182,7 @@ return errors === 0;
 }
 
 export const validateWalletLinkRequest = validate364;
-const schema667 = {"type":"object","required":["challenge","signature","name"],"properties":{"challenge":{"$ref":"#/$defs/ChallengeId"},"name":{"$ref":"#/$defs/WalletName"},"signature":{"type":"string","description":"What `personal_sign` answered, in hexadecimal.","maxLength":3000,"pattern":"^0x[0-9a-fA-F]*$"}},"additionalProperties":false};
+const schema669 = {"type":"object","required":["challenge","signature","name"],"properties":{"challenge":{"$ref":"#/$defs/ChallengeId"},"name":{"$ref":"#/$defs/WalletName"},"signature":{"type":"string","description":"What `personal_sign` answered, in hexadecimal.","maxLength":3000,"pattern":"^0x[0-9a-fA-F]*$"}},"additionalProperties":false};
 const pattern140 = new RegExp("^0x[0-9a-fA-F]*$", "u");
 
 function validate364(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -35509,7 +35296,7 @@ return errors === 0;
 }
 
 export const validateWalletList = validate365;
-const schema670 = {"type":"object","required":["wallets"],"properties":{"wallets":{"type":"array","items":{"$ref":"#/$defs/Wallet"},"description":"Oldest first.","maxItems":5}}};
+const schema672 = {"type":"object","required":["wallets"],"properties":{"wallets":{"type":"array","items":{"$ref":"#/$defs/Wallet"},"description":"Oldest first.","maxItems":5}}};
 
 function validate365(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35592,7 +35379,7 @@ return errors === 0;
 }
 
 export const validateWalletRename = validate368;
-const schema672 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/WalletName"}},"additionalProperties":false};
+const schema674 = {"type":"object","required":["name"],"properties":{"name":{"$ref":"#/$defs/WalletName"}},"additionalProperties":false};
 
 function validate368(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35753,7 +35540,7 @@ return errors === 0;
 }
 
 export const validateWatchlist = validate370;
-const schema677 = {"type":"object","required":["id","name","instruments"],"properties":{"id":{"type":"string","description":"`favorites` for the built-in list; otherwise a canonical UUID.","maxLength":36,"minLength":1},"instruments":{"type":"array","items":{"$ref":"#/$defs/InstrumentId"},"maxItems":50},"name":{"type":"string","maxLength":40,"minLength":1}},"additionalProperties":false};
+const schema679 = {"type":"object","required":["id","name","instruments"],"properties":{"id":{"type":"string","description":"`favorites` for the built-in list; otherwise a canonical UUID.","maxLength":36,"minLength":1},"instruments":{"type":"array","items":{"$ref":"#/$defs/InstrumentId"},"maxItems":50},"name":{"type":"string","maxLength":40,"minLength":1}},"additionalProperties":false};
 
 function validate370(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -35889,9 +35676,9 @@ return errors === 0;
 }
 
 export const validateWatchlistEvent = validate371;
-const schema679 = {"oneOf":[{"allOf":[{"$ref":"#/$defs/WatchlistQuotes"},{"type":"object","required":["type"],"properties":{"type":{"type":"string","enum":["quotes"]}}}]},{"type":"object","description":"The stream is open and nothing changed.","required":["type"],"properties":{"type":{"type":"string","enum":["heartbeat"]}}},{"type":"object","description":"The stream failed and ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/watchlists/stream`."};
-const schema680 = {"type":"object","required":["source","quotes"],"properties":{"quotes":{"type":"array","items":{"$ref":"#/$defs/WatchlistQuote"},"description":"Missing prices are unavailable, never zero or fabricated.","maxItems":50},"source":{"$ref":"#/$defs/DataSource"}}};
-const schema681 = {"type":"object","required":["instrument","time_ms","last","change_24h"],"properties":{"change_24h":{"type":"number","format":"double","description":"Ratio, as in market tickers: 0.05 means +5%."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last":{"type":"number","format":"double"},"time_ms":{"$ref":"#/$defs/Timestamp"}}};
+const schema681 = {"oneOf":[{"allOf":[{"$ref":"#/$defs/WatchlistQuotes"},{"type":"object","required":["type"],"properties":{"type":{"type":"string","enum":["quotes"]}}}]},{"type":"object","description":"The stream is open and nothing changed.","required":["type"],"properties":{"type":{"type":"string","enum":["heartbeat"]}}},{"type":"object","description":"The stream failed and ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/watchlists/stream`."};
+const schema682 = {"type":"object","required":["source","quotes"],"properties":{"quotes":{"type":"array","items":{"$ref":"#/$defs/WatchlistQuote"},"description":"Missing prices are unavailable, never zero or fabricated.","maxItems":50},"source":{"$ref":"#/$defs/DataSource"}}};
+const schema683 = {"type":"object","required":["instrument","time_ms","last","change_24h"],"properties":{"change_24h":{"type":"number","format":"double","description":"Ratio, as in market tickers: 0.05 means +5%."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last":{"type":"number","format":"double"},"time_ms":{"$ref":"#/$defs/Timestamp"}}};
 
 function validate373(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -36038,7 +35825,7 @@ validate372.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/D
 return false;
 }
 if(!((data2 === "simulated") || (data2 === "hyperliquid"))){
-validate372.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate372.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -36101,7 +35888,7 @@ vErrors.push(err1);
 errors++;
 }
 if(!(data0 === "quotes")){
-const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/allOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema679.oneOf[0].allOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err2 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/0/allOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema681.oneOf[0].allOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err2];
 }
@@ -36159,7 +35946,7 @@ vErrors.push(err5);
 errors++;
 }
 if(!(data1 === "heartbeat")){
-const err6 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema679.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err6 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/1/properties/type/enum",keyword:"enum",params:{allowedValues: schema681.oneOf[1].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err6];
 }
@@ -36209,8 +35996,8 @@ errors++;
 else {
 if(data.error !== undefined){
 const _errs13 = errors;
-if(!(validate29(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
-vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors);
+if(!(validate49(data.error, {instancePath:instancePath+"/error",parentData:data,parentDataProperty:"error",rootData}))){
+vErrors = vErrors === null ? validate49.errors : vErrors.concat(validate49.errors);
 errors = vErrors.length;
 }
 var valid4 = _errs13 === errors;
@@ -36233,7 +36020,7 @@ vErrors.push(err9);
 errors++;
 }
 if(!(data3 === "error")){
-const err10 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/enum",keyword:"enum",params:{allowedValues: schema679.oneOf[2].properties.type.enum},message:"must be equal to one of the allowed values"};
+const err10 = {instancePath:instancePath+"/type",schemaPath:"#/oneOf/2/properties/type/enum",keyword:"enum",params:{allowedValues: schema681.oneOf[2].properties.type.enum},message:"must be equal to one of the allowed values"};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -36448,7 +36235,7 @@ validate378.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/D
 return false;
 }
 if(!((data2 === "simulated") || (data2 === "hyperliquid"))){
-validate378.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema142.enum},message:"must be equal to one of the allowed values"}];
+validate378.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema144.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
 var valid0 = _errs4 === errors;
@@ -36469,7 +36256,7 @@ return errors === 0;
 }
 
 export const validateWatchlists = validate380;
-const schema690 = {"type":"object","required":["revision","lists"],"properties":{"lists":{"type":"array","items":{"$ref":"#/$defs/Watchlist"},"maxItems":10,"minItems":1},"revision":{"type":"integer","format":"int32","maximum":2147483647,"minimum":0}},"additionalProperties":false};
+const schema692 = {"type":"object","required":["revision","lists"],"properties":{"lists":{"type":"array","items":{"$ref":"#/$defs/Watchlist"},"maxItems":10,"minItems":1},"revision":{"type":"integer","format":"int32","maximum":2147483647,"minimum":0}},"additionalProperties":false};
 
 function validate380(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;

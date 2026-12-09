@@ -51,10 +51,10 @@ environment, including local development by default.
   every 30 seconds and closes it when the client goes.
 - **Budget.** Hyperliquid limits each IP to 1,200 weight a minute. Each isolate caches resolved
   values only: the catalog with its contexts for a minute (2 × 20 weight), mid prices for a
-  second (2 weight), and each market's day range for five minutes. The alert stream reads
-  every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
-  and mid price read. Workers refuse to share a pending request between requests, so pending
-  reads are not shared.
+  second (2 weight), and each market's day range for five minutes. The alert job (ADR 0023)
+  reads every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
+  and mid price read, and the closed minute's candle of at most 20 of them (400 weight). Workers
+  refuse to share a pending request between requests, so pending reads are not shared.
 - **Validation.** Replies are untrusted. Numbers must be finite. Prices and marks must be
   positive, and candles must be consistent (low ≤ open/close ≤ high, volume ≥ 0). A
   malformed reply is a provider error (503, or an error event on a stream). It is never

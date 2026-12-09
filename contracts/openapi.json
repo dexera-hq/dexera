@@ -450,6 +450,93 @@
         "x-dexera-limit": "write"
       }
     },
+    "/v1/alerts/changes": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "What changed for the person since `version`: one row when nothing did. When it moved, the\nperson's alerts and their notifications after `after`, of every kind, in one round trip. Open\ntabs call it every few seconds (`VISIBLE_CHECK`); alerts are evaluated by the per-minute job,\nnot here.",
+        "operationId": "alert_changes",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The highest notification id already seen; left out when none was.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The version the last check returned; left out on the first check, which reads everything.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AlertVersion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed; only the version when nothing did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/alerts/delete": {
       "post": {
         "tags": [
@@ -595,84 +682,6 @@
           }
         ],
         "x-dexera-limit": "write"
-      }
-    },
-    "/v1/alerts/stream": {
-      "get": {
-        "tags": [
-          "alerts"
-        ],
-        "summary": "Streams the person's alerts and notifications as server-sent events, evaluating their armed\nalerts every second: the alerts first and whenever they change, then each notification after\n`after`, of every kind. Notifications flow while market data is down; alerts on a market\nthat cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the\nsession's expiry, or within fifteen seconds once the session ends; clients reconnect at once\nfrom the last notification.",
-        "operationId": "alert_stream",
-        "parameters": [
-          {
-            "name": "after",
-            "in": "query",
-            "description": "The highest notification id already seen; left out when none was.",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/NotificationId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "An event stream; each `data:` line is one AlertEvent",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "$ref": "#/components/schemas/AlertEvent"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; retry after `retry_after_seconds`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Alerts are unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-dexera-limit": "stream"
       }
     },
     "/v1/alerts/{alert}": {
@@ -6920,7 +6929,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/AlertStatus",
-            "description": "`expired` as soon as the expiration passes, even before a stream records it."
+            "description": "`expired` as soon as the expiration passes, even before the job records it."
           },
           "trigger_count": {
             "type": "integer",
@@ -6929,6 +6938,44 @@
           },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "AlertChanges": {
+        "type": "object",
+        "description": "What changed since a tab's last check.",
+        "required": [
+          "version",
+          "notifications",
+          "more"
+        ],
+        "properties": {
+          "alerts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "description": "The person's alerts, newest first, when the version moved; absent when it did not.",
+            "maxItems": 100
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More notifications wait after these: check again at once."
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "description": "New notifications of every kind after `after`, oldest first: alert triggers, delistings\nand chat mentions.",
+            "maxItems": 50
+          },
+          "version": {
+            "$ref": "#/components/schemas/AlertVersion",
+            "description": "Pass it to the next check. It moves with every change to the person's alerts and every\nnew notification."
           }
         }
       },
@@ -6942,87 +6989,6 @@
           "above",
           "below"
         ]
-      },
-      "AlertEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "The account's alerts, newest first: sent first, then whenever any of them changes.",
-            "required": [
-              "alerts",
-              "type"
-            ],
-            "properties": {
-              "alerts": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Alert"
-                },
-                "maxItems": 100
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "alerts"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "A new notification of any kind: an alert triggered, or someone mentioned the person.",
-            "required": [
-              "notification",
-              "type"
-            ],
-            "properties": {
-              "notification": {
-                "$ref": "#/components/schemas/Notification"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "notification"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The stream is open and nothing changed.",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "heartbeat"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Reading or writing alerts or notifications failed; the stream ends after this event.",
-            "required": [
-              "error",
-              "type"
-            ],
-            "properties": {
-              "error": {
-                "$ref": "#/components/schemas/ErrorBody"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "error"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "One server-sent event of `GET /v1/alerts/stream`."
       },
       "AlertFrequency": {
         "type": "string",
@@ -7219,6 +7185,12 @@
           "triggered",
           "expired"
         ]
+      },
+      "AlertVersion": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with every change to an account's alerts and notifications.",
+        "minimum": 0
       },
       "ApiService": {
         "type": "string",
@@ -13152,7 +13124,7 @@
     },
     {
       "name": "alerts",
-      "description": "Alerts on market values, and the stream that evaluates them and sends new notifications"
+      "description": "Alerts on market values, evaluated every minute whether or not the app is open, and the check that tells open tabs what changed"
     },
     {
       "name": "notifications",
@@ -13408,7 +13380,9 @@
       }
     },
     "limits": {
+      "alert_check_seconds": 15,
       "alert_expiry_days": 365,
+      "alert_hidden_check_seconds": 60,
       "alert_message_chars": 200,
       "alert_refire_seconds": 60,
       "alerts": 100,

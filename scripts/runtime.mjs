@@ -22,6 +22,42 @@ export function portsFor(root, env = process.env) {
   return { api, web, inspector: 10000 + (hash % 9999) };
 }
 
+/** The API's per-minute cron in `wrangler.jsonc`: the market ingester and, before it, alerts. */
+export const MINUTE_CRON = "* * * * *";
+
+/**
+ * Runs the local API Worker's scheduled event for `cron` now, as Cloudflare would at its time.
+ * `wrangler dev` runs no cron on its own; it answers this route instead.
+ */
+export async function runCron(apiPort, cron = MINUTE_CRON, { signal } = {}) {
+  const url = new URL(`http://127.0.0.1:${apiPort}/cdn-cgi/handler/scheduled`);
+  url.searchParams.set("cron", cron);
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`The ${cron} cron answered ${response.status}.`);
+}
+
+/**
+ * Runs the per-minute cron at the start of every minute until `signal` aborts, as production
+ * does, so alerts fire in local development. Failures are reported and the next minute tries
+ * again.
+ */
+export function scheduleMinutes(apiPort, { signal, report }) {
+  const next = () => {
+    if (signal.aborted) return;
+    const wait = 60_000 - (Date.now() % 60_000) + 500;
+    const timer = setTimeout(async () => {
+      try {
+        await runCron(apiPort, MINUTE_CRON, { signal });
+      } catch (error) {
+        if (!signal.aborted) report(error.message);
+      }
+      next();
+    }, wait);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  };
+  next();
+}
+
 export async function assertPortAvailable(port) {
   await new Promise((resolvePromise, reject) => {
     const server = createServer();

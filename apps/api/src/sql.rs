@@ -13,7 +13,7 @@ macro_rules! alert_columns {
     () => {
         "id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, \
          status, side, trigger_count, last_triggered_at, last_value, revision, created_at, \
-         updated_at"
+         updated_at, armed_at"
     };
 }
 
@@ -78,7 +78,7 @@ pub(crate) use {alert_columns, instrument_columns, message_query, notification_c
 pub const SESSION_ACTIVE: &str =
     "SELECT 1 AS ok FROM sessions WHERE token_digest = ?1 AND expires_at > ?2";
 
-/// Account `?1`'s alert version: the one row a quiet alert stream reads.
+/// Account `?1`'s alert version: the one row a tab's quiet check reads.
 pub const ALERT_VERSION: &str = "SELECT alert_version FROM accounts WHERE id = ?1";
 
 /// Account `?1`'s alerts. The adapter orders them: SQLite counts every row it sorts as read
@@ -87,6 +87,37 @@ pub const OWNER_ALERTS: &str = concat!(
     "SELECT ",
     alert_columns!(),
     " FROM alerts WHERE owner_id = ?1"
+);
+
+/// Up to `?2` groups of the armed alerts of every account, by market, metric and side, with their
+/// lowest and highest level: what the per-minute job reads tickers and ranges for. It reads the
+/// covering index alone, one entry an armed alert.
+pub const ARMED_GROUPS: &str = "SELECT instrument, metric, side, MIN(level) AS lowest, \
+     MAX(level) AS highest, COUNT(*) AS count FROM alerts INDEXED BY alerts_armed \
+     WHERE status = ?1 GROUP BY instrument, metric, side LIMIT ?2";
+
+/// Up to `?4` armed alerts (status `?1`) whose state may change at `?3`, least recently changed
+/// first: below their level and the level at most the high of their market and metric's bounds,
+/// above it and the level at least the low, with no side yet, or expired. `?2` holds the bounds as
+/// a JSON array of `[instrument, metric, low, high]`, only of the markets and metrics that may
+/// have crossed a level, so a quiet minute reads no alert row.
+pub const DUE_ALERTS: &str = concat!(
+    "SELECT ",
+    alert_columns!(),
+    " FROM (\
+       SELECT a.* FROM json_each(?2) AS j CROSS JOIN alerts AS a INDEXED BY alerts_armed \
+       WHERE a.status = ?1 AND a.instrument = j.value ->> 0 AND a.metric = j.value ->> 1 \
+         AND a.side = 'below' AND a.level <= j.value ->> 3 \
+       UNION \
+       SELECT a.* FROM json_each(?2) AS j CROSS JOIN alerts AS a INDEXED BY alerts_armed \
+       WHERE a.status = ?1 AND a.instrument = j.value ->> 0 AND a.metric = j.value ->> 1 \
+         AND a.side = 'above' AND a.level >= j.value ->> 2 \
+       UNION \
+       SELECT * FROM alerts INDEXED BY alerts_unsided WHERE status = ?1 AND side IS NULL \
+       UNION \
+       SELECT * FROM alerts INDEXED BY alerts_expiring \
+       WHERE status = ?1 AND expires_at IS NOT NULL AND expires_at <= ?3\
+     ) ORDER BY updated_at LIMIT ?4"
 );
 
 /// Up to `?3` of account `?1`'s notifications after `?2`, of the kinds in `?4`, a JSON array.
@@ -139,11 +170,13 @@ pub const DUE_SYNCS: &str = concat!(
 );
 
 /// Every statement above, by the name it is exported under.
-pub const REPEATED: [(&str, &str); 11] = [
+pub const REPEATED: [(&str, &str); 13] = [
     ("session_active", SESSION_ACTIVE),
     ("alert_version", ALERT_VERSION),
     ("owner_alerts", OWNER_ALERTS),
     ("new_notifications", NEW_NOTIFICATIONS),
+    ("armed_groups", ARMED_GROUPS),
+    ("due_alerts", DUE_ALERTS),
     ("owner_watchlists", OWNER_WATCHLISTS),
     ("room_revision", ROOM_REVISION),
     ("room_typing", ROOM_TYPING),

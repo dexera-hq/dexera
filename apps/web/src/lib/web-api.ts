@@ -132,8 +132,9 @@ export const WEB_API = {
   alert: (alert: AlertId) => `/api/alerts/${alert}` as const,
   /** POST: `Alert`, restarted. */
   alertRestart: (alert: AlertId) => `/api/alerts/${alert}/restart` as const,
-  /** GET `?after` (a notification id, left out for none): an event stream of `AlertEvent`. */
-  alertStream: "/api/alerts/stream",
+  /** GET `?after&version` (a notification id and the last version, each left out for none):
+   *  `AlertChanges`. */
+  alertChanges: "/api/alerts/changes",
   /** GET: `NotificationList`. PATCH `NotificationKindsUpdate` marks those kinds: 204. */
   notifications: "/api/notifications",
   /** POST `NotificationKinds`: 204, the read ones of those kinds deleted. */

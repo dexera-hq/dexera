@@ -27,7 +27,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | Writes outside the ledgers    | Backend owner | Cleanup deletes and people's writes have no ledger; add one if they grow |
-| Alert stream CPU per tab      | Backend owner | 2.7 ms/s: ~3.5 all-day tabs spend a day's CPU; move it before 50% a day  |
+| Alert job CPU in production   | Backend owner | Measured locally (ADR 0023); read it from production after one cycle     |
 | Billing cycle start day       | Owner         | `plan::CYCLE_START_DAY` is 12 (R2's); confirm the Workers subscription's |
 | Usage readings by hand        | Maintainers   | No script reads the cycle's use; read the dashboards each cycle (12th)   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
@@ -37,7 +37,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
-| Alerts with no tab open       | Backend owner | Evaluated only while a stream is open; needs the always-on runtime       |
+| Alerts past their ledger      | Backend owner | `dexera-alerts` at its day's budget stops every alert until 00:00 UTC    |
 | Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)  |
 | Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once     |
 | Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers  |

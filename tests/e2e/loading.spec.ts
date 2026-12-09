@@ -13,7 +13,7 @@ import {
 } from "./fixtures";
 import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
 
-const ALERTS = /\/api\/(alerts|notifications)(\?|$)/;
+const ALERTS = /\/api\/(alerts\/changes|notifications)(\?|$)/;
 const CANDLES = /\/api\/market\/candles/;
 const SHAPES = "skullet:shapes";
 

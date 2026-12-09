@@ -14,11 +14,11 @@
   // this much a request. About twice the API's highest daily P99 (328 ms, 2026-12-08) and four
   // times its costliest scheduled run (177 ms). Raise it only from a production reading.
   "limits": { "cpu_ms": 750 },
-  // Daily cleanup, the market data ingester every minute, and news every five minutes in an
-  // invocation of its own (ADR 0019). Six minutes an hour of the market cron run the positioning
-  // and statistics sources instead, each in its own invocation (ADR 0020). A ten-minute cron
-  // advances one linked wallet's history backfill. Each run is a job that a PAUSE_* variable or
-  // secret stops without a deploy (`jobs`, docs/engineering/deployment.md).
+  // Daily cleanup, the alert job then the market data ingester every minute (ADR 0023), and news
+  // every five minutes in an invocation of its own (ADR 0019). Six minutes an hour of the market
+  // cron run the positioning and statistics sources instead, each in its own invocation (ADR
+  // 0020). A ten-minute cron advances one linked wallet's history backfill. Each run is a job that
+  // a PAUSE_* variable or secret stops without a deploy (`jobs`, docs/engineering/deployment.md).
   "triggers": { "crons": ["17 3 * * *", "* * * * *", "*/5 * * * *", "*/10 * * * *"] },
   "d1_databases": [
     {

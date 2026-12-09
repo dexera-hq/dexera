@@ -1,8 +1,14 @@
 {
   "alerts": {
     "batch": 50,
-    "poll_seconds": 1,
-    "shortest_seconds": 36
+    "check_seconds": 15,
+    "hidden_check_seconds": 60,
+    "job_due": 1000,
+    "job_groups": 4000,
+    "job_range_reads": 20,
+    "job_writes": 250,
+    "rows_per_change": 5,
+    "rows_per_trigger": 11
   },
   "check_seconds": 15,
   "context": {
@@ -43,6 +49,7 @@
     "accessible_room": "SELECT r.id AS id, r.name AS name, r.owner_id AS owner_id, r.password_digest AS password_digest, s.moderator AS moderator, s.timed_out_until AS timed_out_until, s.left_at AS left_at FROM chat_rooms AS r LEFT JOIN chat_standings AS s ON s.room_id = r.id AND s.account_id = ?2 WHERE r.id = ?1 AND s.shut_out IS NULL AND (r.password_digest IS NULL OR r.owner_id = ?2 OR EXISTS ( SELECT 1 FROM chat_members WHERE room_id = ?1 AND account_id = ?2))",
     "add_member": "INSERT INTO chat_members (room_id, account_id, joined_at) SELECT id, ?3, ?4 FROM chat_rooms WHERE id = ?2 AND password_digest IS NOT NULL AND owner_id != ?3 AND EXISTS (SELECT 1 FROM chat_audit WHERE id = ?1) ON CONFLICT (room_id, account_id) DO NOTHING",
     "alert_version": "SELECT alert_version FROM accounts WHERE id = ?1",
+    "armed_groups": "SELECT instrument, metric, side, MIN(level) AS lowest, MAX(level) AS highest, COUNT(*) AS count FROM alerts INDEXED BY alerts_armed WHERE status = ?1 GROUP BY instrument, metric, side LIMIT ?2",
     "block": "INSERT INTO chat_blocks (owner_id, blocked_id, created_at) SELECT ?1, id, ?3 FROM accounts WHERE id = ?2 AND id != ?1 AND (SELECT COUNT(*) FROM chat_blocks WHERE owner_id = ?1) < ?4 ON CONFLICT (owner_id, blocked_id) DO NOTHING",
     "blocks": "SELECT a.id AS id, a.username AS username, a.avatar_id AS avatar_id, b.created_at AS created_at FROM chat_blocks AS b JOIN accounts AS a ON a.id = b.blocked_id WHERE b.owner_id = ?1",
     "budget_add": "INSERT INTO write_budget (day, database, rows) VALUES (?1, ?2, ?3) ON CONFLICT (day, database) DO UPDATE SET rows = rows + excluded.rows RETURNING rows",
@@ -62,6 +69,7 @@
     "drop_member": "DELETE FROM chat_members WHERE room_id = ?2 AND account_id = ?3 AND EXISTS (SELECT 1 FROM chat_audit WHERE id = ?1)",
     "drop_notices": "DELETE FROM notifications WHERE room_id = ?2 AND owner_id = ?3 AND EXISTS (SELECT 1 FROM chat_audit WHERE id = ?1)",
     "drop_typing": "DELETE FROM chat_typing WHERE room_id = ?2 AND account_id = ?3 AND EXISTS (SELECT 1 FROM chat_audit WHERE id = ?1)",
+    "due_alerts": "SELECT id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, status, side, trigger_count, last_triggered_at, last_value, revision, created_at, updated_at, armed_at FROM (SELECT a.* FROM json_each(?2) AS j CROSS JOIN alerts AS a INDEXED BY alerts_armed WHERE a.status = ?1 AND a.instrument = j.value ->> 0 AND a.metric = j.value ->> 1 AND a.side = 'below' AND a.level <= j.value ->> 3 UNION SELECT a.* FROM json_each(?2) AS j CROSS JOIN alerts AS a INDEXED BY alerts_armed WHERE a.status = ?1 AND a.instrument = j.value ->> 0 AND a.metric = j.value ->> 1 AND a.side = 'above' AND a.level >= j.value ->> 2 UNION SELECT * FROM alerts INDEXED BY alerts_unsided WHERE status = ?1 AND side IS NULL UNION SELECT * FROM alerts INDEXED BY alerts_expiring WHERE status = ?1 AND expires_at IS NOT NULL AND expires_at <= ?3) ORDER BY updated_at LIMIT ?4",
     "due_syncs": "SELECT synced_at, id, coin, base, name, quote, kind, price_decimals, venue, position, listed, listed_at, low_volume_since, delisted_at FROM market_syncs AS s INDEXED BY market_syncs_due JOIN market_instruments AS i ON i.id = s.instrument WHERE s.interval = ?1 AND s.paused = 0 AND s.synced_at <= ?2 AND i.listed = 1 ORDER BY s.synced_at LIMIT ?3",
     "facts": "SELECT (SELECT json_object('staff', fa.staff_role, 'suspended_until', fa.chat_suspended_until, 'suspended_rank', fa.chat_suspended_rank, 'private', CASE WHEN fr.id IS NULL THEN NULL ELSE fr.password_digest IS NOT NULL END, 'owner', fr.owner_id = fa.id, 'member', fm.account_id IS NOT NULL, 'moderator', fs.moderator, 'timed_out_until', fs.timed_out_until, 'timed_out_rank', fs.timed_out_rank, 'shut_out', fs.shut_out, 'shut_out_rank', fs.shut_out_rank) FROM accounts AS fa LEFT JOIN chat_rooms AS fr ON fr.id = ?3 LEFT JOIN chat_members AS fm ON fm.room_id = fr.id AND fm.account_id = fa.id LEFT JOIN chat_standings AS fs ON fs.room_id = fr.id AND fs.account_id = fa.id WHERE fa.id = ?1) AS actor, (SELECT json_object('staff', fa.staff_role, 'suspended_until', fa.chat_suspended_until, 'suspended_rank', fa.chat_suspended_rank, 'private', CASE WHEN fr.id IS NULL THEN NULL ELSE fr.password_digest IS NOT NULL END, 'owner', fr.owner_id = fa.id, 'member', fm.account_id IS NOT NULL, 'moderator', fs.moderator, 'timed_out_until', fs.timed_out_until, 'timed_out_rank', fs.timed_out_rank, 'shut_out', fs.shut_out, 'shut_out_rank', fs.shut_out_rank) FROM accounts AS fa LEFT JOIN chat_rooms AS fr ON fr.id = ?3 LEFT JOIN chat_members AS fm ON fm.room_id = fr.id AND fm.account_id = fa.id LEFT JOIN chat_standings AS fs ON fs.room_id = fr.id AND fs.account_id = fa.id WHERE fa.id = ?2) AS target",
     "funding_history": "SELECT instrument, summary, series FROM intel_funding WHERE instrument = ?1",
@@ -93,7 +101,7 @@
     "news_save_source": "INSERT INTO intel_sources (source, status, etag, last_modified, checked_at, changed_at, failures, day, day_items, cursor) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 + (SELECT count(*) FROM news_articles WHERE ingested_at = ?5 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?11))), ?10) ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, last_modified = excluded.last_modified, checked_at = excluded.checked_at, changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, day_items = excluded.day_items, cursor = excluded.cursor",
     "news_save_topics": "INSERT INTO news_topics (category, published_at, article) SELECT topic.value, json_extract(article.value, '$.published_at'), json_extract(article.value, '$.id') FROM json_each(?1) AS article, json_each(article.value, '$.topics') AS topic WHERE true ON CONFLICT DO NOTHING",
     "news_topics_in": "SELECT category, published_at, article FROM news_topics WHERE published_at >= ?1 AND published_at < ?2 ORDER BY published_at LIMIT ?3",
-    "owner_alerts": "SELECT id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, status, side, trigger_count, last_triggered_at, last_value, revision, created_at, updated_at FROM alerts WHERE owner_id = ?1",
+    "owner_alerts": "SELECT id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, status, side, trigger_count, last_triggered_at, last_value, revision, created_at, updated_at, armed_at FROM alerts WHERE owner_id = ?1",
     "owner_watchlists": "SELECT revision, lists FROM watchlists WHERE owner_id = ?1",
     "people": "SELECT a.id AS id, a.username AS username, a.avatar_id AS avatar_id, (SELECT json_object('staff', fa.staff_role, 'suspended_until', fa.chat_suspended_until, 'suspended_rank', fa.chat_suspended_rank, 'private', CASE WHEN fr.id IS NULL THEN NULL ELSE fr.password_digest IS NOT NULL END, 'owner', fr.owner_id = fa.id, 'member', fm.account_id IS NOT NULL, 'moderator', fs.moderator, 'timed_out_until', fs.timed_out_until, 'timed_out_rank', fs.timed_out_rank, 'shut_out', fs.shut_out, 'shut_out_rank', fs.shut_out_rank) FROM accounts AS fa LEFT JOIN chat_rooms AS fr ON fr.id = ?1 LEFT JOIN chat_members AS fm ON fm.room_id = fr.id AND fm.account_id = fa.id LEFT JOIN chat_standings AS fs ON fs.room_id = fr.id AND fs.account_id = fa.id WHERE fa.id = a.id) AS facts FROM ( SELECT owner_id AS account_id FROM chat_rooms WHERE id = ?1 UNION SELECT account_id FROM chat_standings WHERE room_id = ?1 AND (moderator = 1 OR timed_out_until > ?2 OR shut_out IS NOT NULL) UNION SELECT account_id FROM chat_members WHERE room_id = ?1 LIMIT ?3) AS p JOIN accounts AS a ON a.id = p.account_id",
     "platform_audit": "SELECT seq, action, authority, actor_name, target_name, room_name, reason, until_at, detail, created_at FROM chat_audit WHERE seq < ?1 AND (room_private IS NOT 1 OR report_id IS NOT NULL) AND (?3 = 1 OR action NOT IN ('set_role', 'view_report')) ORDER BY seq DESC LIMIT ?2",

@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
+import {
+  checkNow,
+  evaluateAlerts,
+  expect,
+  hydrated,
+  PHONE,
+  runMinuteCron,
+  signUp,
+  test,
+} from "./fixtures";
 
 /** Opens the terminal's Alerts tab. */
 async function openAlerts(page: Page) {
@@ -11,7 +20,8 @@ async function openAlerts(page: Page) {
   return panel;
 }
 
-/** Fills the open alert form; a level of 1 with Greater than fires on the next evaluation. */
+/** Fills the open alert form; a level of 1 with Greater than fires on the next evaluation
+ *  (`evaluateAlerts`). */
 async function fillAlert(page: Page, condition: string, level: string, message?: string) {
   const form = page.getByRole("dialog");
   await form.getByRole("combobox", { name: "Condition" }).click();
@@ -152,6 +162,7 @@ test(
     await form.getByRole("textbox", { name: "Message" }).fill("Smoke alert");
     await form.getByRole("button", { name: "Create alert" }).click();
     await expect(form).toBeHidden();
+    await evaluateAlerts(page);
     const toasts = page.getByRole("region", { name: /^Notifications/ });
     await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
     await expect(toasts.getByText("Smoke alert")).toBeVisible();
@@ -163,6 +174,8 @@ test(
     await triggered.click();
     await expect(panel.getByText("Smoke alert")).toBeVisible();
     await panel.getByRole("button", { name: "Restart alert on BTC perpetual" }).click();
+    await expect(panel.getByRole("button", { name: "Running 1" })).toBeVisible();
+    await evaluateAlerts(page);
     await expectEntry(page, "Notifications, 2");
 
     // Editing a triggered alert saves and restarts it; a level far above the price waits.
@@ -207,7 +220,7 @@ test(
   },
 );
 
-test("a late restart response preserves the newer triggered alert from the stream", async ({
+test("a late restart response preserves the newer triggered alert from a check", async ({
   page,
   baseURL,
 }) => {
@@ -216,6 +229,8 @@ test("a late restart response preserves the newer triggered alert from the strea
   await panel.getByRole("button", { name: "New alert" }).first().click();
   const form = await fillAlert(page, "Greater than", "1", "Restart response race");
   await form.getByRole("button", { name: "Create alert" }).click();
+  await expect(form).toBeHidden();
+  await evaluateAlerts(page);
   await expectEntry(page, "Notifications, 1");
   await panel.getByRole("button", { name: "Triggered 1" }).click();
 
@@ -230,14 +245,22 @@ test("a late restart response preserves the newer triggered alert from the strea
   const requestFinished = page.waitForEvent("requestfinished", {
     predicate: (request) => /\/api\/alerts\/[^/]+\/restart$/.test(request.url()),
   });
+  let restarted!: () => void;
+  const restartApplied = new Promise<void>((resolve) => {
+    restarted = resolve;
+  });
   await page.route("**/api/alerts/*/restart", async (route) => {
     const response = await route.fetch();
+    restarted();
     await gate;
     await route.fulfill({ response });
     delivered();
   });
   try {
     await panel.getByRole("button", { name: "Restart alert on BTC perpetual" }).click();
+    // The restart lands while its response is held; the next run fires it again.
+    await restartApplied;
+    await evaluateAlerts(page);
     await expectEntry(page, "Notifications, 2");
     await expect(panel.getByRole("button", { name: "Triggered 1" })).toBeVisible();
   } finally {
@@ -270,15 +293,16 @@ test("a view's menu restarts or deletes all of its alerts at once", async ({ pag
     await form.getByRole("button", { name: "Create alert" }).click();
     await expect(form).toBeHidden();
   }
-  await expect(panel.getByRole("button", { name: "Triggered 2" })).toBeVisible({
-    timeout: 15_000,
-  });
+  await evaluateAlerts(page);
+  await expect(panel.getByRole("button", { name: "Triggered 2" })).toBeVisible();
   await expectEntry(page, "Notifications, 2");
 
   // Restart all runs both again, so both fire again.
   await panel.getByRole("button", { name: "Triggered 2" }).click();
   await panel.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Restart all" }).click();
+  await expect(panel.getByRole("button", { name: "Running 3" })).toBeVisible();
+  await evaluateAlerts(page);
   await expectEntry(page, "Notifications, 4");
   await expect(panel.getByRole("button", { name: "Triggered 2" })).toBeVisible();
 
@@ -329,6 +353,8 @@ test("focus hides alerts, badges included, until the session ends", async ({ pag
   await panel.getByRole("button", { name: "New alert" }).first().click();
   const form = await fillAlert(page, "Greater than", "1");
   await form.getByRole("button", { name: "Create alert" }).click();
+  await expect(form).toBeHidden();
+  await evaluateAlerts(page);
   // The trigger waits in the notification center, without a toast or a count.
   await openFromMenu(page, /^Notifications/);
   const center = page.getByRole("dialog", { name: "Notifications" });
@@ -451,10 +477,10 @@ test("a chat mention reaches the person mentioned, unless they turn mentions off
     );
     expect(posted).toBe(201);
 
-    // A toast, the count, and the notification center with the room and what was said.
-    await expect(page.getByText(`mentioned you in ${room}`).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // A toast, the count, and the notification center with the room and what was said, from
+    // the tab's next check, which focusing it brings forward.
+    await checkNow(page);
+    await expect(page.getByText(`mentioned you in ${room}`).first()).toBeVisible();
     await expectEntry(page, "Notifications, 1");
     await openFromMenu(page, /^Notifications/);
     const center = page.getByRole("dialog", { name: "Notifications" });
@@ -500,38 +526,21 @@ test("the account menu opens its panels beside the collapsed sidebar's account",
   }
 });
 
-test("streams that end by themselves reopen without a timer, and nothing is missed or told twice", async ({
+test("two tabs hear of one trigger once each, on their own checks", async ({
   page,
   context,
   baseURL,
 }, info) => {
   test.skip(info.project.name !== "desktop-chromium", "The same client code on every layout.");
-  test.setTimeout(150_000);
-  await signUp(page.request, baseURL, "reopen");
+  test.setTimeout(60_000);
+  await signUp(page.request, baseURL, "twotabs");
   const other = await context.newPage();
-  const opened = new Map([page, other].map((tab) => [tab, 0]));
-  for (const tab of opened.keys()) {
-    tab.on("request", (request) => {
-      if (request.url().includes("/api/alerts/stream")) {
-        opened.set(tab, (opened.get(tab) ?? 0) + 1);
-      }
-    });
+  const tabs = [page, other];
+  for (const tab of tabs) {
     await tab.goto("/dashboard/terminal?instrument=BTC-PERP");
     await hydrated(tab);
-    // A hidden tab's timers run once a minute; from here, every wait takes far longer.
-    await tab.evaluate(() => {
-      const wait = window.setTimeout.bind(window);
-      window.setTimeout = ((run: () => void, ms = 0) =>
-        wait(run, ms >= 100 && ms <= 2_000 ? 120_000 : ms)) as typeof window.setTimeout;
-    });
   }
-  const streams = [...opened.values()];
-  await expect
-    .poll(() => [...opened.values()].every((count, tab) => count > (streams[tab] ?? 0)), {
-      timeout: 70_000,
-    })
-    .toBe(true);
-  // Another device's alert, already past its level, reaches both tabs once.
+  // Another device's alert, already past its level, fires on the next run, with no tab focused.
   const created = await page.request.post("/api/alerts", {
     headers: { origin: baseURL ?? "" },
     data: {
@@ -540,13 +549,15 @@ test("streams that end by themselves reopen without a timer, and nothing is miss
       condition: "above",
       level: 1,
       frequency: "once",
-      message: "Across streams",
+      message: "Across tabs",
     },
   });
   expect(created.status()).toBe(201);
-  for (const tab of opened.keys()) {
-    await expect(tab.getByText("Across streams")).toBeVisible({ timeout: 6_000 });
-    await expect(tab.getByText("Across streams")).toHaveCount(1);
+  await Promise.all([runMinuteCron(), runMinuteCron()]);
+  // Each tab hears of it from its own check within its interval, and only once.
+  for (const tab of tabs) {
+    await expect(tab.getByText("Across tabs")).toBeVisible({ timeout: 25_000 });
+    await expect(tab.getByText("Across tabs")).toHaveCount(1);
   }
   const list = await (await page.request.get("/api/notifications")).json();
   expect(list.notifications).toHaveLength(1);
@@ -599,6 +610,7 @@ test(
     await form.getByRole("textbox", { name: "Message" }).fill("OI alert fired");
     await form.getByRole("button", { name: "Create alert" }).click();
     await expect(form).toBeHidden();
+    await evaluateAlerts(page);
 
     const toasts = page.getByRole("region", { name: /^Notifications/ });
     await expect(toasts.getByText("BTC-PERP open interest went above $1")).toBeVisible({

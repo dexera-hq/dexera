@@ -114,11 +114,11 @@ test("an outage keeps what was typed and can be retried", async ({ page, baseURL
 
 test("a session that ended goes to sign in and back", async ({ page, baseURL }) => {
   // Alerts finish loading first: a load that finds the session gone also goes to sign in.
-  const streaming = page.waitForResponse((response) =>
-    response.url().includes("/api/alerts/stream"),
+  const checked = page.waitForResponse((response) =>
+    response.url().includes("/api/alerts/changes"),
   );
   await open(page, baseURL, "ended");
-  await streaming;
+  await checked;
   await page.getByRole("button", { name: /^Username: / }).click();
   await page.getByRole("textbox", { name: "Username" }).fill("too_late");
   await page.context().clearCookies();
