@@ -482,7 +482,8 @@ Motion was additionally checked on the local implementation through frame sample
   AI Elements suggestions' `scroll` layout). `focusable={false}` keeps the viewport out of the
   tab order for content whose own controls take focus (so a dialog's first focus skips it), and
   `layoutScroll` makes the viewport, now a `motion.div`, Motion's scroll container for layout
-  animations inside it (the palette's gliding rows).
+  animations inside it (the palette's gliding rows). The viewport carries
+  `data-slot="scroll-area-viewport"`, so tests reach the element that scrolls.
 - `dropdown-menu`: `trigger` replaces the labelled trigger with your own button (then `label`
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows

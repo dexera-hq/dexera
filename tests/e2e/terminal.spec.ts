@@ -1,8 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { CHART_STORAGE_KEY } from "../../apps/web/src/features/terminal/chart-storage";
 import {
   expect,
   fitsViewport,
+  frames,
   hydrated,
   openTerminal,
   PHONE,
@@ -198,13 +199,8 @@ test(
     const cursor = figure.getByRole("button", { name: "Cursor", exact: true });
     await expect(cursor).toHaveAttribute("aria-pressed", "true");
     // The toolbar's group names the tool; its buttons read generic labels.
-    const drawingBar = figure.getByRole("toolbar", {
-      name: "Rectangle actions",
-    });
-    const removeRectangle = drawingBar.getByRole("button", {
-      name: "Remove",
-      exact: true,
-    });
+    const drawingBar = figure.getByRole("toolbar", { name: "Rectangle actions" });
+    const removeRectangle = drawingBar.getByRole("button", { name: "Remove", exact: true });
     await expect(removeRectangle).toBeHidden();
     await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
 
@@ -271,9 +267,7 @@ test(
       steps: 8,
     });
     await page.mouse.up();
-    const latest = figure.getByRole("button", {
-      name: "Go to the latest price",
-    });
+    const latest = figure.getByRole("button", { name: "Go to the latest price" });
     await expect(latest).toBeVisible();
     await latest.click();
     await expect(latest).toBeHidden();
@@ -310,9 +304,7 @@ test("two terminal tabs keep each other's drawings", async ({ page, baseURL }) =
   await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45, {
-    steps: 6,
-  });
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]?.length).toBe(1);
   await other
@@ -455,11 +447,7 @@ test.describe("on a touch screen", () => {
     for (let step = 1; step <= 4; step += 1) {
       const t = step / 4;
       await touch("touchMove", [
-        {
-          x: edge.x + (moved.x - edge.x) * t,
-          y: edge.y + (moved.y - edge.y) * t,
-          id: 1,
-        },
+        { x: edge.x + (moved.x - edge.x) * t, y: edge.y + (moved.y - edge.y) * t, id: 1 },
       ]);
     }
     await touch("touchStart", [moved, other]);
@@ -508,11 +496,7 @@ test.describe("on a touch screen", () => {
     const touch = await touchscreen(page);
     const scrolled = await page.evaluate(() => window.scrollY);
     // The axis runs down the plot's right edge.
-    const from = {
-      x: box.x + box.width - 16,
-      y: box.y + box.height * 0.6,
-      id: 1,
-    };
+    const from = { x: box.x + box.width - 16, y: box.y + box.height * 0.6, id: 1 };
     await touch("touchStart", [from]);
     for (let step = 1; step <= 8; step += 1) {
       await touch("touchMove", [{ ...from, y: from.y - step * 15 }]);
@@ -575,11 +559,7 @@ test(
           const text = node.textContent ?? "";
           if (!seen.includes(text)) seen.push(text);
         }
-      }).observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-      });
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
       return seen;
     });
     await page.keyboard.press("Enter");
@@ -599,9 +579,7 @@ test(
     await expect.poll(() => named.jsonValue()).toContain("Reading the last 48 1h candles");
     // While a reply streams, the send button is the Stop button.
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-    await expect(status.getByText(/^Answered in \d+s$/)).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(status.getByText(/^Answered in \d+s$/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: /^Thought for/ })).toBeVisible();
     // Three market sources and the attached portfolio, cited after them.
     await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
@@ -672,60 +650,57 @@ test(
   },
 );
 
-/** Signs up, asks Era for a long reply in a short window and waits for it to finish. */
+/**
+ * Signs up, asks Era for a long reply in a short window and waits for it to finish. Returns the
+ * log's scroll viewport, scrolled to the end.
+ */
 async function answered(page: Page, baseURL: string | undefined, prefix: string) {
   await signUp(page.request, baseURL, prefix);
   await page.setViewportSize({ width: 1440, height: 600 });
   await openTerminal(page);
   await page.getByRole("textbox", { name: /^Message Era about/ }).fill("Summarize the market");
   await page.keyboard.press("Enter");
-  await expect(
-    page
-      .getByRole("log")
-      .getByRole("status")
-      .getByText(/^Answered/),
-  ).toBeVisible({
-    timeout: 15_000,
-  });
+  const log = page.getByRole("log");
+  await expect(log.getByRole("status").getByText(/^Answered/)).toBeVisible({ timeout: 15_000 });
+  const viewport = log.locator('[data-slot="scroll-area-viewport"]');
+  await scrollBy(viewport, Number.POSITIVE_INFINITY);
+  await frames(page, 2);
+  return viewport;
 }
+
+/** Scrolls the viewport by `dy` px, as a wheel or trackpad does, without a wheel event. */
+const scrollBy = (viewport: Locator, dy: number) =>
+  viewport.evaluate((element, dy) => {
+    element.scrollTop = Math.min(element.scrollTop + dy, element.scrollHeight);
+  }, dy);
+
+/** Adds a block of `height` px to the end of the last reply, as a streamed chunk does. */
+const append = (viewport: Locator, height: number) =>
+  viewport.evaluateHandle((element, height) => {
+    const block = document.createElement("div");
+    block.style.height = `${height}px`;
+    [...element.querySelectorAll("li")].at(-1)?.append(block);
+    return block;
+  }, height);
 
 for (const step of [10, 1]) {
   test(`a turn of the wheel up from the end of a reply stops the log following it, in ${step}px steps`, async ({
     page,
     baseURL,
   }) => {
-    await answered(page, baseURL, "follow");
-    const { left, after } = await page.getByRole("log").evaluate(async (log, step) => {
-      const frames = (count: number) =>
-        new Promise<void>((done) => {
-          const next = (left: number) =>
-            left ? requestAnimationFrame(() => next(left - 1)) : done();
-          next(count);
-        });
-      // The log's scroll viewport is its child that scrolls.
-      const viewport = [...log.querySelectorAll<HTMLElement>(":scope > *")].find((element) =>
-        ["auto", "scroll"].includes(getComputedStyle(element).overflowY),
-      )!;
-      viewport.scrollTop = viewport.scrollHeight;
-      await frames(2);
-      // A wheel turn glides, so its first steps up are still near the end; a trackpad steps by a pixel.
-      // A chunk then arrives.
-      viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -80 }));
-      for (let moved = 0; moved < 10; moved += step) {
-        viewport.scrollTop -= step;
-        await frames(1);
-      }
-      await frames(1);
-      const left = viewport.scrollTop;
-      const chunk = document.createElement("div");
-      chunk.style.height = "200px";
-      [...log.querySelectorAll("li")].at(-1)!.append(chunk);
-      await frames(6);
-      const after = viewport.scrollTop;
-      chunk.remove();
-      return { left, after };
-    }, step);
-    expect(after).toBe(left);
+    const viewport = await answered(page, baseURL, "follow");
+    // A wheel turn glides, so its first steps up are still near the end; a trackpad steps by a pixel.
+    await viewport.dispatchEvent("wheel", { deltaY: -80 });
+    for (let moved = 0; moved < 10; moved += step) {
+      await scrollBy(viewport, -step);
+      await frames(page, 1);
+    }
+    await frames(page, 1);
+    const left = await viewport.evaluate((element) => element.scrollTop);
+    // A chunk then arrives, and the view stays where the person left it.
+    await append(viewport, 200);
+    await frames(page, 6);
+    expect(await viewport.evaluate((element) => element.scrollTop)).toBe(left);
   });
 }
 
@@ -733,43 +708,28 @@ test("the log follows again when a layout change brings its end into view", asyn
   page,
   baseURL,
 }) => {
-  await answered(page, baseURL, "refollow");
-  const { after, end } = await page.getByRole("log").evaluate(async (log) => {
-    const frames = (count: number) =>
-      new Promise<void>((done) => {
-        const next = (left: number) =>
-          left ? requestAnimationFrame(() => next(left - 1)) : done();
-        next(count);
-      });
-    const viewport = [...log.querySelectorAll<HTMLElement>(":scope > *")].find((element) =>
-      ["auto", "scroll"].includes(getComputedStyle(element).overflowY),
-    )!;
-    const last = [...log.querySelectorAll("li")].at(-1)!;
-    // Content at the end that later collapses, like a tool result folding away.
-    const fold = document.createElement("div");
-    fold.style.height = "300px";
-    last.append(fold);
-    await frames(2);
-    viewport.scrollTop = viewport.scrollHeight;
-    await frames(2);
-    // Reading back stops following.
-    viewport.scrollTop -= 300;
-    await frames(2);
-    // The fold collapses, so the end comes back within reach without a scroll.
-    fold.style.height = "20px";
-    await frames(2);
-    const chunk = document.createElement("div");
-    // Small enough to jump rather than glide.
-    chunk.style.height = "40px";
-    last.append(chunk);
-    await frames(6);
-    const after = viewport.scrollTop;
-    const end = viewport.scrollHeight - viewport.clientHeight;
-    chunk.remove();
-    fold.remove();
-    return { after, end };
+  const viewport = await answered(page, baseURL, "refollow");
+  // Content at the end that later collapses, like a tool result folding away.
+  const fold = await append(viewport, 300);
+  await frames(page, 2);
+  await scrollBy(viewport, Number.POSITIVE_INFINITY);
+  await frames(page, 2);
+  // Reading back stops following.
+  await scrollBy(viewport, -300);
+  await frames(page, 2);
+  // The fold collapses, so the end comes back within reach without a scroll.
+  await fold.evaluate((block) => {
+    block.style.height = "20px";
   });
-  expect(after).toBeCloseTo(end, 0);
+  await frames(page, 2);
+  // A chunk small enough to jump to rather than glide.
+  await append(viewport, 40);
+  await frames(page, 6);
+  const { top, end } = await viewport.evaluate((element) => ({
+    top: element.scrollTop,
+    end: element.scrollHeight - element.clientHeight,
+  }));
+  expect(top).toBeCloseTo(end, 0);
 });
 
 test(
@@ -867,17 +827,13 @@ test(
     await openTerminal(page);
     const header = page.locator("main header");
     const stat = (label: string) =>
-      header.locator("dl > div", {
-        has: page.locator("dt", { hasText: label }),
-      });
+      header.locator("dl > div", { has: page.locator("dt", { hasText: label }) });
     const value = (label: string) => stat(label).locator("dd");
 
     // A rate to four decimals, then the time to the payment, ticking each second.
     await expect(value("Funding")).toHaveText(/^[+-]?\d\.\d{4}%Next payment in \d{2}:\d{2}$/);
     const before = await value("Funding").textContent();
-    await expect(value("Funding")).not.toHaveText(before ?? "", {
-      timeout: 3_000,
-    });
+    await expect(value("Funding")).not.toHaveText(before ?? "", { timeout: 3_000 });
     await expect(value("Open interest")).toHaveText(/^\$[\d.]+[KMBT]?$/);
     await expect(value("24h volume")).toHaveText(/BTC$/);
     // The statistics stay one row, dropping those read least as the column narrows: a phone
@@ -906,9 +862,7 @@ test(
       await expect(value("24h range")).toHaveText(/^[\d,]+\.\d[\d,]+\.\d$/);
     }
     expect(await fitsViewport(page)).toBe(true);
-    await expect(page.getByRole("tabpanel").first()).toBeInViewport({
-      ratio: 0.05,
-    });
+    await expect(page.getByRole("tabpanel").first()).toBeInViewport({ ratio: 0.05 });
 
     // A label explains its statistic; a tap opens it too.
     await stat("Funding").getByRole("button", { name: "Funding" }).click();

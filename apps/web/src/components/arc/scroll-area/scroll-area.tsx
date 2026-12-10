@@ -299,6 +299,7 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
     >
       <motion.div
         ref={viewport}
+        data-slot="scroll-area-viewport"
         layoutScroll={layoutScroll}
         className={[styles.viewport, viewportClassName].filter(Boolean).join(" ")}
         data-fade={fade > 0 ? orientation : undefined}

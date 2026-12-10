@@ -3,6 +3,7 @@ import {
   checkNow,
   evaluateAlerts,
   expect,
+  frames,
   hydrated,
   PHONE,
   runAlertCron,
@@ -195,9 +196,7 @@ test(
     await expect(form).toBeHidden();
     await evaluateAlerts(page);
     const toasts = page.getByRole("region", { name: /^Notifications/ });
-    await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
     await expect(toasts.getByText("Smoke alert")).toBeVisible();
     const triggered = panel.getByRole("button", { name: "Triggered 1" });
     await expect(triggered).toBeVisible();
@@ -302,12 +301,7 @@ test("a late restart response preserves the newer triggered alert from a check",
   await responseDelivered;
   await requestFinished;
   // Let the browser consume the response and commit its resulting render before inspecting it.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
+  await frames(page, 2);
   await expect(panel.getByRole("button", { name: "Edit alert on BTC perpetual" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Triggered 1" })).toBeVisible();
 });
@@ -342,9 +336,7 @@ test("a view's menu restarts or deletes all of its alerts at once", async ({ pag
   // Delete all asks first; cancelling keeps them.
   await panel.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete all" }).click();
-  let confirm = page.getByRole("dialog", {
-    name: "Delete all 2 triggered alerts?",
-  });
+  let confirm = page.getByRole("dialog", { name: "Delete all 2 triggered alerts?" });
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
   await expect(
@@ -393,9 +385,7 @@ test("focus hides alerts, badges included, until the session ends", async ({ pag
   // The trigger waits in the notification center, without a toast or a count.
   await openFromMenu(page, /^Notifications/);
   const center = page.getByRole("dialog", { name: "Notifications" });
-  await expect(center.getByText(/^BTC-PERP/).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(center.getByText(/^BTC-PERP/).first()).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await expectEntry(page, "Notifications");
   await expect(

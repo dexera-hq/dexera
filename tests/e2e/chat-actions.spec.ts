@@ -48,9 +48,7 @@ test(
     expect(Math.abs(empty.y + empty.height / 2 - (box.y + box.height / 2))).toBeLessThan(
       box.height / 6,
     );
-    await page.screenshot({
-      path: ".artifacts/chat-actions/empty-centered.png",
-    });
+    await page.screenshot({ path: ".artifacts/chat-actions/empty-centered.png" });
     const created = await page.evaluate(async (name) => {
       const response = await fetch("/api/chat/rooms", {
         method: "POST",
@@ -61,9 +59,7 @@ test(
     }, room);
     expect(created).toBe(201);
     await enterRoom(page, hostPanel, room);
-    const hostBox = hostPanel.getByRole("combobox", {
-      name: `Message ${room}`,
-    });
+    const hostBox = hostPanel.getByRole("combobox", { name: `Message ${room}` });
     await hostBox.click();
     await hostBox.pressSequentially("Market opens soon");
     await hostBox.press("Enter");
@@ -96,9 +92,7 @@ test(
     await expect(theirs.getByRole("button", { name: "Delete" })).toHaveCount(0);
 
     // The guest types: the host sees it at the top left of their composer.
-    const guestBox = guestPanel.getByRole("combobox", {
-      name: `Message ${room}`,
-    });
+    const guestBox = guestPanel.getByRole("combobox", { name: `Message ${room}` });
     await guestBox.click();
     await guestBox.pressSequentially("thinking");
     await expect(hostPanel.getByText(`${guest.username} is typing`)).toBeVisible({
@@ -147,10 +141,7 @@ test(
     await expect(hostMessage.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     // Editing turns the text into a full-width field in place, with how to leave it underneath.
     await mine.getByRole("button", { name: "Edit" }).click();
-    const editor = hostMessage.getByRole("textbox", {
-      name: "Message",
-      exact: true,
-    });
+    const editor = hostMessage.getByRole("textbox", { name: "Message", exact: true });
     await expect(editor).toBeFocused();
     await expect(editor).toHaveValue("Market opens soon");
     await expect(hostMessage.getByText(/Escape to\s*cancel/)).toBeVisible();
@@ -329,9 +320,7 @@ test("simulated people populate public rooms and answer mentions live", async ({
   await expect(crossed.getByRole("toolbar")).toHaveCount(0);
   await picker.click();
   await expect(
-    picked.getByRole("button", {
-      name: /^Fire, \d+ reactions?, including yours$/,
-    }),
+    picked.getByRole("button", { name: /^Fire, \d+ reactions?, including yours$/ }),
   ).toBeVisible();
   // Typing @ suggests the room's recent authors; Escape closes the list and keeps the text.
   const box = panel.getByRole("combobox", { name: "Message Lobby" });

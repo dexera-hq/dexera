@@ -144,6 +144,13 @@ export async function settled(page: Page) {
   }).toPass({ timeout: 15_000, intervals: [50] });
 }
 
+/** Waits for `count` animation frames, so the page has rendered and run its observers since. */
+export async function frames(page: Page, count: number) {
+  await page.evaluate(async (count) => {
+    for (let left = count; left > 0; left -= 1) await new Promise(requestAnimationFrame);
+  }, count);
+}
+
 export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
