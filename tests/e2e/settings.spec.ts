@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
+import {
+  codeCount,
+  expect,
+  fitsViewport,
+  hydrated,
+  latestCode,
+  PHONE,
+  signUp,
+  test,
+} from "./fixtures";
 
 /** Opens settings as a new account, signed up in the page's own context. */
 async function open(page: Page, baseURL: string | undefined, label: string) {
@@ -114,11 +123,11 @@ test("an outage keeps what was typed and can be retried", async ({ page, baseURL
 
 test("a session that ended goes to sign in and back", async ({ page, baseURL }) => {
   // Alerts finish loading first: a load that finds the session gone also goes to sign in.
-  const streaming = page.waitForResponse((response) =>
-    response.url().includes("/api/alerts/stream"),
+  const checked = page.waitForResponse((response) =>
+    response.url().includes("/api/alerts/changes"),
   );
   await open(page, baseURL, "ended");
-  await streaming;
+  await checked;
   await page.getByRole("button", { name: /^Username: / }).click();
   await page.getByRole("textbox", { name: "Username" }).fill("too_late");
   await page.context().clearCookies();
@@ -284,3 +293,112 @@ test("settings require sign in", async ({ page }) => {
   await page.goto("/dashboard/settings");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fsettings$/);
 });
+
+test(
+  "a person changes their password, which signs out their other devices",
+  PHONE,
+  async ({ page, request, baseURL }, testInfo) => {
+    // The code step waits out the resend cooldown of the sign-up code.
+    test.setTimeout(90_000);
+    const account = await open(page, baseURL, "secret");
+    const origin = { Origin: new URL(baseURL ?? "http://127.0.0.1").origin };
+    // Another device, signed in with the password.
+    const other = await request.post("/api/auth/password", {
+      data: { login: account.username, password: account.password },
+      headers: origin,
+    });
+    expect(other.status()).toBe(200);
+    expect((await request.get("/api/chat/blocks")).status()).toBe(200);
+
+    const row = page.getByRole("group", { name: "Password" });
+    await expect(row).toContainText("Sign in with it or with an email code");
+    await page.getByRole("button", { name: "Change password" }).click();
+    const current = page.getByLabel("Current password", { exact: true });
+    const next = page.getByLabel("New password", { exact: true });
+    // What the browser can check shows on its field before anything is sent.
+    await current.fill(account.password);
+    await next.fill("short");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
+    await expect(next).toBeFocused();
+    // A wrong current password is refused on its field, and keeps what was typed.
+    await current.fill("not my password");
+    await next.fill("a brand new password");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(
+      page.getByText("That isn't your current password. Try again, or use an email code.").first(),
+    ).toBeVisible();
+    await expect(next).toHaveValue("a brand new password");
+    // An outage says so and keeps the form.
+    await page.route("**/api/account/password", (route) =>
+      route.fulfill({ status: 503, body: "" }),
+    );
+    await current.fill(account.password);
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(
+      page
+        .locator("main")
+        .getByRole("alert")
+        .filter({ hasText: "We couldn't reach Dexera. Check your connection and try again." }),
+    ).toBeVisible();
+    await expect(page.getByText("That isn't your current password.")).toHaveCount(0);
+    await expect(current).toHaveValue(account.password);
+    await page.unroute("**/api/account/password");
+
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(row).toContainText("Saved. Your other devices are signed out.");
+    await expect(current).toHaveCount(0);
+    expect(await fitsViewport(page)).toBe(true);
+    await testInfo.attach("password-saved", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    // This page has the new session; the other device does not, and only the new password works.
+    expect((await page.request.get("/api/chat/blocks")).status()).toBe(200);
+    expect((await request.get("/api/chat/blocks")).status()).toBe(401);
+    for (const [password, status] of [
+      [account.password, 401],
+      ["a brand new password", 200],
+    ] as const) {
+      const signedIn = await request.post("/api/auth/password", {
+        data: { login: account.email, password },
+        headers: origin,
+      });
+      expect(signedIn.status(), password).toBe(status);
+    }
+
+    // A forgotten password is replaced with an emailed code instead.
+    await page.getByRole("button", { name: "Change password" }).click();
+    await page.getByRole("button", { name: "Use an email code instead" }).click();
+    await expect(
+      page.getByText(`Confirm it's you with a code sent to ${account.email}`),
+    ).toBeVisible();
+    const sent = codeCount(account.email);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Email me a code" }).click();
+      await expect(page.getByText(`Enter the code we sent to ${account.email}`)).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 45_000, intervals: [5_000] });
+    const code = await latestCode(account.email, sent);
+    await page.keyboard.type(String((Number(code) + 1) % 1_000_000).padStart(6, "0"));
+    await page.getByLabel("New password", { exact: true }).fill("a third password");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(
+      page
+        .getByText("That code didn't match or has expired. Check the latest email and try again.")
+        .first(),
+    ).toBeVisible();
+    // The new password stays while the code is corrected.
+    await expect(page.getByLabel("New password", { exact: true })).toHaveValue("a third password");
+    await expect(page.getByLabel("Code, digit 1 of 6")).toBeFocused();
+    await page.keyboard.type(code);
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(row).toContainText("Saved. Your other devices are signed out.");
+    const third = await request.post("/api/auth/password", {
+      data: { login: account.username, password: "a third password" },
+      headers: origin,
+    });
+    expect(third.status()).toBe(200);
+  },
+);

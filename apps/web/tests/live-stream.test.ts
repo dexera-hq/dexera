@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { API_ERRORS, type ErrorBody } from "@dexera/api-client";
-import { followStream, type LiveStream, type StreamEnd, unstalled } from "../src/lib/live-stream";
+import type { FollowEnd } from "../src/lib/follow";
+import { followStream, type LiveStream, unstalled } from "../src/lib/live-stream";
 import { RequestFailed } from "../src/lib/web-client";
 
 type Event = { type: "tick"; at: number };
@@ -31,7 +32,7 @@ async function follow(
   const received: [number, boolean][] = [];
   const losses: unknown[] = [];
   let opened = 0;
-  const end: StreamEnd = await followStream<Event>({
+  const end: FollowEnd = await followStream<Event>({
     signal: controller.signal,
     open: async function* () {
       const stream = streams[opened++];

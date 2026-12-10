@@ -17,6 +17,7 @@ import {
   assertPortAvailable,
   portsFor,
   runStep,
+  scheduleMinutes,
   startService,
   stopServices,
   waitForHttp,
@@ -67,8 +68,9 @@ const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, "
 // The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to
 // api.log instead of being emailed, market data comes from Hyperliquid's public API, the
 // assistant and the portfolio from the mock providers, and simulated people chat in simulated
-// public rooms. News comes from investingLive's feed and positioning from the CFTC's public
-// reporting API. DEXERA_MARKET_DATA=mock, DEXERA_NEWS=mock and DEXERA_POSITIONING=mock use the
+// public rooms. News comes from investingLive's feed, positioning from the CFTC's public
+// reporting API and the ECB's and BoJ's meetings from their sites. DEXERA_MARKET_DATA=mock,
+// DEXERA_NEWS=mock, DEXERA_POSITIONING=mock and DEXERA_MEETINGS=mock use the
 // deterministic offline mocks instead, as the browser tests do. A developer can override
 // any setting, for example to send through Resend, in the ignored apps/api/.dev.vars.
 const apiSettings = {
@@ -77,6 +79,7 @@ const apiSettings = {
   ...(process.env.DEXERA_MARKET_DATA ? { MARKET_DATA: process.env.DEXERA_MARKET_DATA } : {}),
   ...(process.env.DEXERA_NEWS ? { NEWS: process.env.DEXERA_NEWS } : {}),
   ...(process.env.DEXERA_POSITIONING ? { POSITIONING: process.env.DEXERA_POSITIONING } : {}),
+  ...(process.env.DEXERA_MEETINGS ? { MEETINGS: process.env.DEXERA_MEETINGS } : {}),
 };
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(
@@ -213,6 +216,15 @@ try {
   console.log(
     `\n${style(["bold", "green"], "Ready")} in ${seconds}s ${style("dim", "·")} ${style("cyan", `http://127.0.0.1:${ports.web}`)}\n`,
   );
+  // `wrangler dev` runs no cron on its own, so the runner runs the per-minute ones: the alert job,
+  // and the ingester, which copies Hyperliquid's market data into the local D1 where it is used.
+  // DEXERA_SCHEDULE=0 leaves it to `/cdn-cgi/handler/scheduled` on the API's port.
+  if (process.env.DEXERA_SCHEDULE !== "0") {
+    scheduleMinutes(ports.api, {
+      signal: abort.signal,
+      report: (message) => console.error(style("yellow", `schedule: ${message}`)),
+    });
+  }
   if (production) {
     monitor = startMonitor({
       directory,

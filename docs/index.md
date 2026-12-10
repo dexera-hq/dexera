@@ -17,7 +17,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
 - [Dexera's own canvas chart](decisions/0010-own-chart.md)
 - [Hyperliquid as the market data provider](decisions/0011-hyperliquid-market-data.md)
-- [Passwords off on the Workers free plan](decisions/0012-passwords-off-on-free-plan.md)
+- [Passwords off on the Workers free plan](decisions/0012-passwords-off-on-free-plan.md) (superseded)
 - [Skullet for loading states](decisions/0013-skullet-loading.md)
 - [Changing usernames](decisions/0014-account-settings.md)
 - [Market logos](decisions/0015-market-logos.md)
@@ -27,6 +27,9 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [News ingestion and later intelligence sources](decisions/0019-news-ingestion.md)
 - [Market context sources: positioning, seasonality, the calendar and an outlook](decisions/0020-market-context-sources.md)
 - [Rare UI where it is preferred over Arc](decisions/0021-rare-ui.md)
+- [Workers Paid, within what it includes](decisions/0022-workers-paid.md)
+- [Alerts evaluated every minute, with or without a tab](decisions/0023-alerts-every-minute.md)
+- [Passwords back on, and setting one in settings](decisions/0024-passwords-back-on.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -85,6 +88,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Completed: Market logos](plans/completed/market-logos.md)
+- [Completed: Full available wallet history](plans/completed/complete-wallet-history.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -209,6 +209,249 @@
           }
         ],
         "x-dexera-limit": "write"
+      }
+    },
+    "/v1/account/password": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Says whether the account has a password.",
+        "operationId": "password_status",
+        "responses": {
+          "200": {
+            "description": "Whether a password is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Sets or changes the password and replaces every session of the account with a new one.",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password is set; every earlier session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or an invalid or unchanged password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off, or the current password or the code is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The password or code was changed or used meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/account/password/email-code": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Emails the account a code that proves a password change. It is a sign-in code under the same\nlimits, in words that say what it is for; the address is the session's, never the request's.",
+        "operationId": "request_password_code",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A code was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCodeAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many codes requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Email delivery or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "auth"
       }
     },
     "/v1/account/username": {
@@ -450,6 +693,93 @@
         "x-dexera-limit": "write"
       }
     },
+    "/v1/alerts/changes": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "What changed for the person since `version`: one row when nothing did. When it moved, the\nperson's alerts and their notifications after `after`, of every kind, in one round trip. Open\ntabs call it every few seconds (`VISIBLE_CHECK`); alerts are evaluated by the per-minute job,\nnot here.",
+        "operationId": "alert_changes",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The highest notification id already seen; left out when none was.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The version the last check returned; left out on the first check, which reads everything.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AlertVersion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed; only the version when nothing did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/alerts/delete": {
       "post": {
         "tags": [
@@ -595,84 +925,6 @@
           }
         ],
         "x-dexera-limit": "write"
-      }
-    },
-    "/v1/alerts/stream": {
-      "get": {
-        "tags": [
-          "alerts"
-        ],
-        "summary": "Streams the person's alerts and notifications as server-sent events, evaluating their armed\nalerts every second: the alerts first and whenever they change, then each notification after\n`after`, of every kind. Notifications flow while market data is down; alerts on a market\nthat cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the\nsession's expiry, or within fifteen seconds once the session ends; clients reconnect at once\nfrom the last notification.",
-        "operationId": "alert_stream",
-        "parameters": [
-          {
-            "name": "after",
-            "in": "query",
-            "description": "The highest notification id already seen; left out when none was.",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/NotificationId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "An event stream; each `data:` line is one AlertEvent",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "$ref": "#/components/schemas/AlertEvent"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; retry after `retry_after_seconds`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Alerts are unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-dexera-limit": "stream"
       }
     },
     "/v1/alerts/{alert}": {
@@ -4074,6 +4326,141 @@
         "x-dexera-limit": "read"
       }
     },
+    "/v1/intelligence/funding": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Every tracked market's funding: its latest rate against its history.",
+        "operationId": "funding",
+        "responses": {
+          "200": {
+            "description": "Every tracked market's funding read so far",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Funding is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/funding/{instrument}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "One tracked market's funding over the last 90 days, hour by hour, with its summary.",
+        "operationId": "funding_history",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "path",
+            "description": "A tracked perpetual",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The market's funding history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a tracked market, or not read yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Funding is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/intelligence/outlook": {
       "get": {
         "tags": [
@@ -5868,6 +6255,17 @@
             }
           },
           {
+            "name": "offset",
+            "in": "query",
+            "description": "Offset into the filtered closed trades, newest first.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
             "name": "wallet",
             "in": "query",
             "description": "One linked wallet; all of them without it.",
@@ -6774,7 +7172,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/AlertStatus",
-            "description": "`expired` as soon as the expiration passes, even before a stream records it."
+            "description": "`expired` as soon as the expiration passes, even before the job records it."
           },
           "trigger_count": {
             "type": "integer",
@@ -6783,6 +7181,44 @@
           },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "AlertChanges": {
+        "type": "object",
+        "description": "What changed since a tab's last check.",
+        "required": [
+          "version",
+          "notifications",
+          "more"
+        ],
+        "properties": {
+          "alerts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "description": "The person's alerts, newest first, when the version moved; absent when it did not.",
+            "maxItems": 100
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More notifications wait after these: check again at once."
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "description": "New notifications of every kind after `after`, oldest first: alert triggers, delistings\nand chat mentions.",
+            "maxItems": 50
+          },
+          "version": {
+            "$ref": "#/components/schemas/AlertVersion",
+            "description": "Pass it to the next check. It moves with every change to the person's alerts and every\nnew notification."
           }
         }
       },
@@ -6796,87 +7232,6 @@
           "above",
           "below"
         ]
-      },
-      "AlertEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "The account's alerts, newest first: sent first, then whenever any of them changes.",
-            "required": [
-              "alerts",
-              "type"
-            ],
-            "properties": {
-              "alerts": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Alert"
-                },
-                "maxItems": 100
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "alerts"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "A new notification of any kind: an alert triggered, or someone mentioned the person.",
-            "required": [
-              "notification",
-              "type"
-            ],
-            "properties": {
-              "notification": {
-                "$ref": "#/components/schemas/Notification"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "notification"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The stream is open and nothing changed.",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "heartbeat"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Reading or writing alerts or notifications failed; the stream ends after this event.",
-            "required": [
-              "error",
-              "type"
-            ],
-            "properties": {
-              "error": {
-                "$ref": "#/components/schemas/ErrorBody"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "error"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "One server-sent event of `GET /v1/alerts/stream`."
       },
       "AlertFrequency": {
         "type": "string",
@@ -7073,6 +7428,12 @@
           "triggered",
           "expired"
         ]
+      },
+      "AlertVersion": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with every change to an account's alerts and notifications.",
+        "minimum": 0
       },
       "ApiService": {
         "type": "string",
@@ -7527,11 +7888,27 @@
           "importance",
           "at_ms",
           "markets",
-          "tentative"
+          "tentative",
+          "approximate_time"
         ],
         "properties": {
+          "approximate_time": {
+            "type": "boolean",
+            "description": "The publisher sets no time: `at_ms` is when it usually comes."
+          },
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "bank": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CentralBank",
+                "description": "Whose rate decision; only on rate decisions."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -7573,7 +7950,8 @@
           "start_ms",
           "end_ms",
           "events",
-          "published_until_ms"
+          "published_until_ms",
+          "partial"
         ],
         "properties": {
           "end_ms": {
@@ -7584,6 +7962,10 @@
             "items": {
               "$ref": "#/components/schemas/CalendarEvent"
             }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "The banks' meetings could not be read: their decisions are missing."
           },
           "published_until_ms": {
             "$ref": "#/components/schemas/Timestamp",
@@ -7665,6 +8047,15 @@
         "type": "string",
         "description": "Category names, comma separated; an article in any of them matches",
         "pattern": "^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"
+      },
+      "CentralBank": {
+        "type": "string",
+        "description": "A central bank whose rate decisions the calendar lists.",
+        "enum": [
+          "fed",
+          "ecb",
+          "boj"
+        ]
       },
       "ChainId": {
         "type": "integer",
@@ -8072,6 +8463,10 @@
           "no_account",
           "invalid_credentials",
           "passwords_off",
+          "wrong_current_password",
+          "email_code_required",
+          "password_unchanged",
+          "password_changed",
           "too_many_attempts",
           "rate_limited",
           "repeated_message",
@@ -8187,7 +8582,8 @@
           "positioning",
           "seasonality",
           "volatility",
-          "catalyst"
+          "catalyst",
+          "funding"
         ]
       },
       "FactorReason": {
@@ -8204,7 +8600,11 @@
           "seasonally_weak",
           "volatility_compressed",
           "volatility_elevated",
-          "event_ahead"
+          "event_ahead",
+          "funding_crowded_long",
+          "funding_crowded_short",
+          "price_up_funding_down",
+          "price_down_funding_up"
         ]
       },
       "FeedId": {
@@ -8214,6 +8614,288 @@
           "investinglive",
           "simulated"
         ]
+      },
+      "FundingBrief": {
+        "type": "object",
+        "description": "Where a market's funding stands, from its summary.",
+        "required": [
+          "latest_apr_pct",
+          "percentile",
+          "crowding",
+          "streak",
+          "divergence",
+          "latest_ms",
+          "stale"
+        ],
+        "properties": {
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding"
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/FundingDivergence"
+          },
+          "latest_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "latest_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "mean_30d_apr_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The last 30 days' mean, when there are any."
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the latest sits in the last 90 days (or the history there is), 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/FundingStreak"
+          }
+        }
+      },
+      "FundingDivergence": {
+        "type": "string",
+        "description": "Whether funding moved against the price over the last week.",
+        "enum": [
+          "none",
+          "price_up_funding_down",
+          "price_down_funding_up"
+        ]
+      },
+      "FundingHistory": {
+        "type": "object",
+        "description": "One market's funding hour by hour, for its chart.",
+        "required": [
+          "summary",
+          "stale",
+          "start_ms",
+          "step_ms",
+          "apr_pct"
+        ],
+        "properties": {
+          "apr_pct": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "Annualized percent, two decimals; null for an hour without a settlement."
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "start_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The hour of the first value."
+          },
+          "step_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds between values: an hour."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FundingSummary"
+          }
+        }
+      },
+      "FundingOverview": {
+        "type": "object",
+        "description": "Every tracked market's funding read so far, in the tracked order.",
+        "required": [
+          "markets",
+          "read_at_ms"
+        ],
+        "properties": {
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketFunding"
+            }
+          },
+          "read_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "FundingSide": {
+        "type": "string",
+        "description": "Which side has been paying.",
+        "enum": [
+          "positive",
+          "negative",
+          "flat"
+        ]
+      },
+      "FundingStreak": {
+        "type": "object",
+        "description": "How long funding has been the sign it is now.",
+        "required": [
+          "side",
+          "hours"
+        ],
+        "properties": {
+          "hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "side": {
+            "$ref": "#/components/schemas/FundingSide"
+          }
+        }
+      },
+      "FundingSummary": {
+        "type": "object",
+        "description": "One market's funding, summarized when it was read.",
+        "required": [
+          "instrument",
+          "model",
+          "computed_at_ms",
+          "latest_ms",
+          "latest_rate",
+          "latest_apr_pct",
+          "windows",
+          "streak",
+          "crowding",
+          "trend_apr_pct",
+          "divergence",
+          "first_ms",
+          "daily_apr_pct"
+        ],
+        "properties": {
+          "computed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "crowding": {
+            "$ref": "#/components/schemas/Crowding",
+            "description": "Whether the crowd pays a lot to be one side, from the latest rate against 90 days."
+          },
+          "daily_apr_pct": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest\nfirst: the overview's sparkline."
+          },
+          "divergence": {
+            "$ref": "#/components/schemas/FundingDivergence"
+          },
+          "first_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The first settlement held."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "latest_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "latest_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The hour of the latest settlement."
+          },
+          "latest_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "The latest hourly rate, as a ratio."
+          },
+          "model": {
+            "type": "string"
+          },
+          "price_change_7d_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The price's change over the last seven days, when the provider had it."
+          },
+          "streak": {
+            "$ref": "#/components/schemas/FundingStreak"
+          },
+          "trend_apr_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "The last week's mean against the last month's, annualized percentage points."
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundingWindow"
+            },
+            "description": "7, 30 and 90 days, those with any history.\nShortest first; `FundingSummary::longest` is the history's whole."
+          }
+        }
+      },
+      "FundingWindow": {
+        "type": "object",
+        "description": "The latest rate against one window of history before it.",
+        "required": [
+          "days",
+          "hours",
+          "mean_apr_pct",
+          "min_apr_pct",
+          "max_apr_pct",
+          "percentile",
+          "positive_share"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "7, 30 or 90.",
+            "minimum": 0
+          },
+          "hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Settlements in it; fewer than `days * 24` while the history fills.",
+            "minimum": 0
+          },
+          "max_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "mean_apr_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "Annualized, in percent."
+          },
+          "min_apr_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "percentile": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the latest rate sits among the window's, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "positive_share": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Share of its hours longs paid, 0 to 100.",
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
       },
       "GroupPosition": {
         "type": "object",
@@ -8567,6 +9249,23 @@
         ],
         "description": "One server-sent event of `GET /v1/market/stream`."
       },
+      "MarketFunding": {
+        "type": "object",
+        "description": "One market's summary as the page reads it.",
+        "required": [
+          "summary",
+          "stale"
+        ],
+        "properties": {
+          "stale": {
+            "type": "boolean",
+            "description": "No settlement stored for `STALE_AFTER`: the page marks it late."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FundingSummary"
+          }
+        }
+      },
       "MarketImpact": {
         "type": "object",
         "description": "How an item may influence one market. Context, not a signal.",
@@ -8616,6 +9315,7 @@
         "required": [
           "instrument",
           "lean",
+          "score",
           "confidence",
           "factors",
           "news"
@@ -8633,6 +9333,16 @@
             "items": {
               "$ref": "#/components/schemas/OutlookFactor"
             }
+          },
+          "funding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FundingBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "instrument": {
             "$ref": "#/components/schemas/InstrumentId"
@@ -8665,6 +9375,11 @@
                 "type": "null"
               }
             ]
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The factors' weights added up: at least 2 leans up, at most -2 down."
           },
           "seasonality": {
             "oneOf": [
@@ -9171,7 +9886,7 @@
             "$ref": "#/components/schemas/DelistingNotification"
           }
         ],
-        "description": "A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.",
+        "description": "A notification, as the notification center lists it and an alert check returns it. `kind`\ntells which.",
         "discriminator": {
           "propertyName": "kind",
           "mapping": {
@@ -9210,7 +9925,7 @@
       "NotificationId": {
         "type": "integer",
         "format": "int64",
-        "description": "Increases with every notification of any kind; the alert stream resumes after one.",
+        "description": "Increases with every notification of any kind; a tab's alert check resumes after one.",
         "minimum": 1
       },
       "NotificationKind": {
@@ -9303,7 +10018,8 @@
           "kind",
           "reason",
           "direction",
-          "strength"
+          "strength",
+          "weight"
         ],
         "properties": {
           "direction": {
@@ -9319,6 +10035,11 @@
           },
           "strength": {
             "$ref": "#/components/schemas/ImpactStrength"
+          },
+          "weight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it\nsays how much rather than which way."
           }
         }
       },
@@ -9364,9 +10085,13 @@
         "required": [
           "news",
           "positioning",
-          "statistics"
+          "statistics",
+          "funding"
         ],
         "properties": {
+          "funding": {
+            "type": "boolean"
+          },
           "news": {
             "type": "boolean"
           },
@@ -9377,6 +10102,65 @@
             "type": "boolean"
           }
         }
+      },
+      "PasswordChangeRequest": {
+        "type": "object",
+        "required": [
+          "proof",
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "$ref": "#/components/schemas/AccountPassword"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/PasswordProof"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordProof": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "password",
+              "method"
+            ],
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "current_password"
+                ]
+              },
+              "password": {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code",
+              "method"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/EmailCode"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "email_code"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What shows that the person, and not only someone at their open session, asks."
       },
       "PasswordSessionRequest": {
         "type": "object",
@@ -9396,6 +10180,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "PasswordStatus": {
+        "type": "object",
+        "required": [
+          "set"
+        ],
+        "properties": {
+          "set": {
+            "type": "boolean",
+            "description": "Whether the account has a password. Without one, only an emailed code can set it."
+          }
+        }
       },
       "PeriodStat": {
         "type": "object",
@@ -9983,6 +10779,9 @@
           "trades",
           "closed_ids",
           "filtered_ids",
+          "closed_count",
+          "matching_count",
+          "trade_offset",
           "filtered_net",
           "positions",
           "assets",
@@ -10012,8 +10811,13 @@
           "calculation_version": {
             "type": "integer",
             "format": "int32",
-            "maximum": 3,
-            "minimum": 3
+            "maximum": 4,
+            "minimum": 4
+          },
+          "closed_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "closed_ids": {
             "type": "array",
@@ -10062,6 +10866,11 @@
           "filtered_net": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
+          "matching_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "max_drawdown_pct": {
             "type": [
               "number",
@@ -10104,6 +10913,11 @@
                 "type": "null"
               }
             ]
+          },
+          "trade_offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "trades": {
             "type": "array",
@@ -12592,11 +13406,11 @@
     },
     {
       "name": "auth",
-      "description": "Sign up, sign in with an email code (passwords are off), and server-side sessions"
+      "description": "Sign up, sign in with an email code or a password, and server-side sessions"
     },
     {
       "name": "account",
-      "description": "The signed-in account: username and profile picture"
+      "description": "The signed-in account: username, password and profile picture"
     },
     {
       "name": "portfolio",
@@ -12628,7 +13442,7 @@
     },
     {
       "name": "alerts",
-      "description": "Alerts on market values, and the stream that evaluates them and sends new notifications"
+      "description": "Alerts on market values, evaluated every minute whether or not the app is open, and the check that tells open tabs what changed"
     },
     {
       "name": "notifications",
@@ -12636,7 +13450,7 @@
     },
     {
       "name": "intelligence",
-      "description": "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal"
+      "description": "News Dexera ingests, classifies and links to markets, futures positioning, funding history, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them into a lean with its weighted factors, with their provenance; context, never a trading signal"
     }
   ],
   "x-dexera": {
@@ -12884,7 +13698,9 @@
       }
     },
     "limits": {
+      "alert_check_seconds": 15,
       "alert_expiry_days": 365,
+      "alert_hidden_check_seconds": 60,
       "alert_message_chars": 200,
       "alert_refire_seconds": 60,
       "alerts": 100,
@@ -12897,7 +13713,14 @@
       "calendar_max_days": 92,
       "candles": 1000,
       "default_candles": 300,
+      "funding_crowded_percentile": 95,
       "funding_interval_seconds": 3600,
+      "funding_kept_days": 90,
+      "funding_windows_days": [
+        7,
+        30,
+        90
+      ],
       "news_default_page": 30,
       "news_markets": [
         "BTC-PERP",
@@ -12977,7 +13800,9 @@
       "news_max_confidence": 70,
       "news_page": 50,
       "news_retention_days": 90,
+      "outlook_lean_score": 2,
       "outlook_max_confidence": 60,
+      "outlook_max_weight": 3,
       "password_max_chars": 128,
       "password_min_chars": 8,
       "portfolio_search_chars": 100,
@@ -13004,7 +13829,7 @@
       "watchlist_name_chars": 40,
       "watchlists": 10
     },
-    "passwords_enabled": false,
+    "passwords_enabled": true,
     "rate_limits": {
       "anonymous": {
         "message": "You're going a little fast. Give it a moment.",
@@ -13056,6 +13881,15 @@
           {
             "max": 100,
             "seconds": 3600
+          }
+        ]
+      },
+      "change_password": {
+        "message": "Too many tries to change your password.",
+        "quotas": [
+          {
+            "max": 10,
+            "seconds": 900
           }
         ]
       },

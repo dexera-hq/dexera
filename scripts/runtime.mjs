@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync, writeSync 
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { CRONS } from "./cloudflare.mjs";
 
 export function parsePort(value, name) {
   if (!/^\d+$/.test(String(value)) || Number(value) < 1024 || Number(value) > 65535) {
@@ -20,6 +21,46 @@ export function portsFor(root, env = process.env) {
   if (api === web) throw new Error("DEXERA_API_PORT and DEXERA_WEB_PORT must differ.");
   // Wrangler would otherwise take the first free port from 9229, which worktrees race for.
   return { api, web, inspector: 10000 + (hash % 9999) };
+}
+
+/** The API's per-minute crons: the market ingester's and the alert job's. */
+export const MINUTE_CRONS = [CRONS.market_sync, CRONS.alerts];
+
+/**
+ * Runs the local API Worker's scheduled event for `cron` (one of `CRONS`) as Cloudflare would,
+ * scheduled at `time` (milliseconds) when given and now otherwise. `wrangler dev` runs no cron on
+ * its own; it answers this route instead.
+ */
+export async function runCron(apiPort, cron, { signal, time } = {}) {
+  const url = new URL(`http://127.0.0.1:${apiPort}/cdn-cgi/handler/scheduled`);
+  url.searchParams.set("cron", cron);
+  if (time !== undefined) url.searchParams.set("time", String(time));
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`The ${cron} cron answered ${response.status}.`);
+}
+
+/**
+ * Runs the per-minute crons at the start of every minute until `signal` aborts, as production
+ * does, so markets sync and alerts fire in local development. Failures are reported and the next
+ * minute tries again.
+ */
+export function scheduleMinutes(apiPort, { signal, report }) {
+  const next = () => {
+    if (signal.aborted) return;
+    const wait = 60_000 - (Date.now() % 60_000) + 500;
+    const timer = setTimeout(async () => {
+      await Promise.all(
+        MINUTE_CRONS.map((cron) =>
+          runCron(apiPort, cron, { signal }).catch((error) => {
+            if (!signal.aborted) report(error.message);
+          }),
+        ),
+      );
+      next();
+    }, wait);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  };
+  next();
 }
 
 export async function assertPortAvailable(port) {

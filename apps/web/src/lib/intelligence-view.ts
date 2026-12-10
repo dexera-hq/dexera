@@ -15,6 +15,7 @@ export const INTELLIGENCE_TABS = [
   "markets",
   "topics",
   "positioning",
+  "funding",
   "seasonality",
   "calendar",
 ] as const;
@@ -42,6 +43,8 @@ export type IntelligenceView = {
   futures: CotMarket;
   /** The market the Seasonality tab opens. */
   seasonal: InstrumentId;
+  /** The market the Funding tab opens. */
+  funded: InstrumentId;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
@@ -53,9 +56,10 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   hideQuiet: false,
   futures: "bitcoin",
   seasonal: NEWS_MARKETS[0]!,
+  funded: NEWS_MARKETS[0]!,
 };
 
-const VERSION = "7";
+const VERSION = "8";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */
@@ -68,7 +72,7 @@ const listed = (values: readonly string[]) => (values.length ? values.join(",") 
 
 /** The view from the cookie's value; anything missing or malformed takes its default. */
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
-  const [version, tab, categories, markets, rows, cards, quiet, futures, seasonal] = (
+  const [version, tab, categories, markets, rows, cards, quiet, futures, seasonal, funded] = (
     value ?? ""
   ).split("~");
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
@@ -82,6 +86,7 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
     hideQuiet: quiet === "hide",
     futures: isOneOf(API_ENUMS.CotMarket, futures) ? futures : fallback.futures,
     seasonal: isOneOf(NEWS_MARKETS, seasonal) ? seasonal : fallback.seasonal,
+    funded: isOneOf(NEWS_MARKETS, funded) ? funded : fallback.funded,
   };
 }
 
@@ -97,6 +102,7 @@ export function serializeIntelligenceView(view: IntelligenceView): string {
     view.hideQuiet ? "hide" : "show",
     view.futures,
     view.seasonal,
+    view.funded,
   ].join("~");
 }
 

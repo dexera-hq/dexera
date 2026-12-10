@@ -8,9 +8,6 @@ import { errorCode, isRateLimited, retryAfter } from "@/lib/web-client";
 import { fetchWallets, syncStep } from "./api";
 import { sameAddress } from "./provider";
 
-/** Steps one run may take. A first read takes a few; this only stops one that never ends. */
-const MAX_STEPS = 60;
-
 /** The longest a limit's wait is sat out; past it the page says when to try again. */
 const MAX_WAIT_MS = 90_000;
 
@@ -51,7 +48,7 @@ export function useWallets() {
     set(({ wallet }) => ({ wallet, reading: "reading" }));
     try {
       let sync: WalletSync | undefined;
-      for (let steps = 0; !sync?.complete && steps < MAX_STEPS; steps += 1) {
+      while (!sync?.complete) {
         try {
           const latest = await syncStep(id, run.signal);
           sync = latest;
@@ -66,7 +63,7 @@ export function useWallets() {
           run.signal.throwIfAborted();
         }
       }
-      set(({ wallet }) => ({ wallet, reading: sync?.complete ? "idle" : "failed" }));
+      set(({ wallet }) => ({ wallet, reading: "idle" }));
     } catch (failure) {
       if (run.signal.aborted || leaveIfSignedOut(failure)) return;
       // Disconnected in another tab.

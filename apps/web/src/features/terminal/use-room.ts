@@ -12,7 +12,8 @@ import {
   type RoomMessage,
 } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { followStream, type StreamConnection } from "@/lib/live-stream";
+import type { Connection } from "@/lib/follow";
+import { followStream } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
 import { sleep } from "@/lib/sleep";
 import { SlidingLimit } from "@/lib/sliding-limit";
@@ -68,7 +69,7 @@ export function useRoom(room: RoomId, onStanding: (room: ChatRoom) => void) {
   standing.current = onStanding;
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [status, setStatus] = useState<RoomStatus>({ kind: "loading" });
-  const [connection, setConnection] = useState<StreamConnection>("connecting");
+  const [connection, setConnection] = useState<Connection>("connecting");
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [typing, setTypingPeople] = useState<string[]>([]);

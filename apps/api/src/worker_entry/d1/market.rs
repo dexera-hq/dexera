@@ -118,10 +118,13 @@ const PAUSE_SYNCS: &str = "UPDATE market_syncs \
      WHERE instrument = json_extract(market.value, '$[0]') \
        AND paused = json_extract(market.value, '$[1]')";
 
-/// Expired candles of interval `?1`. The instrument list lets each market's part be found by
-/// the primary key rather than by reading the whole table.
+/// At most `?3` expired candles of interval `?1`. The instrument list lets each market's part be
+/// found by the primary key rather than by reading the whole table, and the table has no rowid,
+/// so the chunk is chosen by its key.
 const DELETE_CANDLES: &str = "DELETE FROM market_candles \
-     WHERE instrument IN (SELECT id FROM market_instruments) AND interval = ?1 AND time_ms < ?2";
+     WHERE (instrument, interval, time_ms) IN (SELECT instrument, interval, time_ms \
+       FROM market_candles WHERE instrument IN (SELECT id FROM market_instruments) \
+       AND interval = ?1 AND time_ms < ?2 LIMIT ?3)";
 
 #[async_trait]
 impl MarketStore for D1Store {
@@ -332,13 +335,21 @@ impl MarketStore for D1Store {
         Ok(())
     }
 
-    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()> {
+    async fn delete_candles(
+        &self,
+        interval: Interval,
+        before: Timestamp,
+        limit: usize,
+    ) -> StoreResult<usize> {
         self.changes(
             "delete_market_candles",
             DELETE_CANDLES,
-            vec![text(interval.label()), time(before)],
+            vec![
+                text(interval.label()),
+                time(before),
+                number(i64::try_from(limit).unwrap_or(i64::MAX)),
+            ],
         )
-        .await?;
-        Ok(())
+        .await
     }
 }

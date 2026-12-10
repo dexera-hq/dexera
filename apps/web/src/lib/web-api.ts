@@ -36,6 +36,10 @@ export const WEB_API = {
   authPassword: "/api/auth/password",
   /** PUT `UsernameChange`: `Account`. */
   accountUsername: "/api/account/username",
+  /** PUT `PasswordChangeRequest`: `SignedIn`, its session replacing every other of the account. */
+  accountPassword: "/api/account/password",
+  /** POST: `CodeSent` with 202, a code to the account's own address. */
+  accountPasswordCode: "/api/account/password/code",
   /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
   accountAvatar: "/api/account/avatar",
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */
@@ -54,6 +58,10 @@ export const WEB_API = {
   positioningHistory: (market: CotMarket) => `/api/intelligence/positioning/${market}` as const,
   /** GET: `MarketStats`. */
   seasonality: (instrument: InstrumentId) => `/api/intelligence/seasonality/${instrument}` as const,
+  /** GET: `FundingOverview`. */
+  funding: "/api/intelligence/funding",
+  /** GET: `FundingHistory`. */
+  fundingHistory: (instrument: InstrumentId) => `/api/intelligence/funding/${instrument}` as const,
   /** GET `CalendarQuery`: `CalendarPage`. */
   calendar: "/api/intelligence/calendar",
   /** GET: `OutlookOverview`. */
@@ -128,8 +136,9 @@ export const WEB_API = {
   alert: (alert: AlertId) => `/api/alerts/${alert}` as const,
   /** POST: `Alert`, restarted. */
   alertRestart: (alert: AlertId) => `/api/alerts/${alert}/restart` as const,
-  /** GET `?after` (a notification id, left out for none): an event stream of `AlertEvent`. */
-  alertStream: "/api/alerts/stream",
+  /** GET `?after&version` (a notification id and the last version, each left out for none):
+   *  `AlertChanges`. */
+  alertChanges: "/api/alerts/changes",
   /** GET: `NotificationList`. PATCH `NotificationKindsUpdate` marks those kinds: 204. */
   notifications: "/api/notifications",
   /** POST `NotificationKinds`: 204, the read ones of those kinds deleted. */

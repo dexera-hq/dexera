@@ -26,6 +26,7 @@ pub enum Setting {
     SiteOrigin,
     News,
     Positioning,
+    Meetings,
 }
 
 impl Setting {
@@ -47,6 +48,7 @@ impl Setting {
             Self::SiteOrigin => "SITE_ORIGIN",
             Self::News => "NEWS",
             Self::Positioning => "POSITIONING",
+            Self::Meetings => "MEETINGS",
         }
     }
 
@@ -70,10 +72,10 @@ pub const LOCAL_ENVIRONMENT: &str = "local";
 
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
 /// Codes go to the log, market data comes from Hyperliquid, news from investingLive and
-/// positioning from the CFTC's reports, the
+/// positioning from the CFTC's reports, the banks' meetings from their sites, the
 /// assistant and the portfolio from the mock providers, and simulated people chat in simulated
 /// rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 8] = [
+pub const LOCAL_SETTINGS: [(Setting, &str); 9] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, MarketProvider::HYPERLIQUID),
@@ -82,6 +84,7 @@ pub const LOCAL_SETTINGS: [(Setting, &str); 8] = [
     (Setting::ChatSimulation, Provider::MOCK),
     (Setting::News, NewsProvider::INVESTINGLIVE),
     (Setting::Positioning, PositioningProvider::CFTC),
+    (Setting::Meetings, MeetingsProvider::BANKS),
 ];
 
 /// Resend API keys start with this.
@@ -110,6 +113,10 @@ pub fn manifest() -> Value {
             .collect::<serde_json::Map<_, _>>(),
         "auth_secret_min_bytes": AuthSecret::MIN_BYTES,
         "resend_api_key_prefix": RESEND_KEY_PREFIX,
+        "crons": crate::budget::CRONS
+            .iter()
+            .map(|(name, cron)| ((*name).to_owned(), json!(cron)))
+            .collect::<serde_json::Map<_, _>>(),
     })
 }
 
@@ -282,8 +289,40 @@ impl PositioningProvider {
     }
 }
 
-/// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default) fits
-/// D1's free plan, `full` needs the Workers Paid plan.
+/// Where the meeting runs read the European and Japanese banks' meetings (`MEETINGS`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeetingsProvider {
+    /// Each bank's own schedule page (`crate::intelligence::meetings::page`). Accepted in every
+    /// environment.
+    Banks,
+    /// Made-up pages from `crate::mock::meetings`. Accepted only in the local environment.
+    Mock,
+}
+
+impl MeetingsProvider {
+    pub const BANKS: &str = "banks";
+
+    /// Reads `MEETINGS`. Unset means no meetings: the calendar lists the other events and the
+    /// runs read nothing.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::Meetings;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::BANKS) => Ok(Some(Self::Banks)),
+            Some(Provider::MOCK) if is_local(&read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::BANKS, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
+/// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default), or
+/// `full` once the market history plan's migration and backfill are done.
 pub fn market_history(
     read: impl Fn(Setting) -> Option<String>,
 ) -> Result<HistoryMode, ConfigError> {

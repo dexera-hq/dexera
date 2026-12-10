@@ -3,6 +3,7 @@ import { HOLD_MS } from "../../apps/web/src/components/loading/policy";
 import {
   expect,
   hydrated,
+  ingestContext,
   ingestNews,
   PHONE,
   shiftSeen,
@@ -12,7 +13,7 @@ import {
 } from "./fixtures";
 import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
 
-const ALERTS = /\/api\/(alerts|notifications)(\?|$)/;
+const ALERTS = /\/api\/(alerts\/changes|notifications)(\?|$)/;
 const CANDLES = /\/api\/market\/candles/;
 const SHAPES = "skullet:shapes";
 
@@ -893,5 +894,67 @@ test.describe("Intelligence", () => {
     await main.getByRole("tab", { name: "Topics" }).click();
     await expect(main.getByRole("button", { name: "Try again" }).last()).toBeVisible();
     await expect(main.locator("[skullet-loading]")).toHaveCount(0);
+  });
+});
+
+const FUNDING = /\/api\/intelligence\/funding(\/|\?|$)/;
+
+/** Where the funding detail's parts sit, in the skeleton or the board. */
+const fundingEdges = (page: Page, scope: string) =>
+  page.evaluate((selector) => {
+    const part = (name: string) =>
+      [...document.querySelectorAll(`${selector} [class*="_${name}"]`)].find((node) =>
+        [...node.classList].some((each) => each.endsWith(`_${name}`)),
+      );
+    return ["detail", "scale", "chart", "strip", "marks"].flatMap((name) => {
+      const box = part(name)?.getBoundingClientRect();
+      return box ? [box.top, box.height] : [];
+    });
+  }, scope);
+
+test.describe("Funding", () => {
+  test.beforeAll(ingestContext);
+
+  test("slow funding shows the board's skeleton without digits, then swaps in place", async ({
+    page,
+    baseURL,
+  }) => {
+    await signUp(page.request, baseURL, "loadfund");
+    await watch(page);
+    const held = gate();
+    await page.route(FUNDING, async (route) => {
+      await held.opened;
+      await route.continue();
+    });
+    await page.goto("/dashboard/intelligence");
+    await hydrated(page);
+    await page.getByRole("tab", { name: "Funding" }).click();
+    await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
+    const panel = page.getByRole("tabpanel", { name: "Funding" });
+    const skeleton = panel.locator("[skullet-loading]");
+    expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    // The chart, its scale and the span strip are held, so the detail does not grow when they come.
+    const before = await fundingEdges(page, "[role=tabpanel]:not([hidden]) [skullet-loading]");
+    expect(before).toHaveLength(10);
+
+    held.release();
+    await expect(panel.getByRole("slider", { name: "Days shown" })).toBeVisible();
+    await page.waitForTimeout(500);
+    const after = await fundingEdges(page, "[role=tabpanel]:not([hidden])");
+    for (const [edge, value] of after.entries()) {
+      expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
+    }
+    await expect(skeleton).toHaveCount(0);
+  });
+
+  test("failed funding shows its error and no skeleton", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadfundfail");
+    await page.route(FUNDING, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+    await page.goto("/dashboard/intelligence");
+    await hydrated(page);
+    await page.getByRole("tab", { name: "Funding" }).click();
+    const panel = page.getByRole("tabpanel", { name: "Funding" });
+    await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
   });
 });

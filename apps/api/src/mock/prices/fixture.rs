@@ -16,8 +16,8 @@ use super::{ASSETS, perpetual};
 use crate::{
     clock::{Clock, Timestamp},
     market::{
-        Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, LastPrice,
-        MarketData, MarketUpdate, ProviderError, Ticker,
+        Candle, DataSource, FundingPage, Instrument, InstrumentId, InstrumentKind, Interval,
+        LastPrice, MarketData, MarketUpdate, ProviderError, Ticker,
     },
 };
 
@@ -149,6 +149,16 @@ impl MarketData for FixtureMarket {
             })
             .collect();
         Ok(Some(candles))
+    }
+
+    /// The simulations read no funding.
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<FundingPage>, ProviderError> {
+        Ok(None)
     }
 
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {

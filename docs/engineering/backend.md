@@ -32,9 +32,9 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /healthz`                                                              | Liveness only                                                                |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                   |
 | `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited. Checks a new `username`         |
-| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off). Returns a session (201)     |
+| `POST /v1/auth/accounts`                                                    | Signs up: code, username and password. Returns a session (201)               |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                            |
-| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                  |
+| `POST /v1/auth/password-session`                                            | Signs in with a username or address and the password (201), limited          |
 | `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                       |
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                      |
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source. Requires a session               |
@@ -48,10 +48,14 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/positioning`                                          | Every futures market's positioning this week against its last three years    |
 | `GET /v1/intelligence/positioning/{market}`                                 | Three years of each trader group's net for one futures market                |
 | `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed     |
-| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days                                |
-| `GET /v1/intelligence/outlook`                                              | Each tracked market's outlook from news, positioning, season and calendar    |
+| `GET /v1/intelligence/funding`                                              | Every tracked market's funding read so far: latest rate against its history  |
+| `GET /v1/intelligence/funding/{instrument}`                                 | A tracked market's hourly funding over 90 days. 404 until read               |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days, with each bank's decisions    |
+| `GET /v1/intelligence/outlook`                                              | Each tracked market's lean and weighted factors from every context source    |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session  |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
+| `GET, PUT /v1/account/password`                                             | Whether one is set; sets or changes it with a proof, new session (ADR 0024)  |
+| `POST /v1/account/password/email-code`                                      | Emails the session's own address a code that proves a password change (202)  |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good. `nosniff`, sandboxed             |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                  |
@@ -70,7 +74,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert. 409 once its expiration passed         |
 | `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write. Every listed alert           |
 | `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                              |
-| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second. Alerts, notifications after `after`       |
+| `GET /v1/alerts/changes`                                                    | A tab's check: the version, and when it moved the alerts and notifications   |
 | `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind. Mark every one of the listed kinds (204)     |
 | `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                      |
 | `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                  |
@@ -135,22 +139,32 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 
 ## Configuration
 
-| Name                 | Kind   | Notes                                                                       |
-| -------------------- | ------ | --------------------------------------------------------------------------- |
-| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`                      |
-| `MARKET_DB`          | D1     | `dexera-market`, stored market data; `apps/api/market-migrations`           |
-| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503              |
-| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests                |
-| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`          |
-| `RESEND_API_KEY`     | Secret | Required for `resend`                                                       |
-| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                          |
-| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                                     |
-| `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503              |
-| `MARKET_HISTORY`     | Var    | `lean` (default, D1 free plan) or `full` (Workers Paid)                     |
-| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet |
-| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                           |
-| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms         |
-| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503            |
+| Name                 | Kind   | Notes                                                                        |
+| -------------------- | ------ | ---------------------------------------------------------------------------- |
+| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`                       |
+| `MARKET_DB`          | D1     | `dexera-market`, stored market data; `apps/api/market-migrations`            |
+| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503               |
+| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests                 |
+| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`           |
+| `RESEND_API_KEY`     | Secret | Required for `resend`                                                        |
+| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                           |
+| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                                      |
+| `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503               |
+| `MARKET_HISTORY`     | Var    | `lean` (default) or `full`, which waits for the market history plan          |
+| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet  |
+| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                            |
+| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms          |
+| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503             |
+| `PAUSE_*`            | Secret | Set to pause scheduled jobs without a deploy (`budget`); unset in normal use |
+
+Each scheduled run is one `budget::Job`. It runs only while its switches (`PAUSE_SCHEDULED_JOBS`
+and its own `PAUSE_*`) are off and the ledgers it writes are within the day's budget, which is a
+share of what Workers Paid includes over the billing cycle's days (`plan.rs`,
+[ADR 0022](../decisions/0022-workers-paid.md)). After it runs, the rows its report says it stored
+are added to `write_budget` in `dexera`; a count that cannot be read stops the job. Picture saves
+count in the same table (`budget::MeteredPictures`). A new job adds a `Job` variant with its
+switch and ledgers, and the rows it adds to `apps/api/tests/write_budget.rs`. Locally, put a
+switch in `apps/api/.dev.vars`.
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -178,7 +192,7 @@ It lists live perpetuals and USDC spot markets with at least $100,000 of daily v
 the catalog for a minute, mid prices for a second and day ranges for five minutes per isolate,
 and validates every reply. Live updates are sent once a second from the socket's `candle` and
 `activeAssetCtx` messages. A failed, refused or 60 second silent socket ends the stream with an
-error event. `MarketData::tickers` lets the alert stream read many markets with one catalog and
+error event. `MarketData::tickers` lets the alert job read many markets with one catalog and
 mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack offline with
 `DEXERA_MARKET_DATA=mock pnpm dev`.
 
@@ -193,7 +207,8 @@ rows. Reads combine
 stored candles with Hyperliquid's, and stored candles stand in when Hyperliquid fails. The
 daily cron applies the retention to every market (`history::expire`). Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
 Local dev runs no cron; trigger one ingester run with
-`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`, and one alert job
+run with `?cron=*/1+*+*+*+*`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
 
 `intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A feed is a
@@ -210,12 +225,16 @@ stories older than 90 days. Trigger a run locally with
 Market context ([ADR 0020](../decisions/0020-market-context-sources.md)) takes minutes of the
 per-minute market cron (`intelligence::slots`): minute 3 reads the CFTC's financial positioning
 report, minute 33 its commodities report (`positioning::ingest`, at most one fetch and two
-statements, nothing when no report is due), and minutes 13, 23, 43 and 53 compute the next tracked
-market's statistics from two candle reads (`stats::ingest`). Every source keeps its state in
-`intel_sources`. The calendar (`intelligence::calendar`) and the outlook (`intelligence::outlook`)
-are computed on read. Trigger a slot locally with
-`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33 or 13>"`.
-`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead.
+statements, nothing when no report is due), minutes 13, 23, 43 and 53 compute the next tracked
+market's statistics from two candle reads (`stats::ingest`), minutes 8, 18, 28, 38, 48 and 58 read
+the next tracked market's funding (`funding::ingest`, at most three requests and two rows), and
+minutes 7 and 37 read the ECB's and BoJ's meeting pages (`meetings::ingest`, nothing within a day of
+the last read). Every source keeps its state in `intel_sources`. The calendar
+(`intelligence::calendar`) and the outlook (`intelligence::outlook`) are computed on read. Trigger a
+slot locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms at minute 3, 33, 13, 8 or 7>"`.
+`DEXERA_POSITIONING=mock pnpm dev` reads made-up reports instead, and `DEXERA_MEETINGS=mock` made-up
+bank pages.
 
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
@@ -245,6 +264,9 @@ are computed on read. Trigger a slot locally with
   20 minutes gets 304.
 - `mock::positioning`: made-up weekly positioning reports for every futures market Dexera follows,
   answering the same dataset queries as the CFTC's API, so a run fills and then rests like the real one.
+- `mock::meetings`: made-up ECB and BoJ schedule pages in the shape each bank publishes, so a run
+  reads and parses them like the real ones. `mock::market` also answers funding history, at the rate
+  its tickers show.
 - `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.
@@ -318,14 +340,15 @@ while something happens and every two seconds otherwise, and who else is typing 
 other read while nobody is). It runs the full message query only when the revision moved past the
 client's. Typing marks last 6 seconds (clients
 renew them) and list people in the order they started, so renewing never reorders them. The
-room and alert streams share one polling loop (`sse::polling`): a heartbeat on the first quiet
+room streams use one polling loop (`sse::polling`): a heartbeat on the first quiet
 read and every 15 seconds after, and as often (from the first read) a check that it may go on, here that its session is still live and the person can still open the
 room; it ends then, or at the session's expiry, so signing out or deleting the room stops it
-within 15 seconds. Cloudflare's free plan allows an invocation 50 D1 queries, so every stream
-runs under an `auth::stream::StreamSession`, which authenticates it, checks its session and runs
-its queries through one budget (`sse::Budget`); clients reopen it at once from where it was. A new
+within 15 seconds. Every stream runs under an `auth::stream::StreamSession`, which authenticates
+it, checks its session and runs its queries through one budget (`sse::Budget`, at most
+`sse::QUERIES`, Dexera's own bound far under the 1,000 an invocation Workers Paid allows, so a
+stream's CPU stays small); clients reopen it at once from where it was. A new
 query goes through `session.query`, and raises `queries` in the stream's `RHYTHM` when one read can
-make it. What the plan allows is in `plan.rs`. The daily cron deletes join
+make it. What the plan allows and the budgets are in `plan.rs`. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
 design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 
@@ -334,8 +357,8 @@ design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 `alerts` serves alerts over the `AlertStore` port (D1 in the Worker, memory in tests) and
 records each trigger as a [notification](#notifications). It is configured with the auth
 services; without it the routes answer 503 in alerts' words, and creating, restarting and
-editing also need market data. The stream opens without it, so notifications still arrive;
-armed alerts then only expire. Every store operation names the owner, so another
+editing also need market data. Checks answer without it, so notifications still arrive; the
+job then does not run. Every store operation names the owner, so another
 account's alert answers 404 like an unknown id. An alert watches a ticker value (`price`, `change_24h` in percent, `volume_24h`
 in the base asset, and on perpetuals `funding_rate` in percent of one hour and `open_interest` in USD
 at the mark price) against a level with a condition (`crossing`, `crossing_up`,
@@ -354,11 +377,11 @@ the current side, read from the ticker when the alert is created, edited or rest
 and less than start without a side, so a value already past the level fires at once. A value
 equal to the level keeps the previous side. `evaluate` is a pure function of the alert, the
 value and the time, tested natively. Saving an edit restarts the alert: it writes only the
-definition and what arming sets (`AlertStore::edit_alert`), so a trigger a stream records
-meanwhile keeps its place in the history, and it moves the revision past any stream's pending
-write. Restarting writes through `restart_alerts` with the revision it read, so an alert edited
+definition and what arming sets (`AlertStore::edit_alert`, which also sets `armed_at`), so a
+trigger the job records meanwhile keeps its place in the history, and it moves the revision past
+the job's pending write. Restarting writes through `restart_alerts` with the revision it read, so an alert edited
 meanwhile keeps the edit; restarting one whose expiration passed answers 409 `alert_expired`. Lists report `expired` as soon as an expiration
-passes, before a stream records it.
+passes, before the job records it.
 
 The bulk routes take an `AlertSelection` of 1 to 100 ids (repeats count once; an empty, longer
 or malformed list is 400) and ignore ids of no alert of the person's. `POST /v1/alerts/restart`
@@ -372,24 +395,42 @@ person's as it now stands. `POST /v1/alerts/delete` deletes the listed alerts in
 whatever it matched, D1's change count (which includes the `ON DELETE SET NULL` rows) is never
 read. Both are static paths, which the router matches before `/v1/alerts/{alert}`.
 
-The alert stream keeps the account's alerts and reads one row each second,
-`accounts.alert_version`, which every change to an alert and every notification moves in its own
-transaction (a trigger for notifications, `MOVE_ALERT_VERSION` for alerts: a new write to `alerts`
-must move it too). When it moved, the stream reads the alerts and the notifications after its
-cursor in one D1 batch. Each second it evaluates the kept alerts against the tickers of the
-instruments they watch, read at once, and writes only when a value changes side or an alert
-expires. The statements streams and the ingester repeat are in `sql.rs`, exported with their pace
-and the plan's limit (`plan::manifest`) as `contracts/reads.json`; `tests/harness/stream-reads.test.mjs`
-runs those and fails when one reads more rows than its budget ([plan](../plans/active/stream-reads.md)). A ticker that cannot be read, or an
-instrument no longer listed, holds back only its own alerts that second; the stream does not
-end for it. A write (`AlertStore::update_alert`, which writes only the evaluation state)
-requires the revision it was computed from, and the notification is inserted in the same batch only if the alert carries that
-write's claim, so two streams for one account record a trigger once. Every stream sends every
-notification after its cursor, of every kind, and the alerts whenever their revisions or
-statuses change. It checks its session every 15 seconds and ends at the session's expiry, or by
-itself within a minute, before its invocation's query and request limits. Notifications copy the alert's definition and the triggering value, so they read
-the same after the alert is edited or deleted (`alert_id` is then null). Nothing evaluates while
-no stream is open; see [the plan](../plans/completed/alerts.md).
+The alert job (`alerts::job`, [ADR 0023](../decisions/0023-alerts-every-minute.md)) evaluates
+every armed alert of every account once a minute, in an invocation of its own
+(`budget::ALERTS_CRON`, `*/1 * * * *`). It reads the armed alerts grouped by market, metric and
+side from a covering index (`AlertStore::armed_groups`), the tickers of those markets in one read,
+and the last `RANGE_MINUTES` closed 1m candles of at most `MAX_RANGE_READS` markets, one request
+each, those whose nearest price level is closest to the price. It then reads only the alerts whose
+state may change (`AlertStore::due`): a level those minutes reached on the side the alert could
+cross to, an expiry, or no side yet on a market and metric with a value; alerts with no side and
+no expiry come last, so ones that cannot change never fill a run. A quiet stretch reads no alert
+row. `alerts::rules::evaluate_minute` walks each price alert through the far extreme of the minutes that opened
+after it was last written (and after an every-time alert's cooldown), then the current price, so a
+spike that crosses and comes back fires at its extreme, and an alert a run could not write fires
+on the next from the minute it missed. Other markets' price alerts and the metrics with no high or
+low use the current value. A run writes at most `MAX_WRITES` alerts, the ones that fired first; the
+rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); a
+ticker that cannot be read, or an instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
+which writes only the evaluation state) requires the revision it was computed from, and the
+notification is inserted in the same batch only if the alert carries that write's claim, so two
+runs, or a run and an edit, record a trigger once. A row the job cannot read is skipped and logged
+(`d1_unreadable` with `operation` `due_alerts` or `armed_groups`) rather than stopping every account's alerts. Its rows count against the
+`dexera-alerts` ledger and `PAUSE_ALERTS` stops it.
+
+A tab checks `GET /v1/alerts/changes` with the version it last saw and its notification cursor
+(`after`): every `VISIBLE_CHECK` (15 s) while visible, every `HIDDEN_CHECK` (60 s) while hidden,
+and at once on focus or visibility. The account's `accounts.alert_version` moves with every change
+to an alert and every notification, in its own transaction (a trigger for notifications,
+`MOVE_ALERT_VERSION` for alerts: a new write to `alerts` must move it too). A quiet check reads that
+one row and answers the version alone; a moved one also answers the alerts and up to
+`CHECK_BATCH` notifications after the cursor, with `more` when others wait. The check evaluates
+nothing and writes nothing. The statements the checks, streams, the alert job and the ingester
+repeat are in `sql.rs`, exported with their pace and the plan's limit (`plan::manifest`) as
+`contracts/reads.json`; `tests/harness/stream-reads.test.mjs` runs those and fails when one reads
+more rows, or a trigger writes more, than its budget ([plan](../plans/active/stream-reads.md)).
+Notifications copy the alert's definition and the triggering value, so they read the same after
+the alert is edited or deleted (`alert_id` is then null). See
+[the plan](../plans/completed/alerts.md).
 
 ## Notifications
 
@@ -404,8 +445,8 @@ kind, `delisting`: it copies the alert's definition like an `alert` notification
 `value`, so the contract states each shape exactly (`AlertNotification` always carries the
 triggering value, `DelistingNotification` never does) and the rows need no column beyond
 migration `0004`'s. Inside the API both are `Notice::Alert`, told apart by `AlertCause`.
-Every kind shares one increasing sequence of ids, so the alert
-stream, which reads new notifications with the alerts in its one batch, sends every kind to every
+Every kind shares one increasing sequence of ids, so a tab's alert
+check, which reads new notifications with the alerts in its one batch, brings every kind to every
 open tab; it resumes after `after`, a notification id, or from the start without one. Stored
 kinds are `notifications::store::NotificationKind`, bound into its SQL rather than written
 there; reads select only the kinds this version knows, so a row of a newer kind is passed over
@@ -435,13 +476,21 @@ memory adapters share one `MemoryNotificationStore`, so tests see the same behav
 ## Accounts and pictures
 
 Sign up checks the username, then the emailed code, then stores the account; a code signs in only
-to an existing account. Passwords are off (`auth::password::PASSWORDS_ENABLED`,
-[ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is hashed, sign up refuses a
-password and password sign in refuses everything, both with 403 `passwords_off`. While they are on,
-sign up also stores an Argon2id hash of the password, and password sign in counts
-each attempt per username or address and per client before checking it (10 and 30 per 15
-minutes, `password_attempts`; the daily cron removes old rows). See
-[ADR 0008](../decisions/0008-usernames-and-passwords.md).
+to an existing account. Sign up also stores an Argon2id hash of the password, and password sign in
+counts each attempt per username or address and per client before checking it (10 and 30 per 15
+minutes, `password_attempts`; the daily cron removes old rows). It starts its session only while the
+hash it checked is still the account's. See [ADR 0008](../decisions/0008-usernames-and-passwords.md).
+`auth::password::PASSWORDS_ENABLED` can turn passwords off again
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is then hashed, and sign up
+with a password, password sign in and the password settings answer 403 `passwords_off`.
+
+`auth::account_password` sets or changes the session's password
+([ADR 0024](../decisions/0024-passwords-back-on.md)). The proof is the current password or a fresh
+emailed code, and only a code sets a first one (403 `email_code_required` otherwise). Ten tries per
+account in 15 minutes (`Exact::ChangePassword`), apart from sign in's. One D1 batch stores the hash,
+spends the code, ends every session of the account and starts the request's replacement, and does
+nothing unless the session is live, the hash is the one checked and the code is unspent; a lost race
+answers 409 `password_changed`.
 
 `avatar` stores profile pictures in R2 through the `PictureStore` port (`avatars/<id>`, memory in
 tests) and keeps which picture an account shows in `accounts.avatar_id`. An upload writes the new

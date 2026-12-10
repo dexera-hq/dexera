@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Current runtime
 
@@ -14,6 +14,7 @@ flowchart LR
   API -->|HTTPS| Resend[Resend email]
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
   API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
+  API -->|"HTTPS, about daily"| Banks[ECB and BoJ meeting pages]
   API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
@@ -26,8 +27,8 @@ Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-h
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
 behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
 email, profile pictures, portfolio accounting, market data, the assistant, chat rooms between people, alerts, which
-the account's alert stream keeps and evaluates against market data, and notifications of alert triggers
-and chat mentions, which that stream delivers.
+a per-minute job evaluates against market data for every account, and notifications of alert triggers
+and chat mentions, which each tab checks for.
 Portfolio records, market data and the assistant come from provider adapters. Market data comes
 from Hyperliquid's public API in every environment, and a per-minute ingester copies the
 catalog and closed candles into a separate D1 database so history outlasts Hyperliquid's window
@@ -35,7 +36,9 @@ catalog and closed candles into a separate D1 database so history outlasts Hyper
 feed every five minutes, classifies each story and stores its headline, link and Dexera's reading
 in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). Minutes of the market cron
 read the CFTC's weekly positioning reports and compute each market's seasonality and volatility
-from its candles, beside a calendar kept in code and an outlook per market
+from its candles, read each perpetual's funding history from Hyperliquid and the ECB's and BoJ's
+meeting dates from their sites, beside a calendar kept in code and an outlook per market whose lean
+the page shows with its weighted factors
 ([ADR 0020](docs/decisions/0020-market-context-sources.md)). The other adapters are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
@@ -56,7 +59,7 @@ loads and unresolvable relative imports are rejected; Next checks server/client 
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
 sidebar), `features/terminal`, `features/portfolio`, `features/intelligence` (news by story, market
-and topic, positioning, seasonality and the calendar) and `features/alerts` (alerts, notifications and the control
+and topic, positioning, funding, seasonality and the calendar) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
@@ -88,7 +91,7 @@ restate them. Rust module visibility, strict Clippy on both targets and tests en
 current boundaries. `notifications` owns the notification records, their store port, wire
 shapes and routes, reusing alerts' value enums for the alert kind; `alerts` and `chat` each
 write their kind through their own store, in the transaction of the change that causes it, and
-the alert stream sends `notifications::Notification`. Alerts and chat never depend on each
+a tab's alert check sends `notifications::Notification`. Alerts and chat never depend on each
 other. Split crates only when a dependency or isolation requirement benefits.
 
 ## Watchlists
@@ -123,12 +126,12 @@ answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` an
 | Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
 Identity has its first slice (accounts with a username confirmed by email,
-code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
+code or password sign in, passwords set in settings, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
 with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)), futures
-positioning, seasonality, a calendar and an outlook per market
+positioning, funding history, seasonality, a calendar and an outlook per market
 ([ADR 0020](docs/decisions/0020-market-context-sources.md)), and cited
 answers that refuse signals, served by a mock provider. Portfolio has read-only
 Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later
@@ -150,12 +153,14 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
 - [ADR 0014](docs/decisions/0014-account-settings.md): changing usernames.
 - [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
-- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
+- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan (superseded).
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
 - [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
 - [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
 - [ADR 0019](docs/decisions/0019-news-ingestion.md): news ingestion, its licence and later sources.
 - [ADR 0020](docs/decisions/0020-market-context-sources.md): positioning, seasonality, the calendar and an outlook.
+- [ADR 0022](docs/decisions/0022-workers-paid.md): Workers Paid, within what it includes, and the guards that keep it so.
+- [ADR 0024](docs/decisions/0024-passwords-back-on.md): passwords back on, and setting one in settings.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

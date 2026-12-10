@@ -247,3 +247,6 @@ export function YearPath({
     </figure>
   );
 }
+
+/** Words for an empty chart's axis and tip in a skeleton, which shows no digits. */
+export const CHART_SAMPLE_TEXT = { formatTick: () => "Level", formatValue: () => "Value" };

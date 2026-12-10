@@ -13,7 +13,6 @@ import { clamp } from "@/lib/scale";
 import {
   addDays,
   addMonths,
-  formatTime,
   monthStart,
   relativeTime,
   sameDay,
@@ -25,7 +24,13 @@ import { useFetched } from "@/lib/use-fetched";
 import { useNow } from "@/lib/use-now";
 import { fetchCalendar } from "./api";
 import styles from "./calendar.module.css";
-import { EVENT_LABELS, EVENT_SHORT_LABELS, IMPORTANCE_LABELS, NOTE_LABELS } from "./context-labels";
+import {
+  eventLabel,
+  eventShortLabel,
+  eventTime,
+  IMPORTANCE_LABELS,
+  NOTE_LABELS,
+} from "./context-labels";
 import { longDayName, monthTitle, nearDayName, shortDate, WEEKDAY_NAMES } from "./day";
 import { symbolOf } from "./labels";
 
@@ -73,28 +78,35 @@ export function CalendarPanel({
       <Countdown today={today} onDay={onDay} />
       <FetchedView state={board.state} {...CALENDAR_WAIT} onRetry={board.reload}>
         {(page) => (
-          <div className={styles.body} data-pending={board.pending || undefined}>
-            <MonthBoard
-              start={boardStart}
-              day={day}
-              today={today}
-              first={first}
-              last={last}
-              events={page.events}
-              onDay={onDay}
-            />
-            <DaySheet
-              day={day}
-              today={today}
-              // A day in another month waits for that month's events.
-              events={
-                day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
-                  ? page.events
-                  : null
-              }
-              onDay={onDay}
-            />
-          </div>
+          <>
+            {page.partial ? (
+              <div className={styles.partial}>
+                <Badge tone="warning">Some dates missing</Badge>
+              </div>
+            ) : null}
+            <div className={styles.body} data-pending={board.pending || undefined}>
+              <MonthBoard
+                start={boardStart}
+                day={day}
+                today={today}
+                first={first}
+                last={last}
+                events={page.events}
+                onDay={onDay}
+              />
+              <DaySheet
+                day={day}
+                today={today}
+                // A day in another month waits for that month's events.
+                events={
+                  day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
+                    ? page.events
+                    : null
+                }
+                onDay={onDay}
+              />
+            </div>
+          </>
         )}
       </FetchedView>
     </div>
@@ -129,16 +141,16 @@ function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }
                 type="button"
                 className={styles.tile}
                 data-kind={event.kind}
-                aria-label={`${EVENT_LABELS[event.kind]}, in ${timeLeft(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${formatTime(event.at_ms)}. Show the day.`}
+                aria-label={`${eventLabel(event)}, in ${timeLeft(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${eventTime(event)}. Show the day.`}
                 onClick={() => onDay(startOfDay(new Date(event.at_ms)))}
               >
                 <span className={styles.tileKind}>
                   <span className={styles.tileDot} aria-hidden="true" />
-                  {EVENT_LABELS[event.kind]}
+                  {eventLabel(event)}
                 </span>
                 <span className={styles.tileLeft}>{timeLeft(event.at_ms, now)}</span>
                 <span className={styles.tileWhen}>
-                  {shortDate(event.at_ms)}, {formatTime(event.at_ms)}
+                  {shortDate(event.at_ms)}, {eventTime(event)}
                 </span>
               </button>
             </li>
@@ -276,7 +288,7 @@ function MonthBoard({
               data-today={sameDay(cell, today) || undefined}
               data-past={cell < today || undefined}
               data-major={major || undefined}
-              aria-label={`${longDayName(cell)}${own.length ? `: ${own.map((event) => EVENT_LABELS[event.kind]).join(", ")}` : ", nothing scheduled"}`}
+              aria-label={`${longDayName(cell)}${own.length ? `: ${own.map((event) => eventLabel(event)).join(", ")}` : ", nothing scheduled"}`}
               onClick={() => onDay(cell)}
             >
               <span className={styles.date}>{cell.getDate()}</span>
@@ -289,7 +301,7 @@ function MonthBoard({
                       data-kind={event.kind}
                       data-importance={event.importance}
                     >
-                      {EVENT_SHORT_LABELS[event.kind]}
+                      {eventShortLabel(event)}
                     </span>
                   ))}
                   {own.length > chips ? (
@@ -356,7 +368,7 @@ function DaySheet({
               className={styles.quietNext}
               onClick={() => onDay(startOfDay(new Date(next.at_ms)))}
             >
-              Next: {EVENT_LABELS[next.kind]}, {shortDate(next.at_ms)}
+              Next: {eventLabel(next)}, {shortDate(next.at_ms)}
               <Icon icon={ArrowRight01Icon} size={14} />
             </button>
           ) : null}
@@ -385,14 +397,14 @@ function EventItem({ event, now }: { event: CalendarEvent; now: number }) {
       data-importance={event.importance}
       data-past={past || undefined}
     >
-      <span className={styles.itemTime}>{formatTime(event.at_ms)}</span>
+      <span className={styles.itemTime}>{eventTime(event)}</span>
       <span
         className={styles.itemMark}
         role="img"
         aria-label={IMPORTANCE_LABELS[event.importance]}
       />
       <span className={styles.itemBody}>
-        <span className={styles.itemTitle}>{EVENT_LABELS[event.kind]}</span>
+        <span className={styles.itemTitle}>{eventLabel(event)}</span>
         <span className={styles.itemMeta}>
           <span className={styles.itemTags}>
             {event.note ? <Badge tone="neutral">{NOTE_LABELS[event.note]}</Badge> : null}

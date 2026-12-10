@@ -87,28 +87,26 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   and private room passwords, but not sessions or account passwords (Argon2id uses no pepper). To end every session, delete the rows in the `sessions` table.
 - **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
-  copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
-  plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
+  copies forward only, within a row budget a run set by `MARKET_HISTORY` (ADR 0011). Production
+  keeps `lean` until the [market history](../plans/active/market-history.md) migration and backfill.
+- **Alert job:** every minute, on a cron of its own (`*/1 * * * *`) so its invocation is apart from
+  the ingester's, the job evaluates every armed alert of every account
+  ([ADR 0023](../decisions/0023-alerts-every-minute.md)): one indexed read of the armed alerts by
+  market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
+  highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
+  (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
+  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
+  an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
+  the first run after it resumes if their level is still crossed.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
   (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 20 stories a run
   and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
   [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
-- **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
-  100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
-  write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
-  `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Check the
-  usage in each database's Metrics › Row Metrics in the D1 dashboard and add both databases
-  together. Cloudflare's [usage notifications](https://developers.cloudflare.com/notifications/notification-available/)
-  need a Professional plan or higher and a pay-as-you-go account, and the page does not list D1
-  (read on 2026-11-30).
-- **D1 use:** measured locally and estimated on 2026-11-29, not read from production: about 11,000
-  rows written a day idle (11% of the limit), about 14% with five developers, before #190 made
-  each stored copy write one more row (about 2,400 a day). Since #190, idle reads
-  use about 2% of the 5 million rows a day (28% before), and one tab open all day with 20 alerts and
-  a room under 5% more ([stream reads](../plans/active/stream-reads.md); local figures too). No write cap is needed. Revisit at 50,000 writes or 3.5
-  million reads in a day, at about 10 daily users, before any public launch, after an ingester or
-  cleanup outage of 3 days or more, or on 2027-02-15. The expiry backlog falls around 23 to 27
-  February 2027.
+- **Use and budgets:** see [plan and budgets](#plan-and-budgets) below. Before the paid plan,
+  idle use was measured locally on 2026-11-29: about 11,000 rows written a day, about 14% of the
+  free plan's daily writes with five developers, and idle reads about 2% of its 5 million rows a day
+  since #190 ([stream reads](../plans/active/stream-reads.md); local figures too).
 - **Read from production on 2026-12-01** (Cloudflare's GraphQL Analytics; figures in
   [stream reads](../plans/active/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
   about 62,000 rows an hour to about 3,700 after #190, in line with the 2% estimate, and daily writes
@@ -116,18 +114,174 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/active/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
-- **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
-  ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
-  16 ms locally, so watch the API's CPU time and `exceededResources` outcomes (the status
-  Cloudflare reports; Workers Logs name it, `exceededCpu`). 58 `dexera-api` invocations were cut on
-  2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the alert stream after a tab kept it
-  open back to back (110 to 270 ms a stream). Scheduled runs are not cut although most exceed 10 ms:
-  the catalog minute and the statistics job use about 40 ms at P50, news 14 ms.
+- **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
+  were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
+  alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
+  not cut although most exceeded 10 ms: the catalog minute and the statistics job use about 40 ms
+  at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
+- **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
+  change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
+  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
+  `PUT /v1/account/password` against `limits.cpu_ms`.
+- **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
+  and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
+  minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
+  A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
+- **Scheduled jobs:** each run is one job in its own invocation (alerts, market sync, news,
+  positioning, statistics, funding, meetings, wallet history, cleanup). Each cron names its job (`budget::CRONS`, exported in
+  `contracts/settings.json` and held to `wrangler.jsonc` by the deploy tests). A cron the build does
+  not know runs nothing and logs `scheduled_cron_unknown`. Each job runs only while its switches are off and its ledgers
+  are within the day's budget (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`,
+  `scheduled_job_over_budget` (each run a used-up ledger skips), `write_budget_warning` (75% of the
+  day's or the cycle's budget), `write_budget_reached` (the day's; the job waits for 00:00 UTC) and
+  `write_budget_unreadable` (the count failed; the job does not run). See
+  [cost incidents](#cost-incidents).
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
+
+## Plan and budgets
+
+The account is on Workers Paid ([ADR 0022](../decisions/0022-workers-paid.md)) and stays inside
+what it includes. This section is the one statement of the budgets; the code's figures are in
+`apps/api/src/plan.rs` (exported in `contracts/reads.json`), and other documents link here.
+
+**Derivation.** A billing cycle starts on day `CYCLE_START_DAY` of each month (the 12th, which
+Billing, Subscriptions shows for every subscription, confirmed on 2026-12-10). A
+cycle's budget is the margin of what it includes; a day's is the cycle's budget over the cycle's
+days (28 to 31), so the 31 day figures below are the smallest. Workers requests and CPU keep 85%:
+the spend limit stops every Worker at the first cent of overage, and Cloudflare meters with a delay.
+D1 and R2 keep 90%: no spend limit covers them, and Dexera's guards stop its writers there
+(`apps/api/src/budget.rs`). The scheduled jobs may write 75% of D1's budget, seventeen twentieths
+of it to `dexera-market` and a twentieth each to the alert job, the daily cleanup and the account
+database's other jobs, leaving the rest to what people do.
+
+| Resource           | Included a cycle | Margin | Cycle budget | Day (31 days) | Enforced by                      |
+| ------------------ | ---------------- | ------ | ------------ | ------------- | -------------------------------- |
+| Workers requests   | 10 M             | 85%    | 8.5 M        | 274,193       | Spend limit ($0.01), rate limits |
+| Workers CPU        | 30 M ms          | 85%    | 25.5 M ms    | 822,580 ms    | Spend limit, `limits.cpu_ms`     |
+| D1 rows read       | 25 B             | 90%    | 22.5 B       | 725.8 M       | Query bounds; nothing near       |
+| D1 rows written    | 50 M             | 90%    | 45 M         | 1,451,612     | Ledgers for the jobs (33.75 M)   |
+| D1 storage         | 5 GB             | 90%    | 4.5 GB       |               | Retention; read it monthly       |
+| R2 Class A (saves) | 1 M              | 90%    | 900,000      | 29,032        | `dexera-pictures` ledger         |
+| R2 Class B (reads) | 10 M             | 90%    | 9 M          | 290,322       | Behind Worker requests           |
+| R2 storage         | 10 GB            | 90%    | 9 GB         |               | 64 KiB a picture, one an account |
+
+Durable Objects, KV and Queues are not used. The scheduled jobs' ledgers split their 33.75 million
+rows a cycle into 28.6875 million for `dexera-market`, and 1.6875 million each for `dexera-alerts`
+(the alert job, about 4,900 triggers a day at 11 rows each), `dexera-cleanup` (the daily cleanup's
+deletes from both databases) and `dexera` (925,403 and 54,435 each a day in a 31 day cycle).
+
+**Expected use** against what is included, a 30 day cycle, from the
+[2026-12-09 reading](../plans/active/stream-reads.md#production-reading-2026-12-09) with a handful
+of people:
+
+| Resource        | Idle a day                                              | A cycle   | Share of included |
+| --------------- | ------------------------------------------------------- | --------- | ----------------- |
+| Requests        | 1,500 to 7,200 (scheduled runs about 1,730)             | ≤ 216,000 | ≤ 2.2%            |
+| CPU             | scheduled about 28,000 ms, web and API about 60,000 ms  | 2.6 M ms  | about 9%          |
+| D1 rows read    | about 90,000                                            | 2.7 M     | 0.01%             |
+| D1 rows written | about 15,000 to 17,000                                  | 0.5 M     | about 1%          |
+| D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
+| R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
+
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
+accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
+30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
+ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
+entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
+watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
+public launch.
+
+**Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
+twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); a firing
+alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
+for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
+only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
+picture saves at their day's budget and fail closed: a count that cannot be read stops them, and
+one that cannot be added, or that D1 did not report, holds the day as spent. Should D1 refuse that
+mark too, the isolate holds the day in memory. Each scheduled invocation meters its stores, so a
+job's ledgers count the rows D1 reports written to each database, indexes included, and add them
+every 2,000 rows (`budget::FLUSH_ROWS`) and at the run's end: a run the CPU limit stops loses at
+most that. The cleanup's deletes count under `dexera-cleanup`, so a backlog never stops the jobs
+that write. It deletes candles 5,000 at a time (`budget::CLEANUP_CHUNK`) and reads its ledger
+between chunks and steps, leaving the rest for the next day. A ledger is checked before a run and
+added to during and after it, so overlapping runs (a cron still running when the next starts, or
+pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
+for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
+ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
+day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+rate limits and the edge rule bound what one person or address can spend.
+
+## Cost incidents
+
+**Signals.** The usage based billing notification at $7 (Billing, Notifications) means overage has
+started: act at once. Before it, Workers Logs show `write_budget_warning` and
+`write_budget_reached`, and the Workers and D1 dashboards show the cycle's use against the budgets
+above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
+
+**The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
+limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
+Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
+Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs
+stop, and only static assets still load. Nothing in Dexera's logs explains it, because no Worker
+runs. To restore service, raise or remove the Workers limit in Billing, Spend limits (or with
+Cloudflare's [spend management CLI](https://developers.cloudflare.com/billing/manage/spend-management/cli/)),
+check `/api/health`, then find what spent the allowance before setting the limit again. Otherwise
+the block lasts until the cycle resets.
+
+**Stopping spending.** Commands run from `apps/api` with a token that can edit Workers scripts (the
+deploy token's permissions).
+
+- Pause a job without a deploy: a secret applies from the job's next run.
+
+  ```sh
+  printf 1 | pnpm exec wrangler secret put PAUSE_NEWS --name dexera-api   # one job
+  printf 1 | pnpm exec wrangler secret put PAUSE_SCHEDULED_JOBS --name dexera-api  # every job
+  pnpm exec wrangler secret delete PAUSE_NEWS --name dexera-api            # resume it
+  ```
+
+  The switches are `PAUSE_ALERTS`, `PAUSE_MARKET_SYNC`, `PAUSE_NEWS`, `PAUSE_POSITIONING`,
+  `PAUSE_STATISTICS`, `PAUSE_FUNDING`, `PAUSE_MEETINGS`, `PAUSE_WALLET_HISTORY` and
+  `PAUSE_CLEANUP` (`budget::Job::switch`). Pausing alerts stops every alert from firing until it
+  resumes, and nobody is told: the panel still lists them as running. Expiries still show, since
+  tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
+  until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in
+  `wrangler.jsonc`: a deploy keeps secrets but resets vars. Any value but empty, `0`, `false` or `off` pauses.
+
+- Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger
+  events). The next deploy restores them from `wrangler.jsonc`; pause the jobs instead to stop them
+  across deploys.
+- Undo a release: `pnpm exec wrangler rollback` in `apps/api` or `apps/web`.
+- Read the ledgers:
+  `pnpm exec wrangler d1 execute dexera --remote --command "SELECT * FROM write_budget ORDER BY day DESC LIMIT 12"`.
+- A flood from outside: add a WAF custom rule or an IP access rule in the dashboard, or turn on
+  Under Attack mode, so Cloudflare answers before a Worker runs.
+
+**What is billed.** Requests Cloudflare stops before a Worker runs are not billed: its DDoS
+protection, the edge rule on `/api/auth/` (`pnpm firewall`), WAF and IP rules, challenges, and
+static assets, which Workers Assets serves without the Worker. Every other request is billed and
+counts toward the spend limit, the API's own rate limit refusals and the web Worker's 404s for
+scanners included (76% of web requests on 2026-12-07). The web Worker's call to the API through
+the service binding is not billed as a second request, but both Workers' CPU counts. Every
+expensive API route has a rate limit class (ADR 0016): streams, the assistant, wallet syncs
+(per account and day), picture saves (per account, and the R2 ledger for everyone) and sign in.
+
+**Worst cases**, past what is included:
+
+| Resource        | Price past included                  | Bound                                                                                                                                                                          |
+| --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workers         | $0.30 a M requests, $0.02 a M CPU ms | The spend limit ($0.01, then an outage). Without it, a million API requests at the 750 ms ceiling would cost $15                                                               |
+| D1 rows written | $1.00 a million                      | Jobs stop at 33.75 M a cycle. People's writes are bounded per account by ADR 0016; the 2026-11-28 runaway rate (about 7 M a day) would cost about $7 a day without the ledgers |
+| D1 rows read    | $0.001 a million                     | A billion extra rows cost $1                                                                                                                                                   |
+| D1 storage      | $0.75 a GB-month                     | 10 GB a database: at most about $11 a month for both, past the 5 GB included                                                                                                   |
+| R2 Class A      | $4.50 a million                      | Saves stop at 900,000 a cycle                                                                                                                                                  |
+| R2 Class B      | $0.36 a million                      | Each read is a Worker request, so the spend limit stops them first                                                                                                             |
+| R2 storage      | $0.015 a GB-month                    | 64 KiB a picture: a million orphaned pictures would cost about $1 a month                                                                                                      |
 
 ## Local equivalents
 

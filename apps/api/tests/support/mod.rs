@@ -19,7 +19,7 @@ use axum::{
 };
 use dexera_api::{
     AppState, Services,
-    alerts::{AlertServices, store::MemoryAlertStore},
+    alerts::{AlertServices, job, store::MemoryAlertStore},
     avatar::store::MemoryPictureStore,
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
@@ -27,6 +27,8 @@ use dexera_api::{
     intelligence::{
         IntelligenceServices,
         fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        funding::store::MemoryFundingStore,
+        meetings::store::MemoryMeetingStore,
         positioning::store::MemoryPositioningStore,
         stats::store::MemoryStatsStore,
         store::MemoryNewsStore,
@@ -45,7 +47,7 @@ use dexera_api::{
     },
     notifications::store::MemoryNotificationStore,
     router,
-    store::MemoryStore,
+    store::{MemoryStore, StoreError},
     wallets::{
         WalletServices,
         ownership::{SiteOrigin, testing::TestWallet},
@@ -252,13 +254,72 @@ impl MarketData for ScriptedMarket {
         ])
     }
 
+    /// Up to `limit` closed 1 minute candles before `before`, oldest first, from the script and
+    /// none before it starts: their highs and lows are the prices the script held during each
+    /// minute. No other interval.
     async fn candles(
         &self,
-        _id: &InstrumentId,
-        _interval: Interval,
-        _before: Option<Timestamp>,
-        _limit: u32,
+        id: &InstrumentId,
+        interval: Interval,
+        before: Option<Timestamp>,
+        limit: u32,
     ) -> Result<Option<Vec<Candle>>, ProviderError> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(ProviderError);
+        }
+        if interval != Interval::OneMinute
+            || ![Self::INSTRUMENT, Self::ONE_LETTER, Self::SPOT].contains(&id.as_str())
+        {
+            return Ok(None);
+        }
+        let end = before
+            .unwrap_or(self.clock.now())
+            .unix_ms()
+            .min(self.clock.now().unix_ms());
+        let step = Interval::OneMinute.millis();
+        let newest = Interval::OneMinute.open_of(end - 1);
+        let steps = self.steps.lock().unwrap();
+        let candle = |open: i64| {
+            let (from, to) = (
+                START.until(Timestamp::from_unix_ms(open)),
+                START.until(Timestamp::from_unix_ms(open + step)),
+            );
+            let first = steps
+                .iter()
+                .take_while(|(at, _)| *at <= from)
+                .last()
+                .map_or(steps[0].1, |(_, price)| *price);
+            let mut prices = vec![first];
+            prices.extend(
+                steps
+                    .iter()
+                    .filter(|(at, _)| *at > from && *at < to)
+                    .map(|(_, price)| *price),
+            );
+            Candle {
+                time_ms: Timestamp::from_unix_ms(open),
+                open: first,
+                high: prices.iter().copied().fold(f64::MIN, f64::max),
+                low: prices.iter().copied().fold(f64::MAX, f64::min),
+                close: *prices.last().unwrap(),
+                volume: 1.0,
+            }
+        };
+        let candles = (0..i64::from(limit))
+            .rev()
+            .map(|back| newest - back * step)
+            .filter(|open| *open >= START.unix_ms())
+            .map(candle)
+            .collect();
+        Ok(Some(candles))
+    }
+
+    async fn funding_history(
+        &self,
+        _id: &InstrumentId,
+        _start: Timestamp,
+        _end: Timestamp,
+    ) -> Result<Option<dexera_api::market::FundingPage>, ProviderError> {
         Ok(None)
     }
 
@@ -322,8 +383,11 @@ pub struct TestApp {
     pub news: Arc<MemoryNewsStore>,
     pub positioning: Arc<MemoryPositioningStore>,
     pub stats: Arc<MemoryStatsStore>,
+    pub funding: Arc<MemoryFundingStore>,
+    pub meetings: Arc<MemoryMeetingStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
+    pub market: Option<Arc<dyn MarketData>>,
 }
 
 impl TestApp {
@@ -373,6 +437,8 @@ impl TestApp {
         let news = Arc::new(MemoryNewsStore::default());
         let positioning = Arc::new(MemoryPositioningStore::default());
         let stats = Arc::new(MemoryStatsStore::default());
+        let funding = Arc::new(MemoryFundingStore::default());
+        let meetings = Arc::new(MemoryMeetingStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -416,7 +482,6 @@ impl TestApp {
         })
         .with_alerts(AlertServices {
             store: alerts.clone(),
-            timer: timer.clone(),
         })
         .with_notifications(notifications.clone())
         .with_pictures(pictures.clone())
@@ -429,9 +494,11 @@ impl TestApp {
             IntelligenceServices::new(clock.clone())
                 .with_news(news.clone())
                 .with_positioning(positioning.clone())
-                .with_stats(stats.clone()),
+                .with_stats(stats.clone())
+                .with_funding(funding.clone())
+                .with_meetings(meetings.clone()),
         );
-        if let Some(market) = market {
+        if let Some(market) = market.clone() {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
                     dexera_api::portfolio::SimulatedWallets(services),
@@ -453,9 +520,25 @@ impl TestApp {
             news,
             positioning,
             stats,
+            funding,
+            meetings,
             mailer,
             clock,
+            market,
         }
+    }
+
+    /// Runs the alert job now, as the cron scheduled for this moment would.
+    pub async fn run_alerts(&self) -> Result<job::Report, StoreError> {
+        let market = self.market.as_deref().expect("alerts need market data");
+        let now = self.clock.now();
+        job::run(&*self.alerts, market, now, now).await
+    }
+
+    /// A minute passes, and the alert job runs at its end.
+    pub async fn minute(&self) -> job::Report {
+        self.clock.advance(Duration::from_secs(60));
+        self.run_alerts().await.expect("the alerts are readable")
     }
 
     /// Links the wallet whose key `name` makes, reads it once, and answers its id.

@@ -159,6 +159,28 @@ pub const SAVE_STATS: &str = "INSERT INTO intel_market_stats (instrument, comput
 pub const ALL_STATS: &str =
     "SELECT instrument, detail FROM intel_market_stats ORDER BY instrument LIMIT ?1";
 
+/// Replaces market `?1`'s funding: its summary `?3` and hourly rates `?4`, computed at `?2`.
+pub const SAVE_FUNDING: &str = "INSERT INTO intel_funding (instrument, computed_at, summary, series) \
+     VALUES (?1, ?2, ?3, ?4) \
+     ON CONFLICT (instrument) DO UPDATE SET computed_at = excluded.computed_at, \
+     summary = excluded.summary, series = excluded.series";
+
+/// Market `?1`'s funding summary and hourly rates.
+pub const FUNDING: &str =
+    "SELECT instrument, summary, series FROM intel_funding WHERE instrument = ?1";
+
+/// Every market's funding summary (not its rates), at most `?1`.
+pub const FUNDING_SUMMARIES: &str =
+    "SELECT instrument, summary FROM intel_funding ORDER BY instrument LIMIT ?1";
+
+/// Replaces bank `?1`'s meetings with the JSON array `?3`, read at `?2`.
+pub const SAVE_MEETINGS: &str = "INSERT INTO intel_meetings (bank, updated_at, detail) \
+     VALUES (?1, ?2, ?3) \
+     ON CONFLICT (bank) DO UPDATE SET updated_at = excluded.updated_at, detail = excluded.detail";
+
+/// Every bank's meetings, at most `?1` banks.
+pub const MEETINGS: &str = "SELECT bank, detail FROM intel_meetings ORDER BY bank LIMIT ?1";
+
 /// Articles published from `?1` and before `(?2, ?3)` (`ArticleFilter::page_end`), with the
 /// page filters, newest first, at most `?6`.
 pub const ARTICLES: &str = concat!(
@@ -211,7 +233,7 @@ pub const EXPIRE_TOPICS: &str = "DELETE FROM news_topics WHERE published_at < ?1
 pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at < ?1";
 
 /// The statements by name, for the harness.
-pub const EXPORTED: [(&str, &str); 22] = [
+pub const EXPORTED: [(&str, &str); 27] = [
     ("news_known", KNOWN),
     ("news_save_articles", SAVE_ARTICLES),
     ("news_save_topics", SAVE_TOPICS),
@@ -233,5 +255,10 @@ pub const EXPORTED: [(&str, &str); 22] = [
     ("cot_expire_weeks", EXPIRE_WEEKS),
     ("stats_save", SAVE_STATS),
     ("stats_all", ALL_STATS),
+    ("funding_save", SAVE_FUNDING),
+    ("funding_history", FUNDING),
+    ("funding_summaries", FUNDING_SUMMARIES),
+    ("meetings_save", SAVE_MEETINGS),
+    ("meetings_all", MEETINGS),
     ("intel_source_state", SOURCE_STATE),
 ];

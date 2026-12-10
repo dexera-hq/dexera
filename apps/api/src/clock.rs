@@ -309,6 +309,10 @@ pub enum Zone {
     NewYork,
     /// UK time: summer time from the last Sunday of March to the last Sunday of October.
     London,
+    /// Central European time: an hour ahead of UK time, changing on the same days.
+    Frankfurt,
+    /// Japan time: nine hours ahead of UTC, with no summer time.
+    Tokyo,
 }
 
 impl Zone {
@@ -327,6 +331,8 @@ impl Zone {
                     -5
                 }
             }
+            Self::Frankfurt => Self::London.offset(date) + 1,
+            Self::Tokyo => 9,
             Self::London => {
                 let start = CivilDate::new(year, 3, 1)
                     .last_of_month()

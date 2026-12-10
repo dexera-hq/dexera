@@ -54,7 +54,10 @@ The owner's requests on 2026-10-10 add chat rooms between people beside Era, sig
 unique username and a password, sign in with an email code or a username or address and
 password, and profile pictures stored in R2; a settings page changes names and
 pictures ([ADR 0014](../decisions/0014-account-settings.md)). On 2026-11-29 the owner turned passwords off for now, because the free plan's CPU limit
-does not fit a hash ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
+does not fit a hash ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). Workers Paid
+lifted that limit on 2026-12-09 ([ADR 0022](../decisions/0022-workers-paid.md)), and the owner turned
+passwords back on the same day; accounts made meanwhile set one in settings with an emailed code
+([ADR 0024](../decisions/0024-passwords-back-on.md)). See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/completed/usernames-passwords-pictures.md).
 
@@ -70,9 +73,11 @@ price, 24 hour change or volume (crossing, crossing up or down, greater or less 
 firing once or every time, with or without an expiration and with a custom message; Running and
 Triggered views with create, edit, copy, restart and delete, one at a time or all at once; toasts, a notification center beside
 the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
-received, Streaming and the alert volume). Alerts are evaluated while a Dexera tab is open; evaluation
-with the app closed waits for the always-on runtime decision. See
-[the plan](../plans/completed/alerts.md).
+received, Streaming and the alert volume). Alerts are evaluated on the server every minute, with or
+without a Dexera tab open, a price alert against the high and low of the minutes since it was
+last checked
+([ADR 0023](../decisions/0023-alerts-every-minute.md)); an open tab hears of a trigger within about
+15 seconds of that minute's run. See [the plan](../plans/completed/alerts.md).
 
 The owner's request on 2026-11-28 adds account-persisted watchlists to the terminal: Favorites,
 named lists, adding/removing markets, prices and 24-hour changes, and selecting a market in

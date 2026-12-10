@@ -26,18 +26,18 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
-| D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
-| D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
-| Stream CPU on the free plan   | Maintainers   | Alert stream cut 2026-12-01 and 12-09 (2.7 ms/s open); cut it or go Paid |
-| Scheduled CPU over 10 ms      | Backend owner | Catalog minute and statistics ~40 ms P50, news 14; not cut yet (12-09)   |
+| Writes outside the ledgers    | Backend owner | People's writes, `write_budget` upserts, local chat simulation; read D1  |
+| Ledgers held per isolate      | Backend owner | If D1 fails both add and mark, only that isolate stops for the day       |
+| Alert job CPU in production   | Backend owner | Measured locally (ADR 0023); read it from production after one cycle     |
+| Usage readings by hand        | Maintainers   | No script reads the cycle's use; read the dashboards each cycle (12th)   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
-| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
-| Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
-| Code sign in CPU, cold        | Backend owner | 15 ms in production (one sample, not cut), 10 ms allowed; watch the cuts |
+| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; next: migration, backfill, budget for `full`  |
+| Password route CPU            | Backend owner | Measured locally only (ADR 0024); read their P99 after the deploy        |
+| Scanner requests on the web   | Maintainers   | 76% of web requests (12-07) are 404s; a WAF rule if requests near 50%    |
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
-| Alerts with no tab open       | Backend owner | Evaluated only while a stream is open; needs the always-on runtime       |
+| Alerts past their ledger      | Backend owner | `dexera-alerts` at its budget stops alerts to 00:00 UTC; logged, no UI   |
 | Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)  |
 | Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once     |
 | Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers  |

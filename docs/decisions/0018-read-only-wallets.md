@@ -54,7 +54,7 @@ addresses are theirs. Who holds an address is private even though the address is
 
 The owner approved storing the document on 2026-12-01. There is no account deletion yet; the
 foreign keys already delete all of this with the account. D1 Time Travel keeps deleted rows
-restorable for seven days on the free plan. Addresses and names are never logged (`WalletAddress`
+restorable for 30 days on Workers Paid (seven on the free plan it was decided on; ADR 0022). Addresses and names are never logged (`WalletAddress`
 has no `Display` and its `Debug` hides it), put in URLs or fixtures, shown to other people, or sent
 to a model. Asking Hyperliquid about an address tells it that Dexera asked, from a Cloudflare
 address, and nothing about the person.
@@ -83,6 +83,15 @@ Three designs were compared:
 Chosen: read incrementally, fold each page into one compact document and write that, one row. The
 venue's own account value and P&L are the figures shown; what is computed from fills is reconciled
 with them and the difference is shown. Details are in the [plan](../plans/completed/real-portfolio.md).
+
+### Full available history (2026-12-09)
+
+Read fills, funding and transfers from epoch on the first sync. Hyperliquid supplies the equity
+observations separately. The first observation starts the chart. Closed trades can be older.
+Migration 0009 queues every already linked wallet for the same owner-scoped, resumable replay.
+The API retains the previous ledger while the new one is incomplete. Large documents use ordered
+1 MiB parts in the same revision-checked D1 transaction. Disconnecting cascades to both parts and queue.
+The [verification plan](../plans/completed/complete-wallet-history.md) records the acceptance checks.
 
 ## Decision: connecting
 

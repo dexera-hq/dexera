@@ -65,21 +65,20 @@ pub const WALLET_STEP: &str = "INSERT INTO wallet_steps (owner_id, since, steps)
 pub const WALLET_STEPS_SINCE: &str =
     "SELECT since AS created_at FROM wallet_steps WHERE owner_id = ?1";
 
-/// Wallet `?1` of account `?2`, with what was read for it.
-pub const WALLET_LEDGER: &str = concat!(
-    "SELECT ",
-    wallet_columns!(),
-    ", revision, body FROM wallets LEFT JOIN wallet_ledgers ON wallet_id = id \
-     WHERE id = ?1 AND owner_id = ?2"
-);
+// A small document lives in its head. A large one's empty head selects its ordered parts.
+macro_rules! ledger_segments {
+    ($selector:literal) => {
+        concat!(
+            "SELECT ", wallet_columns!(),
+            ", l.revision, COALESCE(p.body, l.body) AS body, COALESCE(p.part,0) AS part FROM wallets \
+        LEFT JOIN wallet_ledgers l ON l.wallet_id = id \
+        LEFT JOIN wallet_ledger_parts p ON l.body = '' AND p.wallet_id = id WHERE ", $selector
+        )
+    };
+}
 
-/// All of account `?1`'s wallets, with what was read for them.
-pub const WALLET_LEDGERS: &str = concat!(
-    "SELECT ",
-    wallet_columns!(),
-    ", revision, body FROM wallets LEFT JOIN wallet_ledgers ON wallet_id = id \
-     WHERE owner_id = ?1"
-);
+pub const WALLET_LEDGER: &str = ledger_segments!("id = ?1 AND owner_id = ?2");
+pub const WALLET_LEDGERS: &str = ledger_segments!("owner_id = ?1");
 
 /// Stores what was read for wallet `?1`, if account `?2` still has it and nobody stored anything
 /// since revision `?3`.
@@ -88,7 +87,33 @@ pub const WALLET_LEDGER_SAVE: &str = "INSERT INTO wallet_ledgers (wallet_id, rev
        AND (?3 = 0 OR EXISTS (SELECT 1 FROM wallet_ledgers WHERE wallet_id = ?1)) \
      ON CONFLICT (wallet_id) DO UPDATE SET revision = ?3 + 1, body = ?4 WHERE revision = ?3";
 
-pub const EXPORTED: [(&str, &str); 13] = [
+// Parts and the head participate in the same D1 transaction. Check the old revision on each
+// statement before the head advances so a losing writer cannot change another writer's parts.
+macro_rules! writable {
+    () => { "EXISTS (SELECT 1 FROM wallets w LEFT JOIN wallet_ledgers l ON l.wallet_id = w.id WHERE w.id = ?1 AND w.owner_id = ?2 AND COALESCE(l.revision, 0) = ?3)" };
+}
+
+pub const LEDGER_PART_SAVE: &str = concat!(
+    "INSERT INTO wallet_ledger_parts(wallet_id, part, body) SELECT ?1, ?4, ?5 WHERE ",
+    writable!(),
+    " ON CONFLICT(wallet_id, part) DO UPDATE SET body = excluded.body WHERE body <> excluded.body"
+);
+pub const LEDGER_PART_TRIM: &str = concat!(
+    "DELETE FROM wallet_ledger_parts WHERE wallet_id = ?1 AND part >= ?4 AND ",
+    writable!()
+);
+
+pub const BACKFILL_CLAIM: &str = "UPDATE wallet_history_backfills SET retry_at = ?2 WHERE wallet_id = \
+        (SELECT wallet_id FROM wallet_history_backfills WHERE retry_at <= ?1 ORDER BY retry_at, wallet_id LIMIT 1) \
+        RETURNING wallet_id, (SELECT owner_id FROM wallets WHERE id = wallet_history_backfills.wallet_id) AS owner_id";
+pub const BACKFILL_FINISH: &str = "DELETE FROM wallet_history_backfills WHERE wallet_id = ?1 AND EXISTS \
+        (SELECT 1 FROM wallets WHERE id = ?1 AND owner_id = ?2)";
+
+pub const EXPORTED: [(&str, &str); 17] = [
+    ("wallet_backfill_claim", BACKFILL_CLAIM),
+    ("wallet_backfill_finish", BACKFILL_FINISH),
+    ("wallet_ledger_part_save", LEDGER_PART_SAVE),
+    ("wallet_ledger_part_trim", LEDGER_PART_TRIM),
     ("wallet_step", WALLET_STEP),
     ("wallet_steps_since", WALLET_STEPS_SINCE),
     ("wallet_ledger", WALLET_LEDGER),

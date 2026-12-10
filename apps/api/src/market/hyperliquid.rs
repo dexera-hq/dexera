@@ -34,8 +34,9 @@ use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{
-    Candle, DataSource, Instrument, InstrumentId, Interval, LastPrice, MarketData, MarketUpdate,
-    PerpetualTicker, ProviderError, Ticker, history::MarketStore, logo::LogoImage, next_funding,
+    Candle, DataSource, FUNDING_PAGE, FundingPage, FundingPoint, Instrument, InstrumentId,
+    InstrumentKind, Interval, LastPrice, MarketData, MarketUpdate, PerpetualTicker, ProviderError,
+    Ticker, history::MarketStore, logo::LogoImage, next_funding,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -119,6 +120,35 @@ impl<'de> Deserialize<'de> for Number {
             Err(serde::de::Error::custom("not a finite number"))
         }
     }
+}
+
+/// One row of `fundingHistory`: a settlement of one coin.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireFunding {
+    coin: String,
+    funding_rate: Number,
+    time: i64,
+}
+
+/// Reads a `fundingHistory` reply row by row: a row that is not a settlement of `coin` is counted
+/// and left out, and at most `FUNDING_PAGE` are read.
+fn funding_page(coin: &str, rows: Vec<Value>) -> FundingPage {
+    let mut page = FundingPage {
+        invalid: rows.len().saturating_sub(FUNDING_PAGE as usize),
+        ..FundingPage::default()
+    };
+    for row in rows.into_iter().take(FUNDING_PAGE as usize) {
+        match serde_json::from_value::<WireFunding>(row) {
+            Ok(wire) if wire.coin == coin && wire.time >= 0 => page.points.push(FundingPoint {
+                time_ms: Timestamp::from_unix_ms(wire.time),
+                rate: wire.funding_rate.0,
+            }),
+            _ => page.invalid += 1,
+        }
+    }
+    page.points.sort_by_key(|point| point.time_ms);
+    page
 }
 
 #[derive(Deserialize)]
@@ -876,6 +906,32 @@ impl MarketData for HyperliquidMarket {
                 .history(entry, interval, start, end, limit)
                 .await?,
         ))
+    }
+
+    /// One `fundingHistory` request: weight 20, plus one per 20 rows returned.
+    async fn funding_history(
+        &self,
+        id: &InstrumentId,
+        start: Timestamp,
+        end: Timestamp,
+    ) -> Result<Option<FundingPage>, ProviderError> {
+        let listing = self.inner.listing().await?;
+        let Some(entry) = listing
+            .listed(id)
+            .filter(|entry| entry.instrument.kind == InstrumentKind::Perpetual)
+        else {
+            return Ok(None);
+        };
+        let rows: Vec<Value> = self
+            .inner
+            .info(json!({
+                "type": "fundingHistory",
+                "coin": entry.coin,
+                "startTime": start.unix_ms(),
+                "endTime": end.unix_ms(),
+            }))
+            .await?;
+        Ok(Some(funding_page(&entry.coin, rows)))
     }
 
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {

@@ -71,6 +71,20 @@ pub fn percentile_rank<T: PartialOrd>(values: &[T], value: &T) -> u8 {
     u8::try_from(at_or_below * 100 / values.len()).unwrap_or(100)
 }
 
+/// The middle of a history: where a value that never moved sits, and where an empty one does.
+pub const MID_PERCENTILE: u8 = 50;
+
+/// Where `value` sits among `values`, 0 to 100, ties counted half: a value that never moves is in
+/// the middle of its history, not at its top. `MID_PERCENTILE` without values.
+pub fn mid_rank(values: &[f64], value: f64) -> u8 {
+    if values.is_empty() {
+        return MID_PERCENTILE;
+    }
+    let below = values.iter().filter(|other| **other < value).count();
+    let equal = values.iter().filter(|other| **other == value).count();
+    u8::try_from((below * 2 + equal) * 50 / values.len()).unwrap_or(100)
+}
+
 /// A count as the API reports it.
 pub fn count(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)

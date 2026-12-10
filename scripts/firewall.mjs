@@ -9,9 +9,10 @@ const API = "https://api.cloudflare.com/client/v4";
 const PHASE = "http_ratelimit";
 
 /**
- * Within what the free plan allows: one rule, matched by path, counted by address and data center
- * over 10 seconds, blocking for 10. Sign out shares the session route's path and the plan cannot
- * match by method, so that route is left to the API's own limits: signing out must always work.
+ * Within what the zone's free plan allows (Workers Paid does not change the zone's plan): one
+ * rule, matched by path, counted by address and data center over 10 seconds, blocking for 10.
+ * Sign out shares the session route's path and the plan cannot match by method, so that route is
+ * left to the API's own limits: signing out must always work.
  * Six requests a second is far past a whole office signing up, and more than the API admits.
  */
 export const RULE = {
@@ -56,7 +57,7 @@ export function plan(zone, ruleset) {
     };
   }
   if (rules.length > 0) {
-    throw new Error("The zone has another rate limiting rule, and the free plan allows one.");
+    throw new Error("The zone has another rate limiting rule, and its free plan allows one.");
   }
   return ruleset
     ? { method: "POST", path: `/zones/${zone}/rulesets/${ruleset.id}/rules`, body: RULE }

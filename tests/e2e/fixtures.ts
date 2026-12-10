@@ -7,7 +7,8 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
-import { portsFor } from "../../scripts/runtime.mjs";
+import { CRONS } from "../../scripts/cloudflare.mjs";
+import { portsFor, runCron as runApiCron } from "../../scripts/runtime.mjs";
 
 export { expect };
 
@@ -55,8 +56,10 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
             // A new filter or window cancels the news it was loading.
             (request.method() === "GET" && url.pathname.startsWith("/api/intelligence/")) ||
-            // Every dashboard page streams alerts, and leaving the page ends the stream.
-            url.pathname === "/api/alerts/stream");
+            // Every dashboard page checks for alerts and notifications, and leaving it cancels
+            // the check in flight.
+            (request.method() === "GET" && url.pathname === "/api/alerts/changes") ||
+            (request.method() === "GET" && url.pathname === "/api/notifications"));
         if (cancelled) return;
         failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
       });
@@ -145,6 +148,9 @@ export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
 
+/** The password every account made by `signUp` has. */
+export const PASSWORD = "correct horse battery";
+
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** A new account's details: a unique address and username (within 20 characters). */
@@ -153,6 +159,7 @@ export function newAccount(label: string) {
   return {
     email: `${label}-${id}@example.com`,
     username: `${label.slice(0, 6)}_${id}`,
+    password: PASSWORD,
   };
 }
 
@@ -206,31 +213,47 @@ export async function watchShift(page: Page) {
 export const shiftSeen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __shift: { shift: number } }).__shift.shift);
 
-/** Runs the API's scheduled handler for `cron` (spaces written as "+"), at `time` when given. */
+/** Runs the API's scheduled handler for `cron`, scheduled at `time` when given. */
 async function runCron(cron: string, time?: number) {
   const { api } = portsFor(resolve(import.meta.dirname, "../.."));
-  const at = time === undefined ? "" : `&time=${time}`;
-  const response = await fetch(
-    `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=${cron}${at}`,
-  );
-  expect(response.ok).toBe(true);
+  await runApiCron(api, cron, { time });
+}
+
+/**
+ * Evaluates every armed alert now, as the per-minute cron does in production (the test stack
+ * runs no schedule of its own), then has `page` check at once, as a tab does when it is focused.
+ */
+export async function evaluateAlerts(page: Page) {
+  await runAlertCron();
+  await checkNow(page);
+}
+
+/** Runs the alert job's own per-minute cron now. */
+export async function runAlertCron() {
+  await runCron(CRONS.alerts);
+}
+
+/** Has `page` check for new alerts and notifications at once, as focusing the tab does. */
+export async function checkNow(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 /** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */
 export async function ingestNews() {
-  for (let run = 0; run < 3; run += 1) await runCron("*/5+*+*+*+*");
+  for (let run = 0; run < 3; run += 1) await runCron(CRONS.news);
 }
 
 /**
- * Fills positioning and statistics from the mocks: the financial and commodity reports (minutes
- * 3 and 33, a page of a hundred rows a run, until each reaches this week), then Bitcoin's and
- * Ether's statistics (minute 13, one market a run in tracked order). Each runs the per-minute
- * cron at that minute past the hour, which picks the job that minute is for.
+ * Fills positioning, statistics, funding and the banks' meetings from the mocks: the financial
+ * and commodity reports (minutes 3 and 33, a page of a hundred rows a run, until each reaches this
+ * week), Bitcoin's and Ether's statistics (minute 13) and funding (minute 8), one market a run in
+ * tracked order, then the ECB's and the BoJ's meeting pages (minutes 7 and 37). Each runs the
+ * per-minute cron at that minute past the hour, which picks the job that minute is for.
  */
 export async function ingestContext() {
   const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
-  const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13];
-  for (const minute of runs) await runCron("*+*+*+*+*", hour + minute * 60_000);
+  const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13, 8, 8, 7, 37];
+  for (const minute of runs) await runCron(CRONS.market_sync, hour + minute * 60_000);
 }
 
 /** Signs a new account up and opens Intelligence on `tab`, ready for input. */

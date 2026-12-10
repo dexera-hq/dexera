@@ -1,47 +1,50 @@
-//! D1's free plan allows 100,000 rows written a day for the whole Cloudflare account, both
-//! databases together; past it, every write fails until 00:00 UTC, sign-in included. On
-//! 2026-11-28 the market ingester used that up in about 20 minutes (ADR 0011 amendment). These
-//! tests keep the scheduled jobs' worst case well under the limit, from the code's constants and
-//! the deployed `wrangler.jsonc`, so a change to the cron, the mode or its row budget fails here
-//! first.
+//! The scheduled jobs' writes, from the code's constants and the deployed `wrangler.jsonc`, against
+//! the rows `budget` lets them write a day (`budget::Ledger::daily_budget`, a share of what
+//! Workers Paid includes, ADR 0022). At run time a job counts the rows D1 reports written and
+//! stops for the day at its database's budget; these tests keep the worst case the constants
+//! allow far under it, so a change to the cron, the mode or a row budget fails here before
+//! production stops a job. On 2026-11-28 the ingester used up the free plan's
+//! daily writes in about 20 minutes (ADR 0011 amendment).
 //!
 //! Counted: the ingester's candle and sync rows, which `HistoryMode::row_budget` caps per run, on
 //! the minutes of its cron that are its own (`intelligence::slots`); the news ingester's articles,
 //! which `ingest::MAX_ARTICLES_PER_DAY` caps per source and day, with its source row once a run;
 //! each positioning family's weeks, which `positioning::MAX_ROWS_PER_DAY` caps, with its state row
-//! a run; and the statistics runs' two rows each (ADR 0020).
-//! Not counted, because no constant bounds them (see docs/plans/tech-debt.md):
+//! a run; the statistics and funding runs' two rows each; and each bank's meeting page, two rows a
+//! reading run, which reads at most every `meetings::ingest::RETRY` (ADR 0020).
+//! Not bounded here, because no constant bounds them, though the ledgers count them at run time:
 //! - the catalog rows the ingester writes when markets change (at most one per market each
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
+//! - changed overflow parts of large wallet documents, which depend on historical activity;
 //! - the daily cleanup's deletes (stale auth, chat and notification rows, expired candles),
-//!   which depend on how much data has aged out.
+//!   which depend on how much data has aged out. They count under a ledger of their own
+//!   (`Ledger::CleanupRows`), which the cleanup reads between its chunks and steps.
 
 use dexera_api::limits::Exact;
 use dexera_api::{
+    budget::{ALERTS_CRON, CLEANUP_CRON, CRONS, Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
     clock::DAY,
-    config::{self, NewsProvider, PositioningProvider, Setting},
+    config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
     intelligence::{
-        ingest, positioning,
+        funding, ingest, meetings, positioning,
         positioning::ReportFamily,
         slots::{self, MarketSlot},
         source, stats,
     },
     market::history::HistoryMode,
+    plan,
 };
 use serde_json::Value;
 
-/// D1's free plan: rows written a day, for the whole account.
-/// <https://developers.cloudflare.com/d1/platform/limits/>
-const FREE_PLAN_ROWS_WRITTEN_PER_DAY: usize = 100_000;
+/// Rows the account may write a day, every writer together, within the plan's margin.
+const ROWS_WRITTEN_PER_DAY: usize = plan::ROWS_WRITTEN.least_daily_budget() as usize;
 
-/// The share of the free limit the scheduled jobs may use at worst, leaving the rest to the
-/// account database's own writes (sign-in, sessions, alerts, notifications).
-const SCHEDULED_WRITE_BUDGET: usize = FREE_PLAN_ROWS_WRITTEN_PER_DAY / 2;
+/// The market database's daily budget in the longest billing cycle, the smallest.
+const MARKET_DAILY_BUDGET: u64 = Ledger::MarketRows.daily_budget(plan::LONGEST_CYCLE_DAYS);
 
-/// The ingester's schedule, as `worker_entry::MARKET_SYNC_CRON` matches it.
-const MARKET_SYNC_CRON: &str = "* * * * *";
-/// The news ingester's schedule, as `worker_entry::NEWS_SYNC_CRON` matches it.
-const NEWS_SYNC_CRON: &str = "*/5 * * * *";
+/// What the scheduled jobs may write to the market database at worst: a fifth of its budget,
+/// so the guard in `budget` never stops a job that keeps to its constants.
+const SCHEDULED_WRITE_BUDGET: usize = MARKET_DAILY_BUDGET as usize / 5;
 
 const WRANGLER: &str = include_str!("../wrangler.jsonc");
 
@@ -117,7 +120,7 @@ fn news_runs_per_day() -> usize {
 }
 
 #[test]
-fn the_ingesters_write_well_under_the_free_plan_limit() {
+fn the_ingesters_write_well_under_their_budget() {
     let ingester_runs = ingester_runs_per_day();
     let news_runs = news_runs_per_day();
     assert_eq!(
@@ -136,12 +139,27 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
         })
         .sum();
     let statistics = stats::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Statistics));
-    let worst_case =
-        ingester_runs * HistoryMode::Lean.row_budget() + news + positioning + statistics;
+    let funding = funding::ingest::rows_per_day(slots::runs_per_day(MarketSlot::Funding));
+    // Each bank (`MEETINGS`) has a slot an hour but reads only when due.
+    let meetings: usize = meetings::page::SOURCES
+        .iter()
+        .map(|source| {
+            assert!(slots::runs_per_day(MarketSlot::Meetings(source.bank)) > 0);
+            meetings::ingest::rows_per_day()
+        })
+        .sum();
+    let worst_case = ingester_runs * HistoryMode::Lean.row_budget()
+        + news
+        + positioning
+        + statistics
+        + funding
+        + meetings
+        + backfill_runs_per_day() * (ROWS_PER_SYNC_STEP + 6);
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
         "the ingesters write up to {worst_case} rows a day; the budget is {SCHEDULED_WRITE_BUDGET} \
-         of the free plan's {FREE_PLAN_ROWS_WRITTEN_PER_DAY}",
+         of the market database's {}",
+        MARKET_DAILY_BUDGET,
     );
 }
 
@@ -162,19 +180,41 @@ fn production_reads_the_cftc_positioning_reports() {
 }
 
 #[test]
-fn every_schedule_is_counted() {
-    // The daily cleanup is the only other schedule; its deletes are not bounded (see above).
-    let config = wrangler();
-    let others: Vec<_> = crons(&config)
-        .into_iter()
-        .filter(|cron| *cron != MARKET_SYNC_CRON && *cron != NEWS_SYNC_CRON)
-        .collect();
+fn production_reads_the_banks_meeting_pages() {
     assert_eq!(
-        others.len(),
-        1,
-        "one cleanup schedule besides the ingesters"
+        wrangler()["vars"][Setting::Meetings.name()].as_str(),
+        Some(MeetingsProvider::BANKS),
     );
-    assert_eq!(runs_per_day(others[0]), 1, "the cleanup runs once a day");
+}
+
+// Claim and clear each touch the queue and its indexes. Empty queue checks write zero rows.
+fn backfill_runs_per_day() -> usize {
+    let config = wrangler();
+    assert!(crons(&config).contains(&dexera_api::wallets::BACKFILL_CRON));
+    runs_per_day(dexera_api::wallets::BACKFILL_CRON)
+}
+
+#[test]
+fn the_alerts_run_every_minute_in_an_invocation_of_their_own() {
+    let runs: usize = crons(&wrangler())
+        .into_iter()
+        .filter(|cron| *cron == ALERTS_CRON)
+        .map(runs_per_day)
+        .sum();
+    assert_eq!(runs, 24 * 60);
+}
+
+#[test]
+fn every_schedule_is_counted() {
+    // Exactly the schedules the jobs are counted for; the cleanup's deletes are not bounded
+    // (see above), and it runs once a day.
+    let config = wrangler();
+    let mut deployed = crons(&config);
+    deployed.sort_unstable();
+    let mut known: Vec<&str> = CRONS.iter().map(|(_, cron)| *cron).collect();
+    known.sort_unstable();
+    assert_eq!(deployed, known);
+    assert_eq!(runs_per_day(CLEANUP_CRON), 1, "the cleanup runs once a day");
 }
 
 #[test]
@@ -188,16 +228,17 @@ fn production_stores_lean_history() {
     assert_eq!(
         wrangler()["vars"][Setting::MarketHistory.name()].as_str(),
         Some(HistoryMode::LEAN),
-        "wrangler.jsonc keeps MARKET_HISTORY=lean while Dexera is on the free plan (ADR 0011)",
+        "wrangler.jsonc keeps MARKET_HISTORY=lean until the market migration and backfill \
+         (docs/plans/active/market-history.md)",
     );
 }
 
 #[test]
-fn full_history_does_not_fit_the_free_plan() {
-    // Why production must not switch to `full` before an upgrade to Workers Paid.
-    assert!(
-        ingester_runs_per_day() * HistoryMode::Full.row_budget() > FREE_PLAN_ROWS_WRITTEN_PER_DAY
-    );
+fn full_history_would_reach_the_daily_budget() {
+    // Why `full` needs the budget raised with it: at its worst it writes more than the market
+    // database's share, and the guard would stop the ingester for the rest of the day.
+    let full = ingester_runs_per_day() * HistoryMode::Full.row_budget();
+    assert!(full as u64 > MARKET_DAILY_BUDGET, "{full}");
     // Lean still has room for the minutes the context sources take: about 11,000 rows a day
     // are needed (ADR 0011), and the slots leave far more.
     assert!(ingester_runs_per_day() * HistoryMode::Lean.row_budget() >= 3 * 11_000);
@@ -212,7 +253,7 @@ fn unknown_schedules_are_refused() {
     assert!(std::panic::catch_unwind(|| runs_per_day("0 0 * * 1")).is_err());
 }
 
-/// Rows one sync step writes: the wallet's document and the account's step counter, neither with
+/// Base rows one sync step writes: the wallet's document and the account's step counter, neither with
 /// an index on what changes. `tests/harness/wallets.test.mjs` counts them in a local D1.
 const ROWS_PER_SYNC_STEP: usize = 2;
 
@@ -220,13 +261,10 @@ const ROWS_PER_SYNC_STEP: usize = 2;
 fn syncing_wallets_fits_beside_the_rest() {
     let steps = Exact::SyncWallet.quota().max as usize;
     assert_eq!(Exact::SyncWallet.quota().per, dexera_api::clock::DAY);
-    // The most any account can write in a day, whatever it does.
+    // Base writes at the account quota, before any changed overflow parts.
     let worst = steps * ROWS_PER_SYNC_STEP;
-    assert!(worst * 20 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 4, "{worst}");
+    assert!(worst * 20 <= ROWS_WRITTEN_PER_DAY / 40, "{worst}");
     // A wallet in view for eight hours, refreshed every five minutes.
     let typical = 8 * 12 * ROWS_PER_SYNC_STEP;
-    assert!(
-        typical * 100 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 5,
-        "{typical}"
-    );
+    assert!(typical * 100 <= ROWS_WRITTEN_PER_DAY / 50, "{typical}");
 }

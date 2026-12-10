@@ -6,7 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use super::{AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus};
+use super::{
+    AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus,
+    rules::{MarketMetric, ValueRange},
+};
 use crate::{
     clock::Timestamp,
     market::InstrumentId,
@@ -30,6 +33,21 @@ pub struct AlertDefinition {
     pub message: Option<String>,
 }
 
+impl AlertDefinition {
+    /// What it watches.
+    pub fn market_metric(&self) -> MarketMetric {
+        MarketMetric {
+            instrument: self.instrument.clone(),
+            metric: self.metric,
+        }
+    }
+
+    /// Whether its expiration has passed at `now`: it must be edited to run again.
+    pub fn lapsed(&self, now: Timestamp) -> bool {
+        self.expires_at.is_some_and(|at| at <= now)
+    }
+}
+
 /// A stored alert with its evaluation state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AlertRecord {
@@ -46,6 +64,9 @@ pub struct AlertRecord {
     pub last_value: Option<f64>,
     /// Increases with every change, so a write can require the state it was computed from.
     pub revision: Revision,
+    /// When the person last created, edited or restarted it; none for alerts armed before it
+    /// was recorded, which count as armed long ago. The job's own writes leave it.
+    pub armed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -84,7 +105,7 @@ pub struct Restart {
     pub side: Option<AlertSide>,
 }
 
-/// What a stream keeps between reads, as it stood at one moment.
+/// What a tab's check reads when anything changed, as it stood at one moment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Watched {
     pub version: AlertVersion,
@@ -92,6 +113,37 @@ pub struct Watched {
     pub alerts: Vec<AlertRecord>,
     /// New ones of every kind, oldest first.
     pub notifications: Vec<NotificationRecord>,
+}
+
+/// The armed alerts on one market, metric and side.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArmedGroup {
+    pub market: MarketMetric,
+    pub side: Option<AlertSide>,
+    /// From the lowest level among them to the highest.
+    pub levels: ValueRange,
+    pub count: u32,
+}
+
+impl ArmedGroup {
+    /// Whether values over `range` may have moved one of these alerts across its level: the
+    /// nearest level on the side they could cross to is within it. Alerts with no side yet move
+    /// on any value, so they are read apart (`AlertStore::due`) and this is false for them.
+    pub fn reached_by(&self, range: ValueRange) -> bool {
+        match self.side {
+            Some(side @ AlertSide::Below) => range.reaches(side, self.levels.low),
+            Some(side @ AlertSide::Above) => range.reaches(side, self.levels.high),
+            None => false,
+        }
+    }
+}
+
+/// The values a market's metric took over a run: an alert seen below a level up to `range.high`,
+/// or above one down to `range.low`, may have crossed it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LevelBounds {
+    pub market: MarketMetric,
+    pub range: ValueRange,
 }
 
 /// Persistence for alerts. D1 in Workers, memory in tests. Every operation is scoped to the
@@ -103,8 +155,25 @@ pub trait AlertStore: Send + Sync {
     async fn alert(&self, owner: AccountId, id: AlertId) -> StoreResult<Option<AlertRecord>>;
     /// Stores the alert unless its owner already has `max`; false then.
     async fn insert_alert(&self, alert: &AlertRecord, max: u32) -> StoreResult<bool>;
-    /// Writes a stream's evaluation of the alert and moves it to the next revision, only if the
-    /// stored alert still has `alert.revision`, the one it was computed from: of two streams
+    /// The armed alerts of every owner by market, metric and side, at most `limit` groups: what
+    /// the per-minute job reads tickers and ranges for. Only the job calls it.
+    async fn armed_groups(&self, limit: u32) -> StoreResult<Vec<ArmedGroup>>;
+    /// The armed alerts of every owner whose state may change at `now`, at most `limit`: those
+    /// past their expiry, those whose level lies within their market and metric's `bounds` on the
+    /// side they could cross to, and those with no side yet on a market and metric in `valued`,
+    /// the ones with a value. Every alert the job's rules would change is among them; the job
+    /// evaluates each. The least recently changed come first, except that an alert with no side
+    /// and no expiry comes after every other: one whose value sits on its level stays unchanged,
+    /// so it never crowds out alerts that can fire. Only the job calls it.
+    async fn due(
+        &self,
+        bounds: &[LevelBounds],
+        valued: &[MarketMetric],
+        now: Timestamp,
+        limit: u32,
+    ) -> StoreResult<Vec<AlertRecord>>;
+    /// Writes the job's evaluation of the alert and moves it to the next revision, only if the
+    /// stored alert still has `alert.revision`, the one it was computed from: of two runs
     /// evaluating the same alert, one records the change. With a notification, stores it for the
     /// alert's owner at its `updated_at` in the same transaction, only when the write happened.
     /// False when nothing was written.
@@ -113,8 +182,8 @@ pub trait AlertStore: Send + Sync {
         alert: &AlertRecord,
         notification: Option<&AlertNotice>,
     ) -> StoreResult<bool>;
-    /// Replaces the alert's definition and arms it again at `side`, updated at `now` and moved
-    /// to the next revision, whatever its state: the person's edit wins over a stream's write,
+    /// Replaces the alert's definition and arms it again at `side`, updated and armed at `now`
+    /// and moved to the next revision, whatever its state: the person's edit wins over the job's write,
     /// whose revision it moves past. Its trigger history stays as stored. False when the owner
     /// has no such alert.
     async fn edit_alert(
@@ -125,8 +194,8 @@ pub trait AlertStore: Send + Sync {
         side: Option<AlertSide>,
         now: Timestamp,
     ) -> StoreResult<bool>;
-    /// Runs the owner's alerts again, in one transaction: each at its side, updated at `now`
-    /// and moved to the next revision, if it still has the revision it names. Others' alerts,
+    /// Runs the owner's alerts again, in one transaction: each at its side, updated and armed at
+    /// `now` and moved to the next revision, if it still has the revision it names. Others' alerts,
     /// and alerts that changed since they were read, are left as they are.
     async fn restart_alerts(
         &self,
@@ -139,9 +208,9 @@ pub trait AlertStore: Send + Sync {
     /// Deletes the owner's alerts among `ids` at once; their notifications stay, without them.
     /// Ids of no alert of the owner's are ignored.
     async fn delete_alerts(&self, owner: AccountId, ids: &[AlertId]) -> StoreResult<()>;
-    /// What a stream reads each second: whether `watch` would find anything changed.
+    /// What a tab's check reads: whether `watch` would find anything changed.
     async fn version(&self, owner: AccountId) -> StoreResult<AlertVersion>;
-    /// What a stream reads when the version moved, in one transaction: the version, the owner's
+    /// What a tab's check reads when the version moved, in one transaction: the version, the owner's
     /// alerts and up to `limit` of their notifications after `after` (all without it).
     async fn watch(
         &self,
@@ -161,7 +230,7 @@ pub trait AlertStore: Send + Sync {
     ) -> StoreResult<u32>;
 }
 
-/// How often streams read what.
+/// How often tabs' checks read what.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct AlertReads {
     pub versions: usize,
@@ -200,7 +269,7 @@ impl MemoryAlertStore {
         self.lock().unavailable = unavailable;
     }
 
-    /// What streams read so far.
+    /// What tabs' checks read so far.
     pub fn reads(&self) -> AlertReads {
         self.lock().reads
     }
@@ -267,6 +336,72 @@ impl AlertStore for MemoryAlertStore {
         Ok(true)
     }
 
+    async fn armed_groups(&self, limit: u32) -> StoreResult<Vec<ArmedGroup>> {
+        let mut groups: Vec<ArmedGroup> = Vec::new();
+        for alert in self
+            .available()?
+            .alerts
+            .iter()
+            .filter(|alert| alert.status == AlertStatus::Active)
+        {
+            let market = alert.definition.market_metric();
+            let level = ValueRange::point(alert.definition.level);
+            match groups
+                .iter_mut()
+                .find(|group| group.market == market && group.side == alert.side)
+            {
+                Some(group) => {
+                    group.levels = group.levels.union(level);
+                    group.count += 1;
+                }
+                None => groups.push(ArmedGroup {
+                    market,
+                    side: alert.side,
+                    levels: level,
+                    count: 1,
+                }),
+            }
+        }
+        groups.truncate(limit as usize);
+        Ok(groups)
+    }
+
+    async fn due(
+        &self,
+        bounds: &[LevelBounds],
+        valued: &[MarketMetric],
+        now: Timestamp,
+        limit: u32,
+    ) -> StoreResult<Vec<AlertRecord>> {
+        let mut due: Vec<AlertRecord> = self
+            .available()?
+            .alerts
+            .iter()
+            .filter(|alert| {
+                let definition = &alert.definition;
+                let market = definition.market_metric();
+                alert.status == AlertStatus::Active
+                    && (definition.lapsed(now)
+                        || match alert.side {
+                            None => valued.contains(&market),
+                            Some(side) => bounds.iter().any(|bounds| {
+                                bounds.market == market
+                                    && bounds.range.reaches(side, definition.level)
+                            }),
+                        })
+            })
+            .cloned()
+            .collect();
+        due.sort_by_key(|alert| {
+            (
+                alert.side.is_none() && !alert.definition.lapsed(now),
+                alert.updated_at,
+            )
+        });
+        due.truncate(limit as usize);
+        Ok(due)
+    }
+
     async fn update_alert(
         &self,
         alert: &AlertRecord,
@@ -280,8 +415,11 @@ impl AlertStore for MemoryAlertStore {
         }) else {
             return Ok(false);
         };
+        // Only the evaluation state, as the D1 adapter writes it.
         *stored = AlertRecord {
             revision: alert.revision.next(),
+            definition: stored.definition.clone(),
+            armed_at: stored.armed_at,
             ..alert.clone()
         };
         state.changes += 1;
@@ -313,6 +451,7 @@ impl AlertStore for MemoryAlertStore {
         stored.status = AlertStatus::Active;
         stored.side = side;
         stored.updated_at = now;
+        stored.armed_at = Some(now);
         stored.revision = stored.revision.next();
         state.changes += 1;
         Ok(true)
@@ -348,6 +487,7 @@ impl AlertStore for MemoryAlertStore {
                 stored.status = AlertStatus::Active;
                 stored.side = restart.side;
                 stored.updated_at = now;
+                stored.armed_at = Some(now);
                 stored.revision = stored.revision.next();
                 state.changes += 1;
             }

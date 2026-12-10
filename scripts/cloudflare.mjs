@@ -13,8 +13,8 @@ export const WRANGLER = resolve(ROOT, "node_modules/.bin/wrangler");
 
 /**
  * The API's configuration as it exports it: setting names (`variables`, `secrets`), the D1
- * `database_binding` and `market_database_binding`, the R2 `pictures_binding`, the `local` development settings and the
- * secrets' validation rules.
+ * `database_binding` and `market_database_binding`, the R2 `pictures_binding`, the `local`
+ * development settings, the secrets' validation rules and the scheduled jobs' `crons`.
  */
 export const API_SETTINGS = JSON.parse(
   readFileSync(resolve(ROOT, "contracts/settings.json"), "utf8"),
@@ -24,6 +24,8 @@ export const MARKET_DATABASE_BINDING = API_SETTINGS.market_database_binding;
 /** Every D1 binding the API declares, each with its own migrations. */
 export const DATABASE_BINDINGS = [DATABASE_BINDING, MARKET_DATABASE_BINDING];
 export const PICTURES_BINDING = API_SETTINGS.pictures_binding;
+/** Each scheduled job's cron by name (`budget::CRONS`): exactly the API's `triggers.crons`. */
+export const CRONS = API_SETTINGS.crons;
 
 /** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
 export function readJsonc(source) {

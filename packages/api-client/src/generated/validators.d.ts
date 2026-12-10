@@ -7,8 +7,8 @@ export declare const validateAccountAvatar: ValidateFunction<components["schemas
 export declare const validateAccountId: ValidateFunction<components["schemas"]["AccountId"]>;
 export declare const validateAccountPassword: ValidateFunction<components["schemas"]["AccountPassword"]>;
 export declare const validateAlert: ValidateFunction<components["schemas"]["Alert"]>;
+export declare const validateAlertChanges: ValidateFunction<components["schemas"]["AlertChanges"]>;
 export declare const validateAlertCondition: ValidateFunction<components["schemas"]["AlertCondition"]>;
-export declare const validateAlertEvent: ValidateFunction<components["schemas"]["AlertEvent"]>;
 export declare const validateAlertFrequency: ValidateFunction<components["schemas"]["AlertFrequency"]>;
 export declare const validateAlertId: ValidateFunction<components["schemas"]["AlertId"]>;
 export declare const validateAlertList: ValidateFunction<components["schemas"]["AlertList"]>;
@@ -18,6 +18,7 @@ export declare const validateAlertRequest: ValidateFunction<components["schemas"
 export declare const validateAlertSelection: ValidateFunction<components["schemas"]["AlertSelection"]>;
 export declare const validateAlertSide: ValidateFunction<components["schemas"]["AlertSide"]>;
 export declare const validateAlertStatus: ValidateFunction<components["schemas"]["AlertStatus"]>;
+export declare const validateAlertVersion: ValidateFunction<components["schemas"]["AlertVersion"]>;
 export declare const validateApiService: ValidateFunction<components["schemas"]["ApiService"]>;
 export declare const validateArticleId: ValidateFunction<components["schemas"]["ArticleId"]>;
 export declare const validateAssistantAttachment: ValidateFunction<components["schemas"]["AssistantAttachment"]>;
@@ -40,6 +41,7 @@ export declare const validateCalendarPage: ValidateFunction<components["schemas"
 export declare const validateCandle: ValidateFunction<components["schemas"]["Candle"]>;
 export declare const validateCandleSeries: ValidateFunction<components["schemas"]["CandleSeries"]>;
 export declare const validateCategorySet: ValidateFunction<components["schemas"]["CategorySet"]>;
+export declare const validateCentralBank: ValidateFunction<components["schemas"]["CentralBank"]>;
 export declare const validateChainId: ValidateFunction<components["schemas"]["ChainId"]>;
 export declare const validateChallengeId: ValidateFunction<components["schemas"]["ChallengeId"]>;
 export declare const validateChatAuthor: ValidateFunction<components["schemas"]["ChatAuthor"]>;
@@ -69,6 +71,14 @@ export declare const validateEvidencePlace: ValidateFunction<components["schemas
 export declare const validateFactorKind: ValidateFunction<components["schemas"]["FactorKind"]>;
 export declare const validateFactorReason: ValidateFunction<components["schemas"]["FactorReason"]>;
 export declare const validateFeedId: ValidateFunction<components["schemas"]["FeedId"]>;
+export declare const validateFundingBrief: ValidateFunction<components["schemas"]["FundingBrief"]>;
+export declare const validateFundingDivergence: ValidateFunction<components["schemas"]["FundingDivergence"]>;
+export declare const validateFundingHistory: ValidateFunction<components["schemas"]["FundingHistory"]>;
+export declare const validateFundingOverview: ValidateFunction<components["schemas"]["FundingOverview"]>;
+export declare const validateFundingSide: ValidateFunction<components["schemas"]["FundingSide"]>;
+export declare const validateFundingStreak: ValidateFunction<components["schemas"]["FundingStreak"]>;
+export declare const validateFundingSummary: ValidateFunction<components["schemas"]["FundingSummary"]>;
+export declare const validateFundingWindow: ValidateFunction<components["schemas"]["FundingWindow"]>;
 export declare const validateGroupPosition: ValidateFunction<components["schemas"]["GroupPosition"]>;
 export declare const validateHealthResponse: ValidateFunction<components["schemas"]["HealthResponse"]>;
 export declare const validateHealthStatus: ValidateFunction<components["schemas"]["HealthStatus"]>;
@@ -86,6 +96,7 @@ export declare const validateInstrumentList: ValidateFunction<components["schema
 export declare const validateInterval: ValidateFunction<components["schemas"]["Interval"]>;
 export declare const validateJoinRoomRequest: ValidateFunction<components["schemas"]["JoinRoomRequest"]>;
 export declare const validateMarketEvent: ValidateFunction<components["schemas"]["MarketEvent"]>;
+export declare const validateMarketFunding: ValidateFunction<components["schemas"]["MarketFunding"]>;
 export declare const validateMarketImpact: ValidateFunction<components["schemas"]["MarketImpact"]>;
 export declare const validateMarketOutlook: ValidateFunction<components["schemas"]["MarketOutlook"]>;
 export declare const validateMarketPulse: ValidateFunction<components["schemas"]["MarketPulse"]>;
@@ -113,7 +124,10 @@ export declare const validateNotificationUpdate: ValidateFunction<components["sc
 export declare const validateOutlookFactor: ValidateFunction<components["schemas"]["OutlookFactor"]>;
 export declare const validateOutlookOverview: ValidateFunction<components["schemas"]["OutlookOverview"]>;
 export declare const validateOutlookSources: ValidateFunction<components["schemas"]["OutlookSources"]>;
+export declare const validatePasswordChangeRequest: ValidateFunction<components["schemas"]["PasswordChangeRequest"]>;
+export declare const validatePasswordProof: ValidateFunction<components["schemas"]["PasswordProof"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
+export declare const validatePasswordStatus: ValidateFunction<components["schemas"]["PasswordStatus"]>;
 export declare const validatePeriodStat: ValidateFunction<components["schemas"]["PeriodStat"]>;
 export declare const validatePerpetualTicker: ValidateFunction<components["schemas"]["PerpetualTicker"]>;
 export declare const validatePlatformActionRequest: ValidateFunction<components["schemas"]["PlatformActionRequest"]>;

@@ -20,60 +20,62 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 
 ## Routes
 
-| Route                                                                        | Purpose                                                                                                                                     |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.                                                                           |
-| `/login`                                                                     | Sign in (`login-centered`) and sign up (`signup-form`) over a shared photographic page. `?next=`                                            |
-| `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                              |
-| `/status`                                                                    | API readiness check through the web proxy                                                                                                   |
-| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                                                                      |
-| `POST /api/auth/registration`                                                | Signs up with the code and a username. Sets the cookie                                                                                      |
-| `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                                                                      |
-| `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                                                              |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                                                                 |
-| `PUT /api/account/username`                                                  | Changes the account's username                                                                                                              |
-| `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                                                                          |
-| `GET /api/health`                                                            | API readiness (`/readyz`)                                                                                                                   |
-| `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                                                                      |
-| `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                                                             |
-| `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades. Locally a labelled demo                                                   |
-| `/dashboard/intelligence`                                                    | One day's news by story, market and topic, positioning, seasonality and the calendar. Its tab, filters and choices in `dexera_intelligence` |
-| `/dashboard/moderation`                                                      | Reports, people, staff and the log of chat. 404 for members                                                                                 |
-| `/dashboard/settings`                                                        | The person's name and picture, the control center's preferences and the people they blocked                                                 |
-| `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                                                              |
-| `GET /api/market/candles`                                                    | Candle history, validated query                                                                                                             |
-| `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                                                           |
-| `GET /api/market/stream`                                                     | Live updates. The API's event stream passed through                                                                                         |
-| `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                                                                                   |
-| `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                                                                                            |
-| `DELETE /api/chat/rooms/[room]`                                              | Deletes a room the person created                                                                                                           |
-| `POST /api/chat/memberships`                                                 | Join a room by name and password                                                                                                            |
-| `GET, POST /api/chat/rooms/[room]/messages`                                  | A page of messages, or post one                                                                                                             |
-| `PATCH, DELETE /api/chat/rooms/[room]/messages/[message]`                    | Edit or delete the person's own message                                                                                                     |
-| `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                                                                                    |
-| `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                                                                                             |
-| `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing. The API's event stream passed through                                                                                   |
-| `PUT, DELETE /api/chat/rooms/[room]/membership`                              | Come back to a room, or leave it                                                                                                            |
-| `GET /api/chat/rooms/[room]/people`                                          | Its people, and what the person may do to each                                                                                              |
-| `GET, POST /api/chat/rooms/[room]/people/[person]`                           | One of them, or act on them                                                                                                                 |
-| `POST /api/chat/rooms/[room]/messages/[message]/removal`                     | Delete someone else's message                                                                                                               |
-| `GET /api/chat/rooms/[room]/audit, /reports`                                 | What was done there, and open reports                                                                                                       |
-| `POST /api/chat/reports`                                                     | Report a message, person or room                                                                                                            |
-| `GET /api/chat/blocks`, `PUT, DELETE /api/chat/blocks/[person]`              | Blocked people, block or unblock one                                                                                                        |
-| `GET, POST /api/moderation/*`                                                | Reports, people, staff and the log, for staff                                                                                               |
-| `GET, POST /api/alerts`                                                      | The person's alerts, or create one                                                                                                          |
-| `PUT, DELETE /api/alerts/[alert]`                                            | Edit (and restart) or delete an alert                                                                                                       |
-| `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                                                                                        |
-| `POST /api/alerts/restart`                                                   | Restart the listed stopped alerts. Answers with every listed alert                                                                          |
-| `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                                                                                    |
-| `GET /api/alerts/stream`                                                     | Alerts and notifications after `after`. The API's event stream passed through                                                               |
-| `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind. Mark every one of the listed kinds                                                                 |
-| `GET, POST /api/wallets`                                                     | The person's wallets, or link the one that signed its message                                                                               |
-| `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                                                             |
-| `PATCH, DELETE /api/wallets/[wallet]`                                        | Rename a wallet, or disconnect it with its data deleted                                                                                     |
-| `POST /api/wallets/[wallet]/sync`                                            | Reads one step of a wallet's records from the venue                                                                                         |
-| `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                                                                                           |
-| `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                                                                                       |
+| Route                                                                        | Purpose                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.                                                                                    |
+| `/login`                                                                     | Sign in (`login-centered`) and sign up (`signup-form`) over a shared photographic page. `?next=`                                                     |
+| `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                                       |
+| `/status`                                                                    | API readiness check through the web proxy                                                                                                            |
+| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                                                                               |
+| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password. Sets the cookie                                                                                   |
+| `POST /api/auth/password`                                                    | Signs in with a username or address and the password. Sets the cookie                                                                                |
+| `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                                                                       |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                                                                          |
+| `PUT /api/account/username`                                                  | Changes the account's username                                                                                                                       |
+| `PUT /api/account/password`                                                  | Sets or changes the password with a proof. Replaces the cookie, as every other session ends                                                          |
+| `POST /api/account/password/code`                                            | Emails the account's own address a code that proves a password change                                                                                |
+| `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                                                                                   |
+| `GET /api/health`                                                            | API readiness (`/readyz`)                                                                                                                            |
+| `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                                                                               |
+| `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                                                                      |
+| `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades. Locally a labelled demo                                                            |
+| `/dashboard/intelligence`                                                    | One day's news by story, market and topic, positioning, funding, seasonality and the calendar. Its tab, filters and choices in `dexera_intelligence` |
+| `/dashboard/moderation`                                                      | Reports, people, staff and the log of chat. 404 for members                                                                                          |
+| `/dashboard/settings`                                                        | The person's name, picture and password, the control center's preferences and the people they blocked                                                |
+| `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                                                                       |
+| `GET /api/market/candles`                                                    | Candle history, validated query                                                                                                                      |
+| `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                                                                    |
+| `GET /api/market/stream`                                                     | Live updates. The API's event stream passed through                                                                                                  |
+| `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                                                                                            |
+| `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                                                                                                     |
+| `DELETE /api/chat/rooms/[room]`                                              | Deletes a room the person created                                                                                                                    |
+| `POST /api/chat/memberships`                                                 | Join a room by name and password                                                                                                                     |
+| `GET, POST /api/chat/rooms/[room]/messages`                                  | A page of messages, or post one                                                                                                                      |
+| `PATCH, DELETE /api/chat/rooms/[room]/messages/[message]`                    | Edit or delete the person's own message                                                                                                              |
+| `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                                                                                             |
+| `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                                                                                                      |
+| `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing. The API's event stream passed through                                                                                            |
+| `PUT, DELETE /api/chat/rooms/[room]/membership`                              | Come back to a room, or leave it                                                                                                                     |
+| `GET /api/chat/rooms/[room]/people`                                          | Its people, and what the person may do to each                                                                                                       |
+| `GET, POST /api/chat/rooms/[room]/people/[person]`                           | One of them, or act on them                                                                                                                          |
+| `POST /api/chat/rooms/[room]/messages/[message]/removal`                     | Delete someone else's message                                                                                                                        |
+| `GET /api/chat/rooms/[room]/audit, /reports`                                 | What was done there, and open reports                                                                                                                |
+| `POST /api/chat/reports`                                                     | Report a message, person or room                                                                                                                     |
+| `GET /api/chat/blocks`, `PUT, DELETE /api/chat/blocks/[person]`              | Blocked people, block or unblock one                                                                                                                 |
+| `GET, POST /api/moderation/*`                                                | Reports, people, staff and the log, for staff                                                                                                        |
+| `GET, POST /api/alerts`                                                      | The person's alerts, or create one                                                                                                                   |
+| `PUT, DELETE /api/alerts/[alert]`                                            | Edit (and restart) or delete an alert                                                                                                                |
+| `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                                                                                                 |
+| `POST /api/alerts/restart`                                                   | Restart the listed stopped alerts. Answers with every listed alert                                                                                   |
+| `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                                                                                             |
+| `GET /api/alerts/changes`                                                    | A tab's check: the version, and when it moved the alerts and notifications after `after`                                                             |
+| `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind. Mark every one of the listed kinds                                                                          |
+| `GET, POST /api/wallets`                                                     | The person's wallets, or link the one that signed its message                                                                                        |
+| `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                                                                      |
+| `PATCH, DELETE /api/wallets/[wallet]`                                        | Rename a wallet, or disconnect it with its data deleted                                                                                              |
+| `POST /api/wallets/[wallet]/sync`                                            | Reads one step of a wallet's records from the venue                                                                                                  |
+| `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                                                                                                    |
+| `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                                                                                                |
 
 Page paths are named once in `src/lib/routes.ts` (`ROUTES`); links, redirects and the sign-in
 return path read them. `src/lib/web-api.ts` is the contract of the API routes: their paths,
@@ -139,8 +141,13 @@ wraps the account without the features importing each other.
 
 Alerts run on every dashboard page: `AlertsProvider` (`features/alerts/alerts-provider.tsx`)
 loads the person's alerts, notifications (alert triggers, delisted markets and chat mentions) and the market
-catalog, then keeps them current from the alert stream (which also evaluates the alerts and
-sends every new notification), reconnecting with jittered backoff. Each new notification is a
+catalog, then keeps them current by checking `/api/alerts/changes` (`lib/checks.ts`): every
+15 seconds while the tab is visible, every minute while hidden, and at once on focus or when the tab
+shows again. A check that finds the version unchanged reads only the session and the version; a moved one brings the alerts
+and every new notification. The API's per-minute job evaluates the alerts with or without a tab
+(ADR 0023); an alert past its expiration shows as expired from its own time after each check,
+before the job writes it. A failed check backs off with jitter, except a refusal (a 4xx but 429),
+which stops checking and says so. Each new notification is a
 toast (Rare UI's `toast`, through `showToast`; an alert's shows its market's logo and, under its title, only the person's message,
 when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
 Audio at the alert volume), as `delivery` in `lib/controls.ts` decides: a kind turned off
@@ -180,6 +187,11 @@ it fails. `picture.ts` crops it to its centered square and re-encodes it within 
 change's state and `api.ts` the requests; the component only draws them.
 The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
 behind Try again.
+The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose pen opens
+its form in place. A first one asks for an emailed code (Arc's `otp-input`); a change takes the
+current password or a code. A refused code clears for typing again and keeps the new password. A
+save says so in the row and replaces the cookie, as every other session ends
+([ADR 0024](../decisions/0024-passwords-back-on.md)).
 
 A save is told where it happened: the pen, or the name's, turns into a check, with the same words
 for assistive technology. A toast in the dashboard's one stack (`showToast` from `components/toast`, its
@@ -212,7 +224,8 @@ has an account signs in to that account with the same code (`register` in
 The authentication page opens both modes on Arc's free `login-centered` method chooser:
 passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
 of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
-([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md); on since
+[ADR 0024](../decisions/0024-passwords-back-on.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
 show an inline unavailable message and never invoke the block's simulated success. The owner chose the
 interface first, with these integrations deferred. The header mode switch underlines on
 hover; footer status is only announced to assistive technology.
@@ -406,13 +419,28 @@ Calendar (`calendar.tsx`) counts down to the next three major events, lays the m
 board of six weeks (events as chips in their kind's color, two at most with the last counting the
 rest so every day is one height, dots on a phone, arrow keys move the day) and shows the chosen day's events on a rail beside it, or the next event when the day is
 empty. On Markets, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
-(`market-detail.tsx`) led by the outlook's verdict and its confidence in pips, then a row per
+(`market-detail.tsx`) led by the lean and its conviction (`Conviction` from `lean.tsx`, the same bars as the chip's card), then a row per
 signal (news, positioning, the month, volatility) with a small picture, its word in the color it
 pulls and a way on to the feed, Positioning or Seasonality, and the next event as a ticket that
-opens its day in Calendar. Its parts settle in one after another as it opens, and what a pick
+opens its day in Calendar. Each card carries the outlook's lean as a chip ("Leans up", "Leans
+down", "Mixed", "No lean"; `lean.tsx`) whose hover card, opened by hover, focus or a tap, shows the score, the factors as a tug
+of war between up and down, each factor with its weight, and the conviction. The lean's words, the factors' order and conviction's bars are `lean-model.ts`'s,
+and where a lean begins and a factor's heaviest weight come from `API_LIMITS` (`outlook_lean_score`,
+`outlook_max_weight`). The chip is the only
+thing at the card's foot. The dialog adds a funding signal. The lean is factual copy, never advice, and
+nothing on the page wires it to an order (ADR 0020). Funding (`funding.tsx`) lists the markets
+where longs and where shorts pay most, with a percentile track, the annualized rate and 30 days
+of daily means, beside the chosen market's figures (latest, 7 and 30 day means, its place in 90
+days with the extremes, divergence from price), its percentile and its rates over a span picked on a strip of the whole history (`span-brush.tsx`).
+The words, the windows (`API_LIMITS.funding_windows_days`) and the chart's bucketing are
+`funding-model.ts`'s. Positioning and Funding draw one board (`context-board.tsx`): `BoardSplit`,
+`BoardList` of titled groups, `BoardRow`, `DetailHead`, `PercentileScale` and `BoardSample`, the
+skeleton built from the same classes. A market not read yet says so, and a
+late one gets the badge. The calendar names each bank's decision (`eventLabel`), says "About" before
+a time the bank does not set, and shows a badge when some dates are missing. Its parts settle in one after another as it opens, and what a pick
 swaps in place (the story beside the feed, the day's events, a futures market's name and figures)
 settles in the same way. A day without an outlook shows its news by hour instead. A failed outlook leaves the news cards as they are. The chosen
-futures market and season market live in the same cookie. Labels, short labels and badge tones
+futures, season and funding markets live in the same cookie. Labels, short labels and badge tones
 are `satisfies Record<Enum, …>` maps in `context-labels.ts`, derived figures (the crowded side,
 the history positioning is weighed against, from `API_LIMITS.positioning_history_weeks`, and each
 market's outlook) in `context-model.ts`. `stat.tsx` draws the figures heading Positioning,
@@ -436,8 +464,8 @@ and the grids take as many columns as the day has buckets, 23 to 25 when the clo
 which both colors and names a story balance, a net position or a return. Signed figures, counts,
 ordinals and a value's place in a range are `lib/market-format.ts`'s, the time left until a moment
 `lib/time.ts`'s. Each kind of event's color (`--kind`), the lean colors and the neutral series
-after the fourth (`--series-neutral`) are set once in `intelligence.module.css`, for the page and
-for a market's dialog, which opens outside it. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
+after the fourth (`--series-neutral`) are set once in `palette.module.css`, which the page, a
+market's dialog and a lean's card compose, since both open outside the page. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
 state and its copy, and `hour-axis.tsx` the axis under each chart and its skeleton words.
 
 ## Trading terminal
@@ -809,7 +837,8 @@ Every wait for content uses `components/loading`
 - `sample` is markup with the content's own classes, so nothing moves when it arrives: the same
   cards, chart heights and a full page of rows in the reader's row style. Skullet's warning in the
   browser console that the layout jumped means the sample is the wrong size. Use fixed
-  filler words without digits. Never use account data, amounts, or a component that fetches,
+  filler words without digits, and give an empty chart in a sample words for its axis and tip
+  (`CHART_SAMPLE_TEXT` in Intelligence). Never use account data, amounts, or a component that fetches,
   subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
 - `LoadingSample` is only the skeleton, for a wait that is not the content's own: a tab before the
   reader's day is known, or a story its list is still loading.
@@ -858,7 +887,7 @@ Surfaces and controls are black and white: `<html data-theme="dark" data-accent=
 `--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. Meaningful color appears on
 the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cyan, with
 `--assistant-eye`), so the AI's presence stands out; the chart's `--market-up` green and
-`--market-down` red candles and its muted lines for indicators and drawings (`--chart-line-1` to `-5`); Arc's status tokens (`--success` for the alert stream's live dot); the hue of each kind of attached account data
+`--market-down` red candles and its muted lines for indicators and drawings (`--chart-line-1` to `-5`); Arc's status tokens (`--success` for the alerts' live dot); the hue of each kind of attached account data
 (`--attachment-trade`, `--attachment-positions`, `--attachment-orders`,
 `--attachment-portfolio`), on its chip's icon and border only; and asset logos, which keep their brand colors. Corners stop at 10px
 (`--radius-control`, the tool tabs' radius): use `--radius-control` or `--radius-small`, and keep

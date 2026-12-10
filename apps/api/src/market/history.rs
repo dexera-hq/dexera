@@ -35,19 +35,20 @@ pub const fn retention(interval: Interval) -> Option<Duration> {
     }
 }
 
-/// How much history the ingester stores, set by `MARKET_HISTORY` to fit the D1 plan. Rows
-/// written count against one daily limit for the whole Cloudflare account, the account
-/// database included, so each run writes at most `row_budget` rows. Retention is the same in
-/// every mode (`retention`).
+/// How much history the ingester stores, set by `MARKET_HISTORY` to fit its budget. Rows written
+/// count against the market database's ledger (`budget::Ledger::MarketRows`), a daily share of
+/// what Workers Paid includes a month, so each run writes at most `row_budget` rows. Retention is
+/// the same in every mode (`retention`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryMode {
-    /// For D1's free plan (100,000 rows written a day): the 1 hour, 4 hour and 1 day candles,
+    /// The 1 hour, 4 hour and 1 day candles,
     /// about 11,000 rows a day for about 195 markets and never more than 43,200. Shorter
     /// intervals come from Hyperliquid alone, which keeps 3.5 (1m), 17 (5m) and 52 (15m) days.
     #[default]
     Lean,
-    /// For the Workers Paid plan: every interval, about 360,000 rows a day and never more than
-    /// 1.44 million, plus as many deleted by `expire` once the short intervals' 90 days fill.
+    /// Every interval, about 360,000 rows a day and never more than 1.44 million, plus as many
+    /// deleted by `expire` once the short intervals' 90 days fill. Its worst case is more than the
+    /// market database's daily write budget (`budget::Ledger::daily_budget`).
     Full,
 }
 
@@ -191,20 +192,43 @@ pub trait MarketStore: Send + Sync {
         synced_at: Timestamp,
     ) -> StoreResult<()>;
 
-    /// Deletes every stored market's candles of `interval` that open before `before`.
-    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()>;
+    /// Deletes at most `limit` of the stored markets' candles of `interval` that open before
+    /// `before`, and returns how many it deleted.
+    async fn delete_candles(
+        &self,
+        interval: Interval,
+        before: Timestamp,
+        limit: usize,
+    ) -> StoreResult<usize>;
 }
 
-/// Deletes every market's candles past their retention, listed or not, whatever the
-/// `HistoryMode` stores now. Run by the daily cron, so each run deletes about a day's worth.
-pub async fn expire(store: &dyn MarketStore, now: Timestamp) -> StoreResult<()> {
+/// Whether candles past their retention are left after an `expire`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expiry {
+    /// None are left.
+    Done,
+    /// Some may be left: a chunk was full.
+    Pending,
+}
+
+/// Deletes at most `chunk` of each interval's candles past their retention, for every market,
+/// listed or not, whatever the `HistoryMode` stores now. The daily cleanup calls it until it is
+/// `Expiry::Done` or its ledger is spent, so a backlog takes as many days as the ledger needs.
+/// Once none are left, the next sync checks every pair: should one have been missed, its copies
+/// start again within a day.
+pub async fn expire(store: &dyn MarketStore, now: Timestamp, chunk: usize) -> StoreResult<Expiry> {
+    let mut expiry = Expiry::Done;
     for &interval in Interval::ALL {
-        if let Some(keep) = retention(interval) {
-            store.delete_candles(interval, now - keep).await?;
+        if let Some(keep) = retention(interval)
+            && store.delete_candles(interval, now - keep, chunk).await? >= chunk
+        {
+            expiry = Expiry::Pending;
         }
     }
-    // Should a pair have been missed, its copies start again within a day.
-    store.recheck().await
+    if expiry == Expiry::Done {
+        store.recheck().await?;
+    }
+    Ok(expiry)
 }
 
 type Pair = (InstrumentId, Interval);
@@ -381,12 +405,25 @@ impl MarketStore for MemoryMarketStore {
         Ok(())
     }
 
-    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()> {
+    async fn delete_candles(
+        &self,
+        interval: Interval,
+        before: Timestamp,
+        limit: usize,
+    ) -> StoreResult<usize> {
+        let mut deleted = 0;
         for ((_, stored_interval), stored) in &mut self.lock().candles {
-            if *stored_interval == interval {
-                stored.retain(|time, _| *time >= before.unix_ms());
+            if *stored_interval != interval {
+                continue;
+            }
+            while deleted < limit
+                && let Some(entry) = stored.first_entry()
+                && *entry.key() < before.unix_ms()
+            {
+                entry.remove();
+                deleted += 1;
             }
         }
-        Ok(())
+        Ok(deleted)
     }
 }

@@ -194,7 +194,7 @@ impl Scenario {
     fn ledger(&self) -> Ledger {
         let points = self.points();
         let now = points.last().unwrap().at;
-        let mut ledger = Ledger::open(&points, self.holdings(now)).unwrap();
+        let mut ledger = Ledger::open(&points, self.holdings(now));
         for trade in &self.trades {
             let gross = trade.trip().gross;
             for (at, fee, gross) in [

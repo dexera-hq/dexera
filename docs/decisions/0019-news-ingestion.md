@@ -133,6 +133,11 @@ so an overlapping run does not count the same article twice.
 
 ## Budget on the free plan
 
+Since 2026-12-09 the account is on Workers Paid ([ADR 0022](0022-workers-paid.md)): the bounds
+below stand as Dexera's own, the 10 ms and 50 statement limits are gone, and the scheduled jobs'
+writes count against [the budgets](../engineering/deployment.md#plan-and-budgets) rather than the
+50,000 rows this section names.
+
 | Measure              | Typical                                                                                                | Worst case                                       |
 | -------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | Rows written a day   | ~150 stories × ~10 rows + 288 state rows ≈ 1,800, plus as many deleted by expiry                       | 300 × 21 + 288 = 6,588 (`tests/write_budget.rs`) |

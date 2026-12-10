@@ -51,7 +51,7 @@ fn wallet(equity: &[(&str, &str)]) -> StoredLedger {
             verified_at: at(NOW),
         },
         revision: 1,
-        ledger: Ledger::open(&points, holdings),
+        ledger: Some(Ledger::open(&points, holdings)),
     }
 }
 
@@ -293,10 +293,10 @@ fn several_wallets_meet_on_the_days_all_were_observed() {
     assert_eq!(both.curve.len(), 2);
     let last = both.curve.last().unwrap();
     assert_eq!(last.equity.decimal(), "1687.50");
-    // From the day both were known: the trade of the day before is in neither total.
+    // The common equity curve and the lifetime trade history have separate start dates.
     assert_eq!(text(Some(last.pnl)), Some("-10.00".into()));
     assert_eq!(text(both.wallets.transfers), Some("500.00".into()));
-    assert_eq!(both.stats.unwrap().count, 0);
+    assert_eq!(both.stats.unwrap().count, 1);
 
     // A wallet the venue never saw takes no day away.
     let mut unused = wallet(&[("0", "0")]);
@@ -436,4 +436,54 @@ fn schemas_hold_the_limits_the_code_keeps() {
     ] {
         assert_eq!(max(schema, field, "maxItems"), limit, "{schema}.{field}");
     }
+}
+
+#[test]
+fn all_lists_and_counts_closes_before_the_equity_curve_and_pages_them() {
+    let mut stored = wallet(&[("1000", "0"), ("1000", "0")]);
+    let book = ledger(&mut stored);
+    let first = NOW - 185 * DAY;
+    for i in 0..529 {
+        book.fill(&fill(first + i * 2, "1", "10", "0", "0", "0"))
+            .unwrap();
+        book.fill(&fill(first + i * 2 + 1, "-1", "11", "1", "1", "0"))
+            .unwrap();
+    }
+    read_all(&mut stored);
+    let all = view(&[&stored], PortfolioPeriod::All);
+    assert_eq!(all.stats.unwrap().count, 529);
+    assert_eq!(all.closed_count, 529);
+    assert_eq!(all.filtered_ids.len(), MAX_LISTED);
+    assert_eq!(all.curve.len(), 2);
+    assert_eq!(all.curve[0].equity.decimal(), "1000.00");
+    assert_eq!(all.filtered_net.decimal(), "529.00");
+    let query = PortfolioQuery {
+        period: PortfolioPeriod::All,
+        offset: MAX_LISTED as u32,
+        ..Default::default()
+    };
+    let next = snapshot(&[&stored], DataSource::Hyperliquid, &query, at(NOW)).unwrap();
+    assert_eq!(next.filtered_ids.len(), 29);
+    assert!(
+        next.filtered_ids
+            .iter()
+            .all(|id| !all.filtered_ids.contains(id))
+    );
+    assert_eq!(next.matching_count, 529);
+    assert_eq!(view(&[&stored], PortfolioPeriod::Month).closed_count, 0);
+}
+
+#[test]
+fn closed_trades_are_available_without_equity_observations() {
+    let mut stored = wallet(&[]);
+    let book = ledger(&mut stored);
+    book.fill(&fill(NOW - DAY, "1", "10", "0", "0", "0"))
+        .unwrap();
+    book.fill(&fill(NOW - 1, "-1", "11", "1", "1", "0"))
+        .unwrap();
+    read_all(&mut stored);
+    let shown = view(&[&stored], PortfolioPeriod::All);
+    assert!(shown.curve.is_empty() && shown.movements.is_empty());
+    assert_eq!(shown.closed_count, 1);
+    assert_eq!(shown.stats.unwrap().count, 1);
 }

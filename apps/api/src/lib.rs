@@ -9,6 +9,7 @@ pub mod alerts;
 pub mod assistant;
 pub mod auth;
 pub mod avatar;
+pub mod budget;
 pub mod chat;
 pub mod clock;
 pub mod config;
@@ -54,12 +55,12 @@ use utoipa_axum::{
 use crate::{
     alerts::AlertServices,
     assistant::Assistant,
-    auth::username,
+    auth::{account_password, username},
     avatar::store::PictureStore,
     chat::ChatServices,
     clock::Clock,
     config::AuthSecret,
-    intelligence::{calendar, outlook, positioning, stats as statistics},
+    intelligence::{calendar, funding, outlook, positioning, stats as statistics},
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
@@ -311,6 +312,11 @@ api!(
     auth::delete_session
         [Policy::Exempt("Signing out must always work; an unknown token writes nothing")],
     username::change_username[WRITE],
+    account_password::password_status[READ],
+    // Sends mail: per network, and the code limits per address apply as at sign in.
+    account_password::request_password_code[AUTH],
+    // Hashes up to twice; `Exact::ChangePassword` counts each try per account.
+    account_password::change_password[WRITE],
     avatar::upload_avatar[WRITE].layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar[WRITE],
     avatar::get_avatar[ASSET],
@@ -359,7 +365,7 @@ api!(
     alerts::restart_alerts[WRITE],
     alerts::delete_alert[WRITE],
     alerts::delete_alerts[WRITE],
-    alerts::alert_stream[STREAM],
+    alerts::alert_changes[READ],
     notifications::list_notifications[READ],
     notifications::mark_notifications[WRITE],
     notifications::clear_notifications[WRITE],
@@ -380,6 +386,8 @@ api!(
     positioning::positioning[READ],
     positioning::positioning_history[READ],
     statistics::seasonality[READ],
+    funding::funding[READ],
+    funding::funding_history[READ],
     calendar::calendar[READ],
     outlook::outlook[READ],
 );
@@ -396,7 +404,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(
         portfolio::PortfolioOutcome,
@@ -407,8 +415,8 @@ pub fn router(state: AppState) -> Router {
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
-        (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
-        (name = "account", description = "The signed-in account: username and profile picture"),
+        (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
+        (name = "account", description = "The signed-in account: username, password and profile picture"),
         (name = "portfolio", description = "Account portfolio and its calculations"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),
@@ -416,9 +424,9 @@ pub fn router(state: AppState) -> Router {
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
         (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
-        (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
+        (name = "alerts", description = "Alerts on market values, evaluated every minute whether or not the app is open, and the check that tells open tabs what changed"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person"),
-        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them, with their provenance; context, never a trading signal")
+        (name = "intelligence", description = "News Dexera ingests, classifies and links to markets, futures positioning, funding history, seasonality and volatility it computes, the calendar of scheduled events, and an outlook per market that combines them into a lean with its weighted factors, with their provenance; context, never a trading signal")
     )
 )]
 struct ApiDoc;
@@ -481,13 +489,20 @@ fn client_constants() -> Value {
             // The markets news is matched against, in the order the page lists them.
             "news_markets": intelligence::lexicon::tracked_instruments(),
             "outlook_max_confidence": intelligence::outlook::MAX_CONFIDENCE,
+            "outlook_lean_score": intelligence::outlook::LEAN_SCORE,
+            "outlook_max_weight": intelligence::ImpactStrength::MAX_WEIGHT,
             "positioning_history_weeks": intelligence::positioning::HISTORY_WEEKS,
             "positioning_crowded_percentile": intelligence::positioning::CROWDED,
+            "funding_kept_days": intelligence::funding::KEPT_DAYS,
+            "funding_windows_days": intelligence::funding::WINDOWS,
+            "funding_crowded_percentile": intelligence::funding::CROWDED_PERCENTILE,
             "calendar_max_days": intelligence::calendar::MAX_SPAN.as_secs() / clock::DAY.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),
             "alert_refire_seconds": alerts::REFIRE_INTERVAL.as_secs(),
+            "alert_check_seconds": alerts::VISIBLE_CHECK.as_secs(),
+            "alert_hidden_check_seconds": alerts::HIDDEN_CHECK.as_secs(),
             "funding_interval_seconds": market::FUNDING_INTERVAL.as_secs(),
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,

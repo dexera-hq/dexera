@@ -67,7 +67,10 @@ pub struct ReadWallet<'a> {
 impl StoredLedger {
     pub fn read(&self) -> Option<ReadWallet<'_>> {
         let Self { wallet, ledger, .. } = self;
-        ledger.as_ref().map(|ledger| ReadWallet { wallet, ledger })
+        ledger.as_ref().map(|ledger| ReadWallet {
+            wallet,
+            ledger: ledger.previous.as_deref().unwrap_or(ledger),
+        })
     }
 }
 

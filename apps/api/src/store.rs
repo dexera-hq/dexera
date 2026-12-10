@@ -222,7 +222,7 @@ serial!(
     /// Identifies a notification, in the order notifications are made.
     NotificationId,
     1,
-    "Increases with every notification of any kind; the alert stream resumes after one."
+    "Increases with every notification of any kind; a tab's alert check resumes after one."
 );
 serial!(
     /// Identifies a report, in the order things were first reported.
@@ -374,6 +374,20 @@ pub struct NewSession {
     pub expires_at: Timestamp,
 }
 
+/// A proven password change and the session that replaces every earlier one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordChange {
+    /// The session asking, which must still be live.
+    pub session: TokenDigest,
+    /// The hash the proof was checked against; none when the account had no password.
+    pub expected: Option<PasswordHash>,
+    pub hash: PasswordHash,
+    /// The emailed code that proved it, if one did: spent with the change.
+    pub code: Option<CodeId>,
+    /// Its `created_at` is the time of the change.
+    pub replacement: NewSession,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRecord {
     pub account: AccountRecord,
@@ -447,6 +461,17 @@ pub trait AuthStore: Send + Sync {
     /// Whether an account currently shows this picture.
     async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool>;
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()>;
+    /// Starts a session only while `hash` is still the account's password hash, so a password
+    /// changed meanwhile signs nobody in. False when it is not.
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        hash: &PasswordHash,
+    ) -> StoreResult<bool>;
+    /// Stores the new hash, spends the code, ends every session of the account and starts the
+    /// replacement, in one step: nothing changes unless the session is live, the hash is the
+    /// expected one and the code is unspent.
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool>;
     /// Renames the account in one step, while `session` is its live session and no other
     /// account has the name. False otherwise.
     async fn change_username(
@@ -881,6 +906,57 @@ impl AuthStore for MemoryStore {
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()> {
         self.available()?.sessions.push(session.clone());
         Ok(())
+    }
+
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        hash: &PasswordHash,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let current = state.accounts.iter().any(|stored| {
+            stored.record.id == session.account && stored.password.as_ref() == Some(hash)
+        });
+        if current {
+            state.sessions.push(session.clone());
+        }
+        Ok(current)
+    }
+
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let replacement = &change.replacement;
+        let account = replacement.account;
+        if !state.is_live(account, &change.session, replacement.created_at) {
+            return Ok(false);
+        }
+        let code = match change.code {
+            Some(id) => {
+                let Some(found) = state
+                    .codes
+                    .iter()
+                    .position(|entry| entry.code.id == id && !entry.consumed)
+                else {
+                    return Ok(false);
+                };
+                Some(found)
+            }
+            None => None,
+        };
+        let Some(stored) = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.record.id == account && stored.password == change.expected)
+        else {
+            return Ok(false);
+        };
+        stored.password = Some(change.hash.clone());
+        if let Some(code) = code {
+            state.codes[code].consumed = true;
+        }
+        state.sessions.retain(|session| session.account != account);
+        state.sessions.push(replacement.clone());
+        Ok(true)
     }
 
     async fn change_username(

@@ -2,28 +2,32 @@
 //!
 //! An alert watches one value of an instrument (its price, 24 hour change or 24 hour volume, and
 //! on a perpetual its funding rate or open interest; `AlertMetric::rule` holds which markets and
-//! levels each takes, and the contract exports it) and fires when the value crosses a level, crosses it in one direction, or is greater or less
-//! than it. It fires once and stops, or every time at most once a minute, until an optional
-//! expiration. Each trigger stores a notification (`notifications`) that copies the alert's
-//! definition and the value that triggered it.
+//! levels each takes, and the contract exports it) and fires when the value crosses a level,
+//! crosses it in one direction, or is greater or less than it. It fires once and stops, or every
+//! time at most once a minute, until an optional expiration. Each trigger stores a notification
+//! (`notifications`) that copies the alert's definition and the value that triggered it.
 //!
-//! Alerts are evaluated by the account's alert stream. It keeps the account's alerts, and every
-//! second asks for one row, their version: the alerts and new notifications are read again, in one
-//! round trip, only when it moved, whichever device or isolate moved it. Every second it also
-//! evaluates the alerts it keeps against the tickers of the instruments they watch, and writes
-//! only when a value moves to the other side of a level or an alert expires. A stream ends by
-//! itself before its invocation's limits (`RHYTHM`), and the client opens the
-//! next one at once, hidden tab or not. A ticker that cannot be read holds back only its own alerts, and without
-//! market data the stream still sends alerts and notifications. Writes require the revision they were computed from, and a notification is stored
-//! only with its write, so two open streams record a trigger once; each stream sends every
-//! notification after its cursor, of every kind (chat mentions too), so every open tab hears
-//! of it. Nothing evaluates while no stream is open; a durable runtime is an open decision.
+//! Alerts are evaluated by a scheduled job (`job`, ADR 0023), whether or not anyone has Dexera
+//! open: once a minute, every armed alert of every account, against one shared read of the
+//! tickers of the markets they watch. A price alert also sees the highs and lows of the minutes
+//! since it was last written, so a spike that crosses its level and comes back still fires; the
+//! other metrics have no high or low and are evaluated at their current value. `rules` holds what
+//! fires an alert. The job writes only when a value moves to the other side of a level or an
+//! alert expires. Writes require the revision they were computed from, and a notification is
+//! stored only with its write, so two runs record a trigger once. A ticker that cannot be read
+//! holds back only its own alerts; with none at all the run writes expiries alone.
+//!
+//! Open tabs learn of what changed with a cheap check (`alert_changes`): one row, the account's
+//! alert version, which every change to its alerts and every new notification (chat mentions too)
+//! moves. Only when it moved does the check read the alerts and the new notifications.
 //!
 //! When the ingester delists a market, every running alert on it leaves a `delisted`
 //! notification (`notify_delisted`); it keeps running and waits for the market to return.
 //!
 //! Alerts only notify. They never grant execution authority.
 
+pub mod job;
+pub mod rules;
 pub mod store;
 
 use std::{
@@ -36,26 +40,19 @@ use axum::{
     Json,
     extract::{Path, Query, State, rejection::JsonRejection, rejection::QueryRejection},
     http::{HeaderMap, StatusCode},
-    response::Response,
 };
 use futures_util::future;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    AppState,
-    auth::{self, stream::StreamSession},
-    clock::{Timer, Timestamp, days},
-    error::{ApiError, ErrorBody, ErrorResponse},
+    AppState, auth,
+    clock::{Timestamp, days},
+    error::{ApiError, ErrorResponse},
     limits::Action,
-    market::{
-        InstrumentId, InstrumentKind, MarketData, Ticker,
-        history::{CATALOG_QUERIES, Delisting},
-    },
-    notifications::{Notification, store::NotificationRecord},
-    plan,
+    market::{InstrumentId, InstrumentKind, MarketData, Ticker, history::Delisting},
+    notifications::Notification,
     schema::{self, named_schema, wire_enum},
-    sse,
     store::{AccountId, AlertId, AlertVersion, NotificationId, Revision, StoreError},
 };
 use store::{AlertDefinition, AlertRecord, AlertStore, Restart};
@@ -87,33 +84,18 @@ pub const FUNDING_LEVELS: LevelRange = LevelRange {
 };
 /// Every market kind, for metrics any market has.
 const ANY_MARKET: &[InstrumentKind] = &[InstrumentKind::Spot, InstrumentKind::Perpetual];
-/// Notifications sent from one read at most; the next read continues after them.
-pub const STREAM_BATCH: u32 = 50;
+/// Notifications one check returns at most; the next check continues after them.
+pub const CHECK_BATCH: u32 = 50;
+/// How often a visible tab checks for changes. Alerts are evaluated once a minute, so this
+/// bounds how late a chat mention shows; a hidden tab checks every `HIDDEN_CHECK`, and any tab
+/// checks at once when it is shown again.
+pub const VISIBLE_CHECK: Duration = Duration::from_secs(15);
+/// How often a hidden tab checks, so an alert still chimes in a background tab.
+pub const HIDDEN_CHECK: Duration = Duration::from_secs(60);
 
-/// Requests left to what a stream's reads do not make: refreshing the provider's statistics, each
-/// minute.
-const OTHER_FETCHES: u32 = 10;
-/// Reads one stream makes at most: each may read prices from the provider, and past the plan's
-/// limit those would stop and nothing would trigger.
-pub const MAX_READS: usize = (plan::FETCHES_PER_INVOCATION - OTHER_FETCHES) as usize;
-/// Every read evaluates the alerts, so a quiet stream does not slow down. A read checks the
-/// session, then reads the version and what changed, writes and reads what it wrote.
-pub const RHYTHM: sse::Rhythm = sse::Rhythm {
-    polls: MAX_READS,
-    active: sse::POLL,
-    quiet: sse::POLL,
-    queries: 5,
-};
-/// A stream nothing happens on lasts this long at least.
-pub const SHORTEST_STREAM: Duration = Duration::from_secs(36);
-/// A stream that could read no price for this many reads in a row ends, so the next one starts
-/// with fresh limits, in case those are what refused it.
-pub const BLIND_READS: u32 = 10;
-
-/// Storage behind alerts and the timer that paces their streams.
+/// Storage behind alerts.
 pub struct AlertServices {
     pub store: Arc<dyn AlertStore>,
-    pub timer: Arc<dyn Timer>,
 }
 
 /// Storage failures are logged by the adapter and reported as an alerts outage.
@@ -268,89 +250,6 @@ impl AlertMetric {
     }
 }
 
-impl AlertSide {
-    /// The side of `level` that `value` is on; none when they are equal, since touching a level
-    /// does not cross it.
-    pub fn of(value: f64, level: f64) -> Option<Self> {
-        if value > level {
-            Some(Self::Above)
-        } else if value < level {
-            Some(Self::Below)
-        } else {
-            None
-        }
-    }
-}
-
-impl AlertCondition {
-    /// Whether the alert starts from the side its value is on when it is armed. Greater and
-    /// less than start from no side, so a value already past the level fires at once.
-    fn starts_from_current_side(self) -> bool {
-        matches!(self, Self::Crossing | Self::CrossingUp | Self::CrossingDown)
-    }
-
-    /// Whether moving from `from` to `to` triggers the alert.
-    fn fires(self, from: Option<AlertSide>, to: AlertSide) -> bool {
-        match self {
-            Self::Crossing => from.is_some_and(|from| from != to),
-            Self::CrossingUp => from == Some(AlertSide::Below) && to == AlertSide::Above,
-            Self::CrossingDown => from == Some(AlertSide::Above) && to == AlertSide::Below,
-            Self::Above => to == AlertSide::Above && from != Some(AlertSide::Above),
-            Self::Below => to == AlertSide::Below && from != Some(AlertSide::Below),
-        }
-    }
-}
-
-/// What one evaluation changes about an alert.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Outcome {
-    pub side: Option<AlertSide>,
-    pub status: AlertStatus,
-    /// The value that fired the alert, when it fired.
-    pub fired: Option<f64>,
-}
-
-/// Evaluates an armed alert against its value at `now`: nothing when nothing changes, so a
-/// stream writes only when a value changes side or the alert expires. An alert past its
-/// expiration expires without firing. While an every-time alert cools down after firing, a move
-/// that would fire it again is held back rather than recorded, so it fires once the minute is
-/// up if the value is still there.
-pub fn evaluate(alert: &AlertRecord, value: Option<f64>, now: Timestamp) -> Option<Outcome> {
-    if alert.status != AlertStatus::Active {
-        return None;
-    }
-    if past_expiry(alert, now) {
-        return Some(Outcome {
-            side: alert.side,
-            status: AlertStatus::Expired,
-            fired: None,
-        });
-    }
-    let value = value?;
-    let to = AlertSide::of(value, alert.definition.level).or(alert.side)?;
-    if Some(to) == alert.side {
-        return None;
-    }
-    let fired = alert.definition.condition.fires(alert.side, to);
-    let cooling = alert.definition.frequency == AlertFrequency::EveryTime
-        && alert
-            .last_triggered_at
-            .is_some_and(|at| now < at + REFIRE_INTERVAL);
-    if fired && cooling {
-        return None;
-    }
-    let stops = fired && alert.definition.frequency == AlertFrequency::Once;
-    Some(Outcome {
-        side: Some(to),
-        status: if stops {
-            AlertStatus::Triggered
-        } else {
-            AlertStatus::Active
-        },
-        fired: fired.then_some(value),
-    })
-}
-
 named_schema!(
     AlertId,
     schema::string()
@@ -373,7 +272,7 @@ pub struct Alert {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(min_length = 1, max_length = 200)]
     message: Option<String>,
-    /// `expired` as soon as the expiration passes, even before a stream records it.
+    /// `expired` as soon as the expiration passes, even before the job records it.
     status: AlertStatus,
     /// Where the value was last seen relative to the level; absent until it is seen off it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -460,26 +359,29 @@ pub struct AlertSelection {
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
-pub struct AlertStreamQuery {
+pub struct AlertChangesQuery {
     /// The highest notification id already seen; left out when none was.
     after: Option<NotificationId>,
+    /// The version the last check returned; left out on the first check, which reads everything.
+    version: Option<AlertVersion>,
 }
 
-/// One server-sent event of `GET /v1/alerts/stream`.
+/// What changed since a tab's last check.
 #[derive(Debug, Serialize, ToSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum AlertEvent {
-    /// The account's alerts, newest first: sent first, then whenever any of them changes.
-    Alerts {
-        #[schema(max_items = 100)]
-        alerts: Vec<Alert>,
-    },
-    /// A new notification of any kind: an alert triggered, or someone mentioned the person.
-    Notification { notification: Notification },
-    /// The stream is open and nothing changed.
-    Heartbeat {},
-    /// Reading or writing alerts or notifications failed; the stream ends after this event.
-    Error { error: ErrorBody },
+pub struct AlertChanges {
+    /// Pass it to the next check. It moves with every change to the person's alerts and every
+    /// new notification.
+    version: AlertVersion,
+    /// The person's alerts, newest first, when the version moved; absent when it did not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(max_items = 100)]
+    alerts: Option<Vec<Alert>>,
+    /// New notifications of every kind after `after`, oldest first: alert triggers, delistings
+    /// and chat mentions.
+    #[schema(max_items = 50)]
+    notifications: Vec<Notification>,
+    /// More notifications wait after these: check again at once.
+    more: bool,
 }
 
 /// An alert id from a path; anything else names no alert.
@@ -498,8 +400,8 @@ fn alert_message(message: Option<&str>) -> Result<Option<String>, ApiError> {
     Ok(Some(text.to_owned()))
 }
 
-/// The request's definition, checked: a metric the market has, a level the metric accepts, an expiration in the future
-/// and within a year, a valid message.
+/// The request's definition, checked: a metric the market has, a level the metric accepts, an
+/// expiration in the future and within a year, a valid message.
 fn definition(request: AlertRequest, now: Timestamp) -> Result<AlertDefinition, ApiError> {
     if !request.metric.watches(&request.instrument) {
         return Err(ApiError::UnsupportedAlertMetric);
@@ -560,15 +462,10 @@ async fn arming_side(
     Ok(starting_side(definition, &ticker))
 }
 
-/// Whether the alert's expiration has passed: it must be edited to run again.
-fn past_expiry(alert: &AlertRecord, now: Timestamp) -> bool {
-    alert.definition.expires_at.is_some_and(|at| at <= now)
-}
-
-/// The status people see: an armed alert past its expiration reads as expired before a stream
+/// The status people see: an armed alert past its expiration reads as expired before the job
 /// writes it so.
 fn shown_status(alert: &AlertRecord, now: Timestamp) -> AlertStatus {
-    if alert.status == AlertStatus::Active && past_expiry(alert, now) {
+    if alert.status == AlertStatus::Active && alert.definition.lapsed(now) {
         AlertStatus::Expired
     } else {
         alert.status
@@ -651,6 +548,7 @@ pub async fn create_alert(
         last_triggered_at: None,
         last_value: None,
         revision: Revision::FIRST,
+        armed_at: Some(now),
         created_at: now,
         updated_at: now,
     };
@@ -702,7 +600,7 @@ pub async fn edit_alert(
     // Unknown alerts are refused before the market is read.
     owned_alert(alerts, owner, id).await?;
     let side = arming_side(state.market()?.as_ref(), &definition).await?;
-    // Only the definition and what arming sets are written, so a trigger a stream records
+    // Only the definition and what arming sets are written, so a trigger the job records
     // meanwhile keeps its place in the history.
     if !alerts
         .store
@@ -743,7 +641,7 @@ pub async fn restart_alert(
     let now = state.services()?.clock.now();
     let alerts = state.alerts()?;
     let current = owned_alert(alerts, owner, id).await?;
-    if past_expiry(&current, now) {
+    if current.definition.lapsed(now) {
         return Err(ApiError::AlertExpired);
     }
     if current.status == AlertStatus::Active {
@@ -763,8 +661,8 @@ pub async fn restart_alert(
 }
 
 /// Tells the owners of running alerts on each delisted market that it was delisted: one
-/// notification per alert and delisting, however often it is called, which the alert stream
-/// then sends like any other. Run by the ingester's cron, outside any request. The alerts stay
+/// notification per alert and delisting, however often it is called, which open tabs then
+/// read like any other. Run by the ingester's cron, outside any request. The alerts stay
 /// running and trigger again if the market is listed again.
 pub async fn notify_delisted(
     store: &dyn AlertStore,
@@ -820,7 +718,7 @@ pub async fn restart_alerts(
     let mut current = listed(alerts.store.alerts(owner).await.map_err(unavailable)?);
     let stopped: Vec<&AlertRecord> = current
         .iter()
-        .filter(|alert| alert.status != AlertStatus::Active && !past_expiry(alert, now))
+        .filter(|alert| alert.status != AlertStatus::Active && !alert.definition.lapsed(now))
         .collect();
     if !stopped.is_empty() {
         let market = state.market()?;
@@ -926,246 +824,65 @@ pub async fn delete_alerts(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// What a stream needs once its request has returned.
-struct StreamServices {
-    store: Arc<dyn AlertStore>,
-    /// None when market data is not configured: the stream still sends alerts and
-    /// notifications, and armed alerts only expire.
-    market: Option<Arc<dyn MarketData>>,
-    session: StreamSession,
-}
-
-impl StreamServices {
-    /// The ticker of each instrument an armed alert watches, read at once. An instrument whose
-    /// read fails, or that is no longer listed, has none this second, so one market's outage
-    /// holds back only its own alerts.
-    async fn tickers(&self, alerts: &[AlertRecord]) -> HashMap<InstrumentId, Ticker> {
-        let Some(market) = &self.market else {
-            return HashMap::new();
-        };
-        let instruments: Vec<InstrumentId> = alerts
-            .iter()
-            .filter(|alert| alert.status == AlertStatus::Active)
-            .map(|alert| alert.definition.instrument.clone())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        market.tickers(&instruments).await
-    }
-}
-
-/// Where a stream has read up to.
-struct Cursor {
-    /// The highest notification id sent, if any.
-    after: Option<NotificationId>,
-    /// The alerts as last read, newest first.
-    alerts: Vec<AlertRecord>,
-    /// The version they were read at; none when they must be read whatever the version.
-    version: Option<AlertVersion>,
-    /// Reads in a row without any price for the armed alerts.
-    blind: u32,
-    /// Each alert's id, revision and shown status as last sent; none before the first read.
-    sent: Option<Vec<(AlertId, Revision, AlertStatus)>>,
-}
-
-/// Evaluates the armed alerts and writes what changed. Returns whether anything was written;
-/// a write lost to another stream counts, since the alert changed either way. Stops early when the
-/// stream's queries run low: the rest are evaluated by the next stream, which opens at once.
-async fn evaluate_all(
-    services: &StreamServices,
-    cursor: &mut Cursor,
-    now: Timestamp,
-) -> Result<bool, ApiError> {
-    let tickers = services.tickers(&cursor.alerts).await;
-    let armed = || {
-        cursor
-            .alerts
-            .iter()
-            .filter(|alert| alert.status == AlertStatus::Active)
-    };
-    let blind = services.market.is_some() && tickers.is_empty() && armed().next().is_some();
-    let mut wrote = false;
-    for alert in armed() {
-        let value = tickers
-            .get(&alert.definition.instrument)
-            .and_then(|ticker| alert.definition.metric.value(ticker));
-        let Some(outcome) = evaluate(alert, value, now) else {
-            continue;
-        };
-        // Reading what was written takes the last one.
-        if services.session.budget.left() <= 1 {
-            break;
-        }
-        let fired = outcome.fired;
-        let record = AlertRecord {
-            status: outcome.status,
-            side: outcome.side,
-            trigger_count: alert.trigger_count + u32::from(fired.is_some()),
-            last_triggered_at: fired.map_or(alert.last_triggered_at, |_| Some(now)),
-            last_value: fired.or(alert.last_value),
-            updated_at: now,
-            ..alert.clone()
-        };
-        let notification = fired.map(|value| alert.notice(value));
-        let written = services
-            .session
-            .query(services.store.update_alert(&record, notification.as_ref()))
-            .await
-            .map_err(unavailable)?;
-        if written && fired.is_some() {
-            tracing::info!(
-                condition = alert.definition.condition.as_str(),
-                "alert_triggered"
-            );
-        }
-        wrote = true;
-    }
-    cursor.blind = if blind { cursor.blind + 1 } else { 0 };
-    Ok(wrote)
-}
-
-/// Reads the alerts into the cursor and returns the new notifications. A full page of them may
-/// leave more behind, so the next read does not go by the version.
-async fn watch(
-    services: &StreamServices,
-    cursor: &mut Cursor,
-) -> Result<Vec<NotificationRecord>, ApiError> {
-    let StreamServices { store, session, .. } = services;
-    let watched = session
-        .query(store.watch(session.owner, cursor.after, STREAM_BATCH))
-        .await
-        .map_err(unavailable)?;
-    let full = watched.notifications.len() >= STREAM_BATCH as usize;
-    cursor.version = (!full).then_some(watched.version);
-    cursor.alerts = watched.alerts;
-    cursor.after = watched
-        .notifications
-        .iter()
-        .map(|notification| Some(notification.id))
-        .fold(cursor.after, Option::max);
-    Ok(watched.notifications)
-}
-
-/// One read of the stream: take in what changed, evaluate, then send the alerts if they changed
-/// and the new notifications. None ends the stream.
-async fn read_alerts(
-    services: &StreamServices,
-    cursor: &mut Cursor,
-) -> Result<Option<Vec<AlertEvent>>, ApiError> {
-    if cursor.blind >= BLIND_READS {
-        return Ok(None);
-    }
-    let StreamServices { store, session, .. } = services;
-    let now = session.now();
-    let unchanged = match cursor.version {
-        Some(version) => {
-            let current = session.query(store.version(session.owner)).await;
-            version == current.map_err(unavailable)?
-        }
-        None => false,
-    };
-    // A quiet second costs that one row; a change reads the rest, before and after evaluating.
-    let mut notifications = if unchanged {
-        Vec::new()
-    } else {
-        watch(services, cursor).await?
-    };
-    if evaluate_all(services, cursor, now).await? {
-        notifications.extend(watch(services, cursor).await?);
-    }
-    let mut events = Vec::new();
-    let fingerprint: Vec<(AlertId, Revision, AlertStatus)> = cursor
-        .alerts
-        .iter()
-        .map(|alert| (alert.id, alert.revision, shown_status(alert, now)))
-        .collect();
-    if cursor.sent.as_ref() != Some(&fingerprint) {
-        cursor.sent = Some(fingerprint);
-        events.push(AlertEvent::Alerts {
-            alerts: Alert::all(cursor.alerts.clone(), now),
-        });
-    }
-    events.extend(
-        notifications
-            .into_iter()
-            .map(|notification| AlertEvent::Notification {
-                notification: notification.into(),
-            }),
-    );
-    Ok(Some(events))
-}
-
-/// Streams the person's alerts and notifications as server-sent events, evaluating their armed
-/// alerts every second: the alerts first and whenever they change, then each notification after
-/// `after`, of every kind. Notifications flow while market data is down; alerts on a market
-/// that cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the
-/// session's expiry, or within fifteen seconds once the session ends; clients reconnect at once
-/// from the last notification.
+/// What changed for the person since `version`: one row when nothing did. When it moved, the
+/// person's alerts and their notifications after `after`, of every kind, in one round trip. Open
+/// tabs call it every few seconds (`VISIBLE_CHECK`); alerts are evaluated by the per-minute job,
+/// not here.
 #[utoipa::path(
     get,
-    path = "/v1/alerts/stream",
+    path = "/v1/alerts/changes",
     tag = "alerts",
     security(("session" = [])),
-    params(AlertStreamQuery),
+    params(AlertChangesQuery),
     responses(
-        (status = 200, description = "An event stream; each `data:` line is one AlertEvent", body = AlertEvent, content_type = "text/event-stream"),
+        (status = 200, description = "What changed; only the version when nothing did", body = AlertChanges),
         (status = 400, description = "Malformed query", body = ErrorResponse),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
         (status = 503, description = "Alerts are unavailable", body = ErrorResponse)
     )
 )]
-pub async fn alert_stream(
+pub async fn alert_changes(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<AlertStreamQuery>, QueryRejection>,
-) -> Result<Response, ApiError> {
-    let session = StreamSession::open(&state, &headers).await?;
+    query: Result<Query<AlertChangesQuery>, QueryRejection>,
+) -> Result<Json<AlertChanges>, ApiError> {
+    let owner = auth::authenticate(&state, &headers).await?.account.id;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let alerts = state.alerts()?;
-    // Reading prices may first read the market catalog.
-    session.budget.reserve(CATALOG_QUERIES);
-    let pacing = session.pacing(&alerts.timer, RHYTHM);
-    let checks = session.clone();
-    let allowed = move || {
-        let session = checks.clone();
-        async move {
-            session
-                .active()
-                .await
-                .map_err(|error| unavailable(error).body())
+    let store = &state.alerts()?.store;
+    if let Some(seen) = query.version {
+        let version = store.version(owner).await.map_err(unavailable)?;
+        if version == seen {
+            return Ok(Json(AlertChanges {
+                version,
+                alerts: None,
+                notifications: Vec::new(),
+                more: false,
+            }));
         }
-    };
-    let services = Arc::new(StreamServices {
-        store: alerts.store.clone(),
-        market: state.market().ok().cloned(),
-        session,
-    });
-    let read = move |mut cursor: Cursor| {
-        let services = services.clone();
-        async move {
-            let events = read_alerts(&services, &mut cursor).await;
-            (cursor, events.map_err(ApiError::body))
-        }
-    };
-    let start = Cursor {
-        after: query.after,
-        alerts: Vec::new(),
-        version: None,
-        blind: 0,
-        sent: None,
-    };
-    let signals = sse::Signals {
-        heartbeat: || AlertEvent::Heartbeat {},
-        error: |error| AlertEvent::Error { error },
-    };
-    let events = sse::polling(pacing, start, signals, allowed, read);
-    Ok(sse::response(events, sse::POLL_RETRY))
+    }
+    let watched = store
+        .watch(owner, query.after, CHECK_BATCH)
+        .await
+        .map_err(unavailable)?;
+    let now = state.services()?.clock.now();
+    Ok(Json(AlertChanges {
+        version: watched.version,
+        alerts: Some(Alert::all(watched.alerts, now)),
+        more: watched.notifications.len() >= CHECK_BATCH as usize,
+        notifications: watched
+            .notifications
+            .into_iter()
+            .map(Notification::from)
+            .collect(),
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clock::DAY;
+
+    const NOW: Timestamp = Timestamp::from_unix_ms(1_000_000);
 
     /// Refusals name the limits in words, so they are held to the constants here.
     #[test]
@@ -1191,127 +908,6 @@ mod tests {
             text.contains(&format!("{MAX_MESSAGE_CHARS} characters")),
             "{text}"
         );
-    }
-
-    fn alert(condition: AlertCondition, frequency: AlertFrequency) -> AlertRecord {
-        AlertRecord {
-            id: AlertId::new(),
-            owner: AccountId::new(),
-            definition: AlertDefinition {
-                instrument: InstrumentId::parse("BTC-PERP").unwrap(),
-                metric: AlertMetric::Price,
-                condition,
-                level: 100.0,
-                frequency,
-                expires_at: None,
-                message: None,
-            },
-            status: AlertStatus::Active,
-            side: condition
-                .starts_from_current_side()
-                .then_some(AlertSide::Below),
-            trigger_count: 0,
-            last_triggered_at: None,
-            last_value: None,
-            revision: Revision::FIRST,
-            created_at: Timestamp::from_unix_ms(0),
-            updated_at: Timestamp::from_unix_ms(0),
-        }
-    }
-
-    const NOW: Timestamp = Timestamp::from_unix_ms(1_000_000);
-
-    fn fired(alert: &AlertRecord, value: f64) -> Option<f64> {
-        evaluate(alert, Some(value), NOW).and_then(|outcome| outcome.fired)
-    }
-
-    #[test]
-    fn crossings_fire_when_the_value_changes_side_in_their_direction() {
-        use AlertCondition::*;
-        let once = AlertFrequency::Once;
-        assert_eq!(fired(&alert(Crossing, once), 101.0), Some(101.0));
-        assert_eq!(fired(&alert(CrossingUp, once), 101.0), Some(101.0));
-        assert_eq!(fired(&alert(CrossingDown, once), 101.0), None);
-        let mut above = alert(CrossingDown, once);
-        above.side = Some(AlertSide::Above);
-        assert_eq!(fired(&above, 99.5), Some(99.5));
-        // Touching the level is not crossing it, and staying on a side changes nothing.
-        assert_eq!(evaluate(&alert(Crossing, once), Some(100.0), NOW), None);
-        assert_eq!(evaluate(&alert(Crossing, once), Some(90.0), NOW), None);
-    }
-
-    #[test]
-    fn a_crossing_the_other_way_moves_the_side_without_firing() {
-        let mut alert = alert(AlertCondition::CrossingUp, AlertFrequency::Once);
-        alert.side = Some(AlertSide::Above);
-        assert_eq!(
-            evaluate(&alert, Some(90.0), NOW),
-            Some(Outcome {
-                side: Some(AlertSide::Below),
-                status: AlertStatus::Active,
-                fired: None
-            })
-        );
-    }
-
-    #[test]
-    fn greater_and_less_than_fire_at_once_when_already_past_the_level() {
-        let above = alert(AlertCondition::Above, AlertFrequency::Once);
-        assert_eq!(above.side, None);
-        assert_eq!(fired(&above, 150.0), Some(150.0));
-        let below = alert(AlertCondition::Below, AlertFrequency::Once);
-        assert_eq!(fired(&below, 150.0), None);
-        assert_eq!(fired(&below, 50.0), Some(50.0));
-        assert_eq!(evaluate(&above, Some(100.0), NOW), None);
-    }
-
-    #[test]
-    fn once_stops_and_every_time_waits_a_minute_before_firing_again() {
-        let once = evaluate(
-            &alert(AlertCondition::Crossing, AlertFrequency::Once),
-            Some(101.0),
-            NOW,
-        )
-        .unwrap();
-        assert_eq!(once.status, AlertStatus::Triggered);
-        let mut every = alert(AlertCondition::Crossing, AlertFrequency::EveryTime);
-        let outcome = evaluate(&every, Some(101.0), NOW).unwrap();
-        assert_eq!(outcome.status, AlertStatus::Active);
-        assert_eq!(outcome.fired, Some(101.0));
-        every.side = Some(AlertSide::Above);
-        every.last_triggered_at = Some(NOW);
-        // A cross back within the minute is held back, not lost: the side stays, so it fires
-        // once the minute is up if the value is still there.
-        let soon = NOW + Duration::from_secs(30);
-        assert_eq!(evaluate(&every, Some(99.0), soon), None);
-        let later = NOW + REFIRE_INTERVAL;
-        assert_eq!(
-            evaluate(&every, Some(99.0), later).unwrap().fired,
-            Some(99.0)
-        );
-        // A move that would not fire still records its side while cooling.
-        let mut above = alert(AlertCondition::Above, AlertFrequency::EveryTime);
-        above.side = Some(AlertSide::Above);
-        above.last_triggered_at = Some(NOW);
-        let below = evaluate(&above, Some(99.0), soon).unwrap();
-        assert_eq!((below.side, below.fired), (Some(AlertSide::Below), None));
-        above.side = Some(AlertSide::Below);
-        assert_eq!(evaluate(&above, Some(101.0), soon), None);
-        assert_eq!(
-            evaluate(&above, Some(101.0), later).unwrap().fired,
-            Some(101.0)
-        );
-    }
-
-    #[test]
-    fn alerts_past_their_expiration_expire_without_firing() {
-        let mut alert = alert(AlertCondition::Crossing, AlertFrequency::Once);
-        alert.definition.expires_at = Some(NOW);
-        let outcome = evaluate(&alert, Some(150.0), NOW).unwrap();
-        assert_eq!(outcome.status, AlertStatus::Expired);
-        assert_eq!(outcome.fired, None);
-        alert.status = AlertStatus::Expired;
-        assert_eq!(evaluate(&alert, Some(50.0), NOW), None);
     }
 
     fn accepts(metric: AlertMetric, level: f64) -> bool {
@@ -1461,13 +1057,8 @@ mod tests {
         for (name, values) in wire {
             assert_eq!(schemas[name]["enum"], values, "{name}");
         }
-        assert_eq!(
-            schemas["AlertEvent"]["oneOf"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find_map(|event| event["properties"]["alerts"]["maxItems"].as_u64()),
-            Some(u64::from(MAX_ALERTS))
-        );
+        let changes = &schemas["AlertChanges"]["properties"];
+        assert_eq!(changes["alerts"]["maxItems"], MAX_ALERTS);
+        assert_eq!(changes["notifications"]["maxItems"], CHECK_BATCH);
     }
 }

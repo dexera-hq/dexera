@@ -55,6 +55,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Says whether the account has a password. */
+        get: operations["password_status"];
+        /** Sets or changes the password and replaces every session of the account with a new one. */
+        put: operations["change_password"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/password/email-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emails the account a code that proves a password change. It is a sign-in code under the same
+         *     limits, in words that say what it is for; the address is the session's, never the request's.
+         */
+        post: operations["request_password_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/account/username": {
         parameters: {
             query?: never;
@@ -87,6 +125,28 @@ export interface paths {
         put?: never;
         /** Creates an armed alert. */
         post: operations["create_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What changed for the person since `version`: one row when nothing did. When it moved, the
+         *     person's alerts and their notifications after `after`, of every kind, in one round trip. Open
+         *     tabs call it every few seconds (`VISIBLE_CHECK`); alerts are evaluated by the per-minute job,
+         *     not here.
+         */
+        get: operations["alert_changes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -130,30 +190,6 @@ export interface paths {
          *     before anything is written, so a market data outage changes nothing.
          */
         post: operations["restart_alerts"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/alerts/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Streams the person's alerts and notifications as server-sent events, evaluating their armed
-         *     alerts every second: the alerts first and whenever they change, then each notification after
-         *     `after`, of every kind. Notifications flow while market data is down; alerts on a market
-         *     that cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the
-         *     session's expiry, or within fifteen seconds once the session ends; clients reconnect at once
-         *     from the last notification.
-         */
-        get: operations["alert_stream"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -723,6 +759,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intelligence/funding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tracked market's funding: its latest rate against its history. */
+        get: operations["funding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/funding/{instrument}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tracked market's funding over the last 90 days, hour by hour, with its summary. */
+        get: operations["funding_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/intelligence/outlook": {
         parameters: {
             query?: never;
@@ -1240,34 +1310,34 @@ export interface components {
             message?: string | null;
             metric: components["schemas"]["AlertMetric"];
             side?: components["schemas"]["AlertSide"] | null;
-            /** @description `expired` as soon as the expiration passes, even before a stream records it. */
+            /** @description `expired` as soon as the expiration passes, even before the job records it. */
             status: components["schemas"]["AlertStatus"];
             /** Format: int32 */
             trigger_count: number;
             updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description What changed since a tab's last check. */
+        AlertChanges: {
+            /** @description The person's alerts, newest first, when the version moved; absent when it did not. */
+            alerts?: components["schemas"]["Alert"][] | null;
+            /** @description More notifications wait after these: check again at once. */
+            more: boolean;
+            /**
+             * @description New notifications of every kind after `after`, oldest first: alert triggers, delistings
+             *     and chat mentions.
+             */
+            notifications: components["schemas"]["Notification"][];
+            /**
+             * @description Pass it to the next check. It moves with every change to the person's alerts and every
+             *     new notification.
+             */
+            version: components["schemas"]["AlertVersion"];
         };
         /**
          * @description When the watched value triggers the alert, relative to its level.
          * @enum {string}
          */
         AlertCondition: "crossing" | "crossing_up" | "crossing_down" | "above" | "below";
-        /** @description One server-sent event of `GET /v1/alerts/stream`. */
-        AlertEvent: {
-            alerts: components["schemas"]["Alert"][];
-            /** @enum {string} */
-            type: "alerts";
-        } | {
-            notification: components["schemas"]["Notification"];
-            /** @enum {string} */
-            type: "notification";
-        } | {
-            /** @enum {string} */
-            type: "heartbeat";
-        } | {
-            error: components["schemas"]["ErrorBody"];
-            /** @enum {string} */
-            type: "error";
-        };
         /** @enum {string} */
         AlertFrequency: "once" | "every_time";
         /** @example 5d0c2b7e-3a41-4f6b-9a2e-8c1d7f3b6e90 */
@@ -1332,6 +1402,11 @@ export interface components {
         AlertSide: "above" | "below";
         /** @enum {string} */
         AlertStatus: "active" | "triggered" | "expired";
+        /**
+         * Format: int64
+         * @description Increases with every change to an account's alerts and notifications.
+         */
+        AlertVersion: number;
         /** @enum {string} */
         ApiService: "dexera-api";
         /** @example 3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f */
@@ -1450,7 +1525,10 @@ export interface components {
         };
         /** @description One scheduled event. */
         CalendarEvent: {
+            /** @description The publisher sets no time: `at_ms` is when it usually comes. */
+            approximate_time: boolean;
             at_ms: components["schemas"]["Timestamp"];
+            bank?: components["schemas"]["CentralBank"] | null;
             /** @description Its kind and time, unique in the calendar. */
             id: string;
             importance: components["schemas"]["EventImportance"];
@@ -1465,6 +1543,8 @@ export interface components {
         CalendarPage: {
             end_ms: components["schemas"]["Timestamp"];
             events: components["schemas"]["CalendarEvent"][];
+            /** @description The banks' meetings could not be read: their decisions are missing. */
+            partial: boolean;
             /** @description Published schedules are known to here; after it only computed events are listed. */
             published_until_ms: components["schemas"]["Timestamp"];
             start_ms: components["schemas"]["Timestamp"];
@@ -1493,6 +1573,11 @@ export interface components {
         };
         /** @description Category names, comma separated; an article in any of them matches */
         CategorySet: string;
+        /**
+         * @description A central bank whose rate decisions the calendar lists.
+         * @enum {string}
+         */
+        CentralBank: "fed" | "ecb" | "boj";
         ChainId: number;
         ChallengeId: string;
         ChatAuthor: {
@@ -1623,7 +1708,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "wrong_current_password" | "email_code_required" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1654,17 +1739,145 @@ export interface components {
          * @description Which source a factor comes from.
          * @enum {string}
          */
-        FactorKind: "news" | "positioning" | "seasonality" | "volatility" | "catalyst";
+        FactorKind: "news" | "positioning" | "seasonality" | "volatility" | "catalyst" | "funding";
         /**
          * @description Why a factor leans the way it does. The page words each one.
          * @enum {string}
          */
-        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead";
+        FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead" | "funding_crowded_long" | "funding_crowded_short" | "price_up_funding_down" | "price_down_funding_up";
         /**
          * @description A news feed an article comes from (ADR 0019).
          * @enum {string}
          */
         FeedId: "investinglive" | "simulated";
+        /** @description Where a market's funding stands, from its summary. */
+        FundingBrief: {
+            crowding: components["schemas"]["Crowding"];
+            divergence: components["schemas"]["FundingDivergence"];
+            /** Format: double */
+            latest_apr_pct: number;
+            latest_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description The last 30 days' mean, when there are any.
+             */
+            mean_30d_apr_pct?: number | null;
+            /**
+             * Format: int32
+             * @description Where the latest sits in the last 90 days (or the history there is), 0 to 100.
+             */
+            percentile: number;
+            stale: boolean;
+            streak: components["schemas"]["FundingStreak"];
+        };
+        /**
+         * @description Whether funding moved against the price over the last week.
+         * @enum {string}
+         */
+        FundingDivergence: "none" | "price_up_funding_down" | "price_down_funding_up";
+        /** @description One market's funding hour by hour, for its chart. */
+        FundingHistory: {
+            /** @description Annualized percent, two decimals; null for an hour without a settlement. */
+            apr_pct: (number | null)[];
+            stale: boolean;
+            /** @description The hour of the first value. */
+            start_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description Milliseconds between values: an hour.
+             */
+            step_ms: number;
+            summary: components["schemas"]["FundingSummary"];
+        };
+        /** @description Every tracked market's funding read so far, in the tracked order. */
+        FundingOverview: {
+            markets: components["schemas"]["MarketFunding"][];
+            read_at_ms: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description Which side has been paying.
+         * @enum {string}
+         */
+        FundingSide: "positive" | "negative" | "flat";
+        /** @description How long funding has been the sign it is now. */
+        FundingStreak: {
+            /** Format: int32 */
+            hours: number;
+            side: components["schemas"]["FundingSide"];
+        };
+        /** @description One market's funding, summarized when it was read. */
+        FundingSummary: {
+            computed_at_ms: components["schemas"]["Timestamp"];
+            /** @description Whether the crowd pays a lot to be one side, from the latest rate against 90 days. */
+            crowding: components["schemas"]["Crowding"];
+            /**
+             * @description The mean of each of the last `RECENT_DAYS` days (UTC) with settlements, annualized, oldest
+             *     first: the overview's sparkline.
+             */
+            daily_apr_pct: number[];
+            divergence: components["schemas"]["FundingDivergence"];
+            /** @description The first settlement held. */
+            first_ms: components["schemas"]["Timestamp"];
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: double */
+            latest_apr_pct: number;
+            /** @description The hour of the latest settlement. */
+            latest_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description The latest hourly rate, as a ratio.
+             */
+            latest_rate: number;
+            model: string;
+            /**
+             * Format: double
+             * @description The price's change over the last seven days, when the provider had it.
+             */
+            price_change_7d_pct?: number | null;
+            streak: components["schemas"]["FundingStreak"];
+            /**
+             * Format: double
+             * @description The last week's mean against the last month's, annualized percentage points.
+             */
+            trend_apr_pct: number;
+            /**
+             * @description 7, 30 and 90 days, those with any history.
+             *     Shortest first; `FundingSummary::longest` is the history's whole.
+             */
+            windows: components["schemas"]["FundingWindow"][];
+        };
+        /** @description The latest rate against one window of history before it. */
+        FundingWindow: {
+            /**
+             * Format: int32
+             * @description 7, 30 or 90.
+             */
+            days: number;
+            /**
+             * Format: int32
+             * @description Settlements in it; fewer than `days * 24` while the history fills.
+             */
+            hours: number;
+            /** Format: double */
+            max_apr_pct: number;
+            /**
+             * Format: double
+             * @description Annualized, in percent.
+             */
+            mean_apr_pct: number;
+            /** Format: double */
+            min_apr_pct: number;
+            /**
+             * Format: int32
+             * @description Where the latest rate sits among the window's, 0 to 100.
+             */
+            percentile: number;
+            /**
+             * Format: int32
+             * @description Share of its hours longs paid, 0 to 100.
+             */
+            positive_share: number;
+        };
         /** @description One group in one week. */
         GroupPosition: {
             /**
@@ -1799,6 +2012,12 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description One market's summary as the page reads it. */
+        MarketFunding: {
+            /** @description No settlement stored for `STALE_AFTER`: the page marks it late. */
+            stale: boolean;
+            summary: components["schemas"]["FundingSummary"];
+        };
         /** @description How an item may influence one market. Context, not a signal. */
         MarketImpact: {
             channel: components["schemas"]["ImpactChannel"];
@@ -1821,6 +2040,7 @@ export interface components {
              */
             confidence: number;
             factors: components["schemas"]["OutlookFactor"][];
+            funding?: components["schemas"]["FundingBrief"] | null;
             instrument: components["schemas"]["InstrumentId"];
             /** @description Which way the factors lean together; unclear when they do not. */
             lean: components["schemas"]["ImpactDirection"];
@@ -1828,6 +2048,11 @@ export interface components {
             news: components["schemas"]["ImpactTally"];
             next_event?: components["schemas"]["CalendarEvent"] | null;
             positioning?: components["schemas"]["PositioningBrief"] | null;
+            /**
+             * Format: int32
+             * @description The factors' weights added up: at least 2 leans up, at most -2 down.
+             */
+            score: number;
             seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
             volatility?: components["schemas"]["Volatility"] | null;
         };
@@ -1979,7 +2204,7 @@ export interface components {
             next?: components["schemas"]["NewsCursor"] | null;
         };
         /**
-         * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
+         * @description A notification, as the notification center lists it and an alert check returns it. `kind`
          *     tells which.
          */
         Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"] | components["schemas"]["DelistingNotification"];
@@ -1994,7 +2219,7 @@ export interface components {
         };
         /**
          * Format: int64
-         * @description Increases with every notification of any kind; the alert stream resumes after one.
+         * @description Increases with every notification of any kind; a tab's alert check resumes after one.
          */
         NotificationId: number;
         /**
@@ -2032,6 +2257,12 @@ export interface components {
             kind: components["schemas"]["FactorKind"];
             reason: components["schemas"]["FactorReason"];
             strength: components["schemas"]["ImpactStrength"];
+            /**
+             * Format: int32
+             * @description What it adds to the score: its strength (1 to 3), positive up, negative down, 0 when it
+             *     says how much rather than which way.
+             */
+            weight: number;
         };
         /** @description Every tracked market's outlook, in the tracked order. */
         OutlookOverview: {
@@ -2046,14 +2277,33 @@ export interface components {
         };
         /** @description Whether each source answered. */
         OutlookSources: {
+            funding: boolean;
             news: boolean;
             positioning: boolean;
             statistics: boolean;
+        };
+        PasswordChangeRequest: {
+            new_password: components["schemas"]["AccountPassword"];
+            proof: components["schemas"]["PasswordProof"];
+        };
+        /** @description What shows that the person, and not only someone at their open session, asks. */
+        PasswordProof: {
+            /** @enum {string} */
+            method: "current_password";
+            password: string;
+        } | {
+            code: components["schemas"]["EmailCode"];
+            /** @enum {string} */
+            method: "email_code";
         };
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
             login: string;
             password: components["schemas"]["AccountPassword"];
+        };
+        PasswordStatus: {
+            /** @description Whether the account has a password. Without one, only an emailed code can set it. */
+            set: boolean;
         };
         /** @description Returns over one kind of period (a calendar month, a weekday), across every one read. */
         PeriodStat: {
@@ -2240,6 +2490,8 @@ export interface components {
             available_from_ms?: components["schemas"]["Timestamp"] | null;
             /** Format: int32 */
             calculation_version: number;
+            /** Format: int32 */
+            closed_count: number;
             /** @description Closed records in the selected period, unaffected by history filters. */
             closed_ids: string[];
             currency: components["schemas"]["PortfolioCurrency"];
@@ -2255,6 +2507,8 @@ export interface components {
             fees_to_gains_pct?: number | null;
             filtered_ids: string[];
             filtered_net: components["schemas"]["PortfolioAmount"];
+            /** Format: int32 */
+            matching_count: number;
             /** Format: double */
             max_drawdown_pct?: number | null;
             movements: components["schemas"]["PortfolioMovement"][];
@@ -2265,6 +2519,8 @@ export interface components {
             /** @description Where the records come from. Simulated only in local development. */
             source: components["schemas"]["DataSource"];
             stats?: components["schemas"]["PortfolioStatistics"] | null;
+            /** Format: int32 */
+            trade_offset: number;
             trades: components["schemas"]["PortfolioTrade"][];
             wallets: components["schemas"]["PortfolioWallets"];
         };
@@ -3166,6 +3422,199 @@ export interface operations {
             };
         };
     };
+    password_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a password is set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordStatus"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The password is set; every earlier session ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            /** @description Malformed request, or an invalid or unchanged password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off, or the current password or the code is wrong */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The password or code was changed or used meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    request_password_code: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Visitor IP address set by the web application */
+                "x-dexera-client"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A code was sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeAccepted"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many codes requested */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Email delivery or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     change_username: {
         parameters: {
             query?: never;
@@ -3360,6 +3809,67 @@ export interface operations {
             };
         };
     };
+    alert_changes: {
+        parameters: {
+            query?: {
+                /** @description The highest notification id already seen; left out when none was. */
+                after?: components["schemas"]["NotificationId"];
+                /** @description The version the last check returned; left out on the first check, which reads everything. */
+                version?: components["schemas"]["AlertVersion"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What changed; only the version when nothing did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChanges"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     delete_alerts: {
         parameters: {
             query?: never;
@@ -3468,65 +3978,6 @@ export interface operations {
                 };
             };
             /** @description Alerts or market data are unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    alert_stream: {
-        parameters: {
-            query?: {
-                /** @description The highest notification id already seen; left out when none was. */
-                after?: components["schemas"]["NotificationId"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description An event stream; each `data:` line is one AlertEvent */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["AlertEvent"];
-                };
-            };
-            /** @description Malformed query */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too many requests; retry after `retry_after_seconds` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Alerts are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6120,6 +6571,112 @@ export interface operations {
             };
         };
     };
+    funding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every tracked market's funding read so far */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingOverview"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Funding is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    funding_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A tracked perpetual */
+                instrument: components["schemas"]["InstrumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The market's funding history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingHistory"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a tracked market, or not read yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Funding is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     outlook: {
         parameters: {
             query?: never;
@@ -7461,6 +8018,8 @@ export interface operations {
                 search?: string;
                 side?: components["schemas"]["PortfolioSide"];
                 outcome?: components["schemas"]["PortfolioOutcome"];
+                /** @description Offset into the filtered closed trades, newest first. */
+                offset?: number;
                 /** @description One linked wallet; all of them without it. */
                 wallet?: components["schemas"]["WalletId"];
             };

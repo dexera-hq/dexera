@@ -8,8 +8,8 @@ export type AccountAvatar = Schemas["AccountAvatar"];
 export type AccountId = Schemas["AccountId"];
 export type AccountPassword = Schemas["AccountPassword"];
 export type Alert = Schemas["Alert"];
+export type AlertChanges = Schemas["AlertChanges"];
 export type AlertCondition = Schemas["AlertCondition"];
-export type AlertEvent = Schemas["AlertEvent"];
 export type AlertFrequency = Schemas["AlertFrequency"];
 export type AlertId = Schemas["AlertId"];
 export type AlertList = Schemas["AlertList"];
@@ -19,6 +19,7 @@ export type AlertRequest = Schemas["AlertRequest"];
 export type AlertSelection = Schemas["AlertSelection"];
 export type AlertSide = Schemas["AlertSide"];
 export type AlertStatus = Schemas["AlertStatus"];
+export type AlertVersion = Schemas["AlertVersion"];
 export type ApiService = Schemas["ApiService"];
 export type ArticleId = Schemas["ArticleId"];
 export type AssistantAttachment = Schemas["AssistantAttachment"];
@@ -41,6 +42,7 @@ export type CalendarPage = Schemas["CalendarPage"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
 export type CategorySet = Schemas["CategorySet"];
+export type CentralBank = Schemas["CentralBank"];
 export type ChainId = Schemas["ChainId"];
 export type ChallengeId = Schemas["ChallengeId"];
 export type ChatAuthor = Schemas["ChatAuthor"];
@@ -70,6 +72,14 @@ export type EvidencePlace = Schemas["EvidencePlace"];
 export type FactorKind = Schemas["FactorKind"];
 export type FactorReason = Schemas["FactorReason"];
 export type FeedId = Schemas["FeedId"];
+export type FundingBrief = Schemas["FundingBrief"];
+export type FundingDivergence = Schemas["FundingDivergence"];
+export type FundingHistory = Schemas["FundingHistory"];
+export type FundingOverview = Schemas["FundingOverview"];
+export type FundingSide = Schemas["FundingSide"];
+export type FundingStreak = Schemas["FundingStreak"];
+export type FundingSummary = Schemas["FundingSummary"];
+export type FundingWindow = Schemas["FundingWindow"];
 export type GroupPosition = Schemas["GroupPosition"];
 export type HealthResponse = Schemas["HealthResponse"];
 export type HealthStatus = Schemas["HealthStatus"];
@@ -87,6 +97,7 @@ export type InstrumentList = Schemas["InstrumentList"];
 export type Interval = Schemas["Interval"];
 export type JoinRoomRequest = Schemas["JoinRoomRequest"];
 export type MarketEvent = Schemas["MarketEvent"];
+export type MarketFunding = Schemas["MarketFunding"];
 export type MarketImpact = Schemas["MarketImpact"];
 export type MarketOutlook = Schemas["MarketOutlook"];
 export type MarketPulse = Schemas["MarketPulse"];
@@ -114,7 +125,10 @@ export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type OutlookFactor = Schemas["OutlookFactor"];
 export type OutlookOverview = Schemas["OutlookOverview"];
 export type OutlookSources = Schemas["OutlookSources"];
+export type PasswordChangeRequest = Schemas["PasswordChangeRequest"];
+export type PasswordProof = Schemas["PasswordProof"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PasswordStatus = Schemas["PasswordStatus"];
 export type PeriodStat = Schemas["PeriodStat"];
 export type PerpetualTicker = Schemas["PerpetualTicker"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
@@ -290,6 +304,11 @@ export const API_ENUMS = {
     "image/jpeg",
     "image/webp"
   ],
+  "CentralBank": [
+    "fed",
+    "ecb",
+    "boj"
+  ],
   "ChatRole": [
     "user",
     "assistant"
@@ -335,6 +354,10 @@ export const API_ENUMS = {
     "no_account",
     "invalid_credentials",
     "passwords_off",
+    "wrong_current_password",
+    "email_code_required",
+    "password_unchanged",
+    "password_changed",
     "too_many_attempts",
     "rate_limited",
     "repeated_message",
@@ -415,7 +438,8 @@ export const API_ENUMS = {
     "positioning",
     "seasonality",
     "volatility",
-    "catalyst"
+    "catalyst",
+    "funding"
   ],
   "FactorReason": [
     "news_leaning",
@@ -428,11 +452,25 @@ export const API_ENUMS = {
     "seasonally_weak",
     "volatility_compressed",
     "volatility_elevated",
-    "event_ahead"
+    "event_ahead",
+    "funding_crowded_long",
+    "funding_crowded_short",
+    "price_up_funding_down",
+    "price_down_funding_up"
   ],
   "FeedId": [
     "investinglive",
     "simulated"
+  ],
+  "FundingDivergence": [
+    "none",
+    "price_up_funding_down",
+    "price_down_funding_up"
+  ],
+  "FundingSide": [
+    "positive",
+    "negative",
+    "flat"
   ],
   "HealthStatus": [
     "ok",
@@ -624,15 +662,17 @@ export const API_ENUMS = {
     "extreme"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "CentralBank" | "ChatRole" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "FundingDivergence" | "FundingSide" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
-export const PASSWORDS_ENABLED: boolean = false;
+export const PASSWORDS_ENABLED: boolean = true;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
+  "alert_check_seconds": 15,
   "alert_expiry_days": 365,
+  "alert_hidden_check_seconds": 60,
   "alert_message_chars": 200,
   "alert_refire_seconds": 60,
   "alerts": 100,
@@ -645,7 +685,14 @@ export const API_LIMITS = {
   "calendar_max_days": 92,
   "candles": 1000,
   "default_candles": 300,
+  "funding_crowded_percentile": 95,
   "funding_interval_seconds": 3600,
+  "funding_kept_days": 90,
+  "funding_windows_days": [
+    7,
+    30,
+    90
+  ],
   "news_default_page": 30,
   "news_markets": [
     "BTC-PERP",
@@ -725,7 +772,9 @@ export const API_LIMITS = {
   "news_max_confidence": 70,
   "news_page": 50,
   "news_retention_days": 90,
+  "outlook_lean_score": 2,
   "outlook_max_confidence": 60,
+  "outlook_max_weight": 3,
   "password_max_chars": 128,
   "password_min_chars": 8,
   "portfolio_search_chars": 100,
@@ -856,6 +905,15 @@ export const API_RATE_LIMITS = {
       {
         "max": 100,
         "seconds": 3600
+      }
+    ]
+  },
+  "change_password": {
+    "message": "Too many tries to change your password.",
+    "quotas": [
+      {
+        "max": 10,
+        "seconds": 900
       }
     ]
   },

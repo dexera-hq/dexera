@@ -3,7 +3,7 @@ import type {
   AccountAvatar,
   AccountId,
   Alert,
-  AlertEvent,
+  AlertChanges,
   AlertId,
   AlertList,
   AlertNotification,
@@ -28,6 +28,8 @@ import type {
   EmailCodeRequest,
   ErrorBody,
   ErrorResponse,
+  FundingHistory,
+  FundingOverview,
   HealthResponse,
   InstrumentId,
   InstrumentList,
@@ -50,7 +52,9 @@ import type {
   NotificationList,
   NotificationUpdate,
   OutlookOverview,
+  PasswordChangeRequest,
   PasswordSessionRequest,
+  PasswordStatus,
   PlatformActionRequest,
   PlatformPerson,
   PortfolioSnapshot,
@@ -100,7 +104,7 @@ import {
   validateAccountAvatar,
   validateAccountId,
   validateAlert,
-  validateAlertEvent,
+  validateAlertChanges,
   validateAlertId,
   validateAlertList,
   validateAlertNotification,
@@ -122,6 +126,8 @@ import {
   validateEmailCodeAccepted,
   validateEmailCodeRequest,
   validateErrorResponse,
+  validateFundingHistory,
+  validateFundingOverview,
   validateHealthResponse,
   validateInstrumentId,
   validateInstrumentList,
@@ -141,7 +147,9 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validateOutlookOverview,
+  validatePasswordChangeRequest,
   validatePasswordSessionRequest,
+  validatePasswordStatus,
   validatePlatformActionRequest,
   validatePlatformPerson,
   validatePortfolioSnapshot,
@@ -312,6 +320,8 @@ export const isMarketSet: Guard<MarketSet> = validateMarketSet;
 export const isPositioningOverview: Guard<PositioningOverview> = validatePositioningOverview;
 export const isPositioningHistory: Guard<PositioningHistory> = validatePositioningHistory;
 export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeasonality;
+export const isFundingOverview: Guard<FundingOverview> = validateFundingOverview;
+export const isFundingHistory: Guard<FundingHistory> = validateFundingHistory;
 export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
 export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
@@ -325,6 +335,8 @@ export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccount: Guard<Account> = validateAccount;
 export const isUsername: Guard<Username> = validateUsername;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
+export const isPasswordChangeRequest: Guard<PasswordChangeRequest> = validatePasswordChangeRequest;
+export const isPasswordStatus: Guard<PasswordStatus> = validatePasswordStatus;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isWallet: Guard<Wallet> = validateWallet;
@@ -341,7 +353,7 @@ export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
 export const isAlert: Guard<Alert> = validateAlert;
 export const isAlertList: Guard<AlertList> = validateAlertList;
-export const isAlertEvent: Guard<AlertEvent> = validateAlertEvent;
+export const isAlertChanges: Guard<AlertChanges> = validateAlertChanges;
 export const isNotification: Guard<Notification> = validateNotification;
 export const isAlertNotification: Guard<AlertNotification> = validateAlertNotification;
 export const isMentionNotification: Guard<MentionNotification> = validateMentionNotification;
@@ -810,6 +822,65 @@ export async function changeUsername(
     200 satisfies Status<"change_username">,
     validateAccount,
     "account response",
+  );
+}
+
+/** Whether the session's account has a password. */
+export async function getPasswordStatus(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<PasswordStatus>> {
+  const response = await send(transport, "GET", "/v1/account/password", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    200 satisfies Status<"password_status">,
+    validatePasswordStatus,
+    "password status",
+  );
+}
+
+/** Emails the session's own address a code that proves a password change. */
+export async function requestPasswordCode(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<EmailCodeAccepted>> {
+  const response = await send(transport, "POST", "/v1/account/password/email-code", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    202 satisfies Status<"request_password_code">,
+    validateEmailCodeAccepted,
+    "code response",
+  );
+}
+
+/**
+ * Sets or changes the session's password. Every session of the account ends, and the response
+ * carries the one that replaces them.
+ */
+export async function changePassword(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: PasswordChangeRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "PUT", "/v1/account/password", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"change_password">,
+    validateSessionCreated,
+    "session response",
   );
 }
 
@@ -1471,21 +1542,22 @@ export async function deleteAlerts(
   return result(response, 204 satisfies Status<"delete_alerts">, empty, "alert response");
 }
 
-export type AlertStreamQuery = QueryOf<"alert_stream">;
+export type AlertChangesQuery = QueryOf<"alert_changes">;
 
-/** The person's alerts and notifications as they change; read with `isAlertEvent`. */
-export function openAlertStream(
+/** What changed for the person since the version given: one row's read when nothing did. */
+export const getAlertChanges = (
   transport: ApiTransport,
   token: SessionToken,
-  query: AlertStreamQuery,
+  query: AlertChangesQuery,
   options: RequestOptions = {},
-): Promise<ApiResult<ReadableStream<Uint8Array>>> {
-  return openStream(transport, "GET", "/v1/alerts/stream", {
-    ...options,
-    headers: bearer(token),
-    query,
-  });
-}
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/alerts/changes", 200 satisfies Status<"alert_changes">],
+    isAlertChanges,
+    { ...options, query },
+  );
 
 /** The newest notifications of every kind and the number unread of each. */
 export async function getNotifications(
@@ -1755,6 +1827,35 @@ export const getSeasonality = (
     token,
     ["GET", "/v1/intelligence/seasonality/{instrument}", 200 satisfies Status<"seasonality">],
     isMarketSeasonality,
+    { ...options, params: { instrument } },
+  );
+
+/** Every tracked market's funding read so far: its latest rate against its history. */
+export const getFunding = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/funding", 200 satisfies Status<"funding">],
+    isFundingOverview,
+    options,
+  );
+
+/** One tracked market's hourly funding over the last 90 days, with its summary. */
+export const getFundingHistory = (
+  transport: ApiTransport,
+  token: SessionToken,
+  instrument: InstrumentId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/funding/{instrument}", 200 satisfies Status<"funding_history">],
+    isFundingHistory,
     { ...options, params: { instrument } },
   );
 

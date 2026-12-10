@@ -16,8 +16,9 @@ use super::{seed, signed, unit, value_noise};
 use crate::{
     clock::{Clock, Timer, Timestamp},
     market::{
-        Candle, DataSource, FUNDING_INTERVAL, Instrument, InstrumentId, InstrumentKind, Interval,
-        MarketData, MarketUpdate, PerpetualTicker, ProviderError, Ticker, next_funding,
+        Candle, DataSource, FUNDING_INTERVAL, FUNDING_PAGE, FundingPage, FundingPoint, Instrument,
+        InstrumentId, InstrumentKind, Interval, MarketData, MarketUpdate, PerpetualTicker,
+        ProviderError, Ticker, funding_ceil, next_funding,
     },
 };
 
@@ -259,6 +260,12 @@ struct Series {
 }
 
 impl Series {
+    /// The funding rate at `intervals` funding intervals since 1970: Hyperliquid's 0.00125% an
+    /// hour baseline, drifting either way.
+    fn funding_at(&self, intervals: f64) -> f64 {
+        ((0.000_012_5 + 0.000_03 * value_noise(self.seed ^ 0x3333, intervals)) * 1e7).round() / 1e7
+    }
+
     fn find(id: &InstrumentId) -> Option<Self> {
         PROFILES
             .iter()
@@ -364,11 +371,7 @@ impl Series {
             let oracle = self.round(last * (1.0 - 0.0001 * signed(self.seed ^ 0x2222, now / 10)));
             // Drifts over a funding interval, about Hyperliquid's 0.00125% an hour baseline.
             let interval = FUNDING_INTERVAL.as_secs_f64();
-            let funding_rate = ((0.000_012_5
-                + 0.000_03 * value_noise(self.seed ^ 0x3333, now as f64 / interval))
-                * 1e7)
-                .round()
-                / 1e7;
+            let funding_rate = self.funding_at(now as f64 / interval);
             let open_interest = round_volume(
                 volume_24h * last * (0.45 + 0.35 * unit(self.seed ^ 0x4444, now / 60)),
             );
@@ -460,6 +463,35 @@ impl MarketData for MockMarket {
                 .map(|index| series.candle(first + index * width, width, now))
                 .collect(),
         ))
+    }
+
+    /// A settlement every funding interval since the market listed, at the rate its ticker shows.
+    async fn funding_history(
+        &self,
+        id: &InstrumentId,
+        start: Timestamp,
+        end: Timestamp,
+    ) -> Result<Option<FundingPage>, ProviderError> {
+        let Some(series) =
+            Series::find(id).filter(|series| series.profile.kind == InstrumentKind::Perpetual)
+        else {
+            return Ok(None);
+        };
+        let every = FUNDING_INTERVAL.as_secs() as i64;
+        let now = seconds(self.clock.now());
+        let listed = Timestamp::from_unix_ms(LISTED_AT_SECONDS * 1000);
+        let first = seconds(funding_ceil(start.max(listed)));
+        let last = end.unix_ms().div_euclid(1000).min(now);
+        let mut points = Vec::new();
+        let mut at = first;
+        while at <= last && points.len() < FUNDING_PAGE as usize {
+            points.push(FundingPoint {
+                time_ms: Timestamp::from_unix_ms(at * 1000),
+                rate: series.funding_at((at / every) as f64),
+            });
+            at += every;
+        }
+        Ok(Some(FundingPage { points, invalid: 0 }))
     }
 
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {

@@ -13,15 +13,12 @@ use crate::{
     store::StoreResult,
 };
 
-/// Markets a read returns at most: every tracked one, with room.
-pub const MAX_MARKETS: u32 = 200;
-
 #[async_trait]
 pub trait StatsStore: SourceStore {
     /// Replaces the market's statistics, when there are any, and records the source's `state`, in
     /// one batch.
     async fn save(&self, state: &SourceState, stats: Option<&MarketStats>) -> StoreResult<()>;
-    /// Every market's, at most `MAX_MARKETS`.
+    /// Every market's, at most `MAX_MARKET_ROWS`.
     async fn all(&self) -> StoreResult<Vec<MarketStats>>;
 }
 

@@ -51,10 +51,11 @@ environment, including local development by default.
   every 30 seconds and closes it when the client goes.
 - **Budget.** Hyperliquid limits each IP to 1,200 weight a minute. Each isolate caches resolved
   values only: the catalog with its contexts for a minute (2 × 20 weight), mid prices for a
-  second (2 weight), and each market's day range for five minutes. The alert stream reads
-  every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
-  and mid price read. Workers refuse to share a pending request between requests, so pending
-  reads are not shared.
+  second (2 weight), and each market's day range for five minutes. The alert job (ADR 0023)
+  reads every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
+  and mid price read, and the last five closed minutes' candles of at most 20 of them, one request
+  each (400 weight). Workers
+  refuse to share a pending request between requests, so pending reads are not shared.
 - **Validation.** Replies are untrusted. Numbers must be finite. Prices and marks must be
   positive, and candles must be consistent (low ≤ open/close ≤ high, volume ≥ 0). A
   malformed reply is a provider error (503, or an error event on a stream). It is never
@@ -132,6 +133,19 @@ plan's 100,000 rows a day. The `full` backfill and the market migration recordin
 pair's stored history starts wait for an upgrade to Workers Paid: that upgrade is what
 triggers them, together with switching to `full`. Until then 1m, 5m and 15m history reaches
 only as far back as Hyperliquid keeps.
+
+## Amendment (2026-12-09): Workers Paid
+
+The account moved to Workers Paid ([ADR 0022](0022-workers-paid.md)), so the upgrade this
+amendment's predecessor waited for has happened, and D1's daily write cap is gone. Production still
+keeps `lean`: `full` needs the market migration recording where each pair's history starts and the
+backfill ([market history](../plans/active/market-history.md)), and its worst case (1,000 rows a
+run) passes the market database's daily write budget, so the guard in `apps/api/src/budget.rs`
+would stop the ingester for the rest of a day. Switching needs that budget raised with it, within
+[the budgets](../engineering/deployment.md#plan-and-budgets), and a check of the storage the short
+intervals add. `apps/api/tests/write_budget.rs` holds both. The same day the owner chose to stay on
+`lean` for now: the migration, the backfill and `full` are not scheduled, and 1m, 5m and 15m history
+reaches only as far back as Hyperliquid keeps.
 
 ## Amendment (2026-11-28): real prices in the local demos
 

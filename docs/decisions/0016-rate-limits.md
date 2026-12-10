@@ -75,7 +75,7 @@ Cloudflare's documentation was read on 2026-11-30; nothing was deployed to check
 | D1, a row a request                                                                                  | 2 to 4 rows written a request with its indexes: 25,000 requests spend the day | Exact                                                 | Refused: it would be the flood                 |
 | D1, the rows the work already writes                                                                 | Indexed reads only                                                            | Exact                                                 | Used where exactness matters                   |
 | [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) | No price or plan is documented for it; availability on ours is **unverified** | Per location, eventually consistent, 10 or 60 seconds | Proposal 1                                     |
-| [Durable Objects, SQLite](https://developers.cloudflare.com/durable-objects/platform/pricing/)       | Free: 100,000 requests, 13,000 GB-s and 100,000 rows written a day            | Exact, worldwide                                      | Proposal 2                                     |
+| [Durable Objects, SQLite](https://developers.cloudflare.com/durable-objects/platform/pricing/)       | Free: 100,000 requests, 13,000 GB-s and 100,000 rows written a day (note 1)   | Exact, worldwide                                      | Proposal 2                                     |
 | [WAF rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)                 | Free: one rule, by path and IP, 10 second period and 10 second block          | Per data center, before any Worker runs               | Proposal 3                                     |
 
 A memory limit is therefore a floor, not a promise: an account reaching several isolates gets the
@@ -103,6 +103,11 @@ the bounded execution authority a person grants, per wallet and market, exact an
 closed, never escalated or retried by a page, and independent of these. Passing a limit here must
 never be a reason an order is accepted.
 
+Note 1, 2026-12-09: on Workers Paid ([ADR 0022](0022-workers-paid.md)) Durable Objects include 1
+million requests and 400,000 GB-s a month, then $0.15 a million and $12.50 a million GB-s, and the
+Workers spend limit covers them separately. The WAF row is the zone's plan, which Workers Paid
+does not change.
+
 ## The edge
 
 `scripts/firewall.mjs` holds the zone's one free rate limiting rule: 60 requests in 10 seconds from
@@ -116,8 +121,8 @@ reads the edge's 429, which is a page, as a limit with its wait.
 
 1. **Rate Limiting binding** for the anonymous and auth classes. It would make floods from one
    network count across a location's isolates. Cost: one more binding per limit, and 10 or 60 second
-   windows without a wait to report. First confirm on a scratch Worker that the free plan has it.
+   windows without a wait to report. First confirm on a scratch Worker that the plan has it.
 2. **Durable Objects** for streams per account and hourly write budgets. One object an account, one
-   request per stream open or write, no polling: within the free plan up to roughly 100,000 such
-   requests a day, shared with whatever else uses them. The only exact answer across isolates.
+   request per stream open or write, no polling: within what Workers Paid includes up to about 1
+   million such requests a month (note 1), shared with whatever else uses them. The only exact answer across isolates.
 3. **The one free WAF rule** on `/api/auth/`: accepted by the owner on 2026-11-30, see above.

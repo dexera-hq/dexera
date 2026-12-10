@@ -16,8 +16,8 @@ use crate::{
     sql,
     store::{
         AccountId, AccountRecord, ActiveCode, Attempt, AuthStore, AvatarId, CodeId, CodeLimits,
-        Login, NewAccount, NewEmailCode, NewSession, Registered, SessionRecord, StoreError,
-        StoreResult,
+        Login, NewAccount, NewEmailCode, NewSession, PasswordChange, Registered, SessionRecord,
+        StoreError, StoreResult,
     },
 };
 
@@ -475,6 +475,88 @@ impl AuthStore for D1Store {
         )
         .await
         .map(drop)
+    }
+
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        hash: &PasswordHash,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "insert_password_session",
+            "INSERT INTO sessions (token_digest, account_id, created_at, expires_at) \
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS ( \
+               SELECT 1 FROM accounts WHERE id = ?2 AND password_hash = ?5)",
+            vec![
+                text(session.token.as_str()),
+                text(&session.account.to_string()),
+                time(session.created_at),
+                time(session.expires_at),
+                text(hash.as_str()),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
+        let session = &change.replacement;
+        let account = text(&session.account.to_string());
+        let hash = text(change.hash.as_str());
+        let code = optional_text(change.code.map(|id| id.to_string()).as_deref());
+        // One transaction. The later statements run only once the first stored this request's
+        // hash, whose salt no other request shares.
+        let results = self
+            .batch(
+                "change_password",
+                vec![
+                    (
+                        "UPDATE accounts SET password_hash = ?2 \
+                         WHERE id = ?1 AND password_hash IS ?3 \
+                           AND EXISTS (SELECT 1 FROM sessions \
+                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5) \
+                           AND (?6 IS NULL OR EXISTS (SELECT 1 FROM email_codes \
+                             WHERE id = ?6 AND consumed_at IS NULL))",
+                        vec![
+                            account.clone(),
+                            hash.clone(),
+                            optional_text(change.expected.as_ref().map(PasswordHash::as_str)),
+                            text(change.session.as_str()),
+                            time(session.created_at),
+                            code.clone(),
+                        ],
+                    ),
+                    (
+                        "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND EXISTS ( \
+                           SELECT 1 FROM accounts WHERE id = ?3 AND password_hash = ?4)",
+                        vec![
+                            code,
+                            time(session.created_at),
+                            account.clone(),
+                            hash.clone(),
+                        ],
+                    ),
+                    (
+                        "DELETE FROM sessions WHERE account_id = ?1 AND EXISTS ( \
+                           SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)",
+                        vec![account.clone(), hash.clone()],
+                    ),
+                    (
+                        "INSERT INTO sessions (token_digest, account_id, created_at, expires_at) \
+                         SELECT ?1, ?2, ?3, ?4 WHERE EXISTS ( \
+                           SELECT 1 FROM accounts WHERE id = ?2 AND password_hash = ?5)",
+                        vec![
+                            text(session.token.as_str()),
+                            account,
+                            time(session.created_at),
+                            time(session.expires_at),
+                            hash,
+                        ],
+                    ),
+                ],
+            )
+            .await?;
+        Ok(Self::changed(&results, 0, "change_password")? == 1)
     }
 
     async fn change_username(

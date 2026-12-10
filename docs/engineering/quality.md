@@ -28,7 +28,7 @@ results for the Cloudflare, landing page and sign in work are recorded in
 
 Production deploys pass their health check. On 2026-11-27 production D1 stored a sign-in code
 and Resend delivered it to its test address and to the owner's inbox. Argon2id's CPU
-time has been measured only in local `workerd`, and passwords are off.
+time has been measured only in local `workerd` ([ADR 0024](../decisions/0024-passwords-back-on.md)).
 
 On 2026-11-30 the owner reported "Production works", after being asked to check email-code sign
 in, a picture upload, a watchlist, live prices, the WIF, TRUMP, ARB, S and W markets, and D1 row
@@ -368,3 +368,10 @@ cases. Desktop/mobile scroll checks cover 390, 768, 1024 and 1440px; manual capt
 themes. These are local simulation checks, not remote CI, deployment, physical-device or
 measured trader-usability evidence. Commands, failures and artifact paths are recorded in
 the completed plan.
+
+## Full wallet history
+
+The [full history verification](../plans/completed/complete-wallet-history.md) covers a real
+public-data replay and an unattended migration from seven to 29 closed trades. Rust exercises
+paging and unavailable history. Local D1 exercises revision conflicts, owner isolation, lease
+expiry and deletion of wallet parts and queued jobs.

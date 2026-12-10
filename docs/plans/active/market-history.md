@@ -1,6 +1,6 @@
 # Stored market history and catalog
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 ## Objective
 
@@ -127,6 +127,15 @@ stays under half of the free plan's 100,000 rows a day. The `full` backfill and 
 migration recording where each pair's stored history starts are deferred: an upgrade to
 Workers Paid triggers them, with the switch to `full`. They are not remaining work on the free
 plan.
+
+## Update (2026-12-09): Workers Paid
+
+The account moved to Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md)), which
+unblocks the migration, the backfill and `full`. They remain to be built. `full`'s worst case
+(1,000 rows a run) passes the market database's daily write budget, so switching raises that
+budget too, within [the budgets](../../engineering/deployment.md#plan-and-budgets), after the
+storage the short intervals add is estimated. The owner chose the same day to stay on `lean` for
+now, so the migration, the backfill and `full` are not scheduled.
 
 ## Remaining
 

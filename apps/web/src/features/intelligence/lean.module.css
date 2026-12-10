@@ -1,0 +1,273 @@
+/* A market's lean and the factors behind it. The card opens outside the page, so it takes
+   Intelligence's palette itself. */
+.card {
+  composes: palette from "./palette.module.css";
+}
+
+.chip,
+.card,
+.lean,
+.lean :where(.ends > span, .ticks, .knot) {
+  --pull: var(--text-secondary);
+}
+
+:is(.chip, .card, .lean) [data-direction="up"],
+:is(.chip, .lean)[data-direction="up"] {
+  --pull: var(--lean-up);
+}
+
+:is(.chip, .card, .lean) [data-direction="down"],
+:is(.chip, .lean)[data-direction="down"] {
+  --pull: var(--lean-down);
+}
+
+.chip {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in oklab, var(--pull) 30%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--pull) 10%, var(--surface));
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: help;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    border-color: color-mix(in oklab, var(--pull) 55%, var(--border));
+  }
+}
+
+/* Room for a finger on touch screens, without growing the chip. */
+@media (pointer: coarse) {
+  .chip::before {
+    position: absolute;
+    inset: -10px -4px;
+    content: "";
+  }
+}
+
+.card.card {
+  width: 20rem;
+  max-width: min(20rem, var(--radix-popover-content-available-width, calc(100vw - 24px)));
+}
+
+.lean {
+  display: grid;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The verdict in small: an arrow in a tinted disc, the symbol over the lean, the score large. */
+.head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--pull) 18%, transparent);
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.headText {
+  display: grid;
+  min-width: 0;
+}
+
+.symbol {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.word {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.score {
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.none {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* The rope: down grows left from the middle, up grows right, the knot sits on the score. */
+.tug {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rope {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.side {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.side[data-side="down"] {
+  flex-direction: row-reverse;
+  padding-right: 1px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.side[data-side="up"] {
+  padding-left: 1px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.side > span {
+  flex: none;
+  height: 100%;
+  background: color-mix(in oklab, var(--pull) 70%, var(--surface));
+}
+
+.middle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+/* Where a lean begins, either side: the knot has to pass one. */
+.threshold {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--text-muted);
+  opacity: 0.6;
+  translate: -50% 0;
+}
+
+.knot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+  translate: -50% -50%;
+  transition: left var(--duration-standard) var(--ease-standard);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.ends > [data-direction] {
+  color: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.factors {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.factor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.reason {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+}
+
+/* Factors that weigh nothing only say how sure the lean is, so they step back. */
+.factor[data-weightless] .reason {
+  color: var(--text-secondary);
+}
+
+/* A factor's weight as up to three ticks. */
+.ticks {
+  display: flex;
+  gap: 2px;
+}
+
+.ticks > span {
+  width: 4px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.ticks > span[data-on] {
+  background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+.conviction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* Conviction as up to three bars, sized by `--bar-width` and `--bar-height` where it is larger. */
+.bars {
+  display: flex;
+  gap: 3px;
+}
+
+.bars > span {
+  width: var(--bar-width, 12px);
+  height: var(--bar-height, 5px);
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.bars > span[data-on] {
+  background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .knot {
+    transition: none;
+  }
+}
