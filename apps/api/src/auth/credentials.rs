@@ -275,8 +275,8 @@ stored_digest!(
 );
 stored_digest!(
     /// Keyed digest of what a password sign in named (a username or an address, lowercased),
-    /// or of the account being renamed. Used only for rate limits, so attempts never store what
-    /// was typed.
+    /// or of the account being renamed or setting its password. Used only for rate limits, so
+    /// attempts never store what was typed.
     AttemptKey
 );
 
@@ -317,6 +317,9 @@ const ROOM_PASSWORD_PURPOSE: &str = "room-password-v1";
 const LOGIN_PURPOSE: &str = "password-login-v1";
 /// Username changes are counted apart from password sign ins, per account.
 const USERNAME_CHANGE_PURPOSE: &str = "username-change-v1";
+/// Password changes are counted per account and apart from sign ins, so failing to sign in to
+/// someone's account never blocks its owner's settings.
+const PASSWORD_CHANGE_PURPOSE: &str = "password-change-v1";
 /// Bytes kept from the client digest: enough to separate visitors, too few to reverse.
 const CLIENT_DIGEST_BYTES: usize = 16;
 /// IPv6 clients are grouped by their /64 network: one subscriber usually holds a whole /64, so
@@ -426,6 +429,11 @@ impl AttemptKey {
     /// Counts an account's username changes, whatever it is named now.
     pub fn username_change(secret: &AuthSecret, account: AccountId) -> Self {
         Self::keyed(secret, USERNAME_CHANGE_PURPOSE, &account.to_string())
+    }
+
+    /// Counts an account's attempts to set or change its password.
+    pub fn password_change(secret: &AuthSecret, account: AccountId) -> Self {
+        Self::keyed(secret, PASSWORD_CHANGE_PURPOSE, &account.to_string())
     }
 
     fn keyed(secret: &AuthSecret, purpose: &str, value: &str) -> Self {

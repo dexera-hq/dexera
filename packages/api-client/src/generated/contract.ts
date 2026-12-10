@@ -125,7 +125,10 @@ export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type OutlookFactor = Schemas["OutlookFactor"];
 export type OutlookOverview = Schemas["OutlookOverview"];
 export type OutlookSources = Schemas["OutlookSources"];
+export type PasswordChangeRequest = Schemas["PasswordChangeRequest"];
+export type PasswordProof = Schemas["PasswordProof"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PasswordStatus = Schemas["PasswordStatus"];
 export type PeriodStat = Schemas["PeriodStat"];
 export type PerpetualTicker = Schemas["PerpetualTicker"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
@@ -351,6 +354,10 @@ export const API_ENUMS = {
     "no_account",
     "invalid_credentials",
     "passwords_off",
+    "wrong_current_password",
+    "email_code_required",
+    "password_unchanged",
+    "password_changed",
     "too_many_attempts",
     "rate_limited",
     "repeated_message",
@@ -659,7 +666,7 @@ export const API_ENUMS = {
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
-export const PASSWORDS_ENABLED: boolean = false;
+export const PASSWORDS_ENABLED: boolean = true;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
@@ -898,6 +905,15 @@ export const API_RATE_LIMITS = {
       {
         "max": 100,
         "seconds": 3600
+      }
+    ]
+  },
+  "change_password": {
+    "message": "Too many tries to change your password.",
+    "quotas": [
+      {
+        "max": 10,
+        "seconds": 900
       }
     ]
   },

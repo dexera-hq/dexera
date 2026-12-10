@@ -124,7 +124,10 @@ export declare const validateNotificationUpdate: ValidateFunction<components["sc
 export declare const validateOutlookFactor: ValidateFunction<components["schemas"]["OutlookFactor"]>;
 export declare const validateOutlookOverview: ValidateFunction<components["schemas"]["OutlookOverview"]>;
 export declare const validateOutlookSources: ValidateFunction<components["schemas"]["OutlookSources"]>;
+export declare const validatePasswordChangeRequest: ValidateFunction<components["schemas"]["PasswordChangeRequest"]>;
+export declare const validatePasswordProof: ValidateFunction<components["schemas"]["PasswordProof"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
+export declare const validatePasswordStatus: ValidateFunction<components["schemas"]["PasswordStatus"]>;
 export declare const validatePeriodStat: ValidateFunction<components["schemas"]["PeriodStat"]>;
 export declare const validatePerpetualTicker: ValidateFunction<components["schemas"]["PerpetualTicker"]>;
 export declare const validatePlatformActionRequest: ValidateFunction<components["schemas"]["PlatformActionRequest"]>;

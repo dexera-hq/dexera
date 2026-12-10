@@ -55,7 +55,7 @@ use utoipa_axum::{
 use crate::{
     alerts::AlertServices,
     assistant::Assistant,
-    auth::username,
+    auth::{account_password, username},
     avatar::store::PictureStore,
     chat::ChatServices,
     clock::Clock,
@@ -312,6 +312,11 @@ api!(
     auth::delete_session
         [Policy::Exempt("Signing out must always work; an unknown token writes nothing")],
     username::change_username[WRITE],
+    account_password::password_status[READ],
+    // Sends mail: per network, and the code limits per address apply as at sign in.
+    account_password::request_password_code[AUTH],
+    // Hashes up to twice; `Exact::ChangePassword` counts each try per account.
+    account_password::change_password[WRITE],
     avatar::upload_avatar[WRITE].layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar[WRITE],
     avatar::get_avatar[ASSET],
@@ -399,7 +404,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and Intelligence: news with what it may mean for markets, futures positioning, funding history, seasonality, volatility, a calendar of scheduled events and an outlook per market. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(
         portfolio::PortfolioOutcome,
@@ -410,8 +415,8 @@ pub fn router(state: AppState) -> Router {
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
-        (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
-        (name = "account", description = "The signed-in account: username and profile picture"),
+        (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
+        (name = "account", description = "The signed-in account: username, password and profile picture"),
         (name = "portfolio", description = "Account portfolio and its calculations"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),

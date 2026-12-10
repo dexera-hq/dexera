@@ -27,11 +27,13 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                                       |
 | `/status`                                                                    | API readiness check through the web proxy                                                                                                            |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                                                                               |
-| `POST /api/auth/registration`                                                | Signs up with the code and a username. Sets the cookie                                                                                               |
-| `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                                                                               |
+| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password. Sets the cookie                                                                                   |
+| `POST /api/auth/password`                                                    | Signs in with a username or address and the password. Sets the cookie                                                                                |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                                                                       |
 | `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                                                                          |
 | `PUT /api/account/username`                                                  | Changes the account's username                                                                                                                       |
+| `PUT /api/account/password`                                                  | Sets or changes the password with a proof. Replaces the cookie, as every other session ends                                                          |
+| `POST /api/account/password/code`                                            | Emails the account's own address a code that proves a password change                                                                                |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                                                                                   |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                                                                            |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                                                                               |
@@ -39,7 +41,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades. Locally a labelled demo                                                            |
 | `/dashboard/intelligence`                                                    | One day's news by story, market and topic, positioning, funding, seasonality and the calendar. Its tab, filters and choices in `dexera_intelligence` |
 | `/dashboard/moderation`                                                      | Reports, people, staff and the log of chat. 404 for members                                                                                          |
-| `/dashboard/settings`                                                        | The person's name and picture, the control center's preferences and the people they blocked                                                          |
+| `/dashboard/settings`                                                        | The person's name, picture and password, the control center's preferences and the people they blocked                                                |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                                                                       |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                                                                      |
 | `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                                                                    |
@@ -185,6 +187,11 @@ it fails. `picture.ts` crops it to its centered square and re-encodes it within 
 change's state and `api.ts` the requests; the component only draws them.
 The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
 behind Try again.
+The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose pen opens
+its form in place. A first one asks for an emailed code (Arc's `otp-input`); a change takes the
+current password or a code. A refused code clears for typing again and keeps the new password. A
+save says so in the row and replaces the cookie, as every other session ends
+([ADR 0024](../decisions/0024-passwords-back-on.md)).
 
 A save is told where it happened: the pen, or the name's, turns into a check, with the same words
 for assistive technology. A toast in the dashboard's one stack (`showToast` from `components/toast`, its
@@ -217,7 +224,8 @@ has an account signs in to that account with the same code (`register` in
 The authentication page opens both modes on Arc's free `login-centered` method chooser:
 passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
 of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
-([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md); on since
+[ADR 0024](../decisions/0024-passwords-back-on.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
 show an inline unavailable message and never invoke the block's simulated success. The owner chose the
 interface first, with these integrations deferred. The header mode switch underlines on
 hover; footer status is only announced to assistive technology.

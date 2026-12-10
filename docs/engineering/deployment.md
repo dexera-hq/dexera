@@ -118,7 +118,11 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
   alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
   not cut although most exceeded 10 ms: the catalog minute and the statistics job use about 40 ms
-  at P50, news 14 ms. Passwords stay off ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
+  at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
+- **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
+  change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
+  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
+  `PUT /v1/account/password` against `limits.cpu_ms`.
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
