@@ -23,6 +23,14 @@ async function open(page: Page, baseURL: string | undefined, label: string) {
       controls.every((node) => Object.keys(node).some((key) => key.startsWith("__react")))
     );
   });
+  // Sections that load in the page move what is below them as they arrive (on a phone the wallets
+  // take 236px less than their skeleton), so a press aimed before then lands elsewhere.
+  await expect(
+    page
+      .locator("main")
+      .getByRole("status")
+      .filter({ hasText: /^Loading/ }),
+  ).toHaveCount(0);
   return account;
 }
 
