@@ -55,7 +55,7 @@ the assistant citing stored news, and any use of impact in trading.
    and Topics becomes stat tiles and a topic by hour heatmap. The day strip becomes one control
    that steps a day, opens a calendar with jumps, and offers a way back to today. Done.
 7. Confirm the Worker's CPU per run from production. Done on 2026-12-09
-   ([figures](../active/stream-reads.md#production-reading-2026-12-09)): 289 runs since the deployment,
+   ([figures](stream-reads.md#production-reading-2026-12-09)): 289 runs since the deployment,
    P50 13.8 ms, P90 23.9 ms, maximum 93 ms, 72% over the free plan's 10 ms and none cut or failed.
    Runs answered 304 used 2 to 32 ms and runs that stored stories 28 to 31 ms, so most of a run is the
    invocation, not the feed. News wrote about 1,100 to 1,500 rows a day (1.1 to 1.5%), its source row included. Cutting the per-run cost is

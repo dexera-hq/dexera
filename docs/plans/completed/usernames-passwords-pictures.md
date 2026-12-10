@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 ## Objective
 
 From the owner's request on 2026-10-10, after the first version of
-[chat rooms](../active/chat-rooms.md):
+[chat rooms](chat-rooms.md):
 
 - Remove picture uploads and name changes from the chat; a settings page will add them later.
 - Sign up asks for a unique username and a password.

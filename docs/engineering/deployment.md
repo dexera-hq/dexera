@@ -88,7 +88,7 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (ADR 0011). Production
-  keeps `lean` until the [market history](../plans/active/market-history.md) migration and backfill.
+  keeps `lean` until the [market history](../plans/completed/market-history.md) migration and backfill.
 - **Alert job:** every minute, on a cron of its own (`*/1 * * * *`) so its invocation is apart from
   the ingester's, the job evaluates every armed alert of every account
   ([ADR 0023](../decisions/0023-alerts-every-minute.md)): one indexed read of the armed alerts by
@@ -106,12 +106,12 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Use and budgets:** see [plan and budgets](#plan-and-budgets) below. Before the paid plan,
   idle use was measured locally on 2026-11-29: about 11,000 rows written a day, about 14% of the
   free plan's daily writes with five developers, and idle reads about 2% of its 5 million rows a day
-  since #190 ([stream reads](../plans/active/stream-reads.md); local figures too).
+  since #190 ([stream reads](../plans/completed/stream-reads.md); local figures too).
 - **Read from production on 2026-12-01** (Cloudflare's GraphQL Analytics; figures in
-  [stream reads](../plans/active/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
+  [stream reads](../plans/completed/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
   about 62,000 rows an hour to about 3,700 after #190, in line with the 2% estimate, and daily writes
   stayed under 14%. Too few people used it to show what many tabs cost.
-- **Read again on 2026-12-09** ([figures](../plans/active/stream-reads.md#production-reading-2026-12-09)):
+- **Read again on 2026-12-09** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
 - **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
@@ -139,7 +139,9 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
-  (`avatar_object_orphaned`) and never served; nothing removes them yet.
+  (`avatar_object_orphaned`) and never served; nothing removes them yet. The 1m candles stored
+  on 2026-11-28, before `lean`, expire from about 23 to 27 February 2027 at roughly 29,000 deletes a
+  day. Read the `dexera-cleanup` ledger and the day's rows written then.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
 
 ## Plan and budgets
@@ -175,7 +177,7 @@ rows a cycle into 28.6875 million for `dexera-market`, and 1.6875 million each f
 deletes from both databases) and `dexera` (925,403 and 54,435 each a day in a 31 day cycle).
 
 **Expected use** against what is included, a 30 day cycle, from the
-[2026-12-09 reading](../plans/active/stream-reads.md#production-reading-2026-12-09) with a handful
+[2026-12-09 reading](../plans/completed/stream-reads.md#production-reading-2026-12-09) with a handful
 of people:
 
 | Resource        | Idle a day                                              | A cycle   | Share of included |

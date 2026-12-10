@@ -127,7 +127,7 @@ answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` an
 
 Identity has its first slice (accounts with a username confirmed by email,
 code or password sign in, passwords set in settings, sessions and profile pictures), and people can chat in
-public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
+public and private rooms ([plan](docs/plans/completed/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
 with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)), futures

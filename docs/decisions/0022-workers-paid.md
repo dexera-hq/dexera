@@ -19,7 +19,7 @@ scheduled job but positioning runs over 10 ms at its median (the catalog minute 
 40 ms, news 14 ms), and a password hash needs about 17 ms, which is why passwords are off. D1 capped
 the account at 100,000 rows written a day; on 2026-11-28 the ingester spent that in 20 minutes and
 every write failed until midnight UTC, sign-in included
-([stream reads](../plans/active/stream-reads.md)).
+([stream reads](../plans/completed/stream-reads.md)).
 
 Workers Paid (read 2026-12-09 on Cloudflare's pricing and limits pages): 10 million requests and 30
 million CPU milliseconds included a month, then $0.30 a million and $0.02 a million; 30 s of CPU an

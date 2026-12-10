@@ -135,7 +135,7 @@ Unavailable prices are omitted, never zero or fabricated. The caller only names 
 own account document. No quote refresh writes D1, and no background service is added. A stream
 reads its list once and then only checks its session; `watchlists::MAX_READS` and its count of
 provider requests end it inside the plan's limits, when its next prices are due, so reopening it
-reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
+reads the provider no sooner ([plan](../plans/completed/watchlist-stream.md)).
 
 ## Configuration
 
@@ -350,7 +350,7 @@ stream's CPU stays small); clients reopen it at once from where it was. A new
 query goes through `session.query`, and raises `queries` in the stream's `RHYTHM` when one read can
 make it. What the plan allows and the budgets are in `plan.rs`. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
-design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
+design and its limits are in [the chat plan](../plans/completed/chat-rooms.md).
 
 ## Alerts
 
@@ -427,7 +427,7 @@ one row and answers the version alone; a moved one also answers the alerts and u
 nothing and writes nothing. The statements the checks, streams, the alert job and the ingester
 repeat are in `sql.rs`, exported with their pace and the plan's limit (`plan::manifest`) as
 `contracts/reads.json`; `tests/harness/stream-reads.test.mjs` runs those and fails when one reads
-more rows, or a trigger writes more, than its budget ([plan](../plans/active/stream-reads.md)).
+more rows, or a trigger writes more, than its budget ([plan](../plans/completed/stream-reads.md)).
 Notifications copy the alert's definition and the triggering value, so they read the same after
 the alert is edited or deleted (`alert_id` is then null). See
 [the plan](../plans/completed/alerts.md).

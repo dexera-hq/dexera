@@ -1,6 +1,6 @@
 # Chat rooms between people
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 ## Objective
 
@@ -223,11 +223,14 @@ by the simulation's deterministic Rust tests.
   isolated local ports: 2 passed, desktop and mobile.
 - `pnpm exec biome check tests/e2e/chat-actions.spec.ts`: passed.
 
-## Remaining
+## Closed (2026-12-10)
 
-Every criterion is met once the [chat moderation](chat-moderation.md) pull requests merge; then this
-plan is completed with it. The others were met earlier (merged in #136; CI run 46334988671 on
-`af5de04` (full scope) and Deploy run 46335381373 passed).
+Every criterion is met on `main`. The rooms, actions, typing and simulation merged in #136, and the
+last criterion with [chat moderation](chat-moderation.md) in #202, #203, #205, #206 and #213, which
+closes with this plan. Delivery reads were cut in #190 ([stream reads](stream-reads.md)). CI run
+46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed, and CI run 48481011473 on
+`f30ce44` passed with `apps/api/tests/chat.rs`, `apps/api/tests/moderation.rs` and the chat browser
+tests.
 
 ## Remaining risks
 

@@ -1,6 +1,6 @@
 # Trading terminal
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 ## Objective
 
@@ -73,7 +73,10 @@ for the assistant.
 - [x] Desktop and phone smoke tests of the terminal.
 - [x] A real market data provider as a new adapter: Hyperliquid (#172,
       [ADR 0011](../../decisions/0011-hyperliquid-market-data.md)).
-- [ ] A real news source and model, each a new adapter.
+- [x] A real news source and model, each a new adapter: overtaken. News is ingested from
+      investingLive since #220 ([ADR 0019](../../decisions/0019-news-ingestion.md)). Era's model and a
+      model that rewrites news are owner decisions in [open decisions](../../decisions/open.md) (AI
+      provider and context policy, rewriting news with a model), not this plan's work.
 
 ## Evidence (2026-10-09)
 
@@ -92,11 +95,15 @@ Chromium reports `ERR_ABORTED` for any fetch body read with `getReader()`, even 
 end (confirmed with a probe comparing `text()` and `getReader()`), so the smoke fixture exempts
 the event stream routes from its failed-request check and the tests assert their content.
 
-## Remaining
+## Closed (2026-12-10)
 
-Kept active on 2026-11-30: Era still has only the local mock, so a news source and a model are
-missing. Both wait for [open decisions](../../decisions/open.md). The other criteria are met, and
-CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+Closed with its last criterion overtaken. The terminal merged in #133, Hyperliquid market data in
+#172 ([ADR 0011](../../decisions/0011-hyperliquid-market-data.md)) and news ingestion in #220
+([ADR 0019](../../decisions/0019-news-ingestion.md)). Era still answers from the local mock: choosing
+its model is the open decision on the AI provider and context policy, and rewriting news with a
+model waits on a source's consent, both in [open decisions](../../decisions/open.md). A plan starts
+when the owner settles them. CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373
+passed, and CI run 48481011473 on `f30ce44` passed.
 
 ## Remaining risks
 

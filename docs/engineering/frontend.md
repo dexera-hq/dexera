@@ -663,7 +663,7 @@ instead of letting the request fail.
   server's count. Earlier pages load on request. A failed send stays above the composer with Try
   again; a failed action shows above it with Dismiss; a room that
   can no longer be opened offers Choose another room. The design is in
-  [the chat plan](../plans/active/chat-rooms.md). Names and pictures are not edited in the chat;
+  [the chat plan](../plans/completed/chat-rooms.md). Names and pictures are not edited in the chat;
   a settings page will set them (the picture routes already exist).
 - Alerts (`alerts-panel.tsx`) shows Running and Triggered (triggered once or expired) in an
   Arc segmented control with counts, beside two ghost icon buttons with tooltips: New alert, which starts on the chart's market at its live price, and the view's menu (Arc
