@@ -50,31 +50,67 @@ pub trait Mailer: Send + Sync {
     async fn send(&self, email: &Email) -> Result<(), MailError>;
 }
 
+/// What an emailed code is for. Either proves the address; the words tell the person why it came,
+/// so a code they did not ask for to set a password says that someone is at their account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodePurpose {
+    SignIn,
+    SetPassword,
+}
+
+impl CodePurpose {
+    /// The subject's start, the line above the code, and what to do with an unrequested one.
+    const fn words(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::SignIn => (
+                "Your Dexera sign-in code",
+                "Use this code to sign in:",
+                "If you didn't request it, you can ignore this email.",
+            ),
+            Self::SetPassword => (
+                "Your Dexera code to set a password",
+                "Use this code to set your password:",
+                "If you didn't request it, someone may be signed in to your account. Don't share \
+                 the code. Setting a password yourself in Settings signs out every other device.",
+            ),
+        }
+    }
+}
+
 pub fn sign_in_code_email(
     to: &EmailAddress,
     code: &EmailCode,
     valid_for: Duration,
     id: CodeId,
 ) -> Email {
+    code_email(to, code, valid_for, id, CodePurpose::SignIn)
+}
+
+pub fn code_email(
+    to: &EmailAddress,
+    code: &EmailCode,
+    valid_for: Duration,
+    id: CodeId,
+    purpose: CodePurpose,
+) -> Email {
+    let (subject, lead, unrequested) = purpose.words();
     let valid_minutes = valid_for.as_secs() / 60;
     let code_text = code.as_str();
-    let text = format!(
-        "Your Dexera sign-in code is {code_text}.\n\nIt expires in {valid_minutes} minutes. \
-         If you didn't request it, you can ignore this email.\n"
-    );
+    let text =
+        format!("{lead} {code_text}\n\nIt expires in {valid_minutes} minutes. {unrequested}\n");
     let html = format!(
         r#"<!doctype html><html><body style="margin:0;background:#ffffff;color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:48px 24px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px">
 <tr><td style="font-size:16px;font-weight:500;padding-bottom:32px">Dexera</td></tr>
-<tr><td style="font-size:15px;line-height:24px;padding-bottom:16px">Use this code to sign in:</td></tr>
+<tr><td style="font-size:15px;line-height:24px;padding-bottom:16px">{lead}</td></tr>
 <tr><td style="font-size:32px;letter-spacing:8px;font-weight:500;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding-bottom:24px">{code_text}</td></tr>
-<tr><td style="font-size:14px;line-height:22px;color:#525252">It expires in {valid_minutes} minutes. If you didn't request it, you can ignore this email.</td></tr>
+<tr><td style="font-size:14px;line-height:22px;color:#525252">It expires in {valid_minutes} minutes. {unrequested}</td></tr>
 </table></td></tr></table></body></html>"#
     );
     Email {
         to: to.clone(),
-        subject: format!("Your Dexera sign-in code: {code_text}"),
+        subject: format!("{subject}: {code_text}"),
         text,
         html,
         idempotency_key: id.to_string(),

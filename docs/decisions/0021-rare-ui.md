@@ -44,7 +44,7 @@ checked against a real place in Dexera. Besides the three above and the earlier 
 | Items                                                                 | Why not now                                                              |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `proximity-sidebar`, `hook-sidebar`                                   | The sidebar uses `bounce-sidebar`                                        |
-| `otp-input`, `password-input`                                         | Sign in uses Arc's OTP input, and there are no passwords                 |
+| `otp-input`, `password-input`                                         | Sign in and settings use Arc's OTP input and password field              |
 | `notification-bell`                                                   | There is no bell: the unread count sits on the account picture           |
 | `duration-picker`                                                     | Focus has its own session dial, and the item needs two more dependencies |
 | `prompt-box`, `model-picker`                                          | Era has one model and no thinking budget                                 |

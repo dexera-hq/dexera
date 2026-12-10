@@ -46,6 +46,10 @@ enum ErrorCode {
     NoAccount,
     InvalidCredentials,
     PasswordsOff,
+    WrongCurrentPassword,
+    EmailCodeRequired,
+    PasswordUnchanged,
+    PasswordChanged,
     TooManyAttempts,
     RateLimited,
     RepeatedMessage,
@@ -117,6 +121,14 @@ pub enum ApiError {
     NoAccount,
     InvalidCredentials,
     PasswordsOff,
+    WrongCurrentPassword,
+    /// A code was needed: the account has no password to prove the change with.
+    PasswordCodeRequired,
+    /// A password change's code was wrong. It refuses the change, not the session, so it is not a
+    /// 401 as at sign in.
+    PasswordCodeRefused,
+    PasswordUnchanged,
+    PasswordChanged,
     TooManyAttempts,
     /// A limit of the table (`limits::Limit`), in its words, and when it has room again.
     RateLimited {
@@ -249,6 +261,31 @@ impl ApiError {
                 StatusCode::FORBIDDEN,
                 ErrorCode::PasswordsOff,
                 "Passwords are off for now. Reload the page and use an email code.",
+            ),
+            Self::WrongCurrentPassword => (
+                StatusCode::FORBIDDEN,
+                ErrorCode::WrongCurrentPassword,
+                "That isn't your current password. Try again, or use an email code.",
+            ),
+            Self::PasswordCodeRequired => (
+                StatusCode::FORBIDDEN,
+                ErrorCode::EmailCodeRequired,
+                "Confirm it's you with a code sent to your email.",
+            ),
+            Self::PasswordCodeRefused => (
+                StatusCode::FORBIDDEN,
+                ErrorCode::InvalidCode,
+                "That code didn't match or has expired. Check the latest email and try again.",
+            ),
+            Self::PasswordUnchanged => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::PasswordUnchanged,
+                "That's already your password. Choose a different one.",
+            ),
+            Self::PasswordChanged => (
+                StatusCode::CONFLICT,
+                ErrorCode::PasswordChanged,
+                "Your password or code was used by another request. Start again.",
             ),
             Self::TooManyAttempts => (
                 StatusCode::TOO_MANY_REQUESTS,

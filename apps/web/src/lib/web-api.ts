@@ -36,6 +36,10 @@ export const WEB_API = {
   authPassword: "/api/auth/password",
   /** PUT `UsernameChange`: `Account`. */
   accountUsername: "/api/account/username",
+  /** PUT `PasswordChangeRequest`: `SignedIn`, its session replacing every other of the account. */
+  accountPassword: "/api/account/password",
+  /** POST: `CodeSent` with 202, a code to the account's own address. */
+  accountPasswordCode: "/api/account/password/code",
   /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
   accountAvatar: "/api/account/avatar",
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */

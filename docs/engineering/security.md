@@ -1,11 +1,11 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
 The stack has sign up with a username confirmed by an emailed code, sign in with a code, and
 server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
-[ADR 0008](../decisions/0008-usernames-and-passwords.md)). Passwords are off
-([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
+[ADR 0008](../decisions/0008-usernames-and-passwords.md)), and passwords set at sign up or in
+settings ([ADR 0024](../decisions/0024-passwords-back-on.md)).
 It has no transaction, signing or strategy execution capability, and accounts carry no
 entitlements. Wallets can be linked to be read, by proving an address with a signed message
 ([ADR 0018](../decisions/0018-read-only-wallets.md)).
@@ -30,13 +30,18 @@ The email-code state still uses the existing API. See the
 - A username change reaches only the session's own account; a request cannot name another, and
   the write checks in the same statement that the session is live. Five an hour per account
   ([ADR 0014](../decisions/0014-account-settings.md)).
-- Passwords are off: the API answers 403 before reading, counting or hashing one. Existing ones
-  stay stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
-  never logged. When on, password sign in is limited to 10 attempts per username or address and 30 per
+- Passwords are stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
+  never logged. Password sign in is limited to 10 attempts per username or address and 30 per
   client per 15 minutes, counted before the check; a wrong password, an unknown name and an
   account without a password get the same 401 after the same hashing work. A code signs in only
   to an existing account, and only the right code learns that an address has no account or
   already has one; a taken username is refused before any code is sent (usernames are public).
+- Settings set or change only the session's own password. A first password needs a fresh emailed
+  code, so a session alone never creates a lasting way in; a change takes the current password or a
+  code. Ten tries per account per 15 minutes, apart from sign in's. A change ends every session of
+  the account in the same batch, and a sign in that checked an older hash starts none. The code's
+  email says it sets a password, so an unrequested one warns its owner
+  ([ADR 0024](../decisions/0024-passwords-back-on.md)).
 - Every API route is rate limited by class, per account or per network, and tests fail on one that
   is not ([ADR 0016](../decisions/0016-rate-limits.md)). Memory limits stop floods in the isolate
   they reach and cost no storage; they are not exact across isolates. What must be exact is counted

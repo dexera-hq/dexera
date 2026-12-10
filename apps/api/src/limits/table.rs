@@ -225,6 +225,7 @@ pub enum Exact {
     PasswordLogin,
     PasswordClient,
     ChangeUsername,
+    ChangePassword,
     PostMessage,
     RepeatMessage,
     FindRoom,
@@ -256,7 +257,7 @@ impl Exact {
                 const { &[quota(20, HOUR)] },
                 "Too many codes requested.",
             ),
-            // Passwords are off (ADR 0012). Ten tries cover a forgotten password.
+            // Ten tries cover a forgotten password (ADR 0008).
             Self::PasswordLogin => rule(
                 "password_login",
                 const { &[quota(10, seconds(15 * 60))] },
@@ -273,6 +274,13 @@ impl Exact {
                 "change_username",
                 const { &[quota(5, HOUR)] },
                 "You've changed your username too often.",
+            ),
+            // Per account. Each try hashes once or twice, and a code proof also spends one of the
+            // code's five guesses. Ten cover typing the current password wrong and a code or two.
+            Self::ChangePassword => rule(
+                "change_password",
+                const { &[quota(10, seconds(15 * 60))] },
+                "Too many tries to change your password.",
             ),
             // One message every two seconds for a whole minute, faster than people type.
             Self::PostMessage => rule(

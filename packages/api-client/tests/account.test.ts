@@ -3,11 +3,15 @@ import test from "node:test";
 import {
   type ApiTransport,
   ApiUnavailableError,
+  changePassword,
   changeUsername,
   deleteAvatar,
   getAvatar,
+  getPasswordStatus,
   isAvatarUpload,
+  isPasswordChangeRequest,
   isUsernameChange,
+  requestPasswordCode,
   uploadAvatar,
 } from "../src/index";
 
@@ -98,4 +102,66 @@ test("usernames change for the session's own account", async () => {
 test("a username change takes a name and nothing else", () => {
   assert.equal(isUsernameChange({ username: "leo_new" }), true);
   assert.equal(isUsernameChange({ username: "leo_new", account: "other" }), false);
+});
+
+test("a password is set with a proof, and the session that replaces every other comes back", async () => {
+  assert.ok(
+    isPasswordChangeRequest({
+      proof: { method: "email_code", code: "123456" },
+      new_password: "correct horse battery",
+    }),
+  );
+  assert.ok(
+    isPasswordChangeRequest({
+      proof: { method: "current_password", password: "old one" },
+      new_password: "correct horse battery",
+    }),
+  );
+  for (const invalid of [
+    { proof: { method: "email_code", code: "12345" }, new_password: "correct horse battery" },
+    { proof: { method: "email_code", code: "123456" }, new_password: "short" },
+    { proof: { method: "none" }, new_password: "correct horse battery" },
+    { new_password: "correct horse battery" },
+  ]) {
+    assert.equal(isPasswordChangeRequest(invalid), false, JSON.stringify(invalid));
+  }
+
+  const seen: Request[] = [];
+  const status = await getPasswordStatus(respond(200, { set: false }, seen), TOKEN);
+  assert.deepEqual(status, { ok: true, status: 200, data: { set: false } });
+  assert.equal(seen[0]?.url, "https://api.internal/v1/account/password");
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+
+  const sent = await requestPasswordCode(
+    respond(202, { expires_in_seconds: 600, resend_after_seconds: 30 }, seen),
+    TOKEN,
+  );
+  assert.equal(sent.ok && sent.data.resend_after_seconds, 30);
+  assert.equal(seen[1]?.method, "POST");
+  assert.equal(seen[1]?.url, "https://api.internal/v1/account/password/email-code");
+
+  const session = {
+    token: "s".repeat(43),
+    expires_at_ms: 1_800_000_000_000,
+    account: { email: "maya@example.com", username: "maya", role: "member" },
+    account_created: false,
+  };
+  const changed = await changePassword(respond(200, session, seen), TOKEN, {
+    proof: { method: "email_code", code: "123456" },
+    new_password: "correct horse battery",
+  });
+  assert.deepEqual(changed, { ok: true, status: 200, data: session });
+  assert.equal(seen[2]?.method, "PUT");
+
+  const refused = await changePassword(
+    respond(403, {
+      error: {
+        code: "email_code_required",
+        message: "Confirm it's you with a code sent to your email.",
+      },
+    }),
+    TOKEN,
+    { proof: { method: "current_password", password: "anything" }, new_password: "a new one!" },
+  );
+  assert.equal(!refused.ok && refused.error.code, "email_code_required");
 });

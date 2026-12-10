@@ -8,12 +8,32 @@ import {
   isAccountAvatar,
   isBlockList,
 } from "@dexera/api-client";
-import { WEB_API } from "@/lib/web-api";
+import { type CodeSent, isCodeSent, isSignedIn, type SignedIn, WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson } from "@/lib/web-client";
 import { encode, type Picture } from "./picture";
 
 export function changeUsername(username: string): Promise<Account> {
   return webJson(WEB_API.accountUsername, isAccount, { method: "PUT", json: { username } });
+}
+
+/** Emails the account's own address a code that proves a password change. */
+export function requestPasswordCode(): Promise<CodeSent> {
+  return webJson(WEB_API.accountPasswordCode, isCodeSent, { method: "POST", expect: 202 });
+}
+
+/** How a password change is proven: the current password, or an emailed code. */
+export type PasswordProof =
+  | { method: "current_password"; password: string }
+  | { method: "email_code"; code: string };
+
+/** Sets or changes the password. Every other session of the account ends. */
+export function savePassword(proof: PasswordProof, password: string): Promise<SignedIn> {
+  return webJson(WEB_API.accountPassword, isSignedIn, {
+    method: "PUT",
+    json: { proof, new_password: password },
+    // Each try counts toward the limit: a refusal is shown, never sent again by itself.
+    patient: false,
+  });
 }
 
 export function savePicture({ image }: Picture): Promise<AccountAvatar> {

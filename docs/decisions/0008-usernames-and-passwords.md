@@ -1,9 +1,10 @@
 # ADR 0008: Usernames and password sign in
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-12-09
 
-Status: accepted on 2026-10-10 by the owner's request. Its passwords are off since 2026-11-29
-([ADR 0012](0012-passwords-off-on-free-plan.md)); usernames stay, and can be changed
+Status: accepted on 2026-10-10 by the owner's request. Its passwords were off from 2026-11-29
+([ADR 0012](0012-passwords-off-on-free-plan.md)) and are back on since 2026-12-09, settable and
+changeable in settings ([ADR 0024](0024-passwords-back-on.md)); usernames can be changed
 since ([ADR 0014](0014-account-settings.md)). Amends
 [ADR 0005](0005-email-code-auth.md): email codes stay, but they no longer create accounts.
 
@@ -48,9 +49,9 @@ moves to a settings page later.
 Someone can lock another person's password sign in for 15 minutes by guessing their username;
 email code sign in still works then, and the refusal says so. Usernames are public, so checking
 whether one is taken reveals nothing new; addresses stay private until a code proves them.
-There is no password reset yet: someone who forgets a password signs in with a code, and
-changing the password waits for the settings page. A Workers free plan's CPU limit would not fit
-an Argon2id hash per sign in.
+There is no password reset from the sign in page: someone who forgets a password signs in with a
+code and replaces it in settings ([ADR 0024](0024-passwords-back-on.md)). A Workers free plan's CPU
+limit would not fit an Argon2id hash per sign in; Workers Paid does.
 
 ## References
 
