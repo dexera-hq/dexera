@@ -23,6 +23,7 @@ import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { cx, Glyph } from "../lib/collapse";
 import styles from "./conversation.module.css";
+import { followsAfterLayout, followsAfterScroll, type ScrollMeasure } from "./follow";
 
 type ConversationContextValue = {
   /** True at the bottom, within the threshold, or while following new content there. */
@@ -78,19 +79,25 @@ export function Conversation({
   const reduced = useReducedMotion() ?? false;
   /** Whether new content should pull the view down. */
   const following = useRef(true);
-  const lastTop = useRef(0);
-  /** The gap below the view when last measured, by a scroll or a layout change. */
-  const lastGap = useRef(0);
+  /** The view when last measured, by a scroll or a layout change. */
+  const last = useRef<ScrollMeasure>({ top: 0, gap: 0 });
   const settledOnce = useRef(false);
 
-  const gap = useCallback(() => {
+  const measure = useCallback((): ScrollMeasure => {
     const element = viewport.current;
-    return element ? element.scrollHeight - element.scrollTop - element.clientHeight : 0;
+    if (!element) return { top: 0, gap: 0 };
+    const top = element.scrollTop;
+    return { top, gap: element.scrollHeight - top - element.clientHeight };
   }, []);
 
-  const sync = useCallback(() => {
-    setIsAtBottom(gap() <= threshold || following.current);
-  }, [gap, threshold]);
+  /** Records `now` as the last measure and shows whether the log is at the bottom. */
+  const settle = useCallback(
+    (now: ScrollMeasure) => {
+      last.current = now;
+      setIsAtBottom(now.gap <= threshold || following.current);
+    },
+    [threshold],
+  );
 
   const scrollToBottom = useCallback(
     (behavior: "smooth" | "instant" = "smooth") => {
@@ -109,18 +116,9 @@ export function Conversation({
   const focusLog = useCallback(() => viewport.current?.focus({ preventScroll: true }), []);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
-    const element = event.currentTarget;
-    const top = element.scrollTop;
-    const distance = gap();
-    // Moving up and away from the bottom means the person is reading back; stop following.
-    if (top < lastTop.current - 1 && distance > threshold) following.current = false;
-    // Coming down into the threshold resumes following. A scroll that is not moving down does not, even
-    // at the end: a wheel turn up glides through the threshold first, and a trackpad steps up by a pixel
-    // or less. Content that shrinks under the view is a layout change, which the observer below handles.
-    else if (top > lastTop.current && distance <= threshold) following.current = true;
-    lastTop.current = top;
-    lastGap.current = distance;
-    sync();
+    const now = measure();
+    following.current = followsAfterScroll(following.current, last.current, now, threshold);
+    settle(now);
     onScroll?.(event);
   };
 
@@ -148,25 +146,25 @@ export function Conversation({
     const element = viewport.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      const distance = gap();
-      // A layout change that brings the end into the threshold (a taller panel, collapsed content)
-      // resumes following. Growth below the view, such as a streamed chunk, only widens the gap.
-      if (distance <= threshold && distance < lastGap.current) following.current = true;
-      lastGap.current = distance;
-      if (following.current) {
-        if (distance > 0) {
-          // Small steps jump so streaming text stays pinned; a large jump glides, except on the first layout.
-          const glide = !reduced && settledOnce.current && distance > element.clientHeight / 2;
-          element.scrollTo({ top: element.scrollHeight, behavior: glide ? "smooth" : "auto" });
-        }
+      const now = measure();
+      following.current = followsAfterLayout(
+        following.current,
+        last.current.gap,
+        now.gap,
+        threshold,
+      );
+      if (following.current && now.gap > 0) {
+        // Small steps jump so streaming text stays pinned; a large jump glides, except on the first layout.
+        const glide = !reduced && settledOnce.current && now.gap > element.clientHeight / 2;
+        element.scrollTo({ top: element.scrollHeight, behavior: glide ? "smooth" : "auto" });
       }
       settledOnce.current = true;
-      sync();
+      settle(now);
     });
     observer.observe(element);
     if (content) observer.observe(content);
     return () => observer.disconnect();
-  }, [content, gap, reduced, sync, threshold]);
+  }, [content, measure, reduced, settle, threshold]);
 
   return (
     <ConversationContext.Provider

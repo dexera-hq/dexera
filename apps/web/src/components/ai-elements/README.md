@@ -26,6 +26,7 @@ an attribution line.
   threshold resumes following, so a wheel turn upward that glides through the threshold, or a
   trackpad stepping up a pixel at a time, is not pulled back by the next chunk. A layout change
   that brings the end into the threshold (a taller panel, content folding away) also resumes it.
+  The rule lives in `conversation/follow.ts`, with unit tests in `tests/conversation-follow.test.ts`.
 - `Conversation` scrolls in an Arc `ScrollArea`, the app's thin overlay scrollbar.
 - `Suggestions` with `layout="scroll"` scrolls sideways in an Arc `ScrollArea` with edge fades
   and no scrollbar.
