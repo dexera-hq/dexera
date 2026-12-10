@@ -22,9 +22,10 @@ an attribution line.
 - No new dependencies: no `ai`, `streamdown`, `use-stick-to-bottom` or Radix Collapsible.
   Disclosures are buttons with `aria-expanded` and `aria-controls` over a Motion height animation
   that respects reduced motion; closed content is unmounted. `Conversation` implements stick to
-  bottom itself with a `ResizeObserver` and a 48px threshold. Only a scroll coming down into the
-  threshold, or reaching the very end, resumes following, so a wheel turn upward that glides
-  through the threshold is not pulled back by the next chunk.
+  bottom itself with a `ResizeObserver` and a 48px threshold. Only a scroll moving down into the
+  threshold resumes following, so a wheel turn upward that glides through the threshold, or a
+  trackpad stepping up a pixel at a time, is not pulled back by the next chunk. A layout change
+  that brings the end into the threshold (a taller panel, content folding away) also resumes it.
 - `Conversation` scrolls in an Arc `ScrollArea`, the app's thin overlay scrollbar.
 - `Suggestions` with `layout="scroll"` scrolls sideways in an Arc `ScrollArea` with edge fades
   and no scrollbar.
