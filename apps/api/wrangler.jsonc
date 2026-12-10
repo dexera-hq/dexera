@@ -47,7 +47,7 @@
     // Hyperliquid's public market data API; it needs no key.
     "MARKET_DATA": "hyperliquid",
     // What the ingester stores (market::history::HistoryMode, ADR 0011): "full" waits for the
-    // market migration and backfill of docs/plans/active/market-history.md.
+    // market migration and backfill of docs/plans/completed/market-history.md.
     "MARKET_HISTORY": "lean",
     // investingLive's public RSS feed; headline, link, time, byline and section only (ADR 0019).
     "NEWS": "investinglive",
