@@ -165,30 +165,40 @@ impl Job {
         }
     }
 
-    /// The ledgers of what it writes. The ingester also writes delisting notices to the account
-    /// database. The alerts and the cleanup count apart, so a busy market can stop its alerts for
-    /// the day, and a backlog to delete the cleanup, but neither the ingester.
-    pub const fn ledgers(self) -> &'static [Ledger] {
+    /// The databases it writes to. The ingester also writes delisting notices to the account
+    /// database.
+    pub const fn databases(self) -> &'static [Database] {
         match self {
-            Self::MarketSync => &[Ledger::MarketRows, Ledger::AccountRows],
-            Self::Cleanup => &[Ledger::CleanupRows],
+            Self::MarketSync | Self::Cleanup => &[Database::Market, Database::Account],
             Self::News | Self::Positioning | Self::Statistics | Self::Funding | Self::Meetings => {
-                &[Ledger::MarketRows]
+                &[Database::Market]
             }
-            Self::WalletHistory => &[Ledger::AccountRows],
-            Self::Alerts => &[Ledger::AlertRows],
+            Self::WalletHistory | Self::Alerts => &[Database::Account],
         }
     }
 
-    /// The ledger the rows it writes to the market database (`market`) or the account database
-    /// count under.
-    pub const fn ledger_of(self, market: bool) -> Ledger {
-        match (self, market) {
+    /// The ledger its rows in `database` count under. The alerts and the cleanup count apart, so a
+    /// busy market can stop its alerts for the day, and a backlog to delete the cleanup, but
+    /// neither the ingester.
+    pub const fn ledger(self, database: Database) -> Ledger {
+        match (self, database) {
             (Self::Cleanup, _) => Ledger::CleanupRows,
-            (_, true) => Ledger::MarketRows,
-            (Self::Alerts, false) => Ledger::AlertRows,
-            (_, false) => Ledger::AccountRows,
+            (_, Database::Market) => Ledger::MarketRows,
+            (Self::Alerts, Database::Account) => Ledger::AlertRows,
+            (_, Database::Account) => Ledger::AccountRows,
         }
+    }
+
+    /// The ledgers of what it writes, each once.
+    pub fn ledgers(self) -> Vec<Ledger> {
+        let mut ledgers: Vec<Ledger> = Vec::with_capacity(self.databases().len());
+        for &database in self.databases() {
+            let ledger = self.ledger(database);
+            if !ledgers.contains(&ledger) {
+                ledgers.push(ledger);
+            }
+        }
+        ledgers
     }
 
     /// The switch that pauses it, if one is on. `setting` reads a Worker variable or secret.
@@ -209,6 +219,15 @@ pub fn switched_on(value: Option<&str>) -> bool {
             || value.eq_ignore_ascii_case("false")
             || value.eq_ignore_ascii_case("off"))
     })
+}
+
+/// A D1 database the scheduled jobs write to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Database {
+    /// `dexera`: accounts, alerts, wallets and the ledgers themselves.
+    Account,
+    /// `dexera-market`: market data, news and the context sources.
+    Market,
 }
 
 /// One kind of write Dexera counts against its budget.
@@ -315,25 +334,44 @@ pub trait WriteBudgetStore: Send + Sync {
     async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()>;
 }
 
-/// Ledgers held as spent in this isolate: the UTC day (`CivilDate::days`) and one bit a ledger.
-/// What `hold` keeps when D1 could store neither the count nor the mark.
-static HELD: Mutex<(i64, u8)> = Mutex::new((i64::MIN, 0));
-
-const fn bit(ledger: Ledger) -> u8 {
-    1 << ledger as u8
+/// Ledgers held as spent in this isolate for one UTC day: what `hold` keeps when D1 could store
+/// neither the count nor the mark.
+struct Held {
+    /// The day, as `CivilDate::days`.
+    day: i64,
+    /// One bit a ledger.
+    ledgers: u8,
 }
 
-fn held(day: CivilDate, ledger: Ledger) -> bool {
-    let held = *HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    held.0 == day.days() && held.1 & bit(ledger) != 0
-}
+static HELD: Mutex<Held> = Mutex::new(Held {
+    day: i64::MIN,
+    ledgers: 0,
+});
 
-fn keep_held(day: CivilDate, ledger: Ledger) {
-    let mut held = HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if held.0 != day.days() {
-        *held = (day.days(), 0);
+impl Held {
+    const fn bit(ledger: Ledger) -> u8 {
+        1 << ledger as u8
     }
-    held.1 |= bit(ledger);
+
+    fn lock() -> MutexGuard<'static, Self> {
+        HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn contains(day: CivilDate, ledger: Ledger) -> bool {
+        let held = Self::lock();
+        held.day == day.days() && held.ledgers & Self::bit(ledger) != 0
+    }
+
+    fn insert(day: CivilDate, ledger: Ledger) {
+        let mut held = Self::lock();
+        if held.day != day.days() {
+            *held = Self {
+                day: day.days(),
+                ledgers: 0,
+            };
+        }
+        held.ledgers |= Self::bit(ledger);
+    }
 }
 
 /// Stops `ledger`'s writers for the rest of the day, because what they wrote is not known: its
@@ -350,7 +388,7 @@ pub async fn hold(
     let daily = ledger.daily_budget(Cycle::of(today).days);
     let marked = budget.mark_spent(today, ledger, daily).await.is_ok();
     if !marked {
-        keep_held(today, ledger);
+        Held::insert(today, ledger);
     }
     tracing::error!(
         writer,
@@ -363,13 +401,9 @@ pub async fn hold(
 
 /// Whether `ledger` may still spend today. Without a count to read, it may not: spending is the
 /// costlier mistake.
-pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: Timestamp) -> bool {
-    let Some(budget) = budget else {
-        tracing::error!(ledger = ledger.name(), "write_budget_unconfigured");
-        return false;
-    };
+pub async fn within(ledger: Ledger, budget: &dyn WriteBudgetStore, now: Timestamp) -> bool {
     let today = now.date();
-    if held(today, ledger) {
+    if Held::contains(today, ledger) {
         return false;
     }
     match budget.spent(today, ledger).await {
@@ -388,14 +422,14 @@ pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: 
 pub async fn may_run(
     job: Job,
     setting: impl Fn(&str) -> Option<String>,
-    budget: Option<&dyn WriteBudgetStore>,
+    budget: &dyn WriteBudgetStore,
     now: Timestamp,
 ) -> bool {
     if let Some(switch) = job.paused_by(setting) {
         tracing::info!(job = job.name(), switch, "scheduled_job_paused");
         return false;
     }
-    for &ledger in job.ledgers() {
+    for ledger in job.ledgers() {
         if !within(ledger, budget, now).await {
             tracing::warn!(
                 job = job.name(),
@@ -413,63 +447,64 @@ const fn passed(total: u64, added: u64, limit: u64) -> bool {
     total >= limit && total - added < limit
 }
 
-/// Adds what `writer` spent to each ledger, and logs on the write that passes the warning share
-/// of the day's or the cycle's budget, or reaches the day's. A count that cannot be added is lost,
-/// so the ledger is held for the rest of the day instead (`hold`): its writers stop rather than
-/// read a count that is short.
+/// Adds what `writer` spent to `ledger`, and logs on the write that passes the warning share of
+/// the day's or the cycle's budget, or reaches the day's. A count that cannot be added is lost, so
+/// the ledger is held for the rest of the day instead (`hold`): its writers stop rather than read
+/// a count that is short.
 pub async fn record(
     writer: &'static str,
-    budget: Option<&dyn WriteBudgetStore>,
+    budget: &dyn WriteBudgetStore,
     now: Timestamp,
-    spent: &[(Ledger, u64)],
+    ledger: Ledger,
+    count: u64,
 ) {
-    let Some(budget) = budget else { return };
+    if count == 0 {
+        return;
+    }
     let today = now.date();
     let cycle = Cycle::of(today);
-    for &(ledger, count) in spent.iter().filter(|(_, count)| *count > 0) {
-        let daily = ledger.daily_budget(cycle.days);
-        let Ok(total) = budget.add(today, ledger, count).await else {
-            tracing::error!(
-                writer,
-                ledger = ledger.name(),
-                rows = count,
-                "write_budget_unrecorded"
-            );
-            hold(writer, budget, now, ledger, "unrecorded").await;
-            continue;
-        };
-        if passed(total, count, daily) {
-            tracing::error!(
-                writer,
-                ledger = ledger.name(),
-                spent = total,
-                budget = daily,
-                "write_budget_reached"
-            );
-        } else if passed(total, count, daily / 100 * plan::WARNING_PERCENT) {
-            tracing::warn!(
-                writer,
-                ledger = ledger.name(),
-                spent = total,
-                budget = daily,
-                period = "day",
-                "write_budget_warning"
-            );
-        }
-        let warning = ledger.cycle_budget() / 100 * plan::WARNING_PERCENT;
-        match budget.spent_since(cycle.start, ledger).await {
-            Ok(cycle_total) if passed(cycle_total, count, warning) => tracing::warn!(
-                writer,
-                ledger = ledger.name(),
-                spent = cycle_total,
-                budget = ledger.cycle_budget(),
-                period = "cycle",
-                "write_budget_warning"
-            ),
-            Ok(_) => {}
-            Err(StoreError) => {
-                tracing::error!(writer, ledger = ledger.name(), "write_budget_unreadable");
-            }
+    let daily = ledger.daily_budget(cycle.days);
+    let Ok(total) = budget.add(today, ledger, count).await else {
+        tracing::error!(
+            writer,
+            ledger = ledger.name(),
+            rows = count,
+            "write_budget_unrecorded"
+        );
+        hold(writer, budget, now, ledger, "unrecorded").await;
+        return;
+    };
+    if passed(total, count, daily) {
+        tracing::error!(
+            writer,
+            ledger = ledger.name(),
+            spent = total,
+            budget = daily,
+            "write_budget_reached"
+        );
+    } else if passed(total, count, daily / 100 * plan::WARNING_PERCENT) {
+        tracing::warn!(
+            writer,
+            ledger = ledger.name(),
+            spent = total,
+            budget = daily,
+            period = "day",
+            "write_budget_warning"
+        );
+    }
+    let warning = ledger.cycle_budget() / 100 * plan::WARNING_PERCENT;
+    match budget.spent_since(cycle.start, ledger).await {
+        Ok(cycle_total) if passed(cycle_total, count, warning) => tracing::warn!(
+            writer,
+            ledger = ledger.name(),
+            spent = cycle_total,
+            budget = ledger.cycle_budget(),
+            period = "cycle",
+            "write_budget_warning"
+        ),
+        Ok(_) => {}
+        Err(StoreError) => {
+            tracing::error!(writer, ledger = ledger.name(), "write_budget_unreadable");
         }
     }
 }
@@ -486,17 +521,11 @@ pub struct MeteredPictures {
 impl PictureStore for MeteredPictures {
     async fn put(&self, id: AvatarId, image: &AvatarImage) -> StoreResult<()> {
         let now = (self.now)();
-        if !within(Ledger::PictureWrites, Some(&*self.budget), now).await {
+        if !within(Ledger::PictureWrites, &*self.budget, now).await {
             return Err(StoreError);
         }
         self.pictures.put(id, image).await?;
-        record(
-            "picture",
-            Some(&*self.budget),
-            now,
-            &[(Ledger::PictureWrites, 1)],
-        )
-        .await;
+        record("picture", &*self.budget, now, Ledger::PictureWrites, 1).await;
         Ok(())
     }
 
@@ -509,24 +538,28 @@ impl PictureStore for MeteredPictures {
     }
 }
 
-/// The counts in memory, for tests. `failing_adds` makes `add` fail, as D1 can after a run, and
-/// `failing_marks` makes `mark_spent` fail too.
+/// The counts in memory, for tests, which can make `add` fail, as D1 can after a run, and
+/// `mark_spent` too.
 #[derive(Default)]
-pub struct MemoryWriteBudget(Mutex<Vec<(CivilDate, Ledger, u64)>>, AtomicBool, AtomicBool);
+pub struct MemoryWriteBudget {
+    rows: Mutex<Vec<(CivilDate, Ledger, u64)>>,
+    failing_adds: AtomicBool,
+    failing_marks: AtomicBool,
+}
 
 impl MemoryWriteBudget {
     /// Makes each later `add` fail, or succeed again.
     pub fn failing_adds(&self, failing: bool) {
-        self.1.store(failing, Ordering::Relaxed);
+        self.failing_adds.store(failing, Ordering::Relaxed);
     }
 
     /// Makes each later `mark_spent` fail, or succeed again.
     pub fn failing_marks(&self, failing: bool) {
-        self.2.store(failing, Ordering::Relaxed);
+        self.failing_marks.store(failing, Ordering::Relaxed);
     }
 
     fn rows(&self) -> MutexGuard<'_, Vec<(CivilDate, Ledger, u64)>> {
-        self.0
+        self.rows
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -553,7 +586,7 @@ impl WriteBudgetStore for MemoryWriteBudget {
     }
 
     async fn add(&self, day: CivilDate, ledger: Ledger, count: u64) -> StoreResult<u64> {
-        if self.1.load(Ordering::Relaxed) {
+        if self.failing_adds.load(Ordering::Relaxed) {
             return Err(StoreError);
         }
         self.rows().push((day, ledger, count));
@@ -561,7 +594,7 @@ impl WriteBudgetStore for MemoryWriteBudget {
     }
 
     async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()> {
-        if self.2.load(Ordering::Relaxed) {
+        if self.failing_marks.load(Ordering::Relaxed) {
             return Err(StoreError);
         }
         let spent = self.spent(day, ledger).await?;
@@ -669,22 +702,16 @@ mod tests {
         let store = MemoryWriteBudget::default();
         let now = day(9);
         let budget = Ledger::MarketRows.daily_budget(NOVEMBER_CYCLE);
-        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
-        record(
-            "news",
-            Some(&store),
-            now,
-            &[(Ledger::MarketRows, budget - 1)],
-        )
-        .await;
-        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
-        record("news", Some(&store), now, &[(Ledger::MarketRows, 1)]).await;
-        assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
-        assert!(!may_run(Job::MarketSync, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::News, |_| None, &store, now).await);
+        record("news", &store, now, Ledger::MarketRows, budget - 1).await;
+        assert!(may_run(Job::News, |_| None, &store, now).await);
+        record("news", &store, now, Ledger::MarketRows, 1).await;
+        assert!(!may_run(Job::News, |_| None, &store, now).await);
+        assert!(!may_run(Job::MarketSync, |_| None, &store, now).await);
         // The cleanup counts apart.
-        assert!(may_run(Job::Cleanup, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::Cleanup, |_| None, &store, now).await);
         // The next day starts at 0.
-        assert!(may_run(Job::News, |_| None, Some(&store), day(10)).await);
+        assert!(may_run(Job::News, |_| None, &store, day(10)).await);
     }
 
     #[tokio::test]
@@ -692,18 +719,12 @@ mod tests {
         let store = MemoryWriteBudget::default();
         let now = day(9);
         let budget = Ledger::AccountRows.daily_budget(NOVEMBER_CYCLE);
-        record(
-            "wallet_history",
-            Some(&store),
-            now,
-            &[(Ledger::AccountRows, budget)],
-        )
-        .await;
-        assert!(!may_run(Job::WalletHistory, |_| None, Some(&store), now).await);
-        assert!(!may_run(Job::MarketSync, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::Cleanup, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::Alerts, |_| None, Some(&store), now).await);
+        record("wallet_history", &store, now, Ledger::AccountRows, budget).await;
+        assert!(!may_run(Job::WalletHistory, |_| None, &store, now).await);
+        assert!(!may_run(Job::MarketSync, |_| None, &store, now).await);
+        assert!(may_run(Job::Cleanup, |_| None, &store, now).await);
+        assert!(may_run(Job::News, |_| None, &store, now).await);
+        assert!(may_run(Job::Alerts, |_| None, &store, now).await);
     }
 
     #[tokio::test]
@@ -711,25 +732,20 @@ mod tests {
         let store = MemoryWriteBudget::default();
         let now = day(9);
         let budget = Ledger::AlertRows.daily_budget(NOVEMBER_CYCLE);
-        record("alerts", Some(&store), now, &[(Ledger::AlertRows, budget)]).await;
-        assert!(!may_run(Job::Alerts, |_| None, Some(&store), now).await);
+        record("alerts", &store, now, Ledger::AlertRows, budget).await;
+        assert!(!may_run(Job::Alerts, |_| None, &store, now).await);
         for job in Job::ALL.into_iter().filter(|job| *job != Job::Alerts) {
-            assert!(may_run(job, |_| None, Some(&store), now).await, "{job:?}");
+            assert!(may_run(job, |_| None, &store, now).await, "{job:?}");
         }
-        assert!(may_run(Job::Alerts, |_| None, Some(&store), day(10)).await);
-    }
-
-    #[tokio::test]
-    async fn without_a_count_nothing_runs() {
-        assert!(!may_run(Job::News, |_| None, None, day(9)).await);
+        assert!(may_run(Job::Alerts, |_| None, &store, day(10)).await);
     }
 
     #[tokio::test]
     async fn a_paused_job_does_not_run() {
         let store = MemoryWriteBudget::default();
         let setting = |name: &str| (name == "PAUSE_NEWS").then(|| "1".to_owned());
-        assert!(!may_run(Job::News, setting, Some(&store), day(9)).await);
-        assert!(may_run(Job::Statistics, setting, Some(&store), day(9)).await);
+        assert!(!may_run(Job::News, setting, &store, day(9)).await);
+        assert!(may_run(Job::Statistics, setting, &store, day(9)).await);
     }
 
     #[test]
@@ -744,10 +760,10 @@ mod tests {
     async fn a_count_that_cannot_be_added_stops_the_day() {
         let store = MemoryWriteBudget::default();
         let now = day(9);
-        record("news", Some(&store), now, &[(Ledger::MarketRows, 10)]).await;
-        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
+        record("news", &store, now, Ledger::MarketRows, 10).await;
+        assert!(may_run(Job::News, |_| None, &store, now).await);
         store.failing_adds(true);
-        record("news", Some(&store), now, &[(Ledger::MarketRows, 10)]).await;
+        record("news", &store, now, Ledger::MarketRows, 10).await;
         store.failing_adds(false);
         // The lost rows would leave the count short, so the day is spent instead.
         let budget = Ledger::MarketRows.daily_budget(NOVEMBER_CYCLE);
@@ -755,15 +771,15 @@ mod tests {
             store.spent(now.date(), Ledger::MarketRows).await,
             Ok(budget)
         );
-        assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
+        assert!(!may_run(Job::News, |_| None, &store, now).await);
         // Other ledgers and the next day are not held.
-        assert!(may_run(Job::WalletHistory, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::News, |_| None, Some(&store), day(10)).await);
+        assert!(may_run(Job::WalletHistory, |_| None, &store, now).await);
+        assert!(may_run(Job::News, |_| None, &store, day(10)).await);
         // A day already past its budget keeps its count.
         let over = budget + 5;
-        record("news", Some(&store), day(11), &[(Ledger::MarketRows, over)]).await;
+        record("news", &store, day(11), Ledger::MarketRows, over).await;
         store.failing_adds(true);
-        record("news", Some(&store), day(11), &[(Ledger::MarketRows, 1)]).await;
+        record("news", &store, day(11), Ledger::MarketRows, 1).await;
         assert_eq!(
             store.spent(day(11).date(), Ledger::MarketRows).await,
             Ok(over)
@@ -775,41 +791,24 @@ mod tests {
         let store = MemoryWriteBudget::default();
         let now = day(9);
         let budget = Ledger::CleanupRows.daily_budget(NOVEMBER_CYCLE);
-        record(
-            "cleanup",
-            Some(&store),
-            now,
-            &[(Ledger::CleanupRows, budget * 3)],
-        )
-        .await;
-        assert!(!may_run(Job::Cleanup, |_| None, Some(&store), now).await);
+        record("cleanup", &store, now, Ledger::CleanupRows, budget * 3).await;
+        assert!(!may_run(Job::Cleanup, |_| None, &store, now).await);
         for job in Job::ALL.into_iter().filter(|job| *job != Job::Cleanup) {
-            assert!(may_run(job, |_| None, Some(&store), now).await, "{job:?}");
+            assert!(may_run(job, |_| None, &store, now).await, "{job:?}");
         }
     }
 
     #[test]
-    fn each_database_counts_under_a_ledger_that_stops_its_job() {
-        assert_eq!(Job::Alerts.ledger_of(false), Ledger::AlertRows);
-        assert_eq!(Job::Cleanup.ledger_of(true), Ledger::CleanupRows);
-        assert_eq!(Job::MarketSync.ledger_of(false), Ledger::AccountRows);
-        assert_eq!(Job::News.ledger_of(true), Ledger::MarketRows);
-        // The databases each job writes to count under ledgers that stop it.
-        for (job, market) in [
-            (Job::MarketSync, true),
-            (Job::MarketSync, false),
-            (Job::News, true),
-            (Job::Positioning, true),
-            (Job::Statistics, true),
-            (Job::Funding, true),
-            (Job::Meetings, true),
-            (Job::WalletHistory, false),
-            (Job::Alerts, false),
-            (Job::Cleanup, true),
-            (Job::Cleanup, false),
-        ] {
-            assert!(job.ledgers().contains(&job.ledger_of(market)), "{job:?}");
-        }
+    fn each_job_counts_its_databases_under_its_ledgers() {
+        assert_eq!(
+            Job::MarketSync.ledgers(),
+            [Ledger::MarketRows, Ledger::AccountRows]
+        );
+        assert_eq!(Job::News.ledgers(), [Ledger::MarketRows]);
+        assert_eq!(Job::WalletHistory.ledgers(), [Ledger::AccountRows]);
+        assert_eq!(Job::Alerts.ledgers(), [Ledger::AlertRows]);
+        // Both databases' deletes, counted once.
+        assert_eq!(Job::Cleanup.ledgers(), [Ledger::CleanupRows]);
     }
 
     #[tokio::test]
@@ -819,14 +818,14 @@ mod tests {
         let now = day(20);
         store.failing_adds(true);
         store.failing_marks(true);
-        record("alerts", Some(&store), now, &[(Ledger::AlertRows, 10)]).await;
+        record("alerts", &store, now, Ledger::AlertRows, 10).await;
         store.failing_adds(false);
         store.failing_marks(false);
         // D1 is back and reads 0, but the isolate remembers.
         assert_eq!(store.spent(now.date(), Ledger::AlertRows).await, Ok(0));
-        assert!(!may_run(Job::Alerts, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::Alerts, |_| None, Some(&store), day(21)).await);
+        assert!(!may_run(Job::Alerts, |_| None, &store, now).await);
+        assert!(may_run(Job::News, |_| None, &store, now).await);
+        assert!(may_run(Job::Alerts, |_| None, &store, day(21)).await);
     }
 
     #[tokio::test]
@@ -834,8 +833,8 @@ mod tests {
         let store = MemoryWriteBudget::default();
         let now = day(22);
         hold("news", &store, now, Ledger::MarketRows, "unreported").await;
-        assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
-        assert!(may_run(Job::Alerts, |_| None, Some(&store), now).await);
+        assert!(!may_run(Job::News, |_| None, &store, now).await);
+        assert!(may_run(Job::Alerts, |_| None, &store, now).await);
     }
 
     fn morning() -> Timestamp {
@@ -854,13 +853,7 @@ mod tests {
         let image = AvatarImage::from_bytes(png).expect("a PNG");
         assert!(pictures.put(AvatarId::new(), &image).await.is_ok());
         let left = Ledger::PictureWrites.daily_budget(NOVEMBER_CYCLE) - 1;
-        record(
-            "test",
-            Some(&*budget),
-            morning(),
-            &[(Ledger::PictureWrites, left)],
-        )
-        .await;
+        record("test", &*budget, morning(), Ledger::PictureWrites, left).await;
         assert!(pictures.put(AvatarId::new(), &image).await.is_err());
     }
 }

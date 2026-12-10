@@ -5,7 +5,9 @@ use futures_util::future::BoxFuture;
 use super::*;
 use crate::market::{
     InstrumentKind,
-    history::{self, Delisting, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument},
+    history::{
+        self, Delisting, Expiry, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument,
+    },
 };
 use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
 
@@ -789,7 +791,10 @@ async fn once_every_pair_was_copied_a_run_reads_no_catalog_or_sync_records() {
     assert_eq!(store.full_reads().syncs, syncs);
 
     // The daily cleanup has the next run check every pair once.
-    assert!(history::expire(&*store, steps.now(), 1_000).await.unwrap());
+    assert_eq!(
+        history::expire(&*store, steps.now(), 1_000).await.unwrap(),
+        Expiry::Done
+    );
     sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
     assert_eq!(store.full_reads().syncs, syncs + 1);
 }
@@ -1065,9 +1070,9 @@ async fn short_interval_candles_expire_after_ninety_days_for_every_market() {
         }
     }
     // One a chunk: each interval has two to delete, so it takes three calls.
-    assert!(!history::expire(&store, now, 1).await.unwrap());
-    assert!(!history::expire(&store, now, 1).await.unwrap());
-    assert!(history::expire(&store, now, 1).await.unwrap());
+    for expiry in [Expiry::Pending, Expiry::Pending, Expiry::Done] {
+        assert_eq!(history::expire(&store, now, 1).await.unwrap(), expiry);
+    }
     for market in &markets {
         for &interval in Interval::ALL {
             let kept = if history::retention(interval).is_some() {

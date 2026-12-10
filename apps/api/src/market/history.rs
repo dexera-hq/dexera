@@ -202,22 +202,33 @@ pub trait MarketStore: Send + Sync {
     ) -> StoreResult<usize>;
 }
 
+/// Whether candles past their retention are left after an `expire`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expiry {
+    /// None are left.
+    Done,
+    /// Some may be left: a chunk was full.
+    Pending,
+}
+
 /// Deletes at most `chunk` of each interval's candles past their retention, for every market,
-/// listed or not, whatever the `HistoryMode` stores now, and returns whether none are left. The
-/// daily cleanup calls it until they are gone or its ledger is spent, so a backlog takes as many
-/// days as the ledger needs. Once none are left, the next sync checks every pair: should one have
-/// been missed, its copies start again within a day.
-pub async fn expire(store: &dyn MarketStore, now: Timestamp, chunk: usize) -> StoreResult<bool> {
-    let mut done = true;
+/// listed or not, whatever the `HistoryMode` stores now. The daily cleanup calls it until it is
+/// `Expiry::Done` or its ledger is spent, so a backlog takes as many days as the ledger needs.
+/// Once none are left, the next sync checks every pair: should one have been missed, its copies
+/// start again within a day.
+pub async fn expire(store: &dyn MarketStore, now: Timestamp, chunk: usize) -> StoreResult<Expiry> {
+    let mut expiry = Expiry::Done;
     for &interval in Interval::ALL {
-        if let Some(keep) = retention(interval) {
-            done &= store.delete_candles(interval, now - keep, chunk).await? < chunk;
+        if let Some(keep) = retention(interval)
+            && store.delete_candles(interval, now - keep, chunk).await? >= chunk
+        {
+            expiry = Expiry::Pending;
         }
     }
-    if done {
+    if expiry == Expiry::Done {
         store.recheck().await?;
     }
-    Ok(done)
+    Ok(expiry)
 }
 
 type Pair = (InstrumentId, Interval);

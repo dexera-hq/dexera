@@ -31,7 +31,7 @@ use worker::{
 };
 
 use crate::{
-    budget::{FLUSH_ROWS, Ledger, WriteBudgetStore, hold, record},
+    budget::{Database, FLUSH_ROWS, Job, WriteBudgetStore, hold, record},
     clock::{Clock, SystemClock, Timestamp},
     limits::{Admission, Full, Window},
     store::{AvatarId, StoreError, StoreResult},
@@ -44,16 +44,17 @@ pub(super) struct D1Store {
 }
 
 /// The rows D1 reports written through the stores that share it, indexes included: one scheduled
-/// invocation's count for one database, which goes to `ledger` every `budget::FLUSH_ROWS` and when
-/// the run ends (`flush`), so a run the CPU limit stops loses little. Each invocation makes its
-/// own, so a fetch or another cron running in the same isolate never adds to it.
+/// invocation's count for one database, which goes to the job's ledger for it (`Job::ledger`)
+/// every `budget::FLUSH_ROWS` and when the run ends (`flush`), so a run the CPU limit stops loses
+/// little. Each invocation makes its own, so a fetch or another cron running in the same isolate
+/// never adds to it.
 #[derive(Clone)]
 pub(super) struct RowsWritten(Arc<Meter>);
 
 struct Meter {
-    writer: &'static str,
-    ledger: Ledger,
-    budget: Option<Arc<dyn WriteBudgetStore>>,
+    job: Job,
+    database: Database,
+    budget: Arc<dyn WriteBudgetStore>,
     /// Counted and not yet added to the ledger.
     pending: AtomicU64,
     /// A statement's rows were not reported, so the count is short.
@@ -61,15 +62,11 @@ struct Meter {
 }
 
 impl RowsWritten {
-    /// A meter whose rows `writer` adds to `ledger` in `budget`.
-    pub(super) fn new(
-        writer: &'static str,
-        ledger: Ledger,
-        budget: Option<Arc<dyn WriteBudgetStore>>,
-    ) -> Self {
+    /// A meter of what `job` writes to `database`, counted in `budget`.
+    pub(super) fn new(job: Job, database: Database, budget: Arc<dyn WriteBudgetStore>) -> Self {
         Self(Arc::new(Meter {
-            writer,
-            ledger,
+            job,
+            database,
             budget,
             pending: AtomicU64::new(0),
             unknown: AtomicBool::new(false),
@@ -100,15 +97,19 @@ impl RowsWritten {
     /// Adds what is pending to the ledger, or holds the ledger for the day when a count was not
     /// reported.
     pub(super) async fn flush(&self, now: Timestamp) {
-        let meter = &self.0;
-        let Some(budget) = meter.budget.as_deref() else {
-            return;
-        };
-        if meter.unknown.swap(false, Ordering::Relaxed) {
-            hold(meter.writer, budget, now, meter.ledger, "unreported").await;
+        let Meter {
+            job,
+            database,
+            budget,
+            pending,
+            unknown,
+        } = &*self.0;
+        let (writer, ledger) = (job.name(), job.ledger(*database));
+        if unknown.swap(false, Ordering::Relaxed) {
+            hold(writer, &**budget, now, ledger, "unreported").await;
         }
-        let rows = meter.pending.swap(0, Ordering::Relaxed);
-        record(meter.writer, Some(budget), now, &[(meter.ledger, rows)]).await;
+        let rows = pending.swap(0, Ordering::Relaxed);
+        record(writer, &**budget, now, ledger, rows).await;
     }
 
     /// Flushes once `FLUSH_ROWS` are pending, or a count is unknown.
