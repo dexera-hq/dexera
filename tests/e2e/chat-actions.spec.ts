@@ -48,7 +48,9 @@ test(
     expect(Math.abs(empty.y + empty.height / 2 - (box.y + box.height / 2))).toBeLessThan(
       box.height / 6,
     );
-    await page.screenshot({ path: ".artifacts/chat-actions/empty-centered.png" });
+    await page.screenshot({
+      path: ".artifacts/chat-actions/empty-centered.png",
+    });
     const created = await page.evaluate(async (name) => {
       const response = await fetch("/api/chat/rooms", {
         method: "POST",
@@ -59,7 +61,9 @@ test(
     }, room);
     expect(created).toBe(201);
     await enterRoom(page, hostPanel, room);
-    const hostBox = hostPanel.getByRole("combobox", { name: `Message ${room}` });
+    const hostBox = hostPanel.getByRole("combobox", {
+      name: `Message ${room}`,
+    });
     await hostBox.click();
     await hostBox.pressSequentially("Market opens soon");
     await hostBox.press("Enter");
@@ -92,7 +96,9 @@ test(
     await expect(theirs.getByRole("button", { name: "Delete" })).toHaveCount(0);
 
     // The guest types: the host sees it at the top left of their composer.
-    const guestBox = guestPanel.getByRole("combobox", { name: `Message ${room}` });
+    const guestBox = guestPanel.getByRole("combobox", {
+      name: `Message ${room}`,
+    });
     await guestBox.click();
     await guestBox.pressSequentially("thinking");
     await expect(hostPanel.getByText(`${guest.username} is typing`)).toBeVisible({
@@ -141,7 +147,10 @@ test(
     await expect(hostMessage.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
     // Editing turns the text into a full-width field in place, with how to leave it underneath.
     await mine.getByRole("button", { name: "Edit" }).click();
-    const editor = hostMessage.getByRole("textbox", { name: "Message", exact: true });
+    const editor = hostMessage.getByRole("textbox", {
+      name: "Message",
+      exact: true,
+    });
     await expect(editor).toBeFocused();
     await expect(editor).toHaveValue("Market opens soon");
     await expect(hostMessage.getByText(/Escape to\s*cancel/)).toBeVisible();
@@ -259,27 +268,34 @@ test("a reaction still being saved stays when someone else's arrives", async ({
     await held;
     await route.fallback();
   });
-  await (await toolbarOf(message)).getByRole("button", { name: "Add reaction" }).click();
-  await page.getByRole("button", { name: "Rocket", exact: true }).click();
-  const rocket = message.getByRole("button", { name: "Rocket, 1 reaction, including yours" });
-  await expect(rocket).toBeVisible();
-
-  // Meanwhile someone else reacts, and the stream brings the message as the server has it.
   const other = await browser.newContext({ baseURL });
-  const guestPage = await other.newPage();
-  await signUp(guestPage.request, baseURL, "reactor");
-  const guestPanel = await openChat(guestPage);
-  await enterRoom(guestPage, guestPanel, room);
-  const seen = guestPanel.locator(`#${id}`);
-  await (await toolbarOf(seen)).getByRole("button", { name: "Add reaction" }).click();
-  await guestPage.getByRole("button", { name: "Fire", exact: true }).click();
-  await expect(message.getByRole("button", { name: "Fire, 1 reaction" })).toBeVisible();
-  await expect(rocket).toBeVisible();
+  // A failed step still lets the held request go and closes the second person's browser.
+  try {
+    await (await toolbarOf(message)).getByRole("button", { name: "Add reaction" }).click();
+    await page.getByRole("button", { name: "Rocket", exact: true }).click();
+    const rocket = message.getByRole("button", {
+      name: "Rocket, 1 reaction, including yours",
+    });
+    await expect(rocket).toBeVisible();
 
-  release();
-  await expect(seen.getByRole("button", { name: "Rocket, 1 reaction" })).toBeVisible();
-  await expect(rocket).toBeVisible();
-  await other.close();
+    // Meanwhile someone else reacts, and the stream brings the message as the server has it.
+    const guestPage = await other.newPage();
+    await signUp(guestPage.request, baseURL, "reactor");
+    const guestPanel = await openChat(guestPage);
+    await enterRoom(guestPage, guestPanel, room);
+    const seen = guestPanel.locator(`#${id}`);
+    await (await toolbarOf(seen)).getByRole("button", { name: "Add reaction" }).click();
+    await guestPage.getByRole("button", { name: "Fire", exact: true }).click();
+    await expect(message.getByRole("button", { name: "Fire, 1 reaction" })).toBeVisible();
+    await expect(rocket).toBeVisible();
+
+    release();
+    await expect(seen.getByRole("button", { name: "Rocket, 1 reaction" })).toBeVisible();
+    await expect(rocket).toBeVisible();
+  } finally {
+    release();
+    await other.close();
+  }
 });
 
 test("simulated people populate public rooms and answer mentions live", async ({
@@ -313,7 +329,9 @@ test("simulated people populate public rooms and answer mentions live", async ({
   await expect(crossed.getByRole("toolbar")).toHaveCount(0);
   await picker.click();
   await expect(
-    picked.getByRole("button", { name: /^Fire, \d+ reactions?, including yours$/ }),
+    picked.getByRole("button", {
+      name: /^Fire, \d+ reactions?, including yours$/,
+    }),
   ).toBeVisible();
   // Typing @ suggests the room's recent authors; Escape closes the list and keeps the text.
   const box = panel.getByRole("combobox", { name: "Message Lobby" });

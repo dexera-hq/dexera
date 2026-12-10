@@ -10,6 +10,10 @@ import {
   test,
 } from "./fixtures";
 
+// The page reads times of day and formats dates in its own zone and language; pinning both lets the
+// tests set and expect them without depending on the machine running Chromium.
+test.use({ timezoneId: "UTC", locale: "en-US" });
+
 /** Opens the terminal's Alerts tab. */
 async function openAlerts(page: Page) {
   await page.goto("/dashboard/terminal?instrument=BTC-PERP");
@@ -67,10 +71,11 @@ test("the alert form searches markets, reads their values and picks an expiratio
 }) => {
   await signUp(page.request, baseURL, "form");
   // The form's offered times follow the page's clock, which runs from a time of day set here: the
-  // test's own clock would leave nothing today in the last minutes before midnight.
+  // test's own clock would leave nothing today in the last minutes before midnight. The page's day
+  // is in UTC.
   const today = (hours: number, minutes: number) => {
     const time = new Date();
-    time.setHours(hours, minutes, 0, 0);
+    time.setUTCHours(hours, minutes, 0, 0);
     return time;
   };
   await page.clock.install({ time: today(10, 2) });
@@ -156,7 +161,12 @@ test("the alert form searches markets, reads their values and picks an expiratio
   await expect(calendar).toBeHidden();
   const tomorrow = new Date(today(12, 0).getTime() + 86_400_000);
   await expect(expires).toContainText(
-    tomorrow.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    tomorrow.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
   );
   await time.click();
   await expect(times.getByRole("option").first()).toHaveText("00:00");
@@ -185,7 +195,9 @@ test(
     await expect(form).toBeHidden();
     await evaluateAlerts(page);
     const toasts = page.getByRole("region", { name: /^Notifications/ });
-    await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
+    await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(toasts.getByText("Smoke alert")).toBeVisible();
     const triggered = panel.getByRole("button", { name: "Triggered 1" });
     await expect(triggered).toBeVisible();
@@ -330,7 +342,9 @@ test("a view's menu restarts or deletes all of its alerts at once", async ({ pag
   // Delete all asks first; cancelling keeps them.
   await panel.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete all" }).click();
-  let confirm = page.getByRole("dialog", { name: "Delete all 2 triggered alerts?" });
+  let confirm = page.getByRole("dialog", {
+    name: "Delete all 2 triggered alerts?",
+  });
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
   await expect(
@@ -379,7 +393,9 @@ test("focus hides alerts, badges included, until the session ends", async ({ pag
   // The trigger waits in the notification center, without a toast or a count.
   await openFromMenu(page, /^Notifications/);
   const center = page.getByRole("dialog", { name: "Notifications" });
-  await expect(center.getByText(/^BTC-PERP/).first()).toBeVisible({ timeout: 15_000 });
+  await expect(center.getByText(/^BTC-PERP/).first()).toBeVisible({
+    timeout: 15_000,
+  });
   await page.keyboard.press("Escape");
   await expectEntry(page, "Notifications");
   await expect(
