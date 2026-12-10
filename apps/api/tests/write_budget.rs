@@ -229,7 +229,7 @@ fn production_stores_lean_history() {
         wrangler()["vars"][Setting::MarketHistory.name()].as_str(),
         Some(HistoryMode::LEAN),
         "wrangler.jsonc keeps MARKET_HISTORY=lean until the market migration and backfill \
-         (docs/plans/active/market-history.md)",
+         (docs/plans/completed/market-history.md)",
     );
 }
 
