@@ -126,7 +126,8 @@ run status are not served: the page does not name them, and `news_ingested` logs
 
 **Bounds of a run** (`*/5 * * * *`, an invocation of its own so the per-minute market ingester's
 CPU is not shared): one fetch, at most three D1 statements (state, known ids, one batch), at most
-10 new articles (about 0.15 ms each natively), at most 300 articles a source a day. Room goes to
+20 new articles (about 0.15 ms each natively; 10 until Workers Paid, ADR 0022), at most 300
+articles a source a day. Room goes to
 items the rewriter can present, and the day's count grows by the rows the run actually inserted,
 so an overlapping run does not count the same article twice.
 

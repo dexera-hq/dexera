@@ -17,9 +17,10 @@ use crate::{
 };
 
 /// Report rows one run reads, at most. A first run starts `KEPT_WEEKS` back and takes a few
-/// runs to fill; after that a week brings one row per market.
-pub const ROWS_PER_RUN: u32 = 100;
-/// Largest document read: 100 rows of a dozen short fields are about 40 KB.
+/// runs to fill (five, within `MAX_ROWS_PER_DAY`); after that a week brings one row per market.
+/// A hundred kept a run near the free plan's 10 ms; Workers Paid allows more (ADR 0022).
+pub const ROWS_PER_RUN: u32 = 300;
+/// Largest document read: 300 rows of a dozen short fields are about 120 KB.
 pub const MAX_BYTES: usize = 256 * 1024;
 /// The largest figure believed: no market holds a billion contracts.
 const MAX_FIGURE: i64 = 1_000_000_000;
@@ -308,7 +309,7 @@ mod tests {
         );
         assert!(url.contains("%2713874%2B%27"), "{url}");
         assert!(!url.contains("088691"));
-        assert!(url.ends_with("&$limit=100"));
+        assert!(url.ends_with(&format!("&$limit={ROWS_PER_RUN}")));
         assert_eq!(
             ReportQuery::read(&url),
             Some((ReportFamily::Financial, query))

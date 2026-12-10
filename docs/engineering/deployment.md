@@ -100,7 +100,7 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
   the first run after it resumes if their level is still crossed.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
-  (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
+  (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 20 stories a run
   and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
   [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
 - **Use and budgets:** see [plan and budgets](#plan-and-budgets) below. Before the paid plan,

@@ -302,9 +302,10 @@ async fn a_run_takes_the_newest_few_and_the_next_runs_the_rest() {
 async fn stories_the_rewriter_rejects_take_no_room() {
     let app = TestApp::new();
     let now = app.clock.now();
-    let slugs: Vec<String> = (0..15).map(|index| format!("r{index}")).collect();
+    let count = MAX_NEW_PER_RUN + 5;
+    let slugs: Vec<String> = (0..count).map(|index| format!("r{index}")).collect();
     // The three newest have headlines with nothing left to show.
-    let body = feed((0..15).map(|index| {
+    let body = feed((0..count).map(|index| {
         story(
             &slugs[index],
             if index < 3 {
@@ -321,7 +322,7 @@ async fn stories_the_rewriter_rejects_take_no_room() {
     assert_eq!(report.invalid, 3);
     assert_eq!(
         (report.stored, report.deferred),
-        (MAX_NEW_PER_RUN, 12 - MAX_NEW_PER_RUN)
+        (MAX_NEW_PER_RUN, count - 3 - MAX_NEW_PER_RUN)
     );
     let state = app
         .news
