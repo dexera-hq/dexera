@@ -775,7 +775,8 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
   set per group; a lost pointer capture ends the drag;
   a press as a spring ends frees the panes again rather than trusting the last render.
 - The chevrons come from `lib/icons`, and reduced motion from `lib/use-media.ts`, which follows a change
-  while the page is open.
+  while the page is open. A press or drag reads the query when it happens, as a change reaches the
+  render only after the next frame.
 
 ### Portfolio chart presentation (2026-10-13)
 
