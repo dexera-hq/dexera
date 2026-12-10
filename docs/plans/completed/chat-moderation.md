@@ -1,6 +1,6 @@
 # Chat moderation, reporting, blocking and leaving
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 ## Objective
 
@@ -71,3 +71,15 @@ Everything in ADR 0017 not quoted from the owner. In particular:
 
 - The limits on actions are counted per isolate, like every memory limit (ADR 0016).
 - Nothing was run against production.
+
+## Closed (2026-12-10)
+
+Every criterion is met on `main`. Merged in #202 (roles, leaving, moderation and the log in the
+API), #203 (reports, the staff queue and blocking in the API), #205 (the room's screens), #206 (the
+Moderation page, blocked people and the simulated spam) and #213 (one typed place for each rule,
+table and flow). The evidence is the validation above: `apps/api/tests/moderation.rs`,
+`apps/api/tests/reports.rs`, `tests/harness/chat-moderation.test.mjs`,
+`tests/e2e/chat-moderation.spec.ts`, `tests/e2e/moderation-page.spec.ts` and
+`apps/api/src/mock/chat/spam.rs`, with `apps/api/migrations/0007_chat_moderation.sql` applied.
+CI runs every one of them on each merge to `main`, and CI run 48481011473 on `f30ce44` passed. The
+risks above stay open: per isolate limits wait for ADR 0016's proposal 2 ([open decisions](../../decisions/open.md)).

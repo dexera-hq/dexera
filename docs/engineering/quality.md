@@ -33,8 +33,9 @@ time has been measured only in local `workerd` ([ADR 0024](../decisions/0024-pas
 On 2026-11-30 the owner reported "Production works", after being asked to check email-code sign
 in, a picture upload, a watchlist, live prices, the WIF, TRUMP, ARB, S and W markets, and D1 row
 figures. They gave no individual results or D1 numbers, so this is a general report and not
-verification of each item. D1 rows written and read, `market_synced` row counts and CPU time
-remain unverified. Deploy run 46335381373 for `af5de04` succeeded that day: it applied
+verification of each item. D1 rows written and read and CPU time were since read from Cloudflare's
+analytics on 2026-12-01 and 2026-12-09 ([stream reads](../plans/completed/stream-reads.md)), and
+`market_synced` row counts one by one remain unverified. Deploy run 46335381373 for `af5de04` succeeded that day: it applied
 `0005_watchlists.sql`, passed the health check and shipped #184, #185, #186, #179 and #187.
 
 The [authentication page redesign](../plans/completed/auth-page-redesign.md) has local

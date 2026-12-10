@@ -1,6 +1,6 @@
 # Stream and ingester reads on D1's free plan
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 Since 2026-12-09 the account is on Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md)).
 This plan's limits and readings are the free plan's; what they count now reads against
@@ -296,3 +296,16 @@ per-job failure counts are estimates; scheduled CPU and D1 rows are not.
   one tab (100,000 allowed). The watchlist panel adds at most 864 since
   [its prices are streamed](watchlist-stream.md).
 - Figures are local counts on the production schema, not a production bill.
+
+## Closed (2026-12-10)
+
+Closed, finished where it still applies and overtaken where it does not. The read cuts merged in
+#190, #194, #195 and #198 and hold in production: idle days read 1.7 to 1.8% of the free plan's
+limit ([second reading](#production-reading-2026-12-09)). The unverified criteria, one tab open all
+day and many tabs, were targets against the free plan's 5 million rows a day and the per-tab alert
+stream. The account moved to Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md)), whose
+allowances are tracked in [the budgets](../../engineering/deployment.md#plan-and-budgets), and alerts
+are now evaluated by a per-minute job with no stream
+([ADR 0023](../../decisions/0023-alerts-every-minute.md), #241), so the alert stream's cost and cuts
+are gone. `tests/harness/stream-reads.test.mjs` still prices the remaining streams on every CI run,
+and CI run 48481011473 on `f30ce44` passed.

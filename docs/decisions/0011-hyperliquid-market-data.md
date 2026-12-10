@@ -139,7 +139,7 @@ only as far back as Hyperliquid keeps.
 The account moved to Workers Paid ([ADR 0022](0022-workers-paid.md)), so the upgrade this
 amendment's predecessor waited for has happened, and D1's daily write cap is gone. Production still
 keeps `lean`: `full` needs the market migration recording where each pair's history starts and the
-backfill ([market history](../plans/active/market-history.md)), and its worst case (1,000 rows a
+backfill ([market history](../plans/completed/market-history.md)), and its worst case (1,000 rows a
 run) passes the market database's daily write budget, so the guard in `apps/api/src/budget.rs`
 would stop the ingester for the rest of a day. Switching needs that budget raised with it, within
 [the budgets](../engineering/deployment.md#plan-and-budgets), and a check of the storage the short

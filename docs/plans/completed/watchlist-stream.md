@@ -1,6 +1,6 @@
 # Watchlist prices on a stream
 
-Owner: Dexera maintainers | Reviewed: 2026-12-01
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 Since 2026-12-09 the account is on Workers Paid ([ADR 0022](../../decisions/0022-workers-paid.md));
 the free plan figures below now read against [the budgets](../../engineering/deployment.md#plan-and-budgets).
@@ -120,3 +120,14 @@ stream, where a poll took 5.
   reads would find no price, and it would reopen. The catalog order under a failing provider is
   measured, not held by a test.
 - Nothing was deployed. Safari, Firefox and a real sleeping computer were not tried.
+
+## Closed (2026-12-10)
+
+Every criterion is met and shipped. The stream replaced polling in #198
+(`watchlists::watchlist_stream`, rate class `STREAM`), with the quotes route removed. It deployed
+with `main`, and the [2026-12-01 reading](stream-reads.md#production-reading-2026-12-01) found no API
+fetch cut after #198. The free plan's request and read targets now read against Workers Paid's
+budgets ([ADR 0022](../../decisions/0022-workers-paid.md)). `apps/api/tests/watchlists.rs`,
+`tests/harness/stream-reads.test.mjs`, `tests/e2e/watchlists.spec.ts` and
+`apps/web/tests/live-stream.test.ts` hold it, and CI run 48481011473 on `f30ce44` passed. Safari,
+Firefox and a sleeping computer remain untried.

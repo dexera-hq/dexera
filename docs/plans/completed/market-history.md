@@ -1,6 +1,6 @@
 # Stored market history and catalog
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 ## Objective
 
@@ -137,9 +137,22 @@ budget too, within [the budgets](../../engineering/deployment.md#plan-and-budget
 storage the short intervals add is estimated. The owner chose the same day to stay on `lean` for
 now, so the migration, the backfill and `full` are not scheduled.
 
-## Remaining
+## Closed (2026-12-10)
 
-Kept active on 2026-11-30: the production criterion is not verified.
+The production criterion is met by the [2026-12-09 reading](stream-reads.md#production-reading-2026-12-09):
+every scheduled run since 2026-12-01 succeeded (12,146, none cut), a catalog run reads the stored
+catalog of about 213 markets, and the market ingester wrote about 8,500 rows in 15 hours, about 9
+rows a run against `lean`'s 30. Both databases together wrote 14.4 to 15.0% and read 1.7 to 1.8% of
+the free plan's daily limits on idle days. Merged in #172 (ingester and stored history), #176 (the
+write limit fix) and #177 (`tests/write_budget.rs`), and the budgets ledger since #239. Not checked
+one by one: the `rows` field of each `market_synced` line.
+
+What stays is not this plan's work. The owner kept `lean` on 2026-12-09, so the migration, the
+backfill and `full` wait for a decision, and `hyperliquid_rejected` is what reopens a Durable Object
+or a relay ([open decisions](../../decisions/open.md)). The first 1m expiry is an operating check in
+[deployment](../../engineering/deployment.md#operating).
+
+The items below were the plan's remaining work when it was last active.
 
 - Confirm in production that `market_synced` events report `rows` within the `lean` budget and
   that both databases' rows written and read stay far below the daily limits. On 2026-11-30 the

@@ -1,6 +1,6 @@
 # Intelligence market context
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-10
 
 ## Objective
 
@@ -50,7 +50,7 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
 4. Docs: ADR 0020, open decisions, architecture, backend and frontend guides, README, UI sources.
    Done.
 5. Confirm the Worker's CPU per statistics run in production. Done on 2026-12-09
-   ([figures](stream-reads.md#production-reading-2026-12-09)): 59 runs, P50 43.7 ms, P90 62.1 ms,
+   ([figures](../completed/stream-reads.md#production-reading-2026-12-09)): 59 runs, P50 43.7 ms, P90 62.1 ms,
    maximum 71 ms, every run over the free plan's 10 ms (about 2 ms natively), none cut or failed.
    Positioning runs used P50 8.4 ms, maximum 25 ms, and its first fill wrote 1,731 report rows in
    the first 15 hours; one CFTC read was unreachable (16:03 on 2026-12-08) and the next succeeded.
@@ -63,9 +63,13 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
    breakdown, a Funding tab with its chart, funding in the market detail, the banks' decisions in
    the calendar and a badge when some dates are missing, browser tests. Done.
 8. Open: show that the first positioning fill is complete (both families to the latest week; an
-   analytics token cannot read the rows), bring a statistics run under 10 ms or record why it may
-   exceed it, read a funding run's CPU from `funding_ingested` in production, then move this plan
-   to `completed/`.
+   analytics token cannot read the rows), and read a funding run's CPU from `funding_ingested` in
+   production, then move this plan to `completed/`. Bringing a statistics run under 10 ms is no
+   longer needed: Workers Paid does not cut it there
+   ([ADR 0022](../../decisions/0022-workers-paid.md)), and #240 raised the caps sized for that limit.
+
+Steps 1 to 7 merged in #222 and #223 (phases one and two) and #233 and #234 (phase three). CI run
+48481011473 on `f30ce44` passed.
 
 ## Decisions
 
@@ -116,6 +120,5 @@ showed for statistics, a funding run would use about 11 ms in the Worker. The re
 - The published schedules need a yearly update in code. The banks' pages may change their markup:
   a page that yields no meeting is recorded as malformed and the last meetings stay.
 - Funding runs take eight minutes an hour from the market ingester; a CPU measurement of the old
-  cadence counts more ingester runs. A funding run may use about 11 ms in the Worker, near the
-  free plan's 10 ms, if it scales as statistics did. Watch `funding_ingested` for its CPU, and
-  halve the backfill page first if it is cut.
+  cadence counts more ingester runs. A funding run may use about 11 ms in the Worker if it scales as
+  statistics did, well under `limits.cpu_ms`. Watch `funding_ingested` for its CPU.
