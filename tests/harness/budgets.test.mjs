@@ -72,3 +72,16 @@ test("a ledger adds up by day, and its cycle from its first day", async () => {
   const { meta } = await statement("budget_spent", "2026-12-12", "dexera-market").run();
   assert.ok(meta.rows_read <= 1, `${meta.rows_read}`);
 });
+
+test("marking a day spent raises its count to the budget and never lowers it", async () => {
+  const mark = (day, rows) => statement("budget_mark_spent", day, "dexera", rows).run();
+  const spent = async (day) => (await statement("budget_spent", day, "dexera").first()).rows;
+  await mark("2026-12-20", 1_000);
+  assert.equal(await spent("2026-12-20"), 1_000);
+  await statement("budget_add", "2026-12-21", "dexera", 30).run();
+  await mark("2026-12-21", 1_000);
+  assert.equal(await spent("2026-12-21"), 1_000);
+  await statement("budget_add", "2026-12-22", "dexera", 1_500).run();
+  await mark("2026-12-22", 1_000);
+  assert.equal(await spent("2026-12-22"), 1_500);
+});

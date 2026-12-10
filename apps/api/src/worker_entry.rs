@@ -10,7 +10,7 @@ mod resend;
 
 use std::{cell::OnceCell, sync::Arc, time::Duration};
 
-use futures_util::future::{BoxFuture, FutureExt};
+use futures_util::future::{BoxFuture, FutureExt, LocalBoxFuture};
 use tower_service::Service;
 use worker::{
     Context, Delay, Env, HttpRequest, ScheduleContext, ScheduledEvent, event,
@@ -18,7 +18,7 @@ use worker::{
 };
 
 use self::{
-    d1::D1Store,
+    d1::{D1Store, RowsWritten},
     feed::WorkerFeed,
     hyperliquid::WorkerHyperliquid,
     pictures::{R2Pictures, WebPictures},
@@ -29,7 +29,7 @@ use crate::{
     alerts::{self, AlertServices},
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
-    budget::{self, Job, Ledger, MeteredPictures, WriteBudgetStore},
+    budget::{self, Database, Job, Ledger, MeteredPictures, WriteBudgetStore},
     chat::{self, ChatServices, ChatSimulation},
     clock::{Clock, SystemClock, Timer, Timestamp},
     config::{
@@ -51,7 +51,7 @@ use crate::{
     mail::{LogMailer, Mailer},
     market::{
         MarketData,
-        history::{self, HistoryMode, MarketStore},
+        history::{self, Expiry, HistoryMode, MarketStore},
         hyperliquid::HyperliquidMarket,
     },
     mock::{
@@ -65,7 +65,9 @@ use crate::{
         venue::{LocalVenue, MockVenue},
     },
     notifications::{self, store::NotificationStore},
-    router, telemetry,
+    router,
+    store::StoreResult,
+    telemetry,
     wallets::{
         self, WalletServices,
         venue::{HyperliquidWallets, WalletVenue},
@@ -87,7 +89,8 @@ async fn fetch(
 /// CPU time or panic never stops another: the alerts each minute, the market ingester each minute
 /// except the minutes the context sources take (`intelligence::slots`), news every five minutes
 /// and the daily cleanup. A job runs only while its switches are off and its ledgers are within
-/// their daily write budget, and adds what it wrote to the count.
+/// their daily write budget, and adds what D1 reported it wrote to each ledger: its stores are
+/// metered, one meter a database for this invocation alone.
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
@@ -97,25 +100,102 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         tracing::error!(cron, "scheduled_cron_unknown");
         return;
     };
-    let budget = write_budget(&env);
-    let budget = budget.as_deref();
+    // Without the ledgers' store nothing is counted, so nothing runs.
+    let Some(budget) = write_budget(&env) else {
+        tracing::error!(job = job.name(), "write_budget_unconfigured");
+        return;
+    };
     let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
-    if !budget::may_run(job, setting, budget, SystemClock.now()).await {
+    if !budget::may_run(job, setting, &*budget, SystemClock.now()).await {
         return;
     }
-    let written = run_job(job, scheduled, &env).await;
-    budget::record(job.name(), budget, SystemClock.now(), &written).await;
+    let databases = Databases::metered(job, &budget);
+    run_job(job, scheduled, &env, &databases, &*budget).await;
+    databases.flush(SystemClock.now()).await;
 }
 
-/// Runs `job` and returns the rows it wrote to each database, as its report gives them.
-async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)> {
-    let count = |rows: usize| u64::try_from(rows).unwrap_or(u64::MAX);
+/// How a handler opens its databases. A scheduled job's stores share one meter a database, so its
+/// ledgers count the rows D1 reports written, indexes included, during the run and at its end; a
+/// fetch's are unmetered.
+enum Databases {
+    /// What a fetch, and the state an isolate keeps for them, opens: people's own writes, which no
+    /// ledger counts (docs/plans/tech-debt.md). The ledgers' own store opens it too.
+    Unmetered,
+    /// What a scheduled job opens, one meter a database.
+    Metered {
+        account: RowsWritten,
+        market: RowsWritten,
+    },
+}
+
+impl Databases {
+    /// Meters `job`'s writes to each database under its ledger for it (`Job::ledger`).
+    fn metered(job: Job, budget: &Arc<dyn WriteBudgetStore>) -> Self {
+        let meter = |database| RowsWritten::new(job, database, budget.clone());
+        Self::Metered {
+            account: meter(Database::Account),
+            market: meter(Database::Market),
+        }
+    }
+
+    /// Adds what the meters counted since their last flush to their ledgers.
+    async fn flush(&self, now: Timestamp) {
+        if let Self::Metered { account, market } = self {
+            account.flush(now).await;
+            market.flush(now).await;
+        }
+    }
+
+    /// Opens `database` from its binding.
+    fn open(&self, env: &Env, database: Database) -> worker::Result<D1Store> {
+        let bound = env.d1(binding(database))?;
+        Ok(match self {
+            Self::Unmetered => D1Store::new(bound),
+            Self::Metered { account, market } => D1Store::metered(
+                bound,
+                match database {
+                    Database::Account => account,
+                    Database::Market => market,
+                }
+                .clone(),
+            ),
+        })
+    }
+
+    /// The account database, `dexera`.
+    fn account(&self, env: &Env) -> Option<D1Store> {
+        self.open(env, Database::Account).ok()
+    }
+
+    /// The market database, `dexera-market`.
+    fn market(&self, env: &Env) -> worker::Result<D1Store> {
+        self.open(env, Database::Market)
+    }
+}
+
+/// The Worker binding of `database`.
+const fn binding(database: Database) -> &'static str {
+    match database {
+        Database::Account => DATABASE_BINDING,
+        Database::Market => MARKET_DATABASE_BINDING,
+    }
+}
+
+/// Runs `job` over `databases`, whose meters count what it writes. The cleanup reads `budget`
+/// between its steps.
+async fn run_job(
+    job: Job,
+    scheduled: Timestamp,
+    env: &Env,
+    databases: &Databases,
+    budget: &dyn WriteBudgetStore,
+) {
     match job {
         Job::News => {
-            let Some(news) = news_source(env) else {
-                return Vec::new();
+            let Some(news) = news_source(env, databases) else {
+                return;
             };
-            let report = intelligence::ingest::run(
+            intelligence::ingest::run(
                 news.descriptor,
                 &*news.transport,
                 &*news.store,
@@ -123,68 +203,60 @@ async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)
                 SystemClock.now(),
             )
             .await;
-            // Each article at its bound, and the source's state.
-            let rows = report.stored * intelligence::ingest::rows_per_article() + 1;
-            vec![(Ledger::MarketRows, count(rows))]
         }
         Job::Positioning => {
             let MarketSlot::Positioning(family) = slots::market_slot(scheduled.minute()) else {
-                return Vec::new();
+                return;
             };
-            let Some(source) = positioning_source(env) else {
-                return Vec::new();
+            let Some(source) = positioning_source(env, databases) else {
+                return;
             };
-            let report = positioning::ingest::run(
+            positioning::ingest::run(
                 ReportSource::of(family),
                 &*source.transport,
                 &*source.store,
                 SystemClock.now(),
             )
             .await;
-            // The weeks stored and the source's state.
-            vec![(Ledger::MarketRows, count(report.stored + 1))]
         }
         Job::Statistics => {
             let clock: Arc<dyn Clock> = Arc::new(SystemClock);
             let (Some(market), Some(store)) = (
-                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
-                stats_store(env),
+                configured_market(env, databases, clock.clone(), Arc::new(WorkerTimer)),
+                stats_store(env, databases),
             ) else {
-                return Vec::new();
+                return;
             };
             stats::ingest::run(&*market, &*store, clock.now()).await;
-            vec![(Ledger::MarketRows, count(stats::ingest::ROWS_PER_RUN))]
         }
         Job::Funding => {
             let clock: Arc<dyn Clock> = Arc::new(SystemClock);
             let (Some(market), Some(store)) = (
-                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
-                funding_store(env),
+                configured_market(env, databases, clock.clone(), Arc::new(WorkerTimer)),
+                funding_store(env, databases),
             ) else {
-                return Vec::new();
+                return;
             };
             funding::ingest::run(&*market, &*store, clock.now()).await;
-            // At its bound: the reading runs' rows, whether or not they stored.
-            vec![(Ledger::MarketRows, count(funding::ingest::ROWS_PER_RUN))]
         }
         Job::Meetings => {
             let MarketSlot::Meetings(bank) = slots::market_slot(scheduled.minute()) else {
-                return Vec::new();
+                return;
             };
-            let (Some(source), Some(page)) = (meetings_source(env), MeetingSource::of(bank)) else {
-                return Vec::new();
+            let (Some(source), Some(page)) =
+                (meetings_source(env, databases), MeetingSource::of(bank))
+            else {
+                return;
             };
             meetings::ingest::run(page, &*source.transport, &*source.store, SystemClock.now())
                 .await;
-            // At its bound: the reading runs' rows, whether or not they stored.
-            vec![(Ledger::MarketRows, count(meetings::ingest::ROWS_PER_RUN))]
         }
         Job::WalletHistory => {
-            let (Some(services), Ok(database)) = (wallet_services(env), env.d1(DATABASE_BINDING))
+            let (Some(services), Some(store)) =
+                (wallet_services(env, databases), databases.account(env))
             else {
-                return Vec::new();
+                return;
             };
-            let store = D1Store(SendWrapper(database));
             if store
                 .backfill_wallet(&services, SystemClock.now())
                 .await
@@ -192,12 +264,10 @@ async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)
             {
                 tracing::warn!("wallet_history_backfill_pending");
             }
-            // Counted at its bound whether or not a wallet was due: an empty queue writes none.
-            vec![(Ledger::AccountRows, budget::ROWS_PER_BACKFILL_STEP)]
         }
         Job::MarketSync => {
-            let Some(market) = stored_hyperliquid(env) else {
-                return Vec::new();
+            let Some(market) = stored_hyperliquid(env, databases) else {
+                return;
             };
             // An invalid setting falls back to the mode that writes least.
             let mode = config::market_history(|setting| setting_value(env, setting))
@@ -206,114 +276,169 @@ async fn run_job(job: Job, scheduled: Timestamp, env: &Env) -> Vec<(Ledger, u64)
                     HistoryMode::Lean
                 });
             let report = market.sync(mode).await;
-            let catalog = count(report.instruments) * budget::ROWS_PER_INSTRUMENT;
-            let mut written = vec![(Ledger::MarketRows, count(report.rows) + catalog)];
             if !report.delisted.is_empty()
-                && let Some(alerts) = alert_services(env)
-            {
-                match alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
+                && let Some(alerts) = alert_services(env, databases)
+                && alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
                     .await
-                {
-                    Ok(notices) => written.push((
-                        Ledger::AccountRows,
-                        u64::from(notices) * budget::ROWS_PER_NOTICE,
-                    )),
-                    Err(_) => tracing::error!("alert_delisting_notice_failed"),
-                }
+                    .is_err()
+            {
+                tracing::error!("alert_delisting_notice_failed");
             }
-            written
         }
         Job::Alerts => {
             let clock: Arc<dyn Clock> = Arc::new(SystemClock);
             let (Some(alerts), Some(market)) = (
-                alert_services(env),
-                configured_market(env, clock.clone(), Arc::new(WorkerTimer)),
+                alert_services(env, databases),
+                configured_market(env, databases, clock.clone(), Arc::new(WorkerTimer)),
             ) else {
                 tracing::error!("alert_job_unconfigured");
-                return Vec::new();
+                return;
             };
-            match alerts::job::run(&*alerts.store, &*market, scheduled, clock.now()).await {
-                Ok(report) => vec![(Ledger::AlertRows, report.rows())],
-                Err(_) => {
-                    tracing::error!("alert_job_failed");
-                    Vec::new()
-                }
+            if alerts::job::run(&*alerts.store, &*market, scheduled, clock.now())
+                .await
+                .is_err()
+            {
+                tracing::error!("alert_job_failed");
             }
         }
-        Job::Cleanup => {
-            cleanup(env).await;
-            // Deletes depend on what aged out; no constant bounds them (docs/plans/tech-debt.md).
-            Vec::new()
+        Job::Cleanup => cleanup(env, databases, budget).await,
+    }
+}
+
+/// Whether the cleanup may go on: what it deleted so far is on its ledger, and the ledger is
+/// within the day's budget. What is left waits for the next day's run.
+async fn cleanup_within(databases: &Databases, budget: &dyn WriteBudgetStore) -> bool {
+    let now = SystemClock.now();
+    databases.flush(now).await;
+    let within = budget::within(Ledger::CleanupRows, budget, now).await;
+    if !within {
+        tracing::warn!(ledger = Ledger::CleanupRows.name(), "cleanup_over_budget");
+    }
+    within
+}
+
+/// One step of the cleanup: the event it logs once done, the one it logs on failure, and the
+/// deletes, None when what it cleans is not configured.
+type CleanupStep<'a> = (
+    &'static str,
+    &'static str,
+    LocalBoxFuture<'a, Option<StoreResult<()>>>,
+);
+
+/// The daily cleanup: expired candles, stories, positioning weeks and stale account rows. Its
+/// services are built over `databases`, not the isolate's, so its deletes are metered. It deletes
+/// candles a chunk at a time and reads its ledger between chunks and steps, stopping at the day's
+/// budget.
+async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore) {
+    if !expire_candles(env, databases, budget).await {
+        return;
+    }
+    let now = SystemClock.now();
+    let steps: [CleanupStep<'_>; 6] = [
+        (
+            "expired_news_deleted",
+            "news_cleanup_failed",
+            async move {
+                let store = news_store(env, databases)?;
+                Some(store.expire(now - intelligence::RETENTION).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "expired_positioning_deleted",
+            "positioning_cleanup_failed",
+            async move {
+                let store = positioning_store(env, databases)?;
+                Some(store.expire((now - positioning::KEPT).date()).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "stale_auth_rows_deleted",
+            "stale_auth_cleanup_failed",
+            async move {
+                match services_from(env, databases) {
+                    Ok(services) => Some(auth::delete_stale(&services).await),
+                    Err(error) => {
+                        tracing::error!(reason = %error, "api_unconfigured");
+                        None
+                    }
+                }
+            }
+            .boxed_local(),
+        ),
+        (
+            "stale_chat_rows_deleted",
+            "stale_chat_cleanup_failed",
+            async move { Some(chat::delete_stale(&chat_services(env, databases)?, now).await) }
+                .boxed_local(),
+        ),
+        (
+            "stale_wallet_challenges_deleted",
+            "stale_wallet_challenge_cleanup_failed",
+            async move {
+                let wallets = wallet_services(env, databases)?;
+                Some(wallets::delete_stale(&*wallets.store, now).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "stale_notifications_deleted",
+            "stale_notification_cleanup_failed",
+            async move {
+                let store = notification_store(env, databases)?;
+                Some(notifications::delete_stale(&store, now).await)
+            }
+            .boxed_local(),
+        ),
+    ];
+    for (done, failed, step) in steps {
+        if !cleanup_within(databases, budget).await {
+            return;
+        }
+        match step.await {
+            Some(Ok(())) => tracing::info!("{done}"),
+            Some(Err(_)) => tracing::error!("{failed}"),
+            None => {}
         }
     }
 }
 
-/// The daily cleanup: expired candles, stories, positioning weeks and stale account rows.
-async fn cleanup(env: &Env) {
-    if let Some(store) = market_store(env) {
-        match history::expire(&*store, SystemClock.now()).await {
-            Ok(()) => tracing::info!("expired_market_candles_deleted"),
-            Err(_) => tracing::error!("market_candle_cleanup_failed"),
-        }
-    }
-    if let Some(store) = news_store(env) {
-        match store
-            .expire(SystemClock.now() - intelligence::RETENTION)
-            .await
-        {
-            Ok(()) => tracing::info!("expired_news_deleted"),
-            Err(_) => tracing::error!("news_cleanup_failed"),
-        }
-    }
-    if let Some(store) = positioning_store(env) {
-        match store
-            .expire((SystemClock.now() - positioning::KEPT).date())
-            .await
-        {
-            Ok(()) => tracing::info!("expired_positioning_deleted"),
-            Err(_) => tracing::error!("positioning_cleanup_failed"),
-        }
-    }
-    match services(env) {
-        Ok(services) => {
-            match auth::delete_stale(&services).await {
-                Ok(()) => tracing::info!("stale_auth_rows_deleted"),
-                Err(_) => tracing::error!("stale_auth_cleanup_failed"),
+/// Deletes expired candles a chunk at a time until none are left, and returns whether the
+/// cleanup may go on: false once its ledger is spent.
+async fn expire_candles(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore) -> bool {
+    let Some(store) = market_store(env, databases) else {
+        return true;
+    };
+    loop {
+        match history::expire(&*store, SystemClock.now(), budget::CLEANUP_CHUNK).await {
+            Ok(Expiry::Done) => {
+                tracing::info!("expired_market_candles_deleted");
+                return true;
             }
-            if let Some(chat) = chat_services(env) {
-                match chat::delete_stale(&chat, services.clock.now()).await {
-                    Ok(()) => tracing::info!("stale_chat_rows_deleted"),
-                    Err(_) => tracing::error!("stale_chat_cleanup_failed"),
+            Ok(Expiry::Pending) => {
+                if !cleanup_within(databases, budget).await {
+                    return false;
                 }
             }
-            if let Some(wallets) = wallet_services(env) {
-                match wallets::delete_stale(&*wallets.store, services.clock.now()).await {
-                    Ok(()) => tracing::info!("stale_wallet_challenges_deleted"),
-                    Err(_) => tracing::error!("stale_wallet_challenge_cleanup_failed"),
-                }
-            }
-            if let Some(store) = notification_store(env) {
-                match notifications::delete_stale(&store, services.clock.now()).await {
-                    Ok(()) => tracing::info!("stale_notifications_deleted"),
-                    Err(_) => tracing::error!("stale_notification_cleanup_failed"),
-                }
+            Err(_) => {
+                tracing::error!("market_candle_cleanup_failed");
+                return true;
             }
         }
-        Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
     }
 }
 
 /// The budget ledgers' counts, in the account database.
 fn write_budget(env: &Env) -> Option<Arc<dyn WriteBudgetStore>> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+    Some(Arc::new(Databases::Unmetered.account(env)?))
 }
 
 /// Stored market data, in its own D1 database. Without the binding, market data is read from
 /// the provider alone.
-fn market_store(env: &Env) -> Option<Arc<dyn MarketStore>> {
-    match env.d1(MARKET_DATABASE_BINDING) {
-        Ok(database) => Some(Arc::new(D1Store(SendWrapper(database)))),
+fn market_store(env: &Env, databases: &Databases) -> Option<Arc<dyn MarketStore>> {
+    match databases.market(env) {
+        Ok(store) => Some(Arc::new(store)),
         Err(_) => {
             tracing::error!(
                 binding = MARKET_DATABASE_BINDING,
@@ -325,25 +450,24 @@ fn market_store(env: &Env) -> Option<Arc<dyn MarketStore>> {
 }
 
 /// The market database, which stores news, positioning and statistics beside the market data.
-fn market_database(env: &Env) -> Option<Arc<D1Store>> {
-    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+fn market_database(env: &Env, databases: &Databases) -> Option<Arc<D1Store>> {
+    Some(Arc::new(databases.market(env).ok()?))
 }
 
-fn news_store(env: &Env) -> Option<Arc<dyn NewsStore>> {
-    Some(market_database(env)?)
+fn news_store(env: &Env, databases: &Databases) -> Option<Arc<dyn NewsStore>> {
+    Some(market_database(env, databases)?)
 }
 
-fn positioning_store(env: &Env) -> Option<Arc<dyn PositioningStore>> {
-    Some(market_database(env)?)
+fn positioning_store(env: &Env, databases: &Databases) -> Option<Arc<dyn PositioningStore>> {
+    Some(market_database(env, databases)?)
 }
 
-fn stats_store(env: &Env) -> Option<Arc<dyn StatsStore>> {
-    Some(market_database(env)?)
+fn stats_store(env: &Env, databases: &Databases) -> Option<Arc<dyn StatsStore>> {
+    Some(market_database(env, databases)?)
 }
 
-fn funding_store(env: &Env) -> Option<Arc<dyn FundingStore>> {
-    Some(market_database(env)?)
+fn funding_store(env: &Env, databases: &Databases) -> Option<Arc<dyn FundingStore>> {
+    Some(market_database(env, databases)?)
 }
 
 /// The configured meeting pages: how to fetch them and where they are stored.
@@ -353,7 +477,7 @@ struct MeetingsSource {
 }
 
 /// The configured meeting source; None without `MEETINGS` or the market database.
-fn meetings_source(env: &Env) -> Option<MeetingsSource> {
+fn meetings_source(env: &Env, databases: &Databases) -> Option<MeetingsSource> {
     let provider = match MeetingsProvider::from_settings(|setting| setting_value(env, setting)) {
         Ok(provider) => provider?,
         Err(error) => {
@@ -365,7 +489,7 @@ fn meetings_source(env: &Env) -> Option<MeetingsSource> {
         MeetingsProvider::Banks => Arc::new(WorkerFeed),
         MeetingsProvider::Mock => Arc::new(MockPages::new(Arc::new(SystemClock))),
     };
-    let store: Arc<dyn MeetingStore> = market_database(env)?;
+    let store: Arc<dyn MeetingStore> = market_database(env, databases)?;
     Some(MeetingsSource { transport, store })
 }
 
@@ -376,7 +500,7 @@ struct PositioningSource {
 }
 
 /// The configured positioning source; None without `POSITIONING` or the market database.
-fn positioning_source(env: &Env) -> Option<PositioningSource> {
+fn positioning_source(env: &Env, databases: &Databases) -> Option<PositioningSource> {
     let provider = match PositioningProvider::from_settings(|setting| setting_value(env, setting)) {
         Ok(provider) => provider?,
         Err(error) => {
@@ -390,7 +514,7 @@ fn positioning_source(env: &Env) -> Option<PositioningSource> {
     };
     Some(PositioningSource {
         transport,
-        store: positioning_store(env)?,
+        store: positioning_store(env, databases)?,
     })
 }
 
@@ -402,7 +526,7 @@ struct NewsSource {
 }
 
 /// The configured news source; None without `NEWS` or the market database.
-fn news_source(env: &Env) -> Option<NewsSource> {
+fn news_source(env: &Env, databases: &Databases) -> Option<NewsSource> {
     let provider = match NewsProvider::from_settings(|setting| setting_value(env, setting)) {
         Ok(provider) => provider?,
         Err(error) => {
@@ -410,7 +534,7 @@ fn news_source(env: &Env) -> Option<NewsSource> {
             return None;
         }
     };
-    let store = news_store(env)?;
+    let store = news_store(env, databases)?;
     let (descriptor, transport): (_, Arc<dyn SourceTransport>) = match provider {
         NewsProvider::Investinglive => (&INVESTINGLIVE, Arc::new(WorkerFeed)),
         NewsProvider::Mock => (&SIMULATED, Arc::new(MockFeed::new(Arc::new(SystemClock)))),
@@ -424,13 +548,14 @@ fn news_source(env: &Env) -> Option<NewsSource> {
 
 /// Hyperliquid over the stored market data, when it is the configured provider and the store is
 /// bound: what the ingester needs.
-fn stored_hyperliquid(env: &Env) -> Option<HyperliquidMarket> {
+fn stored_hyperliquid(env: &Env, databases: &Databases) -> Option<HyperliquidMarket> {
     let providers = Providers::from_settings(|setting| setting_value(env, setting));
     if !matches!(providers.market, Ok(Some(MarketProvider::Hyperliquid))) {
         return None;
     }
     Some(hyperliquid_market(
         env,
+        databases,
         Arc::new(SystemClock),
         Arc::new(WorkerTimer),
     ))
@@ -438,19 +563,20 @@ fn stored_hyperliquid(env: &Env) -> Option<HyperliquidMarket> {
 
 fn hyperliquid_market(
     env: &Env,
+    databases: &Databases,
     clock: Arc<dyn Clock>,
     timer: Arc<dyn Timer>,
 ) -> HyperliquidMarket {
     let market = HyperliquidMarket::new(Arc::new(WorkerHyperliquid), clock, timer);
-    match market_store(env) {
+    match market_store(env, databases) {
         Some(store) => market.with_store(store),
         None => market,
     }
 }
 
 /// Chat over the same D1 database as auth, paced by Worker timers.
-fn chat_services(env: &Env) -> Option<ChatServices> {
-    let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
+fn chat_services(env: &Env, databases: &Databases) -> Option<ChatServices> {
+    let store = Arc::new(databases.account(env)?);
     Some(ChatServices {
         store: store.clone(),
         moderation: store.clone(),
@@ -462,16 +588,16 @@ fn chat_services(env: &Env) -> Option<ChatServices> {
 }
 
 /// Alerts over the same D1 database as auth.
-fn alert_services(env: &Env) -> Option<AlertServices> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
+fn alert_services(env: &Env, databases: &Databases) -> Option<AlertServices> {
+    let store = databases.account(env)?;
     Some(AlertServices {
-        store: Arc::new(D1Store(SendWrapper(database))),
+        store: Arc::new(store),
     })
 }
 
 /// Linked wallets over the same D1 database, for the site people sign on.
-fn wallet_services(env: &Env) -> Option<WalletServices> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
+fn wallet_services(env: &Env, databases: &Databases) -> Option<WalletServices> {
+    let store = databases.account(env)?;
     let site = config::site_origin(|setting| setting_value(env, setting)).unwrap_or_else(|error| {
         tracing::error!(reason = %error, "site_origin_unconfigured");
         None
@@ -492,7 +618,7 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
     // The demo wallet is local.
     let local = matches!(providers.portfolio, Ok(Some(_)));
     Some(WalletServices {
-        store: Arc::new(D1Store(SendWrapper(database))),
+        store: Arc::new(store),
         site,
         venue: venue.map(|venue| match local {
             true => Arc::new(LocalVenue::new(Arc::new(SystemClock), venue)) as _,
@@ -502,9 +628,8 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
 }
 
 /// The notifications alerts and chat write, over the same D1 database.
-fn notification_store(env: &Env) -> Option<Arc<dyn NotificationStore>> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+fn notification_store(env: &Env, databases: &Databases) -> Option<Arc<dyn NotificationStore>> {
+    Some(Arc::new(databases.account(env)?))
 }
 
 /// The chat simulation over the same D1 database, writing pictures to R2 and quoting `prices`.
@@ -515,7 +640,7 @@ fn chat_simulation(
     pictures: Option<Arc<dyn PictureStore>>,
     prices: Arc<DemoPrices>,
 ) -> Option<Arc<dyn ChatSimulation>> {
-    let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
+    let store = Arc::new(Databases::Unmetered.account(env)?);
     Some(Arc::new(MockChat::new(
         store.clone(),
         store.clone(),
@@ -540,7 +665,7 @@ thread_local! {
 
 fn services(env: &Env) -> Result<Arc<Services>, ConfigError> {
     SERVICES.with(|cell| {
-        cell.get_or_init(|| services_from(env).map(Arc::new))
+        cell.get_or_init(|| services_from(env, &Databases::Unmetered).map(Arc::new))
             .clone()
     })
 }
@@ -554,12 +679,13 @@ fn app(env: &Env) -> axum::Router {
 /// The configured market data provider, if any.
 fn configured_market(
     env: &Env,
+    databases: &Databases,
     clock: Arc<dyn Clock>,
     timer: Arc<dyn Timer>,
 ) -> Option<Arc<dyn MarketData>> {
     match Providers::from_settings(|setting| setting_value(env, setting)).market {
         Ok(Some(MarketProvider::Hyperliquid)) => {
-            Some(Arc::new(hyperliquid_market(env, clock, timer)))
+            Some(Arc::new(hyperliquid_market(env, databases, clock, timer)))
         }
         Ok(Some(MarketProvider::Mock)) => Some(Arc::new(MockMarket::new(clock, timer))),
         Ok(None) => None,
@@ -574,7 +700,7 @@ fn state_from(env: &Env) -> AppState {
     let providers = Providers::from_settings(|setting| setting_value(env, setting));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
-    let market = configured_market(env, clock.clone(), timer.clone());
+    let market = configured_market(env, &Databases::Unmetered, clock.clone(), timer.clone());
     // The simulations' prices, read once per isolate for both of them.
     let prices = Arc::new(DemoPrices::new(market.clone()));
     let mut simulated = None;
@@ -611,23 +737,23 @@ fn state_from(env: &Env) -> AppState {
                 }
             };
             let mut state = AppState::ready(services);
-            if let Some(mut chat) = chat_services(env) {
+            if let Some(mut chat) = chat_services(env, &Databases::Unmetered) {
                 chat.simulation = simulation;
                 state = state.with_chat(chat);
             }
-            if let Some(alerts) = alert_services(env) {
+            if let Some(alerts) = alert_services(env, &Databases::Unmetered) {
                 state = state.with_alerts(alerts);
             }
-            if let Some(store) = notification_store(env) {
+            if let Some(store) = notification_store(env, &Databases::Unmetered) {
                 state = state.with_notifications(store);
             }
-            if let Ok(database) = env.d1(DATABASE_BINDING) {
+            if let Some(store) = Databases::Unmetered.account(env) {
                 state = state.with_watchlists(WatchlistServices {
-                    store: Arc::new(D1Store(SendWrapper(database))),
+                    store: Arc::new(store),
                     timer: timer.clone(),
                 });
             }
-            if let Some(wallets) = wallet_services(env).map(Arc::new) {
+            if let Some(wallets) = wallet_services(env, &Databases::Unmetered).map(Arc::new) {
                 simulated = Some(Arc::new(crate::portfolio::SimulatedWallets(
                     wallets.clone(),
                 )));
@@ -656,23 +782,23 @@ fn state_from(env: &Env) -> AppState {
     // The calendar needs nothing; each stored source joins where it is configured. Statistics
     // come from the market data provider's candles.
     let mut intelligence = IntelligenceServices::new(clock);
-    if let Some(news) = news_source(env) {
+    if let Some(news) = news_source(env, &Databases::Unmetered) {
         intelligence = intelligence.with_news(news.store);
     }
-    if let Some(positioning) = positioning_source(env) {
+    if let Some(positioning) = positioning_source(env, &Databases::Unmetered) {
         intelligence = intelligence.with_positioning(positioning.store);
     }
     if market.is_some()
-        && let Some(store) = stats_store(env)
+        && let Some(store) = stats_store(env, &Databases::Unmetered)
     {
         intelligence = intelligence.with_stats(store);
     }
     if market.is_some()
-        && let Some(store) = funding_store(env)
+        && let Some(store) = funding_store(env, &Databases::Unmetered)
     {
         intelligence = intelligence.with_funding(store);
     }
-    if let Some(source) = meetings_source(env) {
+    if let Some(source) = meetings_source(env, &Databases::Unmetered) {
         intelligence = intelligence.with_meetings(source.store);
     }
     state = state.with_intelligence(intelligence);
@@ -700,17 +826,17 @@ impl Timer for WorkerTimer {
     }
 }
 
-fn services_from(env: &Env) -> Result<Services, ConfigError> {
+fn services_from(env: &Env, databases: &Databases) -> Result<Services, ConfigError> {
     let config = Config::from_settings(|setting| setting_value(env, setting))?;
-    let database = env
-        .d1(DATABASE_BINDING)
+    let store = databases
+        .open(env, Database::Account)
         .map_err(|_| ConfigError::Binding(DATABASE_BINDING))?;
     let mailer: Arc<dyn Mailer> = match config.delivery {
         EmailDelivery::Resend { api_key, from } => Arc::new(ResendMailer { api_key, from }),
         EmailDelivery::Log => Arc::new(LogMailer),
     };
     Ok(Services {
-        store: Arc::new(D1Store(SendWrapper(database))),
+        store: Arc::new(store),
         mailer,
         clock: Arc::new(SystemClock),
         secret: config.secret,

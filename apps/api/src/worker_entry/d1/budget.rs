@@ -7,7 +7,7 @@ use super::{D1Store, number, text};
 use crate::{
     budget::{
         Ledger, WriteBudgetStore,
-        sql::{ADD, SPENT, SPENT_SINCE},
+        sql::{ADD, MARK_SPENT, SPENT, SPENT_SINCE},
     },
     clock::CivilDate,
     store::StoreResult,
@@ -43,5 +43,13 @@ impl WriteBudgetStore for D1Store {
         let added = i64::try_from(count_).unwrap_or(i64::MAX);
         let values = vec![text(&day.to_string()), text(ledger.name()), number(added)];
         Ok(count(self.first("write_budget_add", ADD, values).await?))
+    }
+
+    async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()> {
+        let budget = i64::try_from(budget).unwrap_or(i64::MAX);
+        let values = vec![text(&day.to_string()), text(ledger.name()), number(budget)];
+        self.changes("write_budget_mark_spent", MARK_SPENT, values)
+            .await
+            .map(|_| ())
     }
 }

@@ -148,15 +148,15 @@ The account is on Workers Paid ([ADR 0022](../decisions/0022-workers-paid.md)) a
 what it includes. This section is the one statement of the budgets; the code's figures are in
 `apps/api/src/plan.rs` (exported in `contracts/reads.json`), and other documents link here.
 
-**Derivation.** A billing cycle starts on day `CYCLE_START_DAY` of each month (the 12th, R2's
-renewal day, until the owner confirms the Workers subscription's in Billing, Subscriptions). A
+**Derivation.** A billing cycle starts on day `CYCLE_START_DAY` of each month (the 12th, which
+Billing, Subscriptions shows for every subscription, confirmed on 2026-12-10). A
 cycle's budget is the margin of what it includes; a day's is the cycle's budget over the cycle's
 days (28 to 31), so the 31 day figures below are the smallest. Workers requests and CPU keep 85%:
 the spend limit stops every Worker at the first cent of overage, and Cloudflare meters with a delay.
 D1 and R2 keep 90%: no spend limit covers them, and Dexera's guards stop its writers there
-(`apps/api/src/budget.rs`). The scheduled jobs may write 75% of D1's budget, nine tenths of it to
-`dexera-market` and a twentieth each to the alert job and the account database's other jobs,
-leaving the rest to what people do.
+(`apps/api/src/budget.rs`). The scheduled jobs may write 75% of D1's budget, seventeen twentieths
+of it to `dexera-market` and a twentieth each to the alert job, the daily cleanup and the account
+database's other jobs, leaving the rest to what people do.
 
 | Resource           | Included a cycle | Margin | Cycle budget | Day (31 days) | Enforced by                      |
 | ------------------ | ---------------- | ------ | ------------ | ------------- | -------------------------------- |
@@ -170,9 +170,9 @@ leaving the rest to what people do.
 | R2 storage         | 10 GB            | 90%    | 9 GB         |               | 64 KiB a picture, one an account |
 
 Durable Objects, KV and Queues are not used. The scheduled jobs' ledgers split their 33.75 million
-rows a cycle into 30.375 million for `dexera-market`, 1.6875 million for `dexera-alerts` (the alert
-job, about 4,900 triggers a day at 11 rows each) and 1.6875 million for `dexera` (979,838, 54,435
-and 54,435 a day in a 31 day cycle).
+rows a cycle into 28.6875 million for `dexera-market`, and 1.6875 million each for `dexera-alerts`
+(the alert job, about 4,900 triggers a day at 11 rows each), `dexera-cleanup` (the daily cleanup's
+deletes from both databases) and `dexera` (925,403 and 54,435 each a day in a 31 day cycle).
 
 **Expected use** against what is included, a 30 day cycle, from the
 [2026-12-09 reading](../plans/active/stream-reads.md#production-reading-2026-12-09) with a handful
@@ -201,8 +201,20 @@ twice its highest daily P99 (328 ms) and four times its costliest scheduled run 
 alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
 for the web Worker, about twice its highest daily P99 (538 ms). Startup is counted apart. Raise one
 only from a production reading. The ledgers (`write_budget` in `dexera`) stop the scheduled jobs and
-picture saves at their day's budget and fail closed. The Workers spend limit is the account's
-backstop. ADR 0016's rate limits and the edge rule bound what one person or address can spend.
+picture saves at their day's budget and fail closed: a count that cannot be read stops them, and
+one that cannot be added, or that D1 did not report, holds the day as spent. Should D1 refuse that
+mark too, the isolate holds the day in memory. Each scheduled invocation meters its stores, so a
+job's ledgers count the rows D1 reports written to each database, indexes included, and add them
+every 2,000 rows (`budget::FLUSH_ROWS`) and at the run's end: a run the CPU limit stops loses at
+most that. The cleanup's deletes count under `dexera-cleanup`, so a backlog never stops the jobs
+that write. It deletes candles 5,000 at a time (`budget::CLEANUP_CHUNK`) and reads its ledger
+between chunks and steps, leaving the rest for the next day. A ledger is checked before a run and
+added to during and after it, so overlapping runs (a cron still running when the next starts, or
+pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
+for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
+ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
+day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents
 

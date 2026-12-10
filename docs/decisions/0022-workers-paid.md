@@ -41,16 +41,18 @@ Enforcement lags by minutes, so spending can pass the limit slightly.
   set the Workers spend limit to $0.01 and a usage based billing notification at $7. The spend
   limit is the account's backstop; Dexera's own caps are the first line.
 - **Budgets per billing cycle, in one place.** `apps/api/src/plan.rs` holds each allowance, the
-  cycle's start day (`CYCLE_START_DAY`, the 12th until the owner confirms the Workers
-  subscription's) and its margin. A cycle's budget is the margin of what is included; a day's is
+  cycle's start day (`CYCLE_START_DAY`, the 12th, which the owner confirmed on 2026-12-10) and its
+  margin. A cycle's budget is the margin of what is included; a day's is
   that over the cycle's days. Workers requests and CPU keep 85%, since passing them takes
   production down for the rest of the cycle; D1 and R2 keep 90%, enforced by Dexera's guards. The
   [budgets section](../engineering/deployment.md#plan-and-budgets) states the derivation and the
   expected use; other documents link to it rather than repeat its figures.
 - **Guards that fail closed.** The scheduled jobs and picture saves count what they write in a
-  daily ledger (`apps/api/src/budget.rs`, the account database's `write_budget`). A ledger at its
-  day's budget stops its writers until the next UTC day; a count that cannot be read stops them
-  too. They log once at 75% of the day's or the cycle's budget and once at the day's.
+  daily ledger (`apps/api/src/budget.rs`, the account database's `write_budget`); a job counts the
+  rows D1 reports written, indexes included, during its run and at its end. The daily cleanup's
+  deletes have a ledger of their own. A ledger at its day's budget stops its writers until the next
+  UTC day; a count that cannot be read, added to or known stops them too. They log once at 75% of
+  the day's or the cycle's budget and once at the day's.
 - **Switches without a deploy.** `PAUSE_SCHEDULED_JOBS` and one `PAUSE_*` per job, set as Worker
   secrets, stop scheduled work at its next run.
 - **CPU ceilings.** Each Worker sets `limits.cpu_ms` near its measured need (750 ms for the API,

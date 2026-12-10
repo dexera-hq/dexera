@@ -15,23 +15,113 @@ mod simulation;
 mod wallets;
 mod watchlists;
 
-use std::future::Future;
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
 
 use serde::{Deserialize, de::DeserializeOwned};
 use worker::{
-    D1Database, D1PreparedStatement, D1Result,
+    D1Database, D1PreparedStatement, D1Result, D1ResultMeta,
     send::{IntoSendFuture, SendWrapper},
     wasm_bindgen::JsValue,
 };
 
 use crate::{
-    clock::Timestamp,
+    budget::{Database, FLUSH_ROWS, Job, WriteBudgetStore, hold, record},
+    clock::{Clock, SystemClock, Timestamp},
     limits::{Admission, Full, Window},
     store::{AvatarId, StoreError, StoreResult},
 };
 
 /// D1 adapter. Values are bound as parameters; times are Unix milliseconds stored as numbers.
-pub(super) struct D1Store(pub(super) SendWrapper<D1Database>);
+pub(super) struct D1Store {
+    database: SendWrapper<D1Database>,
+    meter: Option<RowsWritten>,
+}
+
+/// The rows D1 reports written through the stores that share it, indexes included: one scheduled
+/// invocation's count for one database, which goes to the job's ledger for it (`Job::ledger`)
+/// every `budget::FLUSH_ROWS` and when the run ends (`flush`), so a run the CPU limit stops loses
+/// little. Each invocation makes its own, so a fetch or another cron running in the same isolate
+/// never adds to it.
+#[derive(Clone)]
+pub(super) struct RowsWritten(Arc<Meter>);
+
+struct Meter {
+    job: Job,
+    database: Database,
+    budget: Arc<dyn WriteBudgetStore>,
+    /// Counted and not yet added to the ledger.
+    pending: AtomicU64,
+    /// A statement's rows were not reported, so the count is short.
+    unknown: AtomicBool,
+}
+
+impl RowsWritten {
+    /// A meter of what `job` writes to `database`, counted in `budget`.
+    pub(super) fn new(job: Job, database: Database, budget: Arc<dyn WriteBudgetStore>) -> Self {
+        Self(Arc::new(Meter {
+            job,
+            database,
+            budget,
+            pending: AtomicU64::new(0),
+            unknown: AtomicBool::new(false),
+        }))
+    }
+
+    /// Counts a result's rows. A result without the figure, or whose metadata cannot be read,
+    /// leaves the count unknown: the statement itself ran, so it is not failed for that.
+    fn count(&self, result: &D1Result, operation: &'static str) {
+        let rows = match result.meta() {
+            Ok(meta) => meta
+                .as_ref()
+                .and_then(|meta: &D1ResultMeta| meta.rows_written),
+            Err(_) => None,
+        };
+        match rows {
+            Some(rows) => {
+                let rows = u64::try_from(rows).unwrap_or(u64::MAX);
+                self.0.pending.fetch_add(rows, Ordering::Relaxed);
+            }
+            None => {
+                tracing::error!(operation, "d1_rows_written_unreported");
+                self.0.unknown.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Adds what is pending to the ledger, or holds the ledger for the day when a count was not
+    /// reported.
+    pub(super) async fn flush(&self, now: Timestamp) {
+        let Meter {
+            job,
+            database,
+            budget,
+            pending,
+            unknown,
+        } = &*self.0;
+        let (writer, ledger) = (job.name(), job.ledger(*database));
+        if unknown.swap(false, Ordering::Relaxed) {
+            hold(writer, &**budget, now, ledger, "unreported").await;
+        }
+        let rows = pending.swap(0, Ordering::Relaxed);
+        record(writer, &**budget, now, ledger, rows).await;
+    }
+
+    /// Flushes once `FLUSH_ROWS` are pending, or a count is unknown.
+    async fn flush_if_due(&self) {
+        let meter = &self.0;
+        if meter.pending.load(Ordering::Relaxed) >= FLUSH_ROWS
+            || meter.unknown.load(Ordering::Relaxed)
+        {
+            self.flush(SystemClock.now()).await;
+        }
+    }
+}
 
 fn text(value: &str) -> JsValue {
     JsValue::from_str(value)
@@ -92,6 +182,37 @@ fn failed(operation: &'static str) -> impl Fn(worker::Error) -> StoreError {
 }
 
 impl D1Store {
+    /// A store whose writes no ledger counts: what people do.
+    pub(super) fn new(database: D1Database) -> Self {
+        Self {
+            database: SendWrapper(database),
+            meter: None,
+        }
+    }
+
+    /// A store that adds the rows D1 reports written by each statement to `meter`.
+    pub(super) fn metered(database: D1Database, meter: RowsWritten) -> Self {
+        Self {
+            database: SendWrapper(database),
+            meter: Some(meter),
+        }
+    }
+
+    fn prepare(&self, sql: &'static str) -> D1PreparedStatement {
+        self.database.prepare(sql)
+    }
+
+    /// Counts results' written rows on the meter, if there is one, and adds them to its ledger
+    /// when a flush is due. Never fails: the statements already ran.
+    async fn meter(&self, results: &[D1Result], operation: &'static str) {
+        if let Some(meter) = &self.meter {
+            for result in results {
+                meter.count(result, operation);
+            }
+            meter.flush_if_due().await;
+        }
+    }
+
     /// Whether a `SELECT 1 AS ok` finds anything.
     async fn finds(
         &self,
@@ -113,13 +234,13 @@ impl D1Store {
     ) -> impl Future<Output = StoreResult<usize>> + Send + 'a {
         async move {
             let result = self
-                .0
                 .prepare(sql)
                 .bind(&values)
                 .map_err(failed(operation))?
                 .run()
                 .await
                 .map_err(failed(operation))?;
+            self.meter(std::slice::from_ref(&result), operation).await;
             Ok(result
                 .meta()
                 .map_err(failed(operation))?
@@ -137,15 +258,15 @@ impl D1Store {
         values: Vec<JsValue>,
     ) -> impl Future<Output = StoreResult<Vec<T>>> + Send + 'a {
         async move {
-            self.0
+            let result = self
                 .prepare(sql)
                 .bind(&values)
                 .map_err(failed(operation))?
                 .all()
                 .await
-                .map_err(failed(operation))?
-                .results::<T>()
-                .map_err(failed(operation))
+                .map_err(failed(operation))?;
+            self.meter(std::slice::from_ref(&result), operation).await;
+            result.results::<T>().map_err(failed(operation))
         }
         .into_send()
     }
@@ -159,10 +280,16 @@ impl D1Store {
         async move {
             let prepared = statements
                 .into_iter()
-                .map(|(sql, values)| self.0.prepare(sql).bind(&values))
+                .map(|(sql, values)| self.prepare(sql).bind(&values))
                 .collect::<Result<Vec<D1PreparedStatement>, _>>()
                 .map_err(failed(operation))?;
-            self.0.batch(prepared).await.map_err(failed(operation))
+            let results = self
+                .database
+                .batch(prepared)
+                .await
+                .map_err(failed(operation))?;
+            self.meter(&results, operation).await;
+            Ok(results)
         }
         .into_send()
     }
@@ -178,7 +305,8 @@ impl D1Store {
             .unwrap_or(0))
     }
 
-    /// Runs a query and returns its first row.
+    /// Runs a query and returns its first row. `first` reports no metadata, so a metered store
+    /// reads the whole result, which costs the same rows.
     fn first<'a, T: DeserializeOwned + 'a>(
         &'a self,
         operation: &'static str,
@@ -186,13 +314,17 @@ impl D1Store {
         values: Vec<JsValue>,
     ) -> impl Future<Output = StoreResult<Option<T>>> + Send + 'a {
         async move {
-            self.0
-                .prepare(sql)
-                .bind(&values)
+            let statement = self.prepare(sql).bind(&values).map_err(failed(operation))?;
+            if self.meter.is_none() {
+                return statement.first::<T>(None).await.map_err(failed(operation));
+            }
+            let result = statement.all().await.map_err(failed(operation))?;
+            self.meter(std::slice::from_ref(&result), operation).await;
+            Ok(result
+                .results::<T>()
                 .map_err(failed(operation))?
-                .first::<T>(None)
-                .await
-                .map_err(failed(operation))
+                .into_iter()
+                .next())
         }
         .into_send()
     }
