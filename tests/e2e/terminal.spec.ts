@@ -649,6 +649,51 @@ test(
   },
 );
 
+test("a turn of the wheel up from the end of a reply stops the log following it", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "follow");
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await openTerminal(page);
+  await page.getByRole("textbox", { name: /^Message Era about/ }).fill("Summarize the market");
+  await page.keyboard.press("Enter");
+  await expect(
+    page
+      .getByRole("log")
+      .getByRole("status")
+      .getByText(/^Answered/),
+  ).toBeVisible({
+    timeout: 15_000,
+  });
+  const { left, after } = await page.getByRole("log").evaluate(async (log) => {
+    const frames = (count: number) =>
+      new Promise<void>((done) => {
+        const next = (left: number) =>
+          left ? requestAnimationFrame(() => next(left - 1)) : done();
+        next(count);
+      });
+    const viewport = [...log.querySelectorAll<HTMLElement>("*")].find(
+      (element) => element.scrollHeight > element.clientHeight + 100,
+    )!;
+    viewport.scrollTop = viewport.scrollHeight;
+    await frames(2);
+    // A wheel turn glides, so its first steps up are still near the end; a chunk then arrives.
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -80 }));
+    viewport.scrollTop -= 10;
+    await frames(2);
+    const left = viewport.scrollTop;
+    const chunk = document.createElement("div");
+    chunk.style.height = "200px";
+    [...log.querySelectorAll("li")].at(-1)!.append(chunk);
+    await frames(6);
+    const after = viewport.scrollTop;
+    chunk.remove();
+    return { left, after };
+  });
+  expect(after).toBe(left);
+});
+
 test(
   "the dashboard opens on the terminal with section navigation",
   PHONE,

@@ -87,9 +87,7 @@ export function Conversation({
   }, []);
 
   const sync = useCallback(() => {
-    const at = gap() <= threshold;
-    if (at) following.current = true;
-    setIsAtBottom(at || following.current);
+    setIsAtBottom(gap() <= threshold || following.current);
   }, [gap, threshold]);
 
   const scrollToBottom = useCallback(
@@ -111,8 +109,13 @@ export function Conversation({
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
     const top = element.scrollTop;
+    const distance = gap();
+    const up = top < lastTop.current - 1;
     // Moving up and away from the bottom means the person is reading back; stop following.
-    if (gap() > threshold && top < lastTop.current - 1) following.current = false;
+    if (up && distance > threshold) following.current = false;
+    // Coming down to the bottom, or reaching its very end, resumes following. A scroll still on its
+    // way up does not, even inside the threshold: a wheel turn glides there first.
+    else if ((!up && distance <= threshold) || distance <= 1) following.current = true;
     lastTop.current = top;
     sync();
     onScroll?.(event);
