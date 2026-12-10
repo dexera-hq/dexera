@@ -23,8 +23,8 @@ pub const QUERIES_PER_INVOCATION: u32 = 1_000;
 /// Requests to other services one invocation may make by default; the rest fail.
 pub const FETCHES_PER_INVOCATION: u32 = 10_000;
 
-/// The day of the month each billing cycle starts on. R2 renews on the 12th; the owner confirms
-/// the Workers subscription's day in the dashboard (Billing, Subscriptions).
+/// The day of the month each billing cycle starts on: the 12th for every subscription (Billing,
+/// Subscriptions, confirmed on 2026-12-10).
 pub const CYCLE_START_DAY: i64 = 12;
 const _: () = assert!(CYCLE_START_DAY >= 1 && CYCLE_START_DAY <= 28);
 /// The longest cycle, whose days give the smallest daily budget, for checks made in advance.

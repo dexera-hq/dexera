@@ -6,23 +6,35 @@
 //! scheduled jobs' rows in each database, and pictures saved to R2. Before a job runs, `may_run`
 //! reads its switches and its ledgers; after, `record` adds what it wrote. A ledger that reached
 //! its day's budget (`Ledger::daily_budget`, its share of the billing cycle over the cycle's days)
-//! stops its writers until the next UTC day, as does a count that cannot be read, or a day whose
-//! count could not be added to (`record` then marks the ledger spent for the day). `record` logs
-//! once on the run that passes `plan::WARNING_PERCENT` of the day's or the cycle's budget
-//! (`write_budget_warning`), and once on the run that reaches the day's (`write_budget_reached`).
+//! stops its writers until the next UTC day, as does a count that cannot be read or is not known
+//! (`hold` then marks the ledger spent for the day). `record` logs once on the run that passes
+//! `plan::WARNING_PERCENT` of the day's or the cycle's budget (`write_budget_warning`), and once
+//! on the run that reaches the day's (`write_budget_reached`).
 //!
 //! The rows counted are what D1 reports written (`rows_written`, indexes included) by every
-//! statement of the job's invocation, the daily cleanup's deletes among them: the Worker meters
-//! each scheduled invocation's stores, one meter a database. People's own writes have no ledger
-//! (docs/plans/tech-debt.md).
+//! statement of the job's invocation: the Worker meters each scheduled invocation's stores, one
+//! meter a database, and adds what they counted to the ledger every `FLUSH_ROWS` and when the run
+//! ends. A run the CPU limit stops loses at most what it wrote since its last flush. A result
+//! without the figure, or whose metadata cannot be read, leaves the count unknown, which holds the
+//! ledger for the day. The daily cleanup's deletes count apart (`Ledger::CleanupRows`), so a
+//! backlog to delete stops the cleanup, never the jobs that write.
 //!
-//! Checking and counting are apart: `within` reads before a run and `record` adds after it, so a
-//! run can pass the budget by what it writes, and runs that overlap (a cron still running when the
-//! next starts, or pictures saved at once) can each pass the same check. The overshoot is at most
-//! one run's worst case for each overlapping invocation, which the 10% storage margin in `plan`
-//! absorbs: the jobs' worst cases (`tests/write_budget.rs`) are a small part of a day's budget,
-//! and a picture is one write. A conditional increment would not close it, since the rows are
-//! written before they are counted. Overlapping runs can also both log the same warning.
+//! Not counted: people's own writes, the ledgers' own rows (`write_budget`, an upsert a ledger a
+//! flush) and the local chat simulation (docs/plans/tech-debt.md).
+//!
+//! Checking and counting are apart: `within` reads before a run and `record` adds during and after
+//! it, so a run can pass the budget by what it writes, and runs that overlap (a cron still running
+//! when the next starts, or pictures saved at once) can each pass the same check. The overshoot is
+//! at most one run's worst case for each overlapping invocation, which the 10% storage margin in
+//! `plan` absorbs: the jobs' worst cases (`tests/write_budget.rs`) are a small part of a day's
+//! budget, the cleanup deletes candles in chunks of `CLEANUP_CHUNK` and checks its ledger between
+//! them and between its steps, and a picture is one write. A conditional increment would not close
+//! it, since the rows are written before they are counted. Overlapping runs can also both log the
+//! same warning.
+//!
+//! A day whose count can neither be added to nor marked spent (D1 failing both) is held in the
+//! isolate's memory instead (`HELD`), so the isolate's later runs that day stop. Another isolate
+//! does not see it: that gap is the one left, and it needs D1 to fail twice in a row.
 //!
 //! A switch is a Worker variable or secret: `PAUSE_SCHEDULED_JOBS` for every job, or the job's own
 //! (`Job::switch`). Set to anything but empty, `0`, `false` or `off`, it pauses the job. The
@@ -154,16 +166,28 @@ impl Job {
     }
 
     /// The ledgers of what it writes. The ingester also writes delisting notices to the account
-    /// database; the cleanup deletes from both. The alerts count apart, so a busy market can stop
-    /// its alerts for the day but never the ingester.
+    /// database. The alerts and the cleanup count apart, so a busy market can stop its alerts for
+    /// the day, and a backlog to delete the cleanup, but neither the ingester.
     pub const fn ledgers(self) -> &'static [Ledger] {
         match self {
-            Self::MarketSync | Self::Cleanup => &[Ledger::MarketRows, Ledger::AccountRows],
+            Self::MarketSync => &[Ledger::MarketRows, Ledger::AccountRows],
+            Self::Cleanup => &[Ledger::CleanupRows],
             Self::News | Self::Positioning | Self::Statistics | Self::Funding | Self::Meetings => {
                 &[Ledger::MarketRows]
             }
             Self::WalletHistory => &[Ledger::AccountRows],
             Self::Alerts => &[Ledger::AlertRows],
+        }
+    }
+
+    /// The ledger the rows it writes to the market database (`market`) or the account database
+    /// count under.
+    pub const fn ledger_of(self, market: bool) -> Ledger {
+        match (self, market) {
+            (Self::Cleanup, _) => Ledger::CleanupRows,
+            (_, true) => Ledger::MarketRows,
+            (Self::Alerts, false) => Ledger::AlertRows,
+            (_, false) => Ledger::AccountRows,
         }
     }
 
@@ -196,15 +220,18 @@ pub enum Ledger {
     MarketRows,
     /// Rows the alert job writes to `dexera`: triggers, their notifications and expiries.
     AlertRows,
+    /// Rows the daily cleanup deletes from both databases, as D1 counts them.
+    CleanupRows,
     /// Pictures saved to the `dexera-pictures` R2 bucket, each one Class A operation.
     PictureWrites,
 }
 
 impl Ledger {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::AccountRows,
         Self::MarketRows,
         Self::AlertRows,
+        Self::CleanupRows,
         Self::PictureWrites,
     ];
 
@@ -214,20 +241,21 @@ impl Ledger {
             Self::AccountRows => "dexera",
             Self::MarketRows => "dexera-market",
             Self::AlertRows => "dexera-alerts",
+            Self::CleanupRows => "dexera-cleanup",
             Self::PictureWrites => "dexera-pictures",
         }
     }
 
-    /// What a billing cycle may spend: nine tenths of the scheduled jobs' rows
-    /// (`plan::SCHEDULED_ROWS_WRITTEN`) to the market database, and a twentieth each to the
-    /// alerts and the account database's other writers, and R2's writes within their margin.
+    /// What a billing cycle may spend: seventeen twentieths of the scheduled jobs' rows
+    /// (`plan::SCHEDULED_ROWS_WRITTEN`) to the market database, a twentieth each to the alerts,
+    /// the cleanup and the account database's other writers, and R2's writes within their margin.
     pub const fn cycle_budget(self) -> u64 {
-        let market = plan::SCHEDULED_ROWS_WRITTEN / 10 * 9;
-        let alerts = plan::SCHEDULED_ROWS_WRITTEN / 20;
+        let twentieth = plan::SCHEDULED_ROWS_WRITTEN / 20;
+        let market = twentieth * 17;
         match self {
             Self::MarketRows => market,
-            Self::AlertRows => alerts,
-            Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - alerts,
+            Self::AlertRows | Self::CleanupRows => twentieth,
+            Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - 2 * twentieth,
             Self::PictureWrites => plan::R2_WRITES.cycle_budget(),
         }
     }
@@ -267,6 +295,13 @@ pub const ROWS_PER_TRIGGER: u64 = 11;
 /// the job's indexes it leaves or enters (4), and the account's alert version.
 pub const ROWS_PER_CHANGE: u64 = 5;
 
+/// Rows a metered invocation writes to a database before it adds them to the ledger, so a run
+/// the CPU limit stops loses at most this many there. Each flush is one more upsert of
+/// `write_budget`.
+pub const FLUSH_ROWS: u64 = 2_000;
+/// Candles the cleanup deletes in one statement, checking its ledger between them.
+pub const CLEANUP_CHUNK: usize = 5_000;
+
 /// The ledgers' counts, one row a ledger and UTC day (`write_budget` in the account database).
 #[async_trait]
 pub trait WriteBudgetStore: Send + Sync {
@@ -280,6 +315,52 @@ pub trait WriteBudgetStore: Send + Sync {
     async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()>;
 }
 
+/// Ledgers held as spent in this isolate: the UTC day (`CivilDate::days`) and one bit a ledger.
+/// What `hold` keeps when D1 could store neither the count nor the mark.
+static HELD: Mutex<(i64, u8)> = Mutex::new((i64::MIN, 0));
+
+const fn bit(ledger: Ledger) -> u8 {
+    1 << ledger as u8
+}
+
+fn held(day: CivilDate, ledger: Ledger) -> bool {
+    let held = *HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    held.0 == day.days() && held.1 & bit(ledger) != 0
+}
+
+fn keep_held(day: CivilDate, ledger: Ledger) {
+    let mut held = HELD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if held.0 != day.days() {
+        *held = (day.days(), 0);
+    }
+    held.1 |= bit(ledger);
+}
+
+/// Stops `ledger`'s writers for the rest of the day, because what they wrote is not known: its
+/// count could not be added, or D1 did not report it. The mark also counts the day at its whole
+/// budget towards the cycle. Should D1 refuse the mark too, the isolate holds the day itself.
+pub async fn hold(
+    writer: &'static str,
+    budget: &dyn WriteBudgetStore,
+    now: Timestamp,
+    ledger: Ledger,
+    reason: &'static str,
+) {
+    let today = now.date();
+    let daily = ledger.daily_budget(Cycle::of(today).days);
+    let marked = budget.mark_spent(today, ledger, daily).await.is_ok();
+    if !marked {
+        keep_held(today, ledger);
+    }
+    tracing::error!(
+        writer,
+        ledger = ledger.name(),
+        reason,
+        marked,
+        "write_budget_held"
+    );
+}
+
 /// Whether `ledger` may still spend today. Without a count to read, it may not: spending is the
 /// costlier mistake.
 pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: Timestamp) -> bool {
@@ -288,6 +369,9 @@ pub async fn within(ledger: Ledger, budget: Option<&dyn WriteBudgetStore>, now: 
         return false;
     };
     let today = now.date();
+    if held(today, ledger) {
+        return false;
+    }
     match budget.spent(today, ledger).await {
         // `record` logged the write that reached it.
         Ok(spent) => spent < ledger.daily_budget(Cycle::of(today).days),
@@ -331,8 +415,8 @@ const fn passed(total: u64, added: u64, limit: u64) -> bool {
 
 /// Adds what `writer` spent to each ledger, and logs on the write that passes the warning share
 /// of the day's or the cycle's budget, or reaches the day's. A count that cannot be added is lost,
-/// so the ledger is marked spent for the rest of the day instead: its writers stop rather than read
-/// a count that is short. The mark also counts the day at its whole budget towards the cycle.
+/// so the ledger is held for the rest of the day instead (`hold`): its writers stop rather than
+/// read a count that is short.
 pub async fn record(
     writer: &'static str,
     budget: Option<&dyn WriteBudgetStore>,
@@ -345,14 +429,13 @@ pub async fn record(
     for &(ledger, count) in spent.iter().filter(|(_, count)| *count > 0) {
         let daily = ledger.daily_budget(cycle.days);
         let Ok(total) = budget.add(today, ledger, count).await else {
-            let marked = budget.mark_spent(today, ledger, daily).await.is_ok();
             tracing::error!(
                 writer,
                 ledger = ledger.name(),
                 rows = count,
-                marked,
                 "write_budget_unrecorded"
             );
+            hold(writer, budget, now, ledger, "unrecorded").await;
             continue;
         };
         if passed(total, count, daily) {
@@ -426,14 +509,20 @@ impl PictureStore for MeteredPictures {
     }
 }
 
-/// The counts in memory, for tests. `failing_adds` makes `add` fail, as D1 can after a run.
+/// The counts in memory, for tests. `failing_adds` makes `add` fail, as D1 can after a run, and
+/// `failing_marks` makes `mark_spent` fail too.
 #[derive(Default)]
-pub struct MemoryWriteBudget(Mutex<Vec<(CivilDate, Ledger, u64)>>, AtomicBool);
+pub struct MemoryWriteBudget(Mutex<Vec<(CivilDate, Ledger, u64)>>, AtomicBool, AtomicBool);
 
 impl MemoryWriteBudget {
     /// Makes each later `add` fail, or succeed again.
     pub fn failing_adds(&self, failing: bool) {
         self.1.store(failing, Ordering::Relaxed);
+    }
+
+    /// Makes each later `mark_spent` fail, or succeed again.
+    pub fn failing_marks(&self, failing: bool) {
+        self.2.store(failing, Ordering::Relaxed);
     }
 
     fn rows(&self) -> MutexGuard<'_, Vec<(CivilDate, Ledger, u64)>> {
@@ -472,6 +561,9 @@ impl WriteBudgetStore for MemoryWriteBudget {
     }
 
     async fn mark_spent(&self, day: CivilDate, ledger: Ledger, budget: u64) -> StoreResult<()> {
+        if self.2.load(Ordering::Relaxed) {
+            return Err(StoreError);
+        }
         let spent = self.spent(day, ledger).await?;
         if spent < budget {
             self.rows().push((day, ledger, budget - spent));
@@ -564,7 +656,8 @@ mod tests {
     fn the_databases_share_the_scheduled_jobs_rows() {
         let rows = Ledger::MarketRows.cycle_budget()
             + Ledger::AccountRows.cycle_budget()
-            + Ledger::AlertRows.cycle_budget();
+            + Ledger::AlertRows.cycle_budget()
+            + Ledger::CleanupRows.cycle_budget();
         assert_eq!(rows, plan::SCHEDULED_ROWS_WRITTEN);
         // What people write keeps the rest of the margin.
         assert!(rows < plan::ROWS_WRITTEN.cycle_budget());
@@ -588,8 +681,8 @@ mod tests {
         record("news", Some(&store), now, &[(Ledger::MarketRows, 1)]).await;
         assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
         assert!(!may_run(Job::MarketSync, |_| None, Some(&store), now).await);
-        // The cleanup counts against the market database too.
-        assert!(!may_run(Job::Cleanup, |_| None, Some(&store), now).await);
+        // The cleanup counts apart.
+        assert!(may_run(Job::Cleanup, |_| None, Some(&store), now).await);
         // The next day starts at 0.
         assert!(may_run(Job::News, |_| None, Some(&store), day(10)).await);
     }
@@ -600,14 +693,15 @@ mod tests {
         let now = day(9);
         let budget = Ledger::AccountRows.daily_budget(NOVEMBER_CYCLE);
         record(
-            "cleanup",
+            "wallet_history",
             Some(&store),
             now,
             &[(Ledger::AccountRows, budget)],
         )
         .await;
-        assert!(!may_run(Job::Cleanup, |_| None, Some(&store), now).await);
+        assert!(!may_run(Job::WalletHistory, |_| None, Some(&store), now).await);
         assert!(!may_run(Job::MarketSync, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::Cleanup, |_| None, Some(&store), now).await);
         assert!(may_run(Job::News, |_| None, Some(&store), now).await);
         assert!(may_run(Job::Alerts, |_| None, Some(&store), now).await);
     }
@@ -674,6 +768,74 @@ mod tests {
             store.spent(day(11).date(), Ledger::MarketRows).await,
             Ok(over)
         );
+    }
+
+    #[tokio::test]
+    async fn a_backlog_to_delete_stops_only_the_cleanup() {
+        let store = MemoryWriteBudget::default();
+        let now = day(9);
+        let budget = Ledger::CleanupRows.daily_budget(NOVEMBER_CYCLE);
+        record(
+            "cleanup",
+            Some(&store),
+            now,
+            &[(Ledger::CleanupRows, budget * 3)],
+        )
+        .await;
+        assert!(!may_run(Job::Cleanup, |_| None, Some(&store), now).await);
+        for job in Job::ALL.into_iter().filter(|job| *job != Job::Cleanup) {
+            assert!(may_run(job, |_| None, Some(&store), now).await, "{job:?}");
+        }
+    }
+
+    #[test]
+    fn each_database_counts_under_a_ledger_that_stops_its_job() {
+        assert_eq!(Job::Alerts.ledger_of(false), Ledger::AlertRows);
+        assert_eq!(Job::Cleanup.ledger_of(true), Ledger::CleanupRows);
+        assert_eq!(Job::MarketSync.ledger_of(false), Ledger::AccountRows);
+        assert_eq!(Job::News.ledger_of(true), Ledger::MarketRows);
+        // The databases each job writes to count under ledgers that stop it.
+        for (job, market) in [
+            (Job::MarketSync, true),
+            (Job::MarketSync, false),
+            (Job::News, true),
+            (Job::Positioning, true),
+            (Job::Statistics, true),
+            (Job::Funding, true),
+            (Job::Meetings, true),
+            (Job::WalletHistory, false),
+            (Job::Alerts, false),
+            (Job::Cleanup, true),
+            (Job::Cleanup, false),
+        ] {
+            assert!(job.ledgers().contains(&job.ledger_of(market)), "{job:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_count_neither_added_nor_marked_holds_the_isolate() {
+        // No other test uses the 20th, since the hold is the isolate's.
+        let store = MemoryWriteBudget::default();
+        let now = day(20);
+        store.failing_adds(true);
+        store.failing_marks(true);
+        record("alerts", Some(&store), now, &[(Ledger::AlertRows, 10)]).await;
+        store.failing_adds(false);
+        store.failing_marks(false);
+        // D1 is back and reads 0, but the isolate remembers.
+        assert_eq!(store.spent(now.date(), Ledger::AlertRows).await, Ok(0));
+        assert!(!may_run(Job::Alerts, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::News, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::Alerts, |_| None, Some(&store), day(21)).await);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_count_holds_the_day() {
+        let store = MemoryWriteBudget::default();
+        let now = day(22);
+        hold("news", &store, now, Ledger::MarketRows, "unreported").await;
+        assert!(!may_run(Job::News, |_| None, Some(&store), now).await);
+        assert!(may_run(Job::Alerts, |_| None, Some(&store), now).await);
     }
 
     fn morning() -> Timestamp {

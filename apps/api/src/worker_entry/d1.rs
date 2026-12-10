@@ -19,7 +19,7 @@ use std::{
     future::Future,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -31,7 +31,8 @@ use worker::{
 };
 
 use crate::{
-    clock::Timestamp,
+    budget::{FLUSH_ROWS, Ledger, WriteBudgetStore, hold, record},
+    clock::{Clock, SystemClock, Timestamp},
     limits::{Admission, Full, Window},
     store::{AvatarId, StoreError, StoreResult},
 };
@@ -43,26 +44,81 @@ pub(super) struct D1Store {
 }
 
 /// The rows D1 reports written through the stores that share it, indexes included: one scheduled
-/// invocation's count for one database, which `budget::record` adds to that database's ledger.
-/// Each invocation makes its own, so a fetch or another cron running in the same isolate never
-/// adds to it.
-#[derive(Clone, Default)]
-pub(super) struct RowsWritten(Arc<AtomicU64>);
+/// invocation's count for one database, which goes to `ledger` every `budget::FLUSH_ROWS` and when
+/// the run ends (`flush`), so a run the CPU limit stops loses little. Each invocation makes its
+/// own, so a fetch or another cron running in the same isolate never adds to it.
+#[derive(Clone)]
+pub(super) struct RowsWritten(Arc<Meter>);
+
+struct Meter {
+    writer: &'static str,
+    ledger: Ledger,
+    budget: Option<Arc<dyn WriteBudgetStore>>,
+    /// Counted and not yet added to the ledger.
+    pending: AtomicU64,
+    /// A statement's rows were not reported, so the count is short.
+    unknown: AtomicBool,
+}
 
 impl RowsWritten {
-    /// What has been written so far.
-    pub(super) fn total(&self) -> u64 {
-        self.0.load(Ordering::Relaxed)
+    /// A meter whose rows `writer` adds to `ledger` in `budget`.
+    pub(super) fn new(
+        writer: &'static str,
+        ledger: Ledger,
+        budget: Option<Arc<dyn WriteBudgetStore>>,
+    ) -> Self {
+        Self(Arc::new(Meter {
+            writer,
+            ledger,
+            budget,
+            pending: AtomicU64::new(0),
+            unknown: AtomicBool::new(false),
+        }))
     }
 
-    fn add(&self, meta: Option<&D1ResultMeta>, operation: &'static str) {
-        let rows = meta.and_then(|meta| meta.rows_written);
-        if rows.is_none() {
-            // A result without the figure is counted as nothing; a write never lacks it.
-            tracing::warn!(operation, "d1_rows_written_unreported");
+    /// Counts a result's rows. A result without the figure, or whose metadata cannot be read,
+    /// leaves the count unknown: the statement itself ran, so it is not failed for that.
+    fn count(&self, result: &D1Result, operation: &'static str) {
+        let rows = match result.meta() {
+            Ok(meta) => meta
+                .as_ref()
+                .and_then(|meta: &D1ResultMeta| meta.rows_written),
+            Err(_) => None,
+        };
+        match rows {
+            Some(rows) => {
+                let rows = u64::try_from(rows).unwrap_or(u64::MAX);
+                self.0.pending.fetch_add(rows, Ordering::Relaxed);
+            }
+            None => {
+                tracing::error!(operation, "d1_rows_written_unreported");
+                self.0.unknown.store(true, Ordering::Relaxed);
+            }
         }
-        let rows = rows.map_or(0, |rows| u64::try_from(rows).unwrap_or(u64::MAX));
-        self.0.fetch_add(rows, Ordering::Relaxed);
+    }
+
+    /// Adds what is pending to the ledger, or holds the ledger for the day when a count was not
+    /// reported.
+    pub(super) async fn flush(&self, now: Timestamp) {
+        let meter = &self.0;
+        let Some(budget) = meter.budget.as_deref() else {
+            return;
+        };
+        if meter.unknown.swap(false, Ordering::Relaxed) {
+            hold(meter.writer, budget, now, meter.ledger, "unreported").await;
+        }
+        let rows = meter.pending.swap(0, Ordering::Relaxed);
+        record(meter.writer, Some(budget), now, &[(meter.ledger, rows)]).await;
+    }
+
+    /// Flushes once `FLUSH_ROWS` are pending, or a count is unknown.
+    async fn flush_if_due(&self) {
+        let meter = &self.0;
+        if meter.pending.load(Ordering::Relaxed) >= FLUSH_ROWS
+            || meter.unknown.load(Ordering::Relaxed)
+        {
+            self.flush(SystemClock.now()).await;
+        }
     }
 }
 
@@ -145,15 +201,15 @@ impl D1Store {
         self.database.prepare(sql)
     }
 
-    /// Adds a result's written rows to the meter, if there is one.
-    fn meter(&self, result: &D1Result, operation: &'static str) -> StoreResult<()> {
+    /// Counts results' written rows on the meter, if there is one, and adds them to its ledger
+    /// when a flush is due. Never fails: the statements already ran.
+    async fn meter(&self, results: &[D1Result], operation: &'static str) {
         if let Some(meter) = &self.meter {
-            meter.add(
-                result.meta().map_err(failed(operation))?.as_ref(),
-                operation,
-            );
+            for result in results {
+                meter.count(result, operation);
+            }
+            meter.flush_if_due().await;
         }
-        Ok(())
     }
 
     /// Whether a `SELECT 1 AS ok` finds anything.
@@ -183,7 +239,7 @@ impl D1Store {
                 .run()
                 .await
                 .map_err(failed(operation))?;
-            self.meter(&result, operation)?;
+            self.meter(std::slice::from_ref(&result), operation).await;
             Ok(result
                 .meta()
                 .map_err(failed(operation))?
@@ -208,7 +264,7 @@ impl D1Store {
                 .all()
                 .await
                 .map_err(failed(operation))?;
-            self.meter(&result, operation)?;
+            self.meter(std::slice::from_ref(&result), operation).await;
             result.results::<T>().map_err(failed(operation))
         }
         .into_send()
@@ -231,9 +287,7 @@ impl D1Store {
                 .batch(prepared)
                 .await
                 .map_err(failed(operation))?;
-            for result in &results {
-                self.meter(result, operation)?;
-            }
+            self.meter(&results, operation).await;
             Ok(results)
         }
         .into_send()
@@ -264,7 +318,7 @@ impl D1Store {
                 return statement.first::<T>(None).await.map_err(failed(operation));
             }
             let result = statement.all().await.map_err(failed(operation))?;
-            self.meter(&result, operation)?;
+            self.meter(std::slice::from_ref(&result), operation).await;
             Ok(result
                 .results::<T>()
                 .map_err(failed(operation))?

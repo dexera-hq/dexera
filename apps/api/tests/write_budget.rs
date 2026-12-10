@@ -17,7 +17,8 @@
 //!   catalog run, plus its index row), and delisting notices, one per running alert;
 //! - changed overflow parts of large wallet documents, which depend on historical activity;
 //! - the daily cleanup's deletes (stale auth, chat and notification rows, expired candles),
-//!   which depend on how much data has aged out.
+//!   which depend on how much data has aged out. They count under a ledger of their own
+//!   (`Ledger::CleanupRows`), which the cleanup reads between its chunks and steps.
 
 use dexera_api::limits::Exact;
 use dexera_api::{

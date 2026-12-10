@@ -98,40 +98,46 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         tracing::error!(cron, "scheduled_cron_unknown");
         return;
     };
-    let budget = write_budget(&env);
-    let budget = budget.as_deref();
+    let store = write_budget(&env);
+    let budget = store.as_deref();
     let setting = |name: &str| env.var(name).ok().map(|value| value.to_string());
     if !budget::may_run(job, setting, budget, SystemClock.now()).await {
         return;
     }
-    let databases = Databases::metered();
-    run_job(job, scheduled, &env, &databases).await;
-    budget::record(
-        job.name(),
-        budget,
-        SystemClock.now(),
-        &databases.written(job),
-    )
-    .await;
+    let databases = Databases::metered(job, store.clone());
+    run_job(job, scheduled, &env, &databases, budget).await;
+    databases.flush(SystemClock.now()).await;
 }
 
 /// How a handler opens its databases. A scheduled job's stores share one meter a database, so its
-/// ledgers count the rows D1 reports written, indexes included; a fetch's are unmetered.
+/// ledgers count the rows D1 reports written, indexes included, during the run and at its end; a
+/// fetch's are unmetered.
 struct Databases {
     meters: Option<[RowsWritten; 2]>,
 }
 
 /// What a fetch, and the state an isolate keeps for them, opens: people's own writes, which no
-/// ledger counts (docs/plans/tech-debt.md).
+/// ledger counts (docs/plans/tech-debt.md). The ledgers' own store opens it too.
 const UNMETERED: Databases = Databases { meters: None };
 
 impl Databases {
     const ACCOUNT: usize = 0;
     const MARKET: usize = 1;
 
-    fn metered() -> Self {
+    /// Meters `job`'s writes to each database under its ledger (`Job::ledger_of`).
+    fn metered(job: Job, budget: Option<Arc<dyn WriteBudgetStore>>) -> Self {
+        let meter = |market| RowsWritten::new(job.name(), job.ledger_of(market), budget.clone());
         Self {
-            meters: Some(Default::default()),
+            meters: Some([meter(false), meter(true)]),
+        }
+    }
+
+    /// Adds what the meters counted since their last flush to their ledgers.
+    async fn flush(&self, now: Timestamp) {
+        if let Some(meters) = &self.meters {
+            for meter in meters {
+                meter.flush(now).await;
+            }
         }
     }
 
@@ -151,27 +157,17 @@ impl Databases {
     fn market(&self, env: &Env) -> worker::Result<D1Store> {
         Ok(self.open(env.d1(MARKET_DATABASE_BINDING)?, Self::MARKET))
     }
-
-    /// The rows `job` wrote so far to each database, under its ledger: the alert job's writes to
-    /// the account database count apart (`Ledger::AlertRows`).
-    fn written(&self, job: Job) -> Vec<(Ledger, u64)> {
-        let Some(meters) = &self.meters else {
-            return Vec::new();
-        };
-        let account = if job == Job::Alerts {
-            Ledger::AlertRows
-        } else {
-            Ledger::AccountRows
-        };
-        vec![
-            (account, meters[Self::ACCOUNT].total()),
-            (Ledger::MarketRows, meters[Self::MARKET].total()),
-        ]
-    }
 }
 
-/// Runs `job` over `databases`, whose meters count what it writes.
-async fn run_job(job: Job, scheduled: Timestamp, env: &Env, databases: &Databases) {
+/// Runs `job` over `databases`, whose meters count what it writes. The cleanup reads `budget`
+/// between its steps.
+async fn run_job(
+    job: Job,
+    scheduled: Timestamp,
+    env: &Env,
+    databases: &Databases,
+    budget: Option<&dyn WriteBudgetStore>,
+) {
     match job {
         Job::News => {
             let Some(news) = news_source(env, databases) else {
@@ -283,18 +279,45 @@ async fn run_job(job: Job, scheduled: Timestamp, env: &Env, databases: &Database
                 tracing::error!("alert_job_failed");
             }
         }
-        Job::Cleanup => cleanup(env, databases).await,
+        Job::Cleanup => cleanup(env, databases, budget).await,
     }
 }
 
+/// Whether the cleanup may go on: what it deleted so far is on its ledger, and the ledger is
+/// within the day's budget. What is left waits for the next day's run.
+async fn cleanup_within(databases: &Databases, budget: Option<&dyn WriteBudgetStore>) -> bool {
+    let now = SystemClock.now();
+    databases.flush(now).await;
+    let within = budget::within(Ledger::CleanupRows, budget, now).await;
+    if !within {
+        tracing::warn!(ledger = Ledger::CleanupRows.name(), "cleanup_over_budget");
+    }
+    within
+}
+
 /// The daily cleanup: expired candles, stories, positioning weeks and stale account rows. Its
-/// services are built over `databases`, not the isolate's, so its deletes are metered.
-async fn cleanup(env: &Env, databases: &Databases) {
+/// services are built over `databases`, not the isolate's, so its deletes are metered. It deletes
+/// candles a chunk at a time and reads its ledger between chunks and steps, stopping at the day's
+/// budget.
+async fn cleanup(env: &Env, databases: &Databases, budget: Option<&dyn WriteBudgetStore>) {
     if let Some(store) = market_store(env, databases) {
-        match history::expire(&*store, SystemClock.now()).await {
-            Ok(()) => tracing::info!("expired_market_candles_deleted"),
-            Err(_) => tracing::error!("market_candle_cleanup_failed"),
+        loop {
+            match history::expire(&*store, SystemClock.now(), budget::CLEANUP_CHUNK).await {
+                Ok(true) => {
+                    tracing::info!("expired_market_candles_deleted");
+                    break;
+                }
+                Ok(false) if cleanup_within(databases, budget).await => {}
+                Ok(false) => return,
+                Err(_) => {
+                    tracing::error!("market_candle_cleanup_failed");
+                    break;
+                }
+            }
         }
+    }
+    if !cleanup_within(databases, budget).await {
+        return;
     }
     if let Some(store) = news_store(env, databases) {
         match store
@@ -305,6 +328,9 @@ async fn cleanup(env: &Env, databases: &Databases) {
             Err(_) => tracing::error!("news_cleanup_failed"),
         }
     }
+    if !cleanup_within(databases, budget).await {
+        return;
+    }
     if let Some(store) = positioning_store(env, databases) {
         match store
             .expire((SystemClock.now() - positioning::KEPT).date())
@@ -314,11 +340,17 @@ async fn cleanup(env: &Env, databases: &Databases) {
             Err(_) => tracing::error!("positioning_cleanup_failed"),
         }
     }
+    if !cleanup_within(databases, budget).await {
+        return;
+    }
     match services_from(env, databases) {
         Ok(services) => {
             match auth::delete_stale(&services).await {
                 Ok(()) => tracing::info!("stale_auth_rows_deleted"),
                 Err(_) => tracing::error!("stale_auth_cleanup_failed"),
+            }
+            if !cleanup_within(databases, budget).await {
+                return;
             }
             if let Some(chat) = chat_services(env, databases) {
                 match chat::delete_stale(&chat, services.clock.now()).await {
@@ -326,11 +358,17 @@ async fn cleanup(env: &Env, databases: &Databases) {
                     Err(_) => tracing::error!("stale_chat_cleanup_failed"),
                 }
             }
+            if !cleanup_within(databases, budget).await {
+                return;
+            }
             if let Some(wallets) = wallet_services(env, databases) {
                 match wallets::delete_stale(&*wallets.store, services.clock.now()).await {
                     Ok(()) => tracing::info!("stale_wallet_challenges_deleted"),
                     Err(_) => tracing::error!("stale_wallet_challenge_cleanup_failed"),
                 }
+            }
+            if !cleanup_within(databases, budget).await {
+                return;
             }
             if let Some(store) = notification_store(env, databases) {
                 match notifications::delete_stale(&store, services.clock.now()).await {
