@@ -228,6 +228,67 @@ test(
   },
 );
 
+test("a reaction still being saved stays when someone else's arrives", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const room = `Desk ${unique()}`;
+  await signUp(page.request, baseURL, "saver");
+  const panel = await openChat(page);
+  const created = await page.request.post("/api/chat/rooms", {
+    data: { name: room },
+    headers: { Origin: new URL(baseURL ?? "").origin },
+  });
+  expect(created.status()).toBe(201);
+  await enterRoom(page, panel, room);
+  const composer = panel.getByRole("combobox", { name: `Message ${room}` });
+  await composer.click();
+  await composer.pressSequentially("Hold this one");
+  await composer.press("Enter");
+  const message = panel.getByRole("listitem").filter({ hasText: "Hold this one" });
+  await expect(message).toBeVisible();
+  const id = await message.getAttribute("id");
+
+  // The person's rocket is held on its way to the server.
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/\/reactions\/rocket$/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const other = await browser.newContext({ baseURL });
+  // A failed step still lets the held request go and closes the second person's browser.
+  try {
+    await (await toolbarOf(message)).getByRole("button", { name: "Add reaction" }).click();
+    await page.getByRole("button", { name: "Rocket", exact: true }).click();
+    const rocket = message.getByRole("button", {
+      name: "Rocket, 1 reaction, including yours",
+    });
+    await expect(rocket).toBeVisible();
+
+    // Meanwhile someone else reacts, and the stream brings the message as the server has it.
+    const guestPage = await other.newPage();
+    await signUp(guestPage.request, baseURL, "reactor");
+    const guestPanel = await openChat(guestPage);
+    await enterRoom(guestPage, guestPanel, room);
+    const seen = guestPanel.locator(`#${id}`);
+    await (await toolbarOf(seen)).getByRole("button", { name: "Add reaction" }).click();
+    await guestPage.getByRole("button", { name: "Fire", exact: true }).click();
+    await expect(message.getByRole("button", { name: "Fire, 1 reaction" })).toBeVisible();
+    await expect(rocket).toBeVisible();
+
+    release();
+    await expect(seen.getByRole("button", { name: "Rocket, 1 reaction" })).toBeVisible();
+    await expect(rocket).toBeVisible();
+  } finally {
+    release();
+    await other.close();
+  }
+});
+
 test("simulated people populate public rooms and answer mentions live", async ({
   page,
   baseURL,

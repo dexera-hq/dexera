@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { REDUCED_MOTION, useMedia } from "@/lib/use-media";
+import { matchesMedia, REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import { ChevronLeft, ChevronRight } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./resizable-panels.module.css";
@@ -164,6 +164,9 @@ export function ResizablePanels({
     .map((child) => child.props);
   const count = configs.length;
   const reduced = useMedia(REDUCED_MOTION, false);
+  // Dexera: a press or drag asks the query itself. A change of it reaches the render only after the
+  // browser's next frame, and a press can come first.
+  const still = () => matchesMedia(REDUCED_MOTION);
   const startsCollapsed = (config: ResizablePanelProps) =>
     Boolean(config.collapsible && config.defaultCollapsed);
   const closedOf = (index: number) => configs[index]?.collapsedSize ?? 0;
@@ -335,7 +338,7 @@ export function ResizablePanels({
     const done = () => {
       if (token.current === mine) commit();
     };
-    if (reduced || !pending) {
+    if (still() || !pending) {
       moving.forEach(([index, target]) => sizes[index]!.jump(target));
       done();
       return;
@@ -413,7 +416,7 @@ export function ResizablePanels({
   /** Sets a pane pair to a new boundary. Any change of collapse state springs; everything else moves with the pointer. */
   function moveBoundary(current: Drag, size: number) {
     const [a, b] = [sizes[current.handle]!, sizes[current.handle + 1]!];
-    if (current.catching && !reduced) {
+    if (current.catching && !still()) {
       if (Math.abs(a.get() - size) < 0.75) {
         current.catching = false;
         running.current.forEach((controls) => controls.stop());

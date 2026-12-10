@@ -64,16 +64,25 @@ Future tests should target financial arithmetic/state transitions, owner isolati
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
 
-## Smoke reliability (2026-12-09)
+## Smoke reliability (2026-12-10)
 
 Four smoke failures on `main` and dependency pull requests had these causes, each now fixed:
 hold to confirm dropped a full hold when the page stalled before its fill finished (#231), Era's
 status line changed "Answered in 7s" to "8s" after answering (#232), the assistant exchange ran
 right at Playwright's 30 second default (#235), and its test had to catch a 450ms tool on screen
-(#236). Two failures seen once each remain unexplained: `resizable-panels.spec.ts:712` (a hidden
-conversation's scroll position came back 162px off) and `chat-moderation.spec.ts:70`, where a
-message's "More about" button kept detaching for 80 seconds. Both need a trace from a failing
-run.
+(#236).
+
+The two left unexplained then, and five more flaky tests, are explained and fixed in
+[the test stability plan](../plans/active/test-stability.md#decembers-flaky-tests-2026-12-10).
+Three were product bugs: a turn of the wheel up a streaming conversation was pulled back down, a
+reaction still being saved vanished when the room's stream brought its message, and asking for
+less motion while the page was open let the next divider press spring. The rest were test races
+and a test that compared clock times as text across midnight.
+
+One gap remains from them: on a phone, settings' Wallets skeleton is 236px taller than an account
+with no wallets, so everything below it jumps up as it loads (8px on desktop). The frontend guide
+asks that nothing move as content arrives. A sample cannot know how many wallets an account has,
+so its shape is a choice still to make.
 
 ## Account watchlists (2026-11-28)
 

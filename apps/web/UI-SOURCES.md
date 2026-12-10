@@ -482,7 +482,8 @@ Motion was additionally checked on the local implementation through frame sample
   AI Elements suggestions' `scroll` layout). `focusable={false}` keeps the viewport out of the
   tab order for content whose own controls take focus (so a dialog's first focus skips it), and
   `layoutScroll` makes the viewport, now a `motion.div`, Motion's scroll container for layout
-  animations inside it (the palette's gliding rows).
+  animations inside it (the palette's gliding rows). The viewport carries
+  `data-slot="scroll-area-viewport"`, so tests reach the element that scrolls.
 - `dropdown-menu`: `trigger` replaces the labelled trigger with your own button (then `label`
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
@@ -775,7 +776,8 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
   set per group; a lost pointer capture ends the drag;
   a press as a spring ends frees the panes again rather than trusting the last render.
 - The chevrons come from `lib/icons`, and reduced motion from `lib/use-media.ts`, which follows a change
-  while the page is open.
+  while the page is open. A press or drag reads the query when it happens, as a change reaches the
+  render only after the next frame.
 
 ### Portfolio chart presentation (2026-10-13)
 

@@ -76,6 +76,9 @@ test(
     const box = guestPanel.getByRole("combobox", { name: `Message ${name}` });
     await say(guestPanel, name, "buy my signals");
     await say(guestPanel, name, "and again");
+    // The owner acts once both messages are on their own screen. One arriving after the pointer
+    // rests on another shifts the list under it, and the toolbar follows to the message now there.
+    await expect(panel.getByRole("listitem").filter({ hasText: "and again" })).toBeVisible();
     const spam = panel.getByRole("listitem").filter({ hasText: "buy my signals" });
     await pick(page, spam, "Delete message");
     const confirm = page.getByRole("dialog");

@@ -3,12 +3,17 @@ import {
   checkNow,
   evaluateAlerts,
   expect,
+  frames,
   hydrated,
   PHONE,
   runAlertCron,
   signUp,
   test,
 } from "./fixtures";
+
+// The page reads times of day and formats dates in its own zone and language; pinning both lets the
+// tests set and expect them without depending on the machine running Chromium.
+test.use({ timezoneId: "UTC", locale: "en-US" });
 
 /** Opens the terminal's Alerts tab. */
 async function openAlerts(page: Page) {
@@ -66,6 +71,15 @@ test("the alert form searches markets, reads their values and picks an expiratio
   baseURL,
 }) => {
   await signUp(page.request, baseURL, "form");
+  // The form's offered times follow the page's clock, which runs from a time of day set here: the
+  // test's own clock would leave nothing today in the last minutes before midnight. The page's day
+  // is in UTC.
+  const today = (hours: number, minutes: number) => {
+    const time = new Date();
+    time.setUTCHours(hours, minutes, 0, 0);
+    return time;
+  };
+  await page.clock.install({ time: today(10, 2) });
   const panel = await openAlerts(page);
   await panel.getByRole("button", { name: "New alert" }).first().click();
   const form = page.getByRole("dialog", { name: "New alert" });
@@ -108,15 +122,13 @@ test("the alert form searches markets, reads their values and picks an expiratio
   await page.keyboard.press("Escape");
   await expect(calendar).toBeHidden();
   await expect(form).toBeVisible();
-  // Today offers no time that has passed.
+  // Today offers no time that has passed: at 10:02 the first is a minute on, at the next step.
   await expires.click();
   await page.keyboard.press("Enter");
   await expect(calendar).toBeHidden();
   await time.click();
   const times = page.getByRole("listbox", { name: "Time options" });
-  const first = await times.getByRole("option").first().innerText();
-  const clock = new Date().toTimeString().slice(0, 5);
-  expect(first > clock, `${first} comes after ${clock}`).toBe(true);
+  await expect(times.getByRole("option").first()).toHaveText("10:05");
   await page.keyboard.press("Escape");
   await expect(times).toBeHidden();
   await expect(form).toBeVisible();
@@ -139,6 +151,26 @@ test("the alert form searches markets, reads their values and picks an expiratio
   await expect(edit.getByRole("button", { name: "Market" })).toContainText("ETH-PERP");
   await expect(edit.getByRole("button", { name: "Expires" })).not.toContainText("Never");
   await expect(edit.getByRole("button", { name: /^Time/ })).toContainText("23:05");
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeHidden();
+
+  // From 23:54 nothing is left today: the calendar starts tomorrow, at midnight.
+  await page.clock.setSystemTime(today(23, 57));
+  await panel.getByRole("button", { name: "New alert" }).first().click();
+  await expires.click();
+  await page.keyboard.press("Enter");
+  await expect(calendar).toBeHidden();
+  const tomorrow = new Date(today(12, 0).getTime() + 86_400_000);
+  await expect(expires).toContainText(
+    tomorrow.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }),
+  );
+  await time.click();
+  await expect(times.getByRole("option").first()).toHaveText("00:00");
 });
 
 test(
@@ -269,12 +301,7 @@ test("a late restart response preserves the newer triggered alert from a check",
   await responseDelivered;
   await requestFinished;
   // Let the browser consume the response and commit its resulting render before inspecting it.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
+  await frames(page, 2);
   await expect(panel.getByRole("button", { name: "Edit alert on BTC perpetual" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Triggered 1" })).toBeVisible();
 });

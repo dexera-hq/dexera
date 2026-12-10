@@ -148,7 +148,8 @@ export function useRoom(room: RoomId, onStanding: (room: ChatRoom) => void) {
           if (event.type === "message") {
             const { message } = event;
             streamed.current = Math.max(streamed.current, message.revision);
-            update((list) => applyMessage(list, message));
+            // A copy from before the person's unsaved reactions keeps them.
+            update((list) => applyMessage(list, ahead(message)));
           } else if (event.type === "deleted") {
             streamed.current = Math.max(streamed.current, event.revision);
             update((list) => withoutMessage(list, event.id));

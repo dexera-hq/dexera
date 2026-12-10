@@ -62,6 +62,10 @@ async function open(page: Page, path = "/dashboard/terminal", held = false) {
 
 /** Drags a divider by `dx`, pausing before the release so it is not a flick. */
 async function drag(page: Page, divider: ReturnType<Page["locator"]>, dx: number, y = 300) {
+  // A drag starts from where a spring is, and a pane is drawn in whole pixels: one that shows the
+  // width it heads for can still be moving, or past it, such as 27.4 on the way to 28, and the drag
+  // then ends a pixel short. The panels hand a pane back to CSS (`data-free` goes) once it rests.
+  await expect(page.locator('[data-slot="resizable-panel"][data-free]')).toHaveCount(0);
   const { x } = await box(divider);
   await page.mouse.move(x + 0.5, y);
   await page.mouse.down();

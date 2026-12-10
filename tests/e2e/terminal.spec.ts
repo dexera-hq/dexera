@@ -1,8 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { CHART_STORAGE_KEY } from "../../apps/web/src/features/terminal/chart-storage";
 import {
   expect,
   fitsViewport,
+  frames,
   hydrated,
   openTerminal,
   PHONE,
@@ -648,6 +649,88 @@ test(
     await expect(page.getByRole("button", { name: "Summarize the market" })).toBeVisible();
   },
 );
+
+/**
+ * Signs up, asks Era for a long reply in a short window and waits for it to finish. Returns the
+ * log's scroll viewport, scrolled to the end.
+ */
+async function answered(page: Page, baseURL: string | undefined, prefix: string) {
+  await signUp(page.request, baseURL, prefix);
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await openTerminal(page);
+  await page.getByRole("textbox", { name: /^Message Era about/ }).fill("Summarize the market");
+  await page.keyboard.press("Enter");
+  const log = page.getByRole("log");
+  await expect(log.getByRole("status").getByText(/^Answered/)).toBeVisible({ timeout: 15_000 });
+  const viewport = log.locator('[data-slot="scroll-area-viewport"]');
+  await scrollBy(viewport, Number.POSITIVE_INFINITY);
+  await frames(page, 2);
+  return viewport;
+}
+
+/** Scrolls the viewport by `dy` px, as a wheel or trackpad does, without a wheel event. */
+const scrollBy = (viewport: Locator, dy: number) =>
+  viewport.evaluate((element, dy) => {
+    element.scrollTop = Math.min(element.scrollTop + dy, element.scrollHeight);
+  }, dy);
+
+/** Adds a block of `height` px to the end of the last reply, as a streamed chunk does. */
+const append = (viewport: Locator, height: number) =>
+  viewport.evaluateHandle((element, height) => {
+    const block = document.createElement("div");
+    block.style.height = `${height}px`;
+    [...element.querySelectorAll("li")].at(-1)?.append(block);
+    return block;
+  }, height);
+
+for (const step of [10, 1]) {
+  test(`a turn of the wheel up from the end of a reply stops the log following it, in ${step}px steps`, async ({
+    page,
+    baseURL,
+  }) => {
+    const viewport = await answered(page, baseURL, "follow");
+    // A wheel turn glides, so its first steps up are still near the end; a trackpad steps by a pixel.
+    await viewport.dispatchEvent("wheel", { deltaY: -80 });
+    for (let moved = 0; moved < 10; moved += step) {
+      await scrollBy(viewport, -step);
+      await frames(page, 1);
+    }
+    await frames(page, 1);
+    const left = await viewport.evaluate((element) => element.scrollTop);
+    // A chunk then arrives, and the view stays where the person left it.
+    await append(viewport, 200);
+    await frames(page, 6);
+    expect(await viewport.evaluate((element) => element.scrollTop)).toBe(left);
+  });
+}
+
+test("the log follows again when a layout change brings its end into view", async ({
+  page,
+  baseURL,
+}) => {
+  const viewport = await answered(page, baseURL, "refollow");
+  // Content at the end that later collapses, like a tool result folding away.
+  const fold = await append(viewport, 300);
+  await frames(page, 2);
+  await scrollBy(viewport, Number.POSITIVE_INFINITY);
+  await frames(page, 2);
+  // Reading back stops following.
+  await scrollBy(viewport, -300);
+  await frames(page, 2);
+  // The fold collapses, so the end comes back within reach without a scroll.
+  await fold.evaluate((block) => {
+    block.style.height = "20px";
+  });
+  await frames(page, 2);
+  // A chunk small enough to jump to rather than glide.
+  await append(viewport, 40);
+  await frames(page, 6);
+  const { top, end } = await viewport.evaluate((element) => ({
+    top: element.scrollTop,
+    end: element.scrollHeight - element.clientHeight,
+  }));
+  expect(top).toBeCloseTo(end, 0);
+});
 
 test(
   "the dashboard opens on the terminal with section navigation",
