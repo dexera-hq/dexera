@@ -1,5 +1,7 @@
-/** How the Intelligence page is set up: its tab, filters, rows and chosen markets, kept in a
- *  cookie. The day is not kept: the page opens on today. */
+/** The Intelligence page's preferences, kept in a cookie: the news filters and rows, the news view,
+ *  the outlook's quiet markets, the futures picked, and the economic calendar filters. The section
+ *  and the market followed live in the address, the overview's layout in this browser, and the day
+ *  is not kept: the page opens on today. */
 import {
   API_ENUMS,
   API_LIMITS,
@@ -12,22 +14,15 @@ import {
 } from "@dexera/api-client";
 import { writePreference } from "./preference-cookie";
 
-export const INTELLIGENCE_TABS = [
-  "feed",
-  "markets",
-  "topics",
-  "positioning",
-  "funding",
-  "seasonality",
-  "calendar",
-] as const;
-export type IntelligenceTab = (typeof INTELLIGENCE_TABS)[number];
-
 /** Headlines with their topics and markets, or one line each to scan. */
 export const ROW_STYLES = ["read", "scan"] as const;
 export type RowStyle = (typeof ROW_STYLES)[number];
 
-/** How the Calendar tab displays events: dense table or 6-week month grid. */
+/** The news as a list of stories, or as a map of topics by hour. */
+export const NEWS_VIEWS = ["stories", "topics"] as const;
+export type NewsView = (typeof NEWS_VIEWS)[number];
+
+/** How the Calendar section displays events: dense table or 6-week month grid. */
 export const CALENDAR_VIEWS = ["table", "month"] as const;
 export type CalendarViewMode = (typeof CALENDAR_VIEWS)[number];
 
@@ -62,47 +57,41 @@ const COUNTRY_CODE = /^[A-Z]{2}$/;
 /** The markets the API reads news for, in its order. */
 export const NEWS_MARKETS: readonly InstrumentId[] = API_LIMITS.news_markets;
 
+/** The market a module that shows one market at a time shows when none is followed. */
+export const DEFAULT_MARKET: InstrumentId = API_LIMITS.news_markets[0]!;
+
+/** The market followed, or the default one. */
+export const marketOrDefault = (market: InstrumentId | null) => market ?? DEFAULT_MARKET;
+
 export type IntelligenceView = {
-  tab: IntelligenceTab;
   /** Stories in any of these topics; none is every topic. */
   categories: NewsCategory[];
-  /** Stories that may move any of these markets; none is every market. */
-  markets: InstrumentId[];
   rows: RowStyle;
-  /** The Markets tab's cards: these markets only; none is every one. */
-  cards: InstrumentId[];
-  /** The Markets tab hides markets without stories. */
+  news: NewsView;
+  /** The outlook hides markets without stories. */
   hideQuiet: boolean;
-  /** The futures market the Positioning tab opens. */
+  /** The futures market Positioning opens when the market followed has none. */
   futures: CotMarket;
-  /** The market the Seasonality tab opens. */
-  seasonal: InstrumentId;
-  /** The market the Funding tab opens. */
-  funded: InstrumentId;
-  /** Table or 6-week month grid on the Calendar tab. */
+  /** Table or 6-week month grid on the Calendar section. */
   calendarView: CalendarViewMode;
   /** Active quick range preset on the Calendar table. */
   calendarRange: CalendarRange;
-  /** ISO2 countries filtered on the Calendar tab; empty means all countries. */
+  /** ISO2 countries filtered on the Calendar section; empty means all countries. */
   calendarCountries: string[];
-  /** Importance levels filtered on the Calendar tab; empty means all levels. */
+  /** Importance levels filtered on the Calendar section; empty means all levels. */
   calendarImportance: EventImportance[];
-  /** Macro sectors filtered on the Calendar tab; empty means all sectors. */
+  /** Macro sectors filtered on the Calendar section; empty means all sectors. */
   calendarSectors: EconomicSector[];
   /** Whether Dexera's crypto options/futures expiries and positioning releases are shown. */
   calendarCrypto: boolean;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
-  tab: "feed",
   categories: [],
-  markets: [],
   rows: "scan",
-  cards: [],
+  news: "stories",
   hideQuiet: false,
   futures: "bitcoin",
-  seasonal: NEWS_MARKETS[0]!,
-  funded: NEWS_MARKETS[0]!,
   calendarView: "table",
   calendarRange: "this_week",
   calendarCountries: [...MAJOR_ECONOMIES],
@@ -111,7 +100,7 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   calendarCrypto: true,
 };
 
-const VERSION = "9";
+const VERSION = "10";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */
@@ -133,15 +122,11 @@ const listed = (values: readonly string[]) => (values.length ? values.join(",") 
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
   const [
     version,
-    tab,
     categories,
-    markets,
     rows,
-    cards,
+    news,
     quiet,
     futures,
-    seasonal,
-    funded,
     calendarView,
     calendarRange,
     calendarCountries,
@@ -152,15 +137,11 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
   const fallback = DEFAULT_INTELLIGENCE_VIEW;
   return {
-    tab: isOneOf(INTELLIGENCE_TABS, tab) ? tab : fallback.tab,
     categories: listOf(API_ENUMS.NewsCategory, categories),
-    markets: listOf(NEWS_MARKETS, markets),
     rows: isOneOf(ROW_STYLES, rows) ? rows : fallback.rows,
-    cards: listOf(NEWS_MARKETS, cards),
+    news: isOneOf(NEWS_VIEWS, news) ? news : fallback.news,
     hideQuiet: quiet === "hide",
     futures: isOneOf(API_ENUMS.CotMarket, futures) ? futures : fallback.futures,
-    seasonal: isOneOf(NEWS_MARKETS, seasonal) ? seasonal : fallback.seasonal,
-    funded: isOneOf(NEWS_MARKETS, funded) ? funded : fallback.funded,
     calendarView: isOneOf(CALENDAR_VIEWS, calendarView) ? calendarView : fallback.calendarView,
     calendarRange: isOneOf(CALENDAR_RANGES, calendarRange) ? calendarRange : fallback.calendarRange,
     calendarCountries: countryList(calendarCountries),
@@ -174,15 +155,11 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
 export function serializeIntelligenceView(view: IntelligenceView): string {
   return [
     VERSION,
-    view.tab,
     listed(view.categories),
-    listed(view.markets),
     view.rows,
-    listed(view.cards),
+    view.news,
     view.hideQuiet ? "hide" : "show",
     view.futures,
-    view.seasonal,
-    view.funded,
     view.calendarView,
     view.calendarRange,
     listed(view.calendarCountries),

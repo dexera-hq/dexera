@@ -1,4 +1,4 @@
-# ADR 0027: Economic calendar in Intelligence
+# ADR 0028: Economic calendar in Intelligence
 
 Owner: Dexera maintainers | Reviewed: 2026-12-11
 

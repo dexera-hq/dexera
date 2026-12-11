@@ -13,7 +13,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { LoadingSample } from "@/components/loading/loading";
+import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import {
   type CalendarRange,
@@ -84,7 +84,10 @@ export type CalendarPrefs = {
 };
 
 /** The skeleton shown before the reader's day is known. */
-export const CALENDAR_WAIT = { label: "Loading the calendar", sample: <TableSample /> };
+export const CALENDAR_WAIT: LoadingSampleProps = {
+  label: "Loading the calendar",
+  sample: <TableSample />,
+};
 
 /** Economic Calendar: upcoming high-impact countdown, filter toolbar, Investing.com-style table
  *  or toggleable 6-week month board, and an event detail dialog with historical prints. */
@@ -93,6 +96,7 @@ export function CalendarPanel({
   today,
   first,
   last,
+  market,
   prefs,
   onPrefs,
   onDay,
@@ -100,6 +104,8 @@ export function CalendarPanel({
   onPositioning,
 }: {
   day: Date;
+  /** The market followed: only the events that usually move it. */
+  market: InstrumentId | null;
   today: Date;
   first: Date;
   last: Date;
@@ -188,7 +194,7 @@ export function CalendarPanel({
 
   return (
     <div className={styles.calendar}>
-      <Countdown today={today} onPick={setSelected} />
+      <Countdown today={today} market={market} onPick={setSelected} />
 
       <CalendarFilters
         view={prefs.view}
@@ -216,9 +222,10 @@ export function CalendarPanel({
         onRetry={loaded.reload}
       >
         {(page) => {
+          const scoped = moving(page.events, market);
           const visible = search.trim()
-            ? page.events.filter((event) => eventMatchesSearch(event, search))
-            : page.events;
+            ? scoped.filter((event) => eventMatchesSearch(event, search))
+            : scoped;
           return (
             <>
               {page.partial || page.truncated ? (
@@ -278,7 +285,15 @@ export function CalendarPanel({
 }
 
 /** The next few high-importance events across major economies and crypto, counting down live. */
-function Countdown({ today, onPick }: { today: Date; onPick: (event: CalendarEvent) => void }) {
+function Countdown({
+  today,
+  market,
+  onPick,
+}: {
+  today: Date;
+  market: InstrumentId | null;
+  onPick: (event: CalendarEvent) => void;
+}) {
   const now = useNow();
   const upcoming = useFetched(
     (signal) =>
@@ -297,7 +312,7 @@ function Countdown({ today, onPick }: { today: Date; onPick: (event: CalendarEve
   if (upcoming.state.kind === "error") return null;
   const next =
     upcoming.state.kind === "ready"
-      ? upcoming.state.data.events
+      ? moving(upcoming.state.data.events, market)
           .filter((event) => event.importance === "high" && event.at_ms >= now)
           .slice(0, COUNTDOWN)
       : null;
@@ -351,6 +366,10 @@ function Countdown({ today, onPick }: { today: Date; onPick: (event: CalendarEve
     </ol>
   );
 }
+
+/** The events that usually move `market`, or every event. */
+export const moving = (events: readonly CalendarEvent[], market: InstrumentId | null) =>
+  market ? events.filter((event) => event.markets.includes(market)) : events;
 
 /** Events by the viewer's day. */
 function byDay(events: readonly CalendarEvent[]) {

@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 ## Objective
 
 Upgrade Intelligence's Calendar tab into a full economic calendar comparable to Investing.com
-([ADR 0027](../../decisions/0027-economic-calendar.md)): global macro releases with `Actual`,
+([ADR 0028](../../decisions/0028-economic-calendar.md)): global macro releases with `Actual`,
 `Forecast`, `Previous`, `Revised Previous`, country/currency/impact/sector filters, beat/miss
 surprise indicators, an event detail dialog with an interactive historical Actual-vs-Forecast chart,
 and a toggleable 6-week month grid, while preserving Dexera's crypto schedules and keeping `outlook`
@@ -39,7 +39,7 @@ catalysts untouched.
    `calendar-detail.tsx`, updated `calendar.tsx` and `calendar.module.css`). Done.
 6. Rust integration tests (`tests/economic_calendar.rs`), D1 harness tests, web unit tests, and
    Playwright E2E tests (`tests/e2e/intelligence-context.spec.ts`). Done.
-7. ADR 0027 and repository documentation updates. Done.
+7. ADR 0028 and repository documentation updates. Done.
 8. Full `pnpm check`, `pnpm build`, and `pnpm smoke tests/e2e/intelligence-context.spec.ts`
    verification. Done.
 

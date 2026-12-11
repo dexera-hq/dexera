@@ -1,0 +1,242 @@
+/* What the overview's cards hold: short lists whose rows lead to a full view, a few figures, and a
+   chart when the card is tall. */
+
+.stack {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  min-width: 0;
+}
+
+.list[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* One column once the card is too narrow for two. */
+@container intel-content (max-width: 34rem) {
+  .list > li {
+    min-width: 0;
+  }
+
+  .list[data-columns="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 34px;
+  padding: var(--space-1) var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  width: calc(100% + var(--space-4));
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.row[data-static] {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.row:hover {
+    background: var(--surface-muted);
+  }
+}
+
+@media (pointer: coarse) {
+  .row {
+    min-height: 44px;
+  }
+}
+
+/* A row with a percentile track: the name and its word, the track under them. */
+.row[data-track] {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.rowTrack {
+  flex-basis: 100%;
+}
+
+.rowLead {
+  flex: none;
+  width: 3.25rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowEnd {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+/* A card too narrow for the markets beside a headline keeps the headline. */
+@container module (max-width: 30rem) {
+  .rowEnd {
+    display: none;
+  }
+}
+
+.rowFigure {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.rowFigure[data-direction="up"] {
+  color: var(--lean-up);
+}
+
+.rowFigure[data-direction="down"] {
+  color: var(--lean-down);
+}
+
+.market {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 500;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.failed {
+  font-size: var(--text-sm);
+}
+
+/* The lean of the market followed: its name, the word in its color and the conviction. */
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  --lean: var(--lean-even);
+  --pull: var(--lean);
+}
+
+.verdict[data-direction="up"] {
+  --lean: var(--lean-up);
+}
+
+.verdict[data-direction="down"] {
+  --lean: var(--lean-down);
+}
+
+.verdict > .market {
+  flex: none;
+}
+
+.verdictWord {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--lean);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.figureHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.figureName {
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.caption {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* Who pays most, either way: side by side when the card is wide enough. */
+.ends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3) var(--space-6);
+}
+
+.ends section {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.kindDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--kind, var(--text-muted));
+}
+
+.left {
+  display: block;
+  color: var(--foreground);
+}
+
+.when {
+  display: block;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

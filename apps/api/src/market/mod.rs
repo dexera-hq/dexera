@@ -12,7 +12,12 @@ pub mod history;
 pub mod hyperliquid;
 pub mod logo;
 
-use std::{collections::HashMap, fmt, ops::RangeInclusive, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    ops::RangeInclusive,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use axum::{
@@ -377,6 +382,30 @@ impl From<Ticker> for LastPrice {
     }
 }
 
+/// Each of `ids` once, in no particular order.
+pub fn distinct<'a>(ids: impl IntoIterator<Item = &'a InstrumentId>) -> Vec<InstrumentId> {
+    ids.into_iter()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
+/// What the alert job reads of the markets it watches (`MarketData::quotes`).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Quotes {
+    /// The last price of each market asked for its price.
+    pub prices: HashMap<InstrumentId, f64>,
+    /// The ticker of each market asked for one. Its day range may be the last price alone.
+    pub tickers: HashMap<InstrumentId, Ticker>,
+}
+
+impl Quotes {
+    pub fn is_empty(&self) -> bool {
+        self.prices.is_empty() && self.tickers.is_empty()
+    }
+}
+
 /// A live update: the forming candle, the candle that just closed (once per interval), and
 /// the ticker.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -469,9 +498,8 @@ pub trait MarketData: Send + Sync {
         end: Timestamp,
     ) -> Result<Option<FundingPage>, ProviderError>;
 
-    /// The ticker of each of `ids` that is listed and could be read. One market's failure
-    /// leaves out only that market. Adapters may override this to share reads, and to leave out
-    /// the 24 hour range when reading it costs a request: alerts watch no part of it.
+    /// The ticker of each of `ids` that is listed and could be read. One market's failure leaves
+    /// out only that market.
     async fn tickers(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, Ticker> {
         future::join_all(ids.iter().map(|id| async move {
             // The adapter logs its own failures.
@@ -482,6 +510,24 @@ pub trait MarketData: Send + Sync {
         .into_iter()
         .flatten()
         .collect()
+    }
+
+    /// What the alert job evaluates: the last price of each of `prices` and the ticker of each
+    /// of `tickers` that is listed and could be read. One market's failure leaves out only that
+    /// market. Adapters override it to read no more than that takes, once a minute: alerts watch
+    /// no part of the 24 hour range, and a price needs no statistics.
+    async fn quotes(&self, prices: &[InstrumentId], tickers: &[InstrumentId]) -> Quotes {
+        let read = self.tickers(&distinct(prices.iter().chain(tickers))).await;
+        Quotes {
+            prices: prices
+                .iter()
+                .filter_map(|id| Some((id.clone(), read.get(id)?.last)))
+                .collect(),
+            tickers: tickers
+                .iter()
+                .filter_map(|id| Some((id.clone(), *read.get(id)?)))
+                .collect(),
+        }
     }
 
     /// The latest price of each of `ids` that is listed and could be read, like `tickers` but

@@ -66,7 +66,7 @@ pub const ALERTS_CRON: &str = "*/1 * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own.
 pub const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 /// The economic calendar ingester's schedule: every six minutes in its own invocation so newly
-/// released actuals land promptly without taking slots from the market ingester (ADR 0027).
+/// released actuals land promptly without taking slots from the market ingester (ADR 0028).
 pub const ECONOMIC_CALENDAR_CRON: &str = "*/6 * * * *";
 /// The daily cleanup's schedule.
 pub const CLEANUP_CRON: &str = "17 3 * * *";
@@ -99,7 +99,7 @@ pub enum Job {
     Funding,
     /// A central bank's meeting page.
     Meetings,
-    /// Global economic calendar releases (ADR 0027).
+    /// Global economic calendar releases (ADR 0028).
     EconomicCalendar,
     /// One step of a linked wallet's history backfill.
     WalletHistory,

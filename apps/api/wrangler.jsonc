@@ -62,7 +62,7 @@
     "POSITIONING": "cftc",
     // The ECB's and BoJ's published meeting pages; decision days only (ADR 0020).
     "MEETINGS": "banks",
-    // Global economic calendar releases (actual, forecast, previous; ADR 0027).
+    // Global economic calendar releases (actual, forecast, previous; ADR 0028).
     "ECONOMIC_CALENDAR": "biquote"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.

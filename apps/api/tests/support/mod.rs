@@ -37,7 +37,7 @@ use dexera_api::{
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
-        MarketUpdate, ProviderError, Ticker, logo::LogoImage,
+        MarketUpdate, ProviderError, Quotes, Ticker, logo::LogoImage,
     },
     mock::{
         assistant::MockAssistant,
@@ -160,6 +160,7 @@ pub struct ScriptedMarket {
     funding_steps: Mutex<Vec<(Duration, f64)>>,
     oi_steps: Mutex<Vec<(Duration, f64)>>,
     unavailable: AtomicBool,
+    statistics_unavailable: AtomicBool,
     logo: Mutex<Option<LogoImage>>,
 }
 
@@ -177,6 +178,7 @@ impl ScriptedMarket {
             funding_steps: Mutex::new(vec![(Duration::ZERO, 0.0001)]),
             oi_steps: Mutex::new(vec![(Duration::ZERO, 1_000_000_000.0)]),
             unavailable: AtomicBool::new(false),
+            statistics_unavailable: AtomicBool::new(false),
             logo: Mutex::new(None),
         }
     }
@@ -188,6 +190,13 @@ impl ScriptedMarket {
     /// Makes every subsequent ticker or logo read fail, to exercise market data outages.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.unavailable.store(unavailable, Ordering::SeqCst);
+    }
+
+    /// Makes the alert job's ticker reads fail while its prices still come, as when Hyperliquid's
+    /// statistics fail and its mid prices do not.
+    pub fn set_statistics_unavailable(&self, unavailable: bool) {
+        self.statistics_unavailable
+            .store(unavailable, Ordering::SeqCst);
     }
 
     /// From `at` after `START`, the price is `price`.
@@ -352,6 +361,23 @@ impl MarketData for ScriptedMarket {
             volume_24h: 1_000.0,
             perpetual,
         }))
+    }
+
+    async fn quotes(&self, prices: &[InstrumentId], tickers: &[InstrumentId]) -> Quotes {
+        let mut quotes = Quotes::default();
+        for id in prices {
+            if let Ok(Some(ticker)) = self.ticker(id).await {
+                quotes.prices.insert(id.clone(), ticker.last);
+            }
+        }
+        if !self.statistics_unavailable.load(Ordering::SeqCst) {
+            for id in tickers {
+                if let Ok(Some(ticker)) = self.ticker(id).await {
+                    quotes.tickers.insert(id.clone(), ticker);
+                }
+            }
+        }
+        quotes
     }
 
     async fn logo(&self, _id: &InstrumentId) -> Result<Option<LogoImage>, ProviderError> {

@@ -108,6 +108,8 @@ type Props = {
   isToday: boolean;
   rows: RowStyle;
   onRowsChange: (rows: RowStyle) => void;
+  /** The story to open first, else the newest. */
+  story?: string | null;
   filtered: boolean;
   /** The topic and market filters. */
   filters: ReactNode;
@@ -124,6 +126,7 @@ export function Feed({
   isToday,
   rows,
   onRowsChange,
+  story = null,
   filtered,
   filters,
   onLoadMore,
@@ -131,7 +134,7 @@ export function Feed({
   onClearFilters,
 }: Props) {
   const split = useMedia(SPLIT, true);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(story);
   const [sheetOpen, setSheetOpen] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const articles = state.kind === "ready" ? state.articles : [];

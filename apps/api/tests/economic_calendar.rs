@@ -1,4 +1,4 @@
-//! Economic calendar integration tests (ADR 0027): bounded ingestion, conditional 304 no-op,
+//! Economic calendar integration tests (ADR 0028): bounded ingestion, conditional 304 no-op,
 //! horizon sweep, deduplication with built-in schedules, filtered span reads, event history route
 //! with isolate caching, D1 fallback during upstream outages, and error handling.
 

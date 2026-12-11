@@ -277,15 +277,26 @@ export async function ingestContext() {
   for (let run = 0; run < 4; run += 1) await runCron(CRONS.economic_calendar);
 }
 
-/** Signs a new account up and opens Intelligence on `tab`, ready for input. */
+/** One of Intelligence's sections in its navigation: the rail on a wide page, the strip
+ *  otherwise. Only the one shown is found. */
+export const intelligenceSection = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Intelligence sections" })
+    .getByRole("link", { name, exact: true });
+
+/** Signs a new account up and opens Intelligence on the section named `section` from its
+ *  navigation, ready for input. */
 export async function openIntelligence(
   page: Page,
   baseURL: string | undefined,
   label: string,
-  tab?: string,
+  section?: string,
 ) {
   await signUp(page.request, baseURL, label);
   await page.goto("/dashboard/intelligence");
   await hydrated(page);
-  if (tab) await page.getByRole("tab", { name: tab }).click();
+  if (section) {
+    await intelligenceSection(page, section).click();
+    await expect(intelligenceSection(page, section)).toHaveAttribute("aria-current", "page");
+  }
 }

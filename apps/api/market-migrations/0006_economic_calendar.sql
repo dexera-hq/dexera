@@ -1,4 +1,4 @@
--- Economic calendar releases ingested from the configured calendar source (ADR 0027).
+-- Economic calendar releases ingested from the configured calendar source (ADR 0028).
 -- Each row stores one occurrence keyed by its provider occurrence id; unchanged occurrences
 -- are skipped on upsert so repeated syncs write zero rows.
 

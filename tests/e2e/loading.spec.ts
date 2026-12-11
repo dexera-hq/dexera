@@ -830,11 +830,12 @@ test.describe("Intelligence", () => {
       await held.opened;
       await route.continue();
     });
-    await page.goto("/dashboard/intelligence");
+    await page.goto("/dashboard/intelligence?view=news");
     await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
     const main = page.getByRole("main");
-    // The tabs and the feed's tools are there at once; only stories wait.
-    await expect(main.getByRole("tab", { name: "Topics" })).toBeVisible();
+    // The sections and the feed's tools are there at once; only stories wait.
+    const newsView = main.getByRole("group", { name: "News view" });
+    await expect(newsView.getByRole("button", { name: "Topics" })).toBeVisible();
     await expect(main.getByRole("heading", { name: "Today" })).toBeVisible();
     for (const skeleton of await skeletons(page).all()) {
       expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
@@ -844,20 +845,20 @@ test.describe("Intelligence", () => {
     expect(before).toHaveLength(5);
 
     // The topic map's skeleton has a row for every topic, so the map ends where it will.
-    await main.getByRole("tab", { name: "Topics" }).click();
+    await newsView.getByRole("button", { name: "Topics" }).click();
     const mapEdges = (scope: string) =>
       page.evaluate((selector) => {
         const map = document.querySelector(`${selector} ul[class*="mapRows"]`);
         const box = map?.getBoundingClientRect();
         return box ? [map?.children.length, box.top, box.bottom] : [];
       }, scope);
-    const mapBefore = await mapEdges("[role=tabpanel]:not([hidden]) [skullet-loading]");
+    const mapBefore = await mapEdges("main section[aria-label=News] [skullet-loading]");
     expect(mapBefore).toHaveLength(3);
 
     held.release();
     await expect(main.getByRole("button", { name: /Show these stories/ }).first()).toBeVisible();
     await page.waitForTimeout(500);
-    const mapAfter = await mapEdges("[role=tabpanel]:not([hidden])");
+    const mapAfter = await mapEdges("main section[aria-label=News]");
     expect(mapAfter[0]).toBe(mapBefore[0]);
     for (const edge of [1, 2]) {
       expect(Math.abs(mapAfter[edge]! - mapBefore[edge]!), `map edge ${edge}`).toBeLessThanOrEqual(
@@ -865,7 +866,7 @@ test.describe("Intelligence", () => {
       );
     }
 
-    await main.getByRole("tab", { name: "Feed" }).click();
+    await newsView.getByRole("button", { name: "Stories" }).click();
     await expect(page.locator("[data-article]").first()).toBeVisible();
     await page.waitForTimeout(500);
     const after = await intelligenceEdges(page, "main");
@@ -879,7 +880,7 @@ test.describe("Intelligence", () => {
     await signUp(page.request, baseURL, "loadnewsfast");
     await nothingIsLate(page);
     await watch(page);
-    await page.goto("/dashboard/intelligence");
+    await page.goto("/dashboard/intelligence?view=news");
     await expect(page.locator("[data-article]").first()).toBeVisible();
     await page.waitForTimeout(400);
     expect((await seen(page)).opacity).toBeLessThan(0.2);
@@ -888,10 +889,13 @@ test.describe("Intelligence", () => {
   test("failed news shows its error and no skeleton", async ({ page, baseURL }) => {
     await signUp(page.request, baseURL, "loadnewsfail");
     await page.route(NEWS, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
-    await page.goto("/dashboard/intelligence");
+    await page.goto("/dashboard/intelligence?view=news");
     const main = page.getByRole("main");
     await expect(main.getByRole("alert").first()).toBeVisible();
-    await main.getByRole("tab", { name: "Topics" }).click();
+    await main
+      .getByRole("group", { name: "News view" })
+      .getByRole("button", { name: "Topics" })
+      .click();
     await expect(main.getByRole("button", { name: "Try again" }).last()).toBeVisible();
     await expect(main.locator("[skullet-loading]")).toHaveCount(0);
   });
@@ -926,21 +930,20 @@ test.describe("Funding", () => {
       await held.opened;
       await route.continue();
     });
-    await page.goto("/dashboard/intelligence");
+    await page.goto("/dashboard/intelligence?view=funding");
     await hydrated(page);
-    await page.getByRole("tab", { name: "Funding" }).click();
     await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
-    const panel = page.getByRole("tabpanel", { name: "Funding" });
+    const panel = page.getByRole("region", { name: "Funding", exact: true });
     const skeleton = panel.locator("[skullet-loading]");
     expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
     // The chart, its scale and the span strip are held, so the detail does not grow when they come.
-    const before = await fundingEdges(page, "[role=tabpanel]:not([hidden]) [skullet-loading]");
+    const before = await fundingEdges(page, "main section[aria-label=Funding] [skullet-loading]");
     expect(before).toHaveLength(10);
 
     held.release();
     await expect(panel.getByRole("slider", { name: "Days shown" })).toBeVisible();
     await page.waitForTimeout(500);
-    const after = await fundingEdges(page, "[role=tabpanel]:not([hidden])");
+    const after = await fundingEdges(page, "main section[aria-label=Funding]");
     for (const [edge, value] of after.entries()) {
       expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
     }
@@ -950,10 +953,9 @@ test.describe("Funding", () => {
   test("failed funding shows its error and no skeleton", async ({ page, baseURL }) => {
     await signUp(page.request, baseURL, "loadfundfail");
     await page.route(FUNDING, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
-    await page.goto("/dashboard/intelligence");
+    await page.goto("/dashboard/intelligence?view=funding");
     await hydrated(page);
-    await page.getByRole("tab", { name: "Funding" }).click();
-    const panel = page.getByRole("tabpanel", { name: "Funding" });
+    const panel = page.getByRole("region", { name: "Funding", exact: true });
     await expect(panel.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
   });

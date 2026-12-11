@@ -3,6 +3,7 @@ import {
   fitsViewport,
   hydrated,
   ingestNews,
+  intelligenceSection,
   openIntelligence,
   PHONE,
   signUp,
@@ -22,7 +23,7 @@ function afternoonZone() {
 
 test.use({ timezoneId: afternoonZone() });
 
-test("Intelligence shows the stories, filters them and keeps the view", async ({
+test("Intelligence opens on the overview, and News shows, filters and keeps its view", async ({
   page,
   baseURL,
 }) => {
@@ -32,7 +33,14 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(page.getByRole("heading", { name: "Intelligence", level: 1 })).toBeVisible();
   await hydrated(page);
 
-  // Feed: the newest story is open beside the list, with Dexera's reading; its headline links out.
+  // The overview holds a card a module, each heading linking to its full view.
+  await expect(intelligenceSection(page, "Overview")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("[data-module]")).toHaveCount(6);
+  await page.locator("[data-module=news]").getByRole("link", { name: "News" }).click();
+  await expect(intelligenceSection(page, "News")).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\?view=news$/);
+
+  // News: the newest story is open beside the list, with Dexera's reading; its headline links out.
   const rows = page.locator("[data-article]");
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(5);
@@ -51,18 +59,17 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   const second = (await rows.nth(1).locator("span").first().innerText()).split("\n")[0] ?? "";
   await expect(story.getByRole("heading", { level: 2 })).toHaveText(second);
 
-  // Markets: every tracked market has a card, the quiet ones too; the busiest one's detail leads
-  // to its stories, filtering the feed by it.
-  await page.getByRole("tab", { name: "Markets" }).click();
+  // Outlook: every tracked market has a card, the quiet ones too.
+  await intelligenceSection(page, "Outlook").click();
   await expect(page.getByText("No stories", { exact: true }).first()).toBeVisible();
   // Hiding quiet markets leaves only cards with stories.
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
   await expect(page.getByText("No stories", { exact: true })).toHaveCount(0);
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
-  // The Markets menu opens on a search, which narrows the list as the person types. Enter picks
-  // the first match, and a search with none says so.
-  await page.getByRole("button", { name: "Markets: all markets" }).click();
-  const markets = page.getByRole("dialog", { name: "Markets" });
+  // The market menu opens on a search, which narrows the list as the person types. Enter picks
+  // the first match and closes the menu, and a search with none says so.
+  await page.getByRole("button", { name: "Market: all markets" }).click();
+  const markets = page.getByRole("dialog", { name: "Market" });
   const find = markets.getByRole("searchbox", { name: "Find a market" });
   await expect(find).toBeFocused();
   await find.fill("zzz");
@@ -72,24 +79,12 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(matches.first()).toBeVisible();
   await expect(markets.getByRole("button")).toHaveCount((await matches.count()) + 1);
   await find.press("Enter");
-  await expect(find).toHaveValue("");
-  await expect(markets.getByRole("button", { name: /^SOL\b/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Markets: SOL" })).toBeVisible();
+  await expect(markets).toBeHidden();
+  await expect(page.getByRole("button", { name: "Market: SOL" })).toBeVisible();
+  await expect(page).toHaveURL(/view=outlook&market=SOL-PERP$/);
   await page.getByRole("button", { name: "Show all markets" }).click();
-  // The Markets menu narrows the tab to the markets picked.
-  await page.getByRole("button", { name: "Markets: all markets" }).click();
-  const pick = page.getByRole("dialog", { name: "Markets" }).getByRole("button").nth(1);
-  const picked = ((await pick.getAttribute("aria-label")) ?? "").split(",")[0] ?? "";
-  await pick.click();
-  await page.keyboard.press("Escape");
-  const cards = page.getByRole("button", { name: /Show details\.$/ });
-  await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toHaveAttribute("aria-label", new RegExp(`^${picked}:`));
-  await page.getByRole("button", { name: "Show all markets" }).click();
+  await expect(page).toHaveURL(/\?view=outlook$/);
+  // The busiest market's detail leads to its stories, following that market.
   const busiest = page.getByRole("button", { name: /\d+ stor(y|ies).*Show details\.$/ }).first();
   const symbol = ((await busiest.getAttribute("aria-label")) ?? "").split(":")[0] ?? "";
   await busiest.click();
@@ -97,7 +92,7 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
     .getByRole("dialog", { name: symbol })
     .getByRole("button", { name: /Read the stories$/ })
     .click();
-  await expect(page.getByRole("tab", { name: "Feed" })).toHaveAttribute("aria-selected", "true");
+  await expect(intelligenceSection(page, "News")).toHaveAttribute("aria-current", "page");
   const marketFilter = page.getByRole("button", { name: `Market: ${symbol}` });
   await expect(marketFilter).toBeVisible();
   await expect(story.locator("li").filter({ hasText: symbol }).first()).toBeVisible();
@@ -107,13 +102,18 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await page.getByRole("button", { name: "Show topics and markets" }).click();
   await expect(rows.first()).toHaveAttribute("data-rows", "read");
 
-  // The tab, the filter and the rows survive a reload, read from the cookie on the server.
-  await page.getByRole("tab", { name: "Topics" }).click();
+  // The news view and the rows survive a reload, read from the cookie on the server, and the
+  // section and the market from the address.
+  const newsView = page.getByRole("group", { name: "News view" });
+  await newsView.getByRole("button", { name: "Topics" }).click();
   // Which topics came up depends on the hour the simulated wire is read at.
   await expect(page.getByRole("button", { name: /: \d+ stor(y|ies)/ }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Topics" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Feed" }).click();
+  await expect(newsView.getByRole("button", { name: "Topics" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await newsView.getByRole("button", { name: "Stories" }).click();
   await expect(marketFilter).toBeVisible();
   await expect(rows.first()).toHaveAttribute("data-rows", "read");
   await page.getByRole("button", { name: "Show all markets" }).click();
@@ -181,7 +181,7 @@ test("A news outage says so and recovers on retry", async ({ page, baseURL }) =>
         })
       : route.continue(),
   );
-  await page.goto("/dashboard/intelligence");
+  await page.goto("/dashboard/intelligence?view=news");
   await expect(page.getByText("News is unavailable right now. Try again later.")).toBeVisible();
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
@@ -195,7 +195,7 @@ test("Today's refresh keeps the older stories loaded", async ({ page, baseURL })
     route.continue({ url: `${route.request().url()}&limit=4` }),
   );
   await page.clock.install();
-  await page.goto("/dashboard/intelligence");
+  await page.goto("/dashboard/intelligence?view=news");
   await hydrated(page);
   const rows = page.locator("[data-article]");
   await expect(rows).toHaveCount(4);
@@ -214,7 +214,7 @@ test(
   "A story opens beside the list, or in a sheet on a phone, and the page fits",
   PHONE,
   async ({ page, baseURL, isMobile }) => {
-    await openIntelligence(page, baseURL, "intelphone");
+    await openIntelligence(page, baseURL, "intelphone", "News");
     const topicA = page.locator("[data-article]").first();
     await expect(topicA).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
@@ -224,9 +224,12 @@ test(
       : page.getByRole("complementary", { name: "Story" });
     await expect(story.getByRole("heading", { name: "Markets it may move" })).toBeVisible();
     if (isMobile) await page.keyboard.press("Escape");
-    for (const tab of ["Markets", "Topics"]) {
-      await page.getByRole("tab", { name: tab }).click();
-      expect(await fitsViewport(page)).toBe(true);
-    }
+    await page
+      .getByRole("group", { name: "News view" })
+      .getByRole("button", { name: "Topics" })
+      .click();
+    expect(await fitsViewport(page)).toBe(true);
+    await intelligenceSection(page, "Outlook").click();
+    expect(await fitsViewport(page)).toBe(true);
   },
 );

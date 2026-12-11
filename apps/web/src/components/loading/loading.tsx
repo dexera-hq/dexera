@@ -86,7 +86,10 @@ export function Loading({ loading, label, sample, fill, className, children }: L
 
 /** Only the skeleton, for a wait that is not this content's own: a tab before the reader's day is
  *  known, or a story the list beside it is still loading. */
-export function LoadingSample({ label, sample }: Pick<LoadingProps, "label" | "sample">) {
+/** A skeleton's accessible name and its shape. */
+export type LoadingSampleProps = Pick<LoadingProps, "label" | "sample">;
+
+export function LoadingSample({ label, sample }: LoadingSampleProps) {
   return (
     <Loading loading label={label} sample={sample}>
       {() => null}

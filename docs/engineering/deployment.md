@@ -97,7 +97,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
   highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
   (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
-  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  be read, which still writes expiries, `alert_job_tickers_blind` when prices could be read but no
+  other metric, `alert_job_failed`, `alert_job_write_failed`, and
   `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
   an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
   the first run after it resumes if their level is still crossed.
@@ -116,6 +117,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
+- **Read on Workers Paid, 2026-12-11** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-11)):
+  the cycle so far used under 6% of every budget. 2026-12-10 used 22% of the day's CPU and under 2%
+  of everything else. No run or request was cut and no ledger line was logged. The costliest
+  scheduled run used 183 ms.
 - **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
   were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
   alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
@@ -123,8 +128,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 - **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
   change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
-  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
-  `PUT /v1/account/password` against `limits.cpu_ms`.
+  In production (2026-12-11, one request each) a sign in used 94 ms and setting a password 80 ms,
+  an eighth of `limits.cpu_ms`. Read their P99 again as people use them.
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
@@ -191,14 +196,32 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
-accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
-30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
-ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
-entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Production cost
+about what local does on 2026-12-11 (44 ms a run at P50 with one alert, about 6% of the included
+CPU a cycle), so a run now reads only what its alerts need ([ADR 0023](../decisions/0023-alerts-every-minute.md),
+amended 2026-12-11). Measured locally after that: 17 ms a run with one alert (from 37 to 40), about
+2 to 3% a cycle expected in production; at 100 accounts of 100 alerts, 84 ms a quiet run (from
+100), about 3.7 million ms a 30 day cycle, 12% of what is included, reading about 10,000 index
+entries a run, 2% of D1's reads. Read the production figures after the deploy. A tab visible all day checks for alert changes four times a minute,
 about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
 watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
 public launch.
+
+**Reading the cycle's use.** `pnpm usage` reads production, read-only, against these budgets: the
+plan and the Workers spend limit, the cycle's Workers requests and CPU, D1 rows and storage per
+database, R2 operations, each ledger's cycle and day, every scheduled job's CPU a run over the last
+day, and the last day's failed invocations and warning and error lines. The budgets come from
+`contracts/reads.json` (`budgets`, exported by `apps/api/src/plan.rs`). It exits 1 when anything
+reaches 75% of its budget, Workers Paid is not active or no Workers spend limit is enabled. Use a
+short-lived account token with only Account Analytics, Workers Observability, Billing and D1 Read:
+
+```sh
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... pnpm usage
+```
+
+Run it each cycle (the 12th) and after a change to a job, a limit or a budget, and record what
+matters in the plan or decision it measures. It prints aggregates only. Workers Logs keep about one
+invocation in ten, so its log line counts are samples.
 
 **Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
 twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); a firing
@@ -216,19 +239,20 @@ between chunks and steps, leaving the rest for the next day. A ledger is checked
 added to during and after it, so overlapping runs (a cron still running when the next starts, or
 pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
 for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
-ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
-day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+ledgers: what people write, the ledgers' own upserts (one or two a minute, about a dozen in the
+cleanup's minute, which flushes before each step; about 1,250 rows on 2026-12-10) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
 rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents
 
 **Signals.** The usage based billing notification at $7 (Billing, Notifications) means overage has
 started: act at once. Before it, Workers Logs show `write_budget_warning` and
-`write_budget_reached`, and the Workers and D1 dashboards show the cycle's use against the budgets
-above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
+`write_budget_reached`, and `pnpm usage` (or the Workers and D1 dashboards) shows the cycle's use
+against the budgets above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
 
 **The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
-limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+limits; beta since 2026-11-13), with a notification email, and the same for Durable Objects,
+which Dexera does not use (read 2026-12-11). It covers Workers requests and CPU only, not D1 or R2, and is
 enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
 Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
 Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs

@@ -6,6 +6,7 @@ import {
   type FundingHistory,
   type FundingStreak,
   type FundingSummary,
+  type MarketFunding,
 } from "@dexera/api-client";
 import { formatSignedPercent, ordinal } from "@/lib/market-format";
 import { HOUR_MS } from "@/lib/time";
@@ -88,4 +89,20 @@ export function bucketRates(
     if (count) points.push({ at: history.start_ms + start * step, value: sum / count });
   }
   return points.reverse();
+}
+
+/** The two ends of the funding list. */
+export const LONGS_PAY = "Longs pay most";
+export const SHORTS_PAY = "Shorts pay most";
+
+/** The markets where longs pay most and where shorts pay most, `each` of either, highest first. */
+export function payingMost(markets: readonly MarketFunding[], each: number) {
+  const byApr = [...markets].sort((a, b) => b.summary.latest_apr_pct - a.summary.latest_apr_pct);
+  return {
+    longs: byApr.filter((funding) => funding.summary.latest_apr_pct > 0).slice(0, each),
+    shorts: byApr
+      .filter((funding) => funding.summary.latest_apr_pct < 0)
+      .reverse()
+      .slice(0, each),
+  };
 }

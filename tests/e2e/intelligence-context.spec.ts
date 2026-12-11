@@ -3,6 +3,7 @@ import {
   fitsViewport,
   ingestContext,
   ingestNews,
+  intelligenceSection,
   openIntelligence,
   PHONE,
   test,
@@ -58,22 +59,20 @@ test("Positioning lists the futures, opens one market's weeks and reads the day 
 
   // The market survives a reload; the day starts over on today.
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Positioning" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(intelligenceSection(page, "Positioning")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: /^Gold: / })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 });
 
-test("Seasonality shows a market's year from the shared picker, and says when one is not worked out yet", async ({
+test("Seasonality shows a market's year from the market followed, and says when one is not worked out yet", async ({
   page,
   baseURL,
 }) => {
   await openIntelligence(page, baseURL, "intelseason", "Seasonality");
-  await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
+  // Following every market, Seasonality shows the first one tracked.
+  await expect(page.getByRole("button", { name: "Market: all markets" })).toBeVisible();
   await expect(page.getByRole("list", { name: "BTC average return by month" })).toBeVisible();
   await expect(page.getByRole("listitem", { name: /^Jan: / })).toBeVisible();
   await expect(page.getByRole("img", { name: /typical year from \d+ years/ })).toBeVisible();
@@ -95,7 +94,7 @@ test("Seasonality shows a market's year from the shared picker, and says when on
   await expect(page.getByText("Next 4 weeks")).toHaveCount(0);
 
   // The statistics runs reach one market a run: a later one has none yet.
-  await page.getByRole("button", { name: "Market: BTC" }).click();
+  await page.getByRole("button", { name: "Market: all markets" }).click();
   await page.getByRole("searchbox", { name: "Find a market" }).fill("AAVE");
   await page.getByRole("button", { name: "AAVE", exact: true }).click();
   await expect(page.getByText("Not worked out yet")).toBeVisible();
@@ -154,10 +153,7 @@ test("Calendar shows economic table, filters, event history chart, month view an
 
   // Month view preference survives a reload.
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Calendar" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(intelligenceSection(page, "Calendar")).toHaveAttribute("aria-current", "page");
   await expect(board).toBeVisible();
 
   // The arrow keys move the day; the next month's arrow moves the board.
@@ -170,14 +166,14 @@ test("Calendar shows economic table, filters, event history chart, month view an
   await board.getByRole("button", { name: "Next month" }).click();
   await expect(board.getByRole("heading", { level: 2 })).not.toHaveText(title ?? "");
 
-  // The news tabs cannot look ahead: a later day reads today there.
-  await page.getByRole("tab", { name: "Feed" }).click();
+  // The news cannot look ahead: a later day reads today there.
+  await intelligenceSection(page, "News").click();
   await expect(
     page.getByRole("group", { name: "Day" }).getByRole("button", { name: /^Today, / }),
   ).toBeVisible();
 
   // "Ask Era about this event" opens the terminal on the relevant market and sends the event context.
-  await page.getByRole("tab", { name: "Calendar" }).click();
+  await intelligenceSection(page, "Calendar").click();
   await page
     .getByRole("group", { name: "Calendar view" })
     .getByRole("button", { name: "Table" })
@@ -193,11 +189,11 @@ test("Calendar shows economic table, filters, event history chart, month view an
   await expect(log.getByText("Era replied")).toBeAttached({ timeout: 15_000 });
 });
 
-test("A Markets card stays brief, shows its lean's factors and opens its market's detail", async ({
+test("An outlook card stays brief, shows its lean's factors and opens its market's detail", async ({
   page,
   baseURL,
 }) => {
-  await openIntelligence(page, baseURL, "intelcard", "Markets");
+  await openIntelligence(page, baseURL, "intelcard", "Outlook");
   const open = page.getByRole("button", { name: /^BTC: .*Show details\.$/ });
   const card = page.getByTestId("market-card").filter({ has: open });
   await expect(card).not.toContainText("Positioning");
@@ -235,28 +231,27 @@ test("A Markets card stays brief, shows its lean's factors and opens its market'
   const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
   if (await ticket.count()) {
     await ticket.click();
-    await expect(page.getByRole("tab", { name: "Calendar" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await expect(intelligenceSection(page, "Calendar")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("group", { name: "Calendar view" })).toBeVisible();
-    await page.getByRole("tab", { name: "Markets" }).click();
+    await intelligenceSection(page, "Outlook").click();
     await page.getByRole("button", { name: /^BTC: .*Show details\.$/ }).click();
   }
   // On to the market's seasons, then its funding.
+  // Leading on follows the market everywhere, and the address says so.
   await dialog.getByRole("button", { name: /Open seasonality$/ }).click();
-  await expect(page.getByRole("tab", { name: "Seasonality" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(intelligenceSection(page, "Seasonality")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
-  await page.getByRole("tab", { name: "Markets" }).click();
+  await expect(page).toHaveURL(/view=seasonality&market=BTC-PERP$/);
+  // Following one market, the outlook is that market's detail on the page.
+  await intelligenceSection(page, "Outlook").click();
+  await expect(page.getByRole("region", { name: "Lean" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all markets" }).click();
   await page.getByRole("button", { name: /^ETH: .*Show details\.$/ }).click();
   await page
     .getByRole("dialog", { name: "ETH" })
     .getByRole("button", { name: /Open funding$/ })
     .click();
-  await expect(page.getByRole("tab", { name: "Funding" })).toHaveAttribute("aria-selected", "true");
+  await expect(intelligenceSection(page, "Funding")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "ETH funding" })).toBeVisible();
 });
 
@@ -413,7 +408,7 @@ test("A positioning outage says so and recovers on retry", async ({ page, baseUR
   await expect(page.getByRole("button", { name: /^Bitcoin: / })).toBeVisible();
 });
 
-test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
+test("The context sections fit a phone", PHONE, async ({ page, baseURL }) => {
   await openIntelligence(page, baseURL, "intelctxphone");
   for (const [tab, ready] of [
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
@@ -421,7 +416,7 @@ test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
     ["Seasonality", page.getByRole("region", { name: "By month" })],
     ["Calendar", page.getByRole("group", { name: "Calendar view" })],
   ] as const) {
-    await page.getByRole("tab", { name: tab }).click();
+    await intelligenceSection(page, tab).click();
     await expect(ready).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
   }

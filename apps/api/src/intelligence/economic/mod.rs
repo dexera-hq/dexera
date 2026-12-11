@@ -1,12 +1,12 @@
 //! Global economic calendar releases (actual, forecast, previous and historical prints),
 //! ingested on a bounded schedule behind `SourceTransport` and served alongside Dexera's built-in
-//! crypto and central-bank schedules ([ADR 0027]).
+//! crypto and central-bank schedules ([ADR 0028]).
 //!
 //! The page presents everything as Dexera's Intelligence and never names an upstream provider.
 //! Nothing here trades or feeds `outlook`: `outlook` continues to read only Dexera's curated
 //! schedule (`calendar::next_for`).
 //!
-//! [ADR 0027]: ../../../../../docs/decisions/0027-economic-calendar.md
+//! [ADR 0028]: ../../../../../docs/decisions/0028-economic-calendar.md
 
 pub mod feed;
 pub mod ingest;
