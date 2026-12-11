@@ -7,7 +7,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -164,14 +164,19 @@ function PasswordForm({
   const byCode = proof === "email_code";
   const ready = !byCode || sent !== null;
 
-  const focus = (name: Field) =>
-    requestAnimationFrame(() =>
-      form.current
-        ?.querySelector<HTMLInputElement>(
-          name === "code" ? 'input[autocomplete="one-time-code"]' : `input[name="${name}"]`,
-        )
-        ?.focus(),
-    );
+  // Focus moves once React has drawn the change that asked for it, so a field that was disabled
+  // while saving is enabled again first. A new object each time, so asking twice works.
+  const [focusTarget, setFocusTarget] = useState<{ name: Field } | null>(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const { name } = focusTarget;
+    form.current
+      ?.querySelector<HTMLInputElement>(
+        name === "code" ? 'input[autocomplete="one-time-code"]' : `input[name="${name}"]`,
+      )
+      ?.focus();
+  }, [focusTarget]);
+  const focus = (name: Field) => setFocusTarget({ name });
   const fail = (field: Field, text: ReactNode) => {
     setProblem({ field, text });
     if (field !== "form") focus(field);
