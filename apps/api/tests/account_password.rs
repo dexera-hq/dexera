@@ -16,7 +16,7 @@ use dexera_api::{
     config::AuthSecret,
     limits::Exact,
     router,
-    store::{AccountId, AuthStore, Login, NewSession, PasswordChange},
+    store::{AccountId, AuthStore, ChangeAuthority, Login, NewSession, PasswordChange},
 };
 use serde_json::{Value, json};
 use support::{PASSWORD, TestApp};
@@ -268,10 +268,12 @@ async fn a_change_races_safely_with_other_changes_and_sign_ins() {
         expires_at: app.clock.now() + SESSION_TTL,
     };
     let change = |expected: &PasswordHash, session: &str| PasswordChange {
-        session: Some(SessionToken::parse(session).unwrap().digest()),
+        authority: ChangeAuthority::Session {
+            session: SessionToken::parse(session).unwrap().digest(),
+            code: None,
+        },
         expected: Some(expected.clone()),
         hash: PasswordHash::new(&AccountPassword::parse(NEW).unwrap()).unwrap(),
-        code: None,
         replacement: new_session(),
     };
     app.clock.advance(Exact::ResendCode.quota().per);
@@ -286,7 +288,10 @@ async fn a_change_races_safely_with_other_changes_and_sign_ins() {
             .unwrap()
     );
     let stale = PasswordChange {
-        session: Some(winner.replacement.token.clone()),
+        authority: ChangeAuthority::Session {
+            session: winner.replacement.token.clone(),
+            code: None,
+        },
         ..change(&old, &token)
     };
     assert!(!app.store.change_password(&stale).await.unwrap());

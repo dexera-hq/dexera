@@ -20,7 +20,7 @@ use super::{
 use crate::{
     AppState,
     error::{ApiError, ErrorResponse},
-    store::{Login, NewSession, PasswordChange},
+    store::{ChangeAuthority, Login, NewSession, PasswordChange},
 };
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -79,10 +79,9 @@ pub async fn reset_password(
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
     let change = PasswordChange {
-        session: None,
+        authority: ChangeAuthority::Code(id),
         expected,
         hash,
-        code: Some(id),
         replacement: NewSession {
             token: token.digest(),
             account: account.id,

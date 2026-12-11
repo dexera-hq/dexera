@@ -3,19 +3,7 @@
 mod support;
 
 use axum::{body::Body, http::Request};
-use dexera_api::{
-    AppState, Services,
-    auth::{
-        SESSION_TTL,
-        credentials::{EmailAddress, SessionToken},
-        password::{AccountPassword, PasswordHash},
-    },
-    clock::Clock,
-    config::AuthSecret,
-    limits::Exact,
-    router,
-    store::{AuthStore, Login, NewSession, PasswordChange},
-};
+use dexera_api::{AppState, Services, config::AuthSecret, limits::Exact, router};
 use serde_json::{Value, json};
 use support::{PASSWORD, TestApp};
 use tower::ServiceExt;
@@ -146,28 +134,6 @@ async fn a_code_takes_five_guesses_then_a_new_one() {
     assert_eq!((status, code(&body)), (429, "too_many_attempts"));
     let emailed = reset_code(&app, "alice@example.com").await;
     assert_eq!(reset(&app, "alice@example.com", &emailed, NEW).await.0, 201);
-}
-
-#[tokio::test]
-async fn a_change_without_a_session_needs_a_code() {
-    let app = TestApp::new();
-    app.sign_up("alice@example.com").await;
-    let login = Login::Email(EmailAddress::parse("alice@example.com").unwrap());
-    let (account, old) = app.store.password_account(&login).await.unwrap().unwrap();
-    let change = PasswordChange {
-        session: None,
-        expected: old,
-        hash: PasswordHash::new(&AccountPassword::parse(NEW).unwrap()).unwrap(),
-        code: None,
-        replacement: NewSession {
-            token: SessionToken::generate().unwrap().digest(),
-            account: account.id,
-            created_at: app.clock.now(),
-            expires_at: app.clock.now() + SESSION_TTL,
-        },
-    };
-    assert!(!app.store.change_password(&change).await.unwrap());
-    assert_eq!(sign_in(&app, "alice", PASSWORD).await.0, 201);
 }
 
 #[tokio::test]

@@ -26,7 +26,7 @@ use crate::{
     error::{ApiError, ErrorResponse},
     limits::{Exact, Window},
     mail::CodePurpose,
-    store::{AccountRecord, Attempt, CodeId, Login, NewSession, PasswordChange},
+    store::{AccountRecord, Attempt, ChangeAuthority, CodeId, Login, NewSession, PasswordChange},
 };
 
 #[derive(Serialize, ToSchema)]
@@ -196,10 +196,12 @@ async fn change(
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
     let change = PasswordChange {
-        session: Some(session_digest(headers).ok_or(ApiError::Unauthenticated)?),
+        authority: ChangeAuthority::Session {
+            session: session_digest(headers).ok_or(ApiError::Unauthenticated)?,
+            code,
+        },
         expected,
         hash,
-        code,
         replacement: NewSession {
             token: token.digest(),
             account: account.id,
