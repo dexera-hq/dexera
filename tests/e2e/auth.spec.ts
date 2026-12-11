@@ -43,7 +43,9 @@ async function onDashboard(page: Page, path = "/dashboard/terminal") {
 /** Signs out as the dashboard does, then opens sign in. */
 async function signOut(page: Page) {
   const origin = new URL(page.url()).origin;
-  // Left first, so the dashboard can't notice the ended session and navigate meanwhile.
+  // Left first, once its pictures are in, so the dashboard can't notice the ended session and
+  // navigate meanwhile, and no market logo is cut off. Its streams never go quiet.
+  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
   await page.goto("about:blank");
   const response = await page.request.delete(`${origin}/api/auth/session`, {
     headers: { Origin: origin },

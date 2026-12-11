@@ -493,7 +493,7 @@ test("a stream that ends or meets a short limit resumes, and a lost session sign
       body: `data: ${JSON.stringify(event)}\n\n`,
     });
   });
-  const login = page.waitForRequest(/\/login\?next=/, { timeout: 50_000 });
+  const login = page.waitForRequest(/\/api\/auth\/expired\?next=/, { timeout: 50_000 });
   const row = await openFavorites(page, baseURL, "limit");
   await expect(row).toContainText("1,111");
   await expect.poll(() => times.length).toBeGreaterThanOrEqual(2);

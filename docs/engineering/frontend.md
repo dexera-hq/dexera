@@ -223,7 +223,9 @@ The dashboard is signed-in only. Each page calls `requireAccount(<its path and q
 redirects a signed-out request to `/login?next=...` on the server. The layout cannot read the
 URL, so for a request without a session it renders no page and `LoginRedirect` sends the browser
 to sign in with the current URL. If a session ends while a page is open, the next request answers
-401 and the page goes to sign in (`leaveIfSignedOut`), returning afterwards; an open chat stream
+401 and the page goes to sign in (`leaveIfSignedOut`) through `GET /api/auth/expired`, which
+clears the cookie, returning afterwards. It leaves once (`leaveOnce`), however many requests find
+the session ended, so no navigation cuts off another; an open chat stream
 ends within 15 seconds and its reconnect does the same.
 
 Redirects around the session follow [ADR 0025](../decisions/0025-session-redirects.md), with no

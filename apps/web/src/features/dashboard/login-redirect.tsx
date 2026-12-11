@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { signInHref } from "@/lib/login";
+import { leaveOnce, signInHref } from "@/lib/login";
 
 /**
  * Fallback for a dashboard page that renders without a session: sends the browser to sign in
@@ -13,9 +13,7 @@ import { signInHref } from "@/lib/login";
 export function LoginRedirect({ stale }: { stale: boolean }) {
   useEffect(() => {
     const leave = () =>
-      window.location.assign(
-        signInHref({ stale }, `${window.location.pathname}${window.location.search}`),
-      );
+      leaveOnce(signInHref({ stale }, `${window.location.pathname}${window.location.search}`));
     if (document.readyState !== "loading") return leave();
     document.addEventListener("DOMContentLoaded", leave, { once: true });
     return () => document.removeEventListener("DOMContentLoaded", leave);

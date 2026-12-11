@@ -103,11 +103,23 @@ export function expiredRedirect(check: TokenCheck, next: unknown): { to: Route; 
   return { to: loginHref(target), clear: check === "refused" };
 }
 
+let leaving = false;
+
+/**
+ * Leaves for `href` once per page. Several requests can find the session ended at the same time,
+ * and a second navigation would abort the first one midway.
+ */
+export function leaveOnce(href: Route) {
+  if (leaving) return;
+  leaving = true;
+  window.location.assign(href);
+}
+
 /** Sends the browser to sign in, returning to the current dashboard page afterwards. */
 export function goToLogin() {
-  // A session that ended still has its cookie, so sign in sends it through `expiredHref`, which
-  // clears it. One without a cookie is simply signed out.
-  window.location.assign(loginHref(`${window.location.pathname}${window.location.search}`));
+  // The API refused the session, so its cookie goes straight through `expiredHref`, which clears
+  // it and opens sign in.
+  leaveOnce(expiredHref(`${window.location.pathname}${window.location.search}`));
 }
 
 /** Goes to sign in when a request failed because the session ended. True when it did. */
