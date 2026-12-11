@@ -99,6 +99,7 @@ const EVENT_LABELS = {
   positioning_release: "Weekly futures positioning",
   options_expiry: "Monthly crypto options expiry",
   futures_expiry: "Monthly crypto futures expiry",
+  economic_release: "Economic release",
 } satisfies Record<EventKind, string>;
 
 export const NOTE_LABELS = {
@@ -121,6 +122,7 @@ const EVENT_SHORT_LABELS = {
   positioning_release: "Positions",
   options_expiry: "Options",
   futures_expiry: "Futures",
+  economic_release: "Macro",
 } satisfies Record<EventKind, string>;
 
 /** Whose rate decision, in full and where room is short. */
@@ -130,15 +132,23 @@ const BANK_LABELS = {
   boj: { full: "BoJ rate decision", short: "BoJ" },
 } satisfies Record<CentralBank, { full: string; short: string }>;
 
-type Labelled = Pick<CalendarEvent, "kind" | "bank">;
+type Labelled = Pick<CalendarEvent, "kind" | "bank" | "economic">;
 
-/** What an event is: a rate decision by its bank, anything else by its kind. */
+/** What an event is: an economic release's title, a rate decision by its bank, or its kind. */
 export const eventLabel = (event: Labelled) =>
-  event.bank ? BANK_LABELS[event.bank].full : EVENT_LABELS[event.kind];
+  event.economic
+    ? event.economic.title
+    : event.bank
+      ? BANK_LABELS[event.bank].full
+      : EVENT_LABELS[event.kind];
 
 /** An event in a word, for the calendar's board. */
 export const eventShortLabel = (event: Labelled) =>
-  event.bank ? BANK_LABELS[event.bank].short : EVENT_SHORT_LABELS[event.kind];
+  event.economic
+    ? `${event.economic.currency} ${event.economic.title}`
+    : event.bank
+      ? BANK_LABELS[event.bank].short
+      : EVENT_SHORT_LABELS[event.kind];
 
 /** When an event is, "About 12:00" when its publisher sets no time. */
 export const eventTime = (event: Pick<CalendarEvent, "at_ms" | "approximate_time">) =>

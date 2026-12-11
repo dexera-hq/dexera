@@ -69,8 +69,22 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
   const first = today && firstDay(today);
   const last = today && lastDay(today);
   const pick = useCallback(
-    (next: Date) => setPicked(today && sameDay(next, today) ? null : next),
+    (next: Date) => {
+      setPicked(today && sameDay(next, today) ? null : next);
+    },
     [today],
+  );
+  const pickFromHeader = useCallback(
+    (next: Date) => {
+      setPicked(today && sameDay(next, today) ? null : next);
+      if (view.tab === "calendar" && view.calendarView === "table" && today) {
+        const diff = Math.round((next.getTime() - today.getTime()) / 86_400_000);
+        const range =
+          diff === -1 ? "yesterday" : diff === 0 ? "today" : diff === 1 ? "tomorrow" : "day";
+        change({ calendarRange: range });
+      }
+    },
+    [today, view.tab, view.calendarView, change],
   );
 
   return (
@@ -89,7 +103,7 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
               today={today}
               first={first}
               last={ahead ? last : today}
-              onChange={pick}
+              onChange={pickFromHeader}
             />
           ) : null}
         </header>
@@ -340,7 +354,7 @@ function Panels({
                 seasonality: (seasonal) => change({ tab: "seasonality", seasonal }),
                 funding: (funded) => change({ tab: "funding", funded }),
                 calendar: (at) => {
-                  change({ tab: "calendar" });
+                  change({ tab: "calendar", calendarRange: "day" });
                   days?.onDay(at);
                 },
               }}
@@ -408,7 +422,29 @@ function Panels({
             today={days.today}
             first={days.first}
             last={days.last}
+            prefs={{
+              view: view.calendarView,
+              range: view.calendarRange,
+              countries: view.calendarCountries,
+              importance: view.calendarImportance,
+              sectors: view.calendarSectors,
+              includeCrypto: view.calendarCrypto,
+            }}
+            onPrefs={(patch) =>
+              change({
+                ...(patch.view !== undefined ? { calendarView: patch.view } : {}),
+                ...(patch.range !== undefined ? { calendarRange: patch.range } : {}),
+                ...(patch.countries !== undefined ? { calendarCountries: patch.countries } : {}),
+                ...(patch.importance !== undefined ? { calendarImportance: patch.importance } : {}),
+                ...(patch.sectors !== undefined ? { calendarSectors: patch.sectors } : {}),
+                ...(patch.includeCrypto !== undefined
+                  ? { calendarCrypto: patch.includeCrypto }
+                  : {}),
+              })
+            }
             onDay={days.onDay}
+            onMarket={(market) => change({ tab: "feed", markets: [market], categories: [] })}
+            onPositioning={() => change({ tab: "positioning" })}
           />
         ) : (
           <LoadingSample {...CALENDAR_WAIT} />
