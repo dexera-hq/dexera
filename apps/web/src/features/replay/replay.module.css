@@ -366,16 +366,13 @@
   --radius-control: 10px;
 }
 
+.transportRow {
+  flex-wrap: wrap;
+}
 .playback {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-}
-@media (max-width: 560px) {
-  .transportRow {
-    flex-wrap: wrap;
-  }
-  .playback {
-    margin-left: auto;
-  }
+  margin-inline-start: auto;
 }

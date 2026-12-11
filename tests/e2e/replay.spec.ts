@@ -262,6 +262,67 @@ test(
   },
 );
 
+test(
+  "playback speed changes the next delay and keeps each minute in order",
+  PHONE,
+  async ({ page, baseURL }, info) => {
+    await signUp(page.request, baseURL, "replayspeed");
+    const now = Date.now();
+    const start = Math.floor(now / 60000) * 60000 - 3600000;
+    await page.clock.install({ time: now });
+    const requested: number[] = [];
+    let releaseFirst: (() => void) | undefined;
+    await page.route("**/api/replay?**", async (route) => {
+      const step = Number(new URL(route.request().url()).searchParams.get("step"));
+      if (step) requested.push(step);
+      if (step === 1)
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      await route.continue();
+    });
+    await page.goto(`/replay?instrument=SOL-PERP&start_ms=${start}`);
+    const speed = page.getByRole("button", { name: /^Playback speed,/ });
+    const atStep = (n: number) =>
+      expect(page.locator("time")).toHaveAttribute(
+        "datetime",
+        new Date(start + n * 60000).toISOString(),
+      );
+    await atStep(0);
+    await speed.click();
+    await expect(page.getByRole("menuitemradio", { name: "1× · 2 s per candle" })).toBeChecked();
+    await capture(page, info, "speed");
+    expect(await fitsViewport(page)).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.clock.pauseAt(now + 120000);
+    await page.getByRole("button", { name: "Play replay" }).click();
+    await speed.click();
+    await page.getByRole("menuitemradio", { name: "2× · 1 s per candle" }).click();
+    await page.clock.fastForward(999);
+    expect(requested).toEqual([]);
+    await page.clock.fastForward(1);
+    await expect.poll(() => !!releaseFirst).toBe(true);
+    await speed.click();
+    await page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" }).click();
+    await page.clock.fastForward(2000);
+    await atStep(0);
+    expect(requested).toEqual([1]);
+    releaseFirst?.();
+    await atStep(1);
+    await page.clock.fastForward(499);
+    expect(requested).toEqual([1]);
+    await page.clock.fastForward(1);
+    await atStep(2);
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    await page.clock.fastForward(2000);
+    expect(requested).toEqual([1, 2]);
+    await page.getByRole("button", { name: "Next candle" }).click();
+    await atStep(3);
+    await expect(speed).toHaveAccessibleName("Playback speed, 4×");
+    expect(requested).toEqual([1, 2, 3]);
+  },
+);
+
 test("a playback outage leaves the decision paused until the trader retries", async ({
   page,
   baseURL,

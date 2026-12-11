@@ -8,6 +8,7 @@ import {
   type WalletId,
 } from "@dexera/api-client";
 import {
+  ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
   Calendar03Icon,
@@ -22,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
+import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Chart } from "@/components/chart/chart";
 import type { ExecutionMarker } from "@/components/chart/types";
@@ -47,7 +49,8 @@ type Props = {
   start: number;
   trade: { walletId: WalletId; tradeNumber: number } | undefined;
 };
-const AUTO_STEP_MS = 2000;
+const BASE_STEP_MS = 2000;
+const playbackSpeeds = [1, 2, 4] as const;
 const initial: Orders = { step: 0 };
 
 const clockFormat: Intl.DateTimeFormatOptions = {
@@ -81,6 +84,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const request = useRef<AbortController | null>(null);
   const autoRequest = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<(typeof playbackSpeeds)[number]>(1);
   const pause = useCallback(() => {
     setPlaying(false);
     if (autoRequest.current && request.current === autoRequest.current) {
@@ -225,13 +229,13 @@ export function Replay({ instrument, market, start, trade }: Props) {
       : window.setTimeout(() => {
           if (document.hidden) pause();
           else void load({ ...orders, step: orders.step + 1 }, true);
-        }, AUTO_STEP_MS);
+        }, BASE_STEP_MS / speed);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", stopIfHidden);
       window.removeEventListener("pagehide", pause);
     };
-  }, [playing, canStep, error, pending, load, orders, pause]);
+  }, [playing, speed, canStep, error, pending, load, orders, pause]);
   const advance = useRef<() => void>(() => {});
   advance.current = () => {
     if (canStep) next();
@@ -248,7 +252,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
       )
         return;
       if (
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[role="dialog"], [role="menu"]') ||
         (event.target instanceof HTMLElement &&
           event.target.closest("input,textarea,select,[contenteditable=true]"))
       )
@@ -398,6 +402,27 @@ export function Replay({ instrument, market, start, trade }: Props) {
                   <Icon icon={playing ? PauseIcon : PlayIcon} />
                   {playing ? "Pause" : "Play"}
                 </Button>
+                <DropdownMenu
+                  label="Playback speed"
+                  side="top"
+                  disabled={!canStep}
+                  value={String(speed)}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      aria-label={`Playback speed, ${speed}×`}
+                      title="Playback speed"
+                    >
+                      {speed}×
+                      <Icon icon={ArrowDown01Icon} />
+                    </Button>
+                  }
+                  items={playbackSpeeds.map((rate) => ({
+                    label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per candle`,
+                    value: String(rate),
+                    onSelect: () => setSpeed(rate),
+                  }))}
+                />
                 <Button
                   variant="secondary"
                   disabled={!canStep || busy}

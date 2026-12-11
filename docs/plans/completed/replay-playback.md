@@ -18,11 +18,13 @@ The calendar and time controls are shared by both entry points. Keyboard, pointe
 
 The first browser run reported the intentionally cancelled GET when Pause aborted the held step. The test now identifies that specific request, asserts its abort and still checks the previous cursor. The first full static check found a missing default for the portfolio anchor in the reference test. The fixture now supplies it. Validation commands included `pnpm contracts:generate`, `pnpm check`, `pnpm build` and `pnpm smoke`.
 
+The speed menu offers 1×, 2× and 4×. A browser-clock test on desktop and Pixel 7 emulation selects 2× during playback and 4× during a held request. It checks the one-second and half-second delays, confirms that the pending minute completes once, and pauses before stepping manually. The ten focused replay cases passed locally.
+
 [Watch the local SOL replay advance automatically, pause, step and exit](../evidence/manual-market-replay/desktop-playback.webp).
 
-| Start selection          | Terminal                                                             | Replay calendar                                                          |
-| ------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Desktop, dark            | [Picker](../evidence/manual-market-replay/desktop-picker-dark.webp)  | [Calendar](../evidence/manual-market-replay/desktop-calendar-dark.webp)  |
-| Desktop, light           | [Picker](../evidence/manual-market-replay/desktop-picker-light.webp) | [Calendar](../evidence/manual-market-replay/desktop-calendar-light.webp) |
-| Pixel 7 emulation, dark  | [Picker](../evidence/manual-market-replay/mobile-picker-dark.webp)   | [Calendar](../evidence/manual-market-replay/mobile-calendar-dark.webp)   |
-| Pixel 7 emulation, light | [Picker](../evidence/manual-market-replay/mobile-picker-light.webp)  | [Calendar](../evidence/manual-market-replay/mobile-calendar-light.webp)  |
+| Start selection and speed | Terminal                                                             | Replay calendar                                                          | Playback speed                                                     |
+| ------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Desktop, dark             | [Picker](../evidence/manual-market-replay/desktop-picker-dark.webp)  | [Calendar](../evidence/manual-market-replay/desktop-calendar-dark.webp)  | [Speed](../evidence/manual-market-replay/desktop-speed-dark.webp)  |
+| Desktop, light            | [Picker](../evidence/manual-market-replay/desktop-picker-light.webp) | [Calendar](../evidence/manual-market-replay/desktop-calendar-light.webp) | [Speed](../evidence/manual-market-replay/desktop-speed-light.webp) |
+| Pixel 7 emulation, dark   | [Picker](../evidence/manual-market-replay/mobile-picker-dark.webp)   | [Calendar](../evidence/manual-market-replay/mobile-calendar-dark.webp)   | [Speed](../evidence/manual-market-replay/mobile-speed-dark.webp)   |
+| Pixel 7 emulation, light  | [Picker](../evidence/manual-market-replay/mobile-picker-light.webp)  | [Calendar](../evidence/manual-market-replay/mobile-calendar-light.webp)  | [Speed](../evidence/manual-market-replay/mobile-speed-light.webp)  |
