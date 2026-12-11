@@ -10,6 +10,50 @@
     "rows_per_change": 5,
     "rows_per_trigger": 11
   },
+  "budgets": {
+    "ledgers": {
+      "dexera": 1687500,
+      "dexera-alerts": 1687500,
+      "dexera-cleanup": 1687500,
+      "dexera-market": 28687500,
+      "dexera-pictures": 900000
+    },
+    "resources": {
+      "cpu_ms": {
+        "cycle_budget": 25500000,
+        "included": 30000000
+      },
+      "d1_bytes": {
+        "cycle_budget": 4500000000,
+        "included": 5000000000
+      },
+      "r2_bytes": {
+        "cycle_budget": 9000000000,
+        "included": 10000000000
+      },
+      "r2_reads": {
+        "cycle_budget": 9000000,
+        "included": 10000000
+      },
+      "r2_writes": {
+        "cycle_budget": 900000,
+        "included": 1000000
+      },
+      "requests": {
+        "cycle_budget": 8500000,
+        "included": 10000000
+      },
+      "rows_read": {
+        "cycle_budget": 22500000000,
+        "included": 25000000000
+      },
+      "rows_written": {
+        "cycle_budget": 45000000,
+        "included": 50000000
+      }
+    },
+    "warning_percent": 75
+  },
   "check_seconds": 15,
   "context": {
     "cache_seconds": 600,
