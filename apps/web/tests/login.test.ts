@@ -89,28 +89,32 @@ test("a dashboard page sends a refused cookie through the expired route", () => 
 });
 
 test("the expired route clears only a refused token and never loops", () => {
+  const refused = { kind: "signed-out", stale: true } as const;
+  const valid = { kind: "signed-in" } as const;
+  const unknown = { kind: "unavailable" } as const;
+  const none = { kind: "signed-out", stale: false } as const;
   const next = "/dashboard/portfolio";
-  assert.deepEqual(expiredRedirect("refused", next), {
+  assert.deepEqual(expiredRedirect(refused, next), {
     to: "/login?next=%2Fdashboard%2Fportfolio",
     clear: true,
   });
   // Signed in again meanwhile: back where they were going, keeping the cookie.
-  assert.deepEqual(expiredRedirect("valid", next), { to: next, clear: false });
+  assert.deepEqual(expiredRedirect(valid, next), { to: next, clear: false });
   // An outage keeps the cookie and lands on sign in, which shows rather than redirecting again.
-  assert.deepEqual(expiredRedirect("unknown", next), {
+  assert.deepEqual(expiredRedirect(unknown, next), {
     to: "/login?next=%2Fdashboard%2Fportfolio",
     clear: false,
   });
-  assert.deepEqual(expiredRedirect("none", null), { to: "/login", clear: false });
-  assert.deepEqual(expiredRedirect("valid", "https://evil.example"), {
+  assert.deepEqual(expiredRedirect(none, null), { to: "/login", clear: false });
+  assert.deepEqual(expiredRedirect(valid, "https://evil.example"), {
     to: "/dashboard",
     clear: false,
   });
   // The destination is always a path on this site.
-  for (const check of ["valid", "refused", "unknown", "none"] as const) {
+  for (const check of [valid, refused, unknown, none]) {
     for (const next of ["//evil.example", "https://evil.example", "/\\evil", "/dashboard"]) {
       const { to } = expiredRedirect(check, next);
-      assert.match(to, /^\/(?!\/)/, `${check} ${next}`);
+      assert.match(to, /^\/(?!\/)/, `${JSON.stringify(check)} ${next}`);
     }
   }
 });

@@ -10,13 +10,8 @@ import {
 import { useEffect, useState } from "react";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { OtpInput } from "@/components/arc/otp-input/otp-input";
+import { CODE_LENGTH, isWholeCode, type SentCode } from "@/lib/email-code";
 import styles from "./code-entry.module.css";
-
-/** Digits in an emailed code, as the API sends them. */
-export const CODE_LENGTH = 6;
-
-/** True once a code has all its digits. */
-export const isWholeCode = (code: string) => new RegExp(`^\\d{${CODE_LENGTH}}$`).test(code);
 
 /** "10 minutes" for 600 seconds. */
 function minutes(seconds: number) {
@@ -139,13 +134,10 @@ export interface CodeEntryProps {
   disabled?: boolean;
   autoFocus?: boolean;
   label?: string;
-  /** When another code may be sent (epoch ms), and how long that wait was in all. */
-  resendAt: number | null;
-  resendWaitSeconds: number;
+  /** The code on its way, or null while the first one is being sent. */
+  sent: SentCode | null;
   resending: boolean;
   onResend: () => void;
-  /** How long the code lasts, from the API's answer. */
-  expiresInSeconds?: number | undefined;
 }
 
 /**
@@ -161,11 +153,9 @@ export function CodeEntry({
   disabled = false,
   autoFocus = true,
   label = "Verification code",
-  resendAt,
-  resendWaitSeconds,
+  sent,
   resending,
   onResend,
-  expiresInSeconds,
 }: CodeEntryProps) {
   return (
     <div className={styles.entry}>
@@ -178,15 +168,13 @@ export function CodeEntry({
           if (isWholeCode(code)) onComplete?.(code);
         }}
         {...(error ? { error } : {})}
-        {...(expiresInSeconds
-          ? { description: `The code expires in ${minutes(expiresInSeconds)}.` }
-          : {})}
+        {...(sent ? { description: `The code expires in ${minutes(sent.expiresInSeconds)}.` } : {})}
         disabled={disabled}
         autoFocus={autoFocus}
       />
       <ResendButton
-        until={resendAt}
-        total={resendWaitSeconds}
+        until={sent?.resendAt ?? null}
+        total={sent?.resendWaitSeconds ?? 0}
         busy={resending}
         disabled={disabled}
         onResend={onResend}

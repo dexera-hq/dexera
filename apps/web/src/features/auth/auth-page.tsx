@@ -47,7 +47,7 @@ export function AuthPage({ mode, next }: { mode: AuthMode; next: Route | null })
             initialMode={mode}
             next={next}
             onModeChange={(to) =>
-              window.history.replaceState(null, "", loginHref(next ?? undefined, { mode: to }))
+              window.history.replaceState(null, "", loginHref(next, { mode: to }))
             }
           />
         </div>

@@ -39,10 +39,11 @@ const OWN_SHAPE: Record<string, string> = {
   "health/route.ts": "Answers the status page in HealthResponse's shape",
 };
 
-/** Route builders that reach the API through the shared transport and wrap `apiRoute` for the
- *  routes made with them, so those routes are checked through the builder's source. */
+/** Shared server helpers that reach the API through the shared transport (and, for route
+ *  builders, wrap `apiRoute`), so the routes that call them are checked through their source. */
 const BUILDERS: Record<string, string> = {
   intelligenceRoute: "../../lib/server/intelligence-route.ts",
+  lookUpSession: "../../lib/server/account.ts",
 };
 
 const files = readdirSync(API, { recursive: true, encoding: "utf8" });

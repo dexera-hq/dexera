@@ -35,7 +35,7 @@ export function afterSignIn(next: unknown): Route {
   return safeNext(next) ?? ROUTES.dashboard;
 }
 
-function withQuery(path: Route, query: Record<string, string | undefined>): Route {
+function withQuery(path: Route, query: Record<string, string | null>): Route {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value) search.set(key, value);
   const text = search.toString();
@@ -43,20 +43,28 @@ function withQuery(path: Route, query: Record<string, string | undefined>): Rout
 }
 
 /** A sign-in page (or sign up), returning to `next` afterwards when it is a safe dashboard path. */
-export function loginHref(next?: string, { mode = "sign-in" }: { mode?: AuthMode } = {}): Route {
-  return withQuery(AUTH_PAGES[mode], { next: safeNext(next) ?? undefined });
+export function loginHref(next?: unknown, { mode = "sign-in" }: { mode?: AuthMode } = {}): Route {
+  return withQuery(AUTH_PAGES[mode], { next: safeNext(next) });
 }
+
+/** The web route that forgets a session cookie the API no longer accepts. */
+export const EXPIRED_ROUTE = "/api/auth/expired" as Route;
 
 /**
  * The route that forgets a session cookie the API no longer accepts, then opens sign in. Pages
  * send a request there only when it carried a token the API refused, so a stale cookie is
  * cleared once instead of sending the landing page to sign in on every visit.
  */
-export function expiredHref(next?: string): Route {
-  return withQuery("/api/auth/expired" as Route, { next: safeNext(next) ?? undefined });
+export function expiredHref(next?: unknown): Route {
+  return withQuery(EXPIRED_ROUTE, { next: safeNext(next) });
 }
 
-/** What the server knows of a request's session, as the redirects below need it. */
+/**
+ * What the server knows of a request's session. `unavailable` means the API could not answer,
+ * which says nothing about the session: it must not be treated as signed out. `stale` marks a
+ * signed-out request whose cookie held a token the API refused (expired, revoked or signed out
+ * elsewhere); a request without a cookie is signed out and not stale.
+ */
 export type SessionKind =
   | { kind: "signed-in" }
   | { kind: "signed-out"; stale: boolean }
@@ -75,7 +83,7 @@ export function landingRedirect(hasSessionCookie: boolean): Route | null {
  * Where a signed-out request to a dashboard page goes to sign in and come back to `next`. A
  * refused cookie goes through `expiredHref` first, which clears it.
  */
-export function signInHref(state: { stale: boolean }, next?: string): Route {
+export function signInHref(state: { stale: boolean }, next?: unknown): Route {
   return state.stale ? expiredHref(next) : loginHref(next);
 }
 
@@ -86,21 +94,18 @@ export function signInHref(state: { stale: boolean }, next?: string): Route {
  */
 export function authPageRedirect(state: SessionKind, next: unknown): Route | null {
   if (state.kind === "signed-in") return afterSignIn(next);
-  if (state.kind === "signed-out" && state.stale) return expiredHref(safeNext(next) ?? undefined);
+  if (state.kind === "signed-out" && state.stale) return expiredHref(next);
   return null;
 }
 
-/** What the API said of the token `expiredHref`'s route checked: none means there was no cookie. */
-export type TokenCheck = "valid" | "refused" | "unknown" | "none";
-
 /**
- * Where `expiredHref`'s route sends the browser, and whether it clears the cookie: only a token
- * the API refuses is cleared, so a link from another site can never sign anyone out.
+ * Where `expiredHref`'s route sends the browser, from its own look at the session, and whether
+ * it clears the cookie: only a token the API refuses is, so a link from another site can never
+ * sign anyone out. An outage opens sign in and keeps the cookie.
  */
-export function expiredRedirect(check: TokenCheck, next: unknown): { to: Route; clear: boolean } {
-  const target = safeNext(next) ?? undefined;
-  if (check === "valid") return { to: afterSignIn(target), clear: false };
-  return { to: loginHref(target), clear: check === "refused" };
+export function expiredRedirect(state: SessionKind, next: unknown): { to: Route; clear: boolean } {
+  if (state.kind === "signed-in") return { to: afterSignIn(next), clear: false };
+  return { to: loginHref(next), clear: state.kind === "signed-out" && state.stale };
 }
 
 let leaving = false;

@@ -30,7 +30,8 @@ Node.js middleware experimental and unmaintained; the Edge `middleware` file is 
   already did, through the per-request cached `sessionState`: a valid one goes to `next` or the
   dashboard. They are rare requests, so the check is cheap.
 - **A refused cookie is cleared once.** When the API answers 401 for the cookie's token, the page
-  sends the browser to `GET /api/auth/expired?next=…`. It checks the token again and:
+  sends the browser to `GET /api/auth/expired?next=…`. It checks the token again, with the same
+  `lookUpSession` the pages use, and:
   refused, clears the cookie and opens `/login?next=…`; valid again (signed in meanwhile), goes on to `next`; no answer, opens sign in
   and keeps the cookie. Sign in then shows, since an outage never redirects, so nothing loops.
   The route removes only a cookie the API refuses, so a link from another site cannot sign anyone

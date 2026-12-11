@@ -1,12 +1,13 @@
 "use client";
 
+import type { ErrorCode } from "@dexera/api-client";
 import { Cancel01Icon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { PasswordField } from "@/components/arc/password-field/password-field";
-import { CodeEntry, isWholeCode } from "@/components/code-entry/code-entry";
+import { CodeEntry } from "@/components/code-entry/code-entry";
 import { NewPassword } from "@/components/new-password/new-password";
 import {
   IconAction,
@@ -17,17 +18,20 @@ import {
 } from "@/components/settings-list/settings-list";
 import { showToast } from "@/components/toast/toast";
 import { passwordProblem } from "@/lib/credentials";
+import { codeProblem, type SentCode, sentCode } from "@/lib/email-code";
 import { leaveIfSignedOut } from "@/lib/login";
+import { useFieldFocus } from "@/lib/use-field-focus";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { type PasswordProof, requestPasswordCode, savePassword } from "./api";
 import styles from "./password-settings.module.css";
 
 type Proof = PasswordProof["method"];
-type Field = "current" | "code" | "next" | "form";
-type Problem = { field: Exclude<Field, "form">; text: string } | null;
+/** The form's fields, by their input `name`. */
+type Field = "current" | "code" | "next";
+type Problem = { field: Field; text: string } | null;
 
-/** Where each refusal belongs, so what is wrong stays on its field. */
-const FIELD_OF: Partial<Record<string, Field>> = {
+/** Where each refusal belongs, so what is wrong stays on its field. Others get a toast. */
+const FIELD_OF: Partial<Record<ErrorCode, Field>> = {
   wrong_current_password: "current",
   invalid_code: "code",
   too_many_attempts: "code",
@@ -129,9 +133,7 @@ function PasswordForm({
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [proof, setProof] = useState<Proof>(isSet ? "current_password" : "email_code");
-  const [sent, setSent] = useState<{ resendAt: number; wait: number; expiresIn: number } | null>(
-    null,
-  );
+  const [sent, setSent] = useState<SentCode | null>(null);
   const [sending, setSending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [current, setCurrent] = useState("");
@@ -143,25 +145,16 @@ function PasswordForm({
   // not. A first password asks for it once a code is on its way.
   const ready = !byCode || sent !== null || isSet;
 
-  // Focus moves once React has drawn the change that asked for it, so a field that was disabled
-  // while saving is enabled again first. A new object each time, so asking twice works.
-  const [focusTarget, setFocusTarget] = useState<{ name: Field } | null>(null);
-  useEffect(() => {
-    if (!focusTarget) return;
-    const { name } = focusTarget;
-    form.current
-      ?.querySelector<HTMLInputElement>(
-        name === "code" ? 'input[autocomplete="one-time-code"]' : `input[name="${name}"]`,
-      )
-      ?.focus();
-  }, [focusTarget]);
-  const focus = (name: Field) => setFocusTarget({ name });
-  const fail = (field: Exclude<Field, "form">, text: string) => {
+  // A field disabled while saving is enabled again before it takes focus.
+  const focus = useFieldFocus<Field>(form);
+  const fail = (field: Field, text: string) => {
     setProblem({ field, text });
     focus(field);
   };
   const errorOf = (field: Field) => (problem?.field === field ? { error: problem.text } : {});
-  const clear = (field: Field) => {
+  /** Typing in a field clears what was said about it. */
+  const edit = (field: Field, set: (value: string) => void) => (value: string) => {
+    set(value);
     if (problem?.field === field) setProblem(null);
   };
 
@@ -185,11 +178,7 @@ function PasswordForm({
     try {
       const accepted = await requestPasswordCode();
       setCode("");
-      setSent({
-        resendAt: Date.now() + accepted.resend_after_seconds * 1000,
-        wait: accepted.resend_after_seconds,
-        expiresIn: accepted.expires_in_seconds,
-      });
+      setSent(sentCode(accepted));
       focus("code");
     } catch (error) {
       if (leaveIfSignedOut(error)) return;
@@ -207,7 +196,8 @@ function PasswordForm({
     if (byCode && !sent) return void sendCode();
     setProblem(null);
     if (!byCode && !current) return fail("current", "Enter your current password.");
-    if (byCode && !isWholeCode(code)) return fail("code", "Enter the 6 digit code.");
+    const badCode = byCode && codeProblem(code);
+    if (badCode) return fail("code", badCode);
     const nextProblem = passwordProblem(next);
     if (nextProblem) return fail("next", nextProblem);
     const sentProof: PasswordProof = byCode
@@ -219,11 +209,12 @@ function PasswordForm({
       onSaved();
     } catch (error) {
       if (leaveIfSignedOut(error)) return;
-      const field = FIELD_OF[errorCode(error) ?? ""] ?? "form";
+      const reason = errorCode(error);
+      const field = reason && FIELD_OF[reason];
       // A refused code is typed again, as at sign in; the new password stays.
       if (field === "code") setCode("");
       // A field's own words stay on it. A limit or an outage gets a toast alone, which can retry.
-      if (field !== "form") return fail(field, failureMessage(error));
+      if (field) return fail(field, failureMessage(error));
       showToast({
         type: "error",
         title: isSet ? "Password not changed" : "Password not set",
@@ -265,18 +256,13 @@ function PasswordForm({
             <CodeEntry
               label="Code"
               value={code}
-              onChange={(value) => {
-                setCode(value);
-                clear("code");
-              }}
+              onChange={edit("code", setCode)}
               onComplete={() => focus("next")}
               {...errorOf("code")}
               disabled={saving || !sent}
-              resendAt={sent?.resendAt ?? null}
-              resendWaitSeconds={sent?.wait ?? 0}
+              sent={sent}
               resending={sending}
               onResend={sendCode}
-              expiresInSeconds={sent?.expiresIn}
             />
           ) : (
             <Button
@@ -305,10 +291,7 @@ function PasswordForm({
             value={current}
             readOnly={saving}
             {...errorOf("current")}
-            onChange={(event) => {
-              setCurrent(event.target.value);
-              clear("current");
-            }}
+            onChange={(event) => edit("current", setCurrent)(event.target.value)}
           />
           <button type="button" className={styles.swap} onClick={useCode}>
             Forgot it? Use an email code
@@ -322,10 +305,7 @@ function PasswordForm({
           value={next}
           readOnly={saving}
           {...errorOf("next")}
-          onValueChange={(value) => {
-            setNext(value);
-            clear("next");
-          }}
+          onValueChange={edit("next", setNext)}
         />
       )}
       {ready && (

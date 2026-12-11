@@ -1,6 +1,14 @@
-import type { ErrorCode } from "@dexera/api-client";
+import type {
+  EmailCodeRequest,
+  ErrorCode,
+  PasswordResetRequest,
+  PasswordSessionRequest,
+  RegistrationRequest,
+  SessionRequest,
+} from "@dexera/api-client";
 import { type Cooldown, cooldownOf } from "@/components/cooldown/use-cooldown";
 import { displayName } from "@/lib/account";
+import { type SentCode, sentCode } from "@/lib/email-code";
 import { isCodeSent, isSignedIn, type SignedIn, WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage, webJson } from "@/lib/web-client";
 
@@ -18,8 +26,14 @@ export type AuthFailure = {
 
 export type AuthResult<T> = ({ ok: true } & T) | AuthFailure;
 
-/** A code is on its way: when another may be asked for, and how long this one lasts. */
-export type CodeSentResult = AuthResult<{ resendAfterSeconds: number; expiresInSeconds: number }>;
+/** A code is on its way. */
+export type CodeSentResult = AuthResult<{ sent: SentCode }>;
+
+/** What a code is asked for: a sign in, a sign up under a name (checked first), or a reset. */
+export type CodeIntent =
+  | { purpose: "sign-in" }
+  | { purpose: "sign-up"; username: string }
+  | { purpose: "reset" };
 
 /** Signed in: the name to greet, and whether this request created the account. */
 export type SignedInResult = AuthResult<{ name: string; created: boolean }>;
@@ -66,37 +80,39 @@ async function attempt<T>(run: () => Promise<AuthResult<T>>): Promise<AuthResult
   }
 }
 
+function codeRequest(email: string, intent: CodeIntent): EmailCodeRequest {
+  switch (intent.purpose) {
+    case "sign-in":
+      return { email };
+    case "sign-up":
+      return { email, username: intent.username };
+    case "reset":
+      return { email, purpose: "reset_password" };
+  }
+}
+
 /**
- * Sends a code: to sign in, with `username` to confirm a sign up (the name is checked first), or
- * with `reset` to reset a forgotten password. The answer never says whether the address has an
- * account: only the code can prove that.
+ * Sends a code for `intent`. The answer never says whether the address has an account: only the
+ * code can prove that.
  */
-export function requestCode(
-  email: string,
-  { username, reset }: { username?: string; reset?: boolean } = {},
-): Promise<CodeSentResult> {
+export function requestCode(email: string, intent: CodeIntent): Promise<CodeSentResult> {
   return attempt(async () => {
-    const sent = await webJson(WEB_API.authCode, isCodeSent, {
+    const accepted = await webJson(WEB_API.authCode, isCodeSent, {
       method: "POST",
-      json: {
-        email,
-        ...(username === undefined ? {} : { username }),
-        ...(reset ? { purpose: "reset_password" } : {}),
-      },
+      json: codeRequest(email, intent),
       expect: 202,
     });
-    return {
-      ok: true,
-      resendAfterSeconds: sent.resend_after_seconds,
-      expiresInSeconds: sent.expires_in_seconds,
-    };
+    return { ok: true, sent: sentCode(accepted) };
   });
 }
 
 export function verifyCode(email: string, code: string): Promise<SignedInResult> {
   return attempt(async () =>
     signedIn(
-      await webJson(WEB_API.authSession, isSignedIn, { method: "POST", json: { email, code } }),
+      await webJson(WEB_API.authSession, isSignedIn, {
+        method: "POST",
+        json: { email, code } satisfies SessionRequest,
+      }),
     ),
   );
 }
@@ -110,7 +126,7 @@ export async function register(details: Registration, code: string): Promise<Sig
     return signedIn(
       await webJson(WEB_API.authRegistration, isSignedIn, {
         method: "POST",
-        json: { ...details, code },
+        json: { ...details, code } satisfies RegistrationRequest,
       }),
     );
   } catch (error) {
@@ -124,7 +140,7 @@ export function signInWithPassword(login: string, password: string): Promise<Sig
     signedIn(
       await webJson(WEB_API.authPassword, isSignedIn, {
         method: "POST",
-        json: { login, password },
+        json: { login, password } satisfies PasswordSessionRequest,
         // Each try counts toward the limit: a refusal is shown, never sent again by itself.
         patient: false,
       }),
@@ -142,7 +158,7 @@ export function resetPassword(
     signedIn(
       await webJson(WEB_API.authReset, isSignedIn, {
         method: "POST",
-        json: { email, code, new_password: newPassword },
+        json: { email, code, new_password: newPassword } satisfies PasswordResetRequest,
         // Each try spends one of the code's attempts: a refusal is shown, never sent again.
         patient: false,
       }),

@@ -1,27 +1,30 @@
 "use client";
 
-import { API_RATE_LIMITS, PASSWORDS_ENABLED } from "@dexera/api-client";
+import { PASSWORDS_ENABLED } from "@dexera/api-client";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { CodeEntry, isWholeCode } from "@/components/code-entry/code-entry";
+import { CodeEntry } from "@/components/code-entry/code-entry";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { NewPassword } from "@/components/new-password/new-password";
 import { passwordProblem, usernameProblem } from "@/lib/credentials";
 import { emailProblem } from "@/lib/email";
+import { CODE_LENGTH, codeProblem, heldUntil, type SentCode } from "@/lib/email-code";
 import { type AuthMode, afterSignIn, loginHref } from "@/lib/login";
 import { SITE } from "@/lib/site";
+import { useFieldFocus } from "@/lib/use-field-focus";
 import {
   type AuthFailure,
   type AuthField,
+  type CodeIntent,
   type CodeSentResult,
   register,
   requestCode,
@@ -39,11 +42,17 @@ type Method = "code" | "password";
 type Busy = "send" | "resend" | "verify" | "password";
 /** The step's form before any code is sent. */
 type Form = "sign-in-form" | "sign-in-password" | "sign-up-form" | "reset-form";
-type Errors = Partial<Record<AuthField, string>> & { form?: string };
-/** A code on its way: to whom, when another may be sent, and how long it lasts. */
-type Sent = { email: string; resendAt: number; resendWait: number; expiresIn: number };
+type Errors = { [Field in AuthField | "form"]?: string | undefined };
+/** A code on its way, and the address it went to. */
+type Sent = SentCode & { email: string };
 
-const RESEND_SECONDS: number = API_RATE_LIMITS.resend_code.quotas[0].seconds;
+/** The input each field is typed in: the password sign in files its login as a username. */
+const LOGIN_INPUT = "username";
+const inputOf = (field: AuthField): string => (field === "login" ? LOGIN_INPUT : field);
+
+/** How an address or login is compared: what was typed when a limit refused it stays held. */
+const normal = (value: string) => value.trim().toLowerCase();
+
 const METHODS = [
   { value: "code", label: "Email code" },
   { value: "password", label: "Password" },
@@ -53,6 +62,8 @@ const HEADINGS = {
   "sign-in": `Sign in to ${SITE.name}`,
   "sign-up": "Create your account",
 } satisfies Record<AuthMode, string>;
+
+const RESET_HEADING = "Reset your password";
 
 /** What each form says under its heading: what the person gets, never how the form works. */
 const LEDES = {
@@ -99,8 +110,8 @@ export function AuthFlow({
   const [heldFor, setHeldFor] = useState<string | null>(null);
   /** Bumped by every change of direction, so a reply to an earlier request is ignored. */
   const generation = useRef(0);
-  const focusNext = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const focus = useFieldFocus<string>(root);
 
   const signingUp = mode === "sign-up";
   const reset = !signingUp && resetting && PASSWORDS_ENABLED;
@@ -114,24 +125,20 @@ export function AuthFlow({
         : "sign-in-form";
   const step = welcome ? "welcome" : sent ? (reset ? "reset-code" : "code") : form;
   const inputs = signingUp
-    ? `up:${email.trim().toLowerCase()}`
+    ? `up:${normal(email)}`
     : usePassword
-      ? `pw:${login.trim().toLowerCase()}`
-      : `${reset ? "reset" : "code"}:${email.trim().toLowerCase()}`;
+      ? `pw:${normal(login)}`
+      : `${reset ? "reset" : "code"}:${normal(email)}`;
   const held = !!cooldown && heldFor === inputs;
   const custom: StepCustom = { direction, reduce };
 
-  // Focus lands on the field a step or a refusal asks for, once React has drawn it.
-  useEffect(() => {
-    const name = focusNext.current;
-    focusNext.current = null;
-    if (!name) return;
-    const target =
-      name === "code"
-        ? root.current?.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')
-        : root.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-    target?.focus();
-  });
+  /** A field's error, if it has one, as its input takes it. */
+  const errorOf = (field: AuthField) => (errors[field] ? { error: errors[field] } : {});
+  /** Typing in a field clears what was said about it, and about the form as a whole. */
+  const edit = (field: AuthField, set: (value: string) => void) => (value: string) => {
+    set(value);
+    if (errors[field] || errors.form) setErrors(({ [field]: _, form: _form, ...rest }) => rest);
+  };
 
   function settle() {
     generation.current += 1;
@@ -143,8 +150,15 @@ export function AuthFlow({
     const value = await reply;
     if (generation.current === asked) then(value);
   }
-  function focus(name: string) {
-    focusNext.current = name;
+
+  /** Shows every problem and focuses the first in `order`. True when there is one. */
+  function invalid(problems: Errors, order: readonly AuthField[]): boolean {
+    const first = order.find((field) => problems[field]);
+    if (!first) return false;
+    setErrors(problems);
+    setStatus(problems[first] ?? "");
+    focus(inputOf(first));
+    return true;
   }
 
   function refuse(failure: AuthFailure, fallbackField?: AuthField) {
@@ -158,21 +172,30 @@ export function AuthFlow({
     }
     const field = failure.field ?? fallbackField;
     setErrors(field ? { [field]: failure.message } : { form: failure.message });
-    if (field) focus(field === "login" ? "username" : field);
+    if (field) focus(inputOf(field));
+  }
+
+  /** Moves to another form, dropping the code, its errors and any reply still on its way. */
+  function leave(to: { direction: number; status: string; focus: string }) {
+    settle();
+    setSent(null);
+    setErrors({});
+    setCode("");
+    setDirection(to.direction);
+    setStatus(to.status);
+    focus(to.focus);
   }
 
   function switchMode(to: AuthMode) {
     if (to === mode) return;
-    settle();
     setMode(to);
     setResetting(false);
-    setSent(null);
-    setErrors({});
-    setCode("");
     setPassword("");
-    setDirection(to === "sign-up" ? 1 : -1);
-    setStatus(HEADINGS[to]);
-    focus(to === "sign-up" ? "username" : "email");
+    leave({
+      direction: to === "sign-up" ? 1 : -1,
+      status: HEADINGS[to],
+      focus: to === "sign-up" ? "username" : "email",
+    });
     onModeChange(to);
   }
 
@@ -185,22 +208,36 @@ export function AuthFlow({
     if (to === "password" && !login && email) setLogin(email);
     if (to === "code" && login.includes("@")) setEmail(login);
     setDirection(to === "password" ? 1 : -1);
-    focus(to === "password" ? (login || email ? "password" : "username") : "email");
+    focus(to === "password" ? (login || email ? "password" : LOGIN_INPUT) : "email");
   }
 
   /** Opens the reset form, or leaves it for the password sign in, keeping the address. */
   function switchReset(to: boolean) {
-    settle();
     setResetting(to);
-    setSent(null);
-    setErrors({});
-    setCode("");
     setPassword("");
     if (to && !email && login.includes("@")) setEmail(login);
     if (!to) setMethod("password");
-    setDirection(to ? 1 : -1);
-    setStatus(to ? "Reset your password" : HEADINGS["sign-in"]);
-    focus(to ? "email" : "password");
+    leave({
+      direction: to ? 1 : -1,
+      status: to ? RESET_HEADING : HEADINGS["sign-in"],
+      focus: to ? "email" : "password",
+    });
+  }
+
+  /** Back from the code to the details it was sent for. */
+  function editDetails() {
+    if (reset) setPassword("");
+    leave({
+      direction: -1,
+      status: signingUp ? "Edit your details" : "Edit your email",
+      focus: "email",
+    });
+  }
+
+  /** What a code asked for now is for. */
+  function codeIntent(): CodeIntent {
+    if (signingUp) return { purpose: "sign-up", username: username.trim() };
+    return { purpose: reset ? "reset" : "sign-in" };
   }
 
   function codeSent(address: string, result: CodeSentResult) {
@@ -209,12 +246,7 @@ export function AuthFlow({
     setErrors({});
     setCode("");
     setDirection(1);
-    setSent({
-      email: address,
-      resendAt: Date.now() + result.resendAfterSeconds * 1000,
-      resendWait: result.resendAfterSeconds,
-      expiresIn: result.expiresInSeconds,
-    });
+    setSent({ ...result.sent, email: address });
     setStatus(`Code sent to ${address}`);
     focus("code");
   }
@@ -243,45 +275,27 @@ export function AuthFlow({
   function submitDetails(event: FormEvent) {
     event.preventDefault();
     if (busy || held) return;
-    const address = email.trim().toLowerCase();
-    const problems: Errors = {};
-    if (signingUp) {
-      const name = usernameProblem(username);
-      if (name) problems.username = name;
-    }
-    const mail = emailProblem(email);
-    if (mail) problems.email = mail;
-    if (signingUp) {
-      const word = passwordProblem(password);
-      if (word) problems.password = word;
-    }
-    const first = (["username", "email", "password"] as const).find((field) => problems[field]);
-    if (first) {
-      setErrors(problems);
-      setStatus(problems[first] ?? "");
-      return focus(first);
-    }
+    const problems: Errors = {
+      username: signingUp ? usernameProblem(username) : undefined,
+      email: emailProblem(email),
+      password: signingUp ? passwordProblem(password) : undefined,
+    };
+    if (invalid(problems, ["username", "email", "password"])) return;
+    const address = normal(email);
     setErrors({});
     setBusy("send");
     setStatus("Sending a code");
     void current(requestCode(address, codeIntent()), (result) => codeSent(address, result));
   }
 
-  /** What a code asked for now is for: a sign up's name, a reset, or a sign in. */
-  function codeIntent() {
-    return signingUp ? { username: username.trim() } : { reset };
-  }
-
   function submitPassword(event: FormEvent) {
     event.preventDefault();
     if (busy || held) return;
-    const problems: Errors = {};
-    if (!login.trim()) problems.login = "Enter your username or email.";
-    if (!password) problems.password = "Enter your password.";
-    if (problems.login || problems.password) {
-      setErrors(problems);
-      return focus(problems.login ? "username" : "password");
-    }
+    const problems: Errors = {
+      login: login.trim() ? undefined : "Enter your username or email.",
+      password: password ? undefined : "Enter your password.",
+    };
+    if (invalid(problems, ["login", "password"])) return;
     setErrors({});
     setBusy("password");
     setStatus("Signing in");
@@ -294,15 +308,8 @@ export function AuthFlow({
   function submitReset(event: FormEvent) {
     event.preventDefault();
     if (!sent || busy || welcome) return;
-    const problems: Errors = {};
-    if (!isWholeCode(code)) problems.code = "Enter all 6 digits.";
-    const word = passwordProblem(password);
-    if (word) problems.password = word;
-    if (problems.code || problems.password) {
-      setErrors(problems);
-      setStatus(problems.code ?? problems.password ?? "");
-      return focus(problems.code ? "code" : "password");
-    }
+    const problems: Errors = { code: codeProblem(code), password: passwordProblem(password) };
+    if (invalid(problems, ["code", "password"])) return;
     setErrors({});
     setBusy("verify");
     setStatus("Resetting your password");
@@ -311,10 +318,7 @@ export function AuthFlow({
 
   function verify(value: string) {
     if (!sent || busy === "verify" || welcome) return;
-    if (!isWholeCode(value)) {
-      setErrors({ code: "Enter all 6 digits." });
-      return focus("code");
-    }
+    if (invalid({ code: codeProblem(value) }, ["code"])) return;
     setErrors({});
     setBusy("verify");
     setStatus("Checking the code");
@@ -335,7 +339,7 @@ export function AuthFlow({
         setBusy(null);
         setStatus(result.message);
         // A limit counts down on the resend itself, where the next try would be.
-        if (result.cooldown) setSent({ ...sent, resendAt: result.cooldown.until });
+        if (result.cooldown) setSent(heldUntil(sent, result.cooldown.until));
         setErrors({ code: result.message });
         return focus("code");
       }
@@ -344,21 +348,64 @@ export function AuthFlow({
     });
   }
 
-  function editDetails() {
-    settle();
-    setSent(null);
-    setErrors({});
-    setDirection(-1);
-    setStatus(signingUp ? "Edit your details" : "Edit your email");
-    if (reset) setPassword("");
-    focus("email");
-  }
+  /** The emailed code's slots. A whole code goes to `onComplete`. */
+  const codeEntry = (onComplete: (value: string) => void) => (
+    <CodeEntry
+      value={code}
+      onChange={edit("code", setCode)}
+      onComplete={onComplete}
+      {...errorOf("code")}
+      disabled={busy === "verify"}
+      sent={sent}
+      resending={busy === "resend"}
+      onResend={resend}
+    />
+  );
+
+  const emailInput = (
+    <Input
+      label="Email"
+      name="email"
+      type="email"
+      inputMode="email"
+      autoComplete="email"
+      autoCapitalize="none"
+      spellCheck={false}
+      placeholder="name@example.com"
+      value={email}
+      readOnly={busy === "send"}
+      {...errorOf("email")}
+      onChange={(event) => edit("email", setEmail)(event.target.value)}
+    />
+  );
+
+  const methodSwitch = PASSWORDS_ENABLED && (
+    <SegmentedControl
+      label="Sign in with"
+      options={METHODS}
+      value={method}
+      onValueChange={(value) => switchMethod(value as Method)}
+      className={styles.methods}
+    />
+  );
+
+  /** A form's submit, loading while `pending` runs. A held limit refuses it until it ends. */
+  const submit = (label: string, pending: Busy) => (
+    <Button
+      type="submit"
+      className={styles.wide}
+      loading={busy === pending}
+      aria-disabled={(pending !== "verify" && held) || undefined}
+    >
+      {label}
+    </Button>
+  );
 
   const heading = (
     <AnimatePresence mode="wait" initial={false} custom={custom}>
-      {step === "welcome" ? null : sent ? (
+      {step !== "welcome" && (
         <motion.div
-          key="code-heading"
+          key={sent ? "code-heading" : reset ? "reset-heading" : `${mode}-heading`}
           className={styles.heading}
           custom={custom}
           variants={stepMotion}
@@ -366,27 +413,23 @@ export function AuthFlow({
           animate="center"
           exit="exit"
         >
-          <h1>Check your inbox</h1>
-          <p>
-            Enter the 6 digit code we sent to{" "}
-            <span className={styles.address} data-sensitive="">
-              {sent.email}
-            </span>
-            {reset ? ", then choose a new password." : "."}
-          </p>
-        </motion.div>
-      ) : (
-        <motion.div
-          key={reset ? "reset-heading" : `${mode}-heading`}
-          className={styles.heading}
-          custom={custom}
-          variants={stepMotion}
-          initial="enter"
-          animate="center"
-          exit="exit"
-        >
-          <h1>{reset ? "Reset your password" : HEADINGS[mode]}</h1>
-          <p>{LEDES[form]}</p>
+          {sent ? (
+            <>
+              <h1>Check your inbox</h1>
+              <p>
+                Enter the {CODE_LENGTH} digit code we sent to{" "}
+                <span className={styles.address} data-sensitive="">
+                  {sent.email}
+                </span>
+                {reset ? ", then choose a new password." : "."}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>{reset ? RESET_HEADING : HEADINGS[mode]}</h1>
+              <p>{LEDES[form]}</p>
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
@@ -407,7 +450,7 @@ export function AuthFlow({
         >
           {step === "welcome" && welcome && <Welcome {...welcome} />}
 
-          {step === "code" && sent && (
+          {step === "code" && (
             <form
               className={styles.form}
               noValidate
@@ -416,28 +459,11 @@ export function AuthFlow({
                 verify(code);
               }}
             >
-              <button type="button" className={styles.back} onClick={editDetails}>
-                <Icon icon={ArrowLeft01Icon} size={14} />
+              <BackLink onClick={editDetails}>
                 {signingUp ? "Edit your details" : "Use another email"}
-              </button>
-              <CodeEntry
-                value={code}
-                onChange={(value) => {
-                  setCode(value);
-                  if (errors.code) setErrors({});
-                }}
-                onComplete={verify}
-                {...(errors.code ? { error: errors.code } : {})}
-                disabled={busy === "verify"}
-                resendAt={sent.resendAt}
-                resendWaitSeconds={sent.resendWait || RESEND_SECONDS}
-                resending={busy === "resend"}
-                onResend={resend}
-                expiresInSeconds={sent.expiresIn}
-              />
-              <Button type="submit" className={styles.wide} loading={busy === "verify"}>
-                {signingUp ? "Create account" : "Sign in"}
-              </Button>
+              </BackLink>
+              {codeEntry(verify)}
+              {submit(signingUp ? "Create account" : "Sign in", "verify")}
             </form>
           )}
 
@@ -448,79 +474,31 @@ export function AuthFlow({
               onSubmit={submitDetails}
               aria-busy={busy === "send"}
             >
-              <button type="button" className={styles.back} onClick={() => switchReset(false)}>
-                <Icon icon={ArrowLeft01Icon} size={14} />
-                Back to sign in
-              </button>
-              <Input
-                label="Email"
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="name@example.com"
-                value={email}
-                readOnly={busy === "send"}
-                {...(errors.email ? { error: errors.email } : {})}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (errors.email) setErrors({});
-                }}
-              />
-              <Button
-                type="submit"
-                className={styles.wide}
-                loading={busy === "send"}
-                aria-disabled={held || undefined}
-              >
-                Email me a code
-              </Button>
+              <BackLink onClick={() => switchReset(false)}>Back to sign in</BackLink>
+              {emailInput}
+              {submit("Email me a code", "send")}
             </form>
           )}
 
-          {step === "reset-code" && sent && (
+          {step === "reset-code" && (
             <form
               className={styles.form}
               noValidate
               onSubmit={submitReset}
               aria-busy={busy === "verify"}
             >
-              <button type="button" className={styles.back} onClick={editDetails}>
-                <Icon icon={ArrowLeft01Icon} size={14} />
-                Use another email
-              </button>
-              <CodeEntry
-                value={code}
-                onChange={(value) => {
-                  setCode(value);
-                  if (errors.code) setErrors(({ code: _, ...rest }) => rest);
-                }}
-                // A whole code moves on to the new password rather than sending anything.
-                onComplete={() => focus("password")}
-                {...(errors.code ? { error: errors.code } : {})}
-                disabled={busy === "verify"}
-                resendAt={sent.resendAt}
-                resendWaitSeconds={sent.resendWait || RESEND_SECONDS}
-                resending={busy === "resend"}
-                onResend={resend}
-                expiresInSeconds={sent.expiresIn}
-              />
+              <BackLink onClick={editDetails}>Use another email</BackLink>
+              {/* A whole code moves on to the new password rather than sending anything. */}
+              {codeEntry(() => focus("password"))}
               <NewPassword
                 label="New password"
                 name="password"
                 value={password}
                 readOnly={busy === "verify"}
-                {...(errors.password ? { error: errors.password } : {})}
-                onValueChange={(value) => {
-                  setPassword(value);
-                  if (errors.password) setErrors(({ password: _, ...rest }) => rest);
-                }}
+                {...errorOf("password")}
+                onValueChange={edit("password", setPassword)}
               />
-              <Button type="submit" className={styles.wide} loading={busy === "verify"}>
-                Reset password
-              </Button>
+              {submit("Reset password", "verify")}
             </form>
           )}
 
@@ -531,40 +509,9 @@ export function AuthFlow({
               onSubmit={submitDetails}
               aria-busy={busy === "send"}
             >
-              {PASSWORDS_ENABLED && (
-                <SegmentedControl
-                  label="Sign in with"
-                  options={METHODS}
-                  value={method}
-                  onValueChange={(value) => switchMethod(value as Method)}
-                  className={styles.methods}
-                />
-              )}
-              <Input
-                label="Email"
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="name@example.com"
-                value={email}
-                readOnly={busy === "send"}
-                {...(errors.email ? { error: errors.email } : {})}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (errors.email) setErrors({});
-                }}
-              />
-              <Button
-                type="submit"
-                className={styles.wide}
-                loading={busy === "send"}
-                aria-disabled={held || undefined}
-              >
-                Email me a code
-              </Button>
+              {methodSwitch}
+              {emailInput}
+              {submit("Email me a code", "send")}
             </form>
           )}
 
@@ -575,26 +522,17 @@ export function AuthFlow({
               onSubmit={submitPassword}
               aria-busy={busy === "password"}
             >
-              <SegmentedControl
-                label="Sign in with"
-                options={METHODS}
-                value={method}
-                onValueChange={(value) => switchMethod(value as Method)}
-                className={styles.methods}
-              />
+              {methodSwitch}
               <Input
                 label="Username or email"
-                name="username"
+                name={LOGIN_INPUT}
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={login}
                 readOnly={busy === "password"}
-                {...(errors.login ? { error: errors.login } : {})}
-                onChange={(event) => {
-                  setLogin(event.target.value);
-                  if (errors.login) setErrors({});
-                }}
+                {...errorOf("login")}
+                onChange={(event) => edit("login", setLogin)(event.target.value)}
               />
               <div className={styles.passwordRow}>
                 <PasswordField
@@ -603,11 +541,8 @@ export function AuthFlow({
                   autoComplete="current-password"
                   value={password}
                   readOnly={busy === "password"}
-                  {...(errors.password ? { error: errors.password } : {})}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    if (errors.password) setErrors({});
-                  }}
+                  {...errorOf("password")}
+                  onChange={(event) => edit("password", setPassword)(event.target.value)}
                 />
                 <button
                   type="button"
@@ -617,14 +552,7 @@ export function AuthFlow({
                   Forgot password?
                 </button>
               </div>
-              <Button
-                type="submit"
-                className={styles.wide}
-                loading={busy === "password"}
-                aria-disabled={held || undefined}
-              >
-                Sign in
-              </Button>
+              {submit("Sign in", "password")}
             </form>
           )}
 
@@ -644,48 +572,19 @@ export function AuthFlow({
                 placeholder="satoshi"
                 value={username}
                 readOnly={busy === "send"}
-                {...(errors.username ? { error: errors.username } : {})}
-                onChange={(event) => {
-                  setUsername(event.target.value);
-                  if (errors.username) setErrors({});
-                }}
+                {...errorOf("username")}
+                onChange={(event) => edit("username", setUsername)(event.target.value)}
               />
-              <Input
-                label="Email"
-                name="email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="name@example.com"
-                value={email}
-                readOnly={busy === "send"}
-                {...(errors.email ? { error: errors.email } : {})}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (errors.email) setErrors({});
-                }}
-              />
+              {emailInput}
               <NewPassword
                 label="Password"
                 name="password"
                 value={password}
                 readOnly={busy === "send"}
-                {...(errors.password ? { error: errors.password } : {})}
-                onValueChange={(value) => {
-                  setPassword(value);
-                  if (errors.password) setErrors({});
-                }}
+                {...errorOf("password")}
+                onValueChange={edit("password", setPassword)}
               />
-              <Button
-                type="submit"
-                className={styles.wide}
-                loading={busy === "send"}
-                aria-disabled={held || undefined}
-              >
-                Continue
-              </Button>
+              {submit("Continue", "send")}
             </form>
           )}
         </motion.div>
@@ -702,7 +601,7 @@ export function AuthFlow({
           <p className={styles.switch}>
             {signingUp ? "Have an account?" : `New to ${SITE.name}?`}{" "}
             <a
-              href={loginHref(next ?? undefined, { mode: signingUp ? "sign-in" : "sign-up" })}
+              href={loginHref(next, { mode: signingUp ? "sign-in" : "sign-up" })}
               className={styles.inline}
               onClick={(event) => {
                 event.preventDefault();
@@ -718,5 +617,15 @@ export function AuthFlow({
         {status}
       </p>
     </div>
+  );
+}
+
+/** Goes back a step, keeping what was typed. */
+function BackLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={styles.back} onClick={onClick}>
+      <Icon icon={ArrowLeft01Icon} size={14} />
+      {children}
+    </button>
   );
 }

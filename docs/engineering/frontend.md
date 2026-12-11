@@ -251,7 +251,8 @@ between them. "Forgot password?" under the password opens a reset in the same fl
 which the person is signed in and every other session has ended. Each form's lede says what the
 person gets, never how the form works. Sign up asks for a username, an address and a password (`components/new-password`,
 Arc's `password-strength` with the API's length and advisory checks), then a code. The code step
-(`components/code-entry`, shared with settings) takes typing, paste and one-time-code autofill,
+(`components/code-entry`, shared with settings, over `lib/email-code`, the one home of the code's
+length, its check and the `SentCode` kept of the API's answer) takes typing, paste and one-time-code autofill,
 submits on the sixth digit, says how long the code lasts from the API's answer, and counts the
 resend down on a ring that drains. A refused code clears for typing again; a limit holds only what
 was refused, counts down, and keeps what was typed. A sign up refused at the code for its
