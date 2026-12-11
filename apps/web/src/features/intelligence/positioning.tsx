@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import type { LoadingSampleProps } from "@/components/loading/loading";
 import { formatCount, formatSigned, ordinal } from "@/lib/market-format";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPositioning, fetchPositioningHistory } from "./api";
@@ -62,7 +63,10 @@ const PercentileTrack = ({ summary }: { summary: PositioningSummary }) => (
 );
 
 /** The skeleton of the tab and its label, also shown before the reader's day is known. */
-export const POSITIONING_WAIT = { label: "Loading positioning", sample: <PositioningSample /> };
+export const POSITIONING_WAIT: LoadingSampleProps = {
+  label: "Loading positioning",
+  sample: <PositioningSample />,
+};
 
 /** Positioning: where large speculators stand in the futures markets Dexera follows, against
  *  their history, as of the day shown, with one market's weeks beside the list. */

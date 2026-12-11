@@ -2,9 +2,17 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "@/components/icon/icon";
 import { BounceSidebar } from "@/components/rare/bounce-sidebar/bounce-sidebar";
+import { isPlainClick } from "@/lib/plain-click";
 import { matchesMedia, REDUCED_MOTION } from "@/lib/use-media";
 import styles from "./layout.module.css";
 import {
@@ -18,18 +26,7 @@ import {
 
 const NAV_LABEL = "Intelligence sections";
 
-/** A plain click moves within the page; one that opens a new tab or window is left to the
- *  browser, so every section still works as a link. */
-export function inPage(event: MouseEvent<HTMLAnchorElement>) {
-  return !(
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  );
-}
+type SectionItem = { section: Section; label: string; href: Route; icon: ReactNode };
 
 /** The sections: a rail beside the page on a wide screen, a strip that scrolls sideways above it
  *  on a narrow one. Each is a link to its place, keeping the market followed. */
@@ -40,15 +37,16 @@ export function SectionNav({
   place: Place;
   onSection: (section: Section) => void;
 }) {
-  const items = SECTIONS.map((section) => ({
+  const items = SECTIONS.map<SectionItem>((section) => ({
     section,
     label: SECTION_LABELS[section],
-    href: placeHref({ ...place, section }) as Route,
+    href: placeHref({ ...place, section }),
     icon: <Icon icon={SECTION_ICONS[section]} size={18} />,
   }));
   const active = SECTIONS.indexOf(place.section);
-  const go = (event: MouseEvent<HTMLAnchorElement>, section: Section) => {
-    if (!inPage(event)) return;
+  // A plain click moves within the page, any other is left to the browser.
+  const go = (event: MouseEvent<HTMLAnchorElement>, { section }: SectionItem) => {
+    if (!isPlainClick(event)) return;
     event.preventDefault();
     onSection(section);
   };
@@ -62,17 +60,10 @@ export function SectionNav({
           // The sections are this page: a click changes the address in place, so a prefetch of
           // each would be a server render for nothing.
           prefetch={false}
-          onNavigate={(event, item) => {
-            const section = items.find((entry) => entry.href === item.href)?.section;
-            if (section) go(event, section);
-          }}
+          onNavigate={go}
         />
       </div>
-      <Strip
-        items={items}
-        active={place.section}
-        onNavigate={(event, section) => go(event, section)}
-      />
+      <Strip items={items} active={place.section} onNavigate={go} />
     </>
   );
 }
@@ -84,9 +75,9 @@ function Strip({
   active,
   onNavigate,
 }: {
-  items: { section: Section; label: string; href: Route; icon: React.ReactNode }[];
+  items: readonly SectionItem[];
   active: Section;
-  onNavigate: (event: MouseEvent<HTMLAnchorElement>, section: Section) => void;
+  onNavigate: (event: MouseEvent<HTMLAnchorElement>, item: SectionItem) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -143,7 +134,7 @@ function Strip({
                 prefetch={false}
                 className={styles.stripItem}
                 aria-current={item.section === active ? "page" : undefined}
-                onClick={(event) => onNavigate(event, item.section)}
+                onClick={(event) => onNavigate(event, item)}
               >
                 {item.icon}
                 {item.label}

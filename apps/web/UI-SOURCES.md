@@ -631,9 +631,10 @@ reduced motion. Upstream's `toast.promise` is not ported, as nothing waits on on
 
 `bounce-sidebar` (2026-12-08) is the dashboard's sections, in the sidebar, the collapsed rail and
 the phone drawer. Changes: items are Next links with an icon, the current one set by the caller's
-`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; `onNavigate` runs on a click with
-the event and the item (the drawer closes; Intelligence's rail stays in the page and pushes the
-address itself, with `prefetch` off for those in-page links), `iconOnly` keeps only the icons and leaves the labels to assistive
+`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; the component is generic over
+its items, so `onNavigate` and `wrapLink` get the caller's own item back; `onNavigate` runs on a
+click with the event and the item (the drawer closes; Intelligence's rail stays in the page and
+pushes the address itself, with `prefetch` off for those in-page links), `iconOnly` keeps only the icons and leaves the labels to assistive
 technology for the collapsed rail, and `wrapLink` lets the shell put a tooltip on each. Upstream's
 headings and its buttons without links are not ported, as nothing uses them. The dot is
 `--foreground` instead of orange and sits beside the list in its own box, not inside the `ul`. It

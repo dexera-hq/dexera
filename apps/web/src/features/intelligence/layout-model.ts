@@ -14,23 +14,55 @@ export const MODULE_IDS = [
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
+export const isModuleId = (value: unknown): value is ModuleId => isOneOf(MODULE_IDS, value);
+
 /** The sizes a card snaps to, as columns by rows of the grid. */
 export const MODULE_SIZES = ["small", "wide", "tall", "large"] as const;
 export type ModuleSize = (typeof MODULE_SIZES)[number];
+
+export const SIZE_LABELS = {
+  small: "Small",
+  wide: "Wide",
+  tall: "Tall",
+  large: "Large",
+} satisfies Record<ModuleSize, string>;
+
+/** A card spans one or two cells each way. */
+export type Span = { columns: 1 | 2; rows: 1 | 2 };
+export type Axis = keyof Span;
 
 export const SIZE_SPAN = {
   small: { columns: 1, rows: 1 },
   wide: { columns: 2, rows: 1 },
   tall: { columns: 1, rows: 2 },
   large: { columns: 2, rows: 2 },
-} as const satisfies Record<ModuleSize, { columns: 1 | 2; rows: 1 | 2 }>;
+} as const satisfies Record<ModuleSize, Span>;
 
-/** The size with these spans. */
+/** The most cells a card spans either way. */
+export const MOST_SPAN = 2;
+
+/** The size with these spans, a span past two cells taken as two. */
 export function sizeOf(columns: number, rows: number): ModuleSize {
   const wide = columns >= 2;
   const tall = rows >= 2;
   return wide ? (tall ? "large" : "wide") : tall ? "tall" : "small";
 }
+
+/** `size` with some of its spans changed. */
+export const resized = (size: ModuleSize, change: Partial<Span>) => {
+  const span = { ...SIZE_SPAN[size], ...change };
+  return sizeOf(span.columns, span.rows);
+};
+
+/** `size` the other way along `axis`: wider or narrower, taller or shorter. */
+export const toggled = (size: ModuleSize, axis: Axis) =>
+  resized(size, { [axis]: SIZE_SPAN[size][axis] === 2 ? 1 : 2 });
+
+/** Two columns across. */
+export const isWide = (size: ModuleSize) => SIZE_SPAN[size].columns === 2;
+
+/** Two rows high, with room for a chart. */
+export const isTall = (size: ModuleSize) => SIZE_SPAN[size].rows === 2;
 
 export type ModuleSlot = { id: ModuleId; size: ModuleSize; hidden: boolean };
 
@@ -55,6 +87,14 @@ export const DEFAULT_LAYOUT: IntelligenceLayout = {
   ],
 };
 
+/** The modules shown, in order. */
+export const shownModules = (layout: IntelligenceLayout) =>
+  layout.modules.filter((slot) => !slot.hidden);
+
+/** The hidden modules, in the order they would come back. */
+export const hiddenModules = (layout: IntelligenceLayout) =>
+  layout.modules.filter((slot) => slot.hidden).map((slot) => slot.id);
+
 const DEFAULT_SIZE = new Map(DEFAULT_LAYOUT.modules.map((slot) => [slot.id, slot.size]));
 
 export type LayoutAction =
@@ -68,7 +108,8 @@ export type LayoutAction =
   | { type: "add"; id: ModuleId }
   | { type: "reset" };
 
-const moved = <T>(items: readonly T[], from: number, to: number) => {
+/** `items` with the one at `from` taken out and put back at `to`. */
+export const moved = <T>(items: readonly T[], from: number, to: number): T[] => {
   const next = [...items];
   const [item] = next.splice(from, 1);
   if (item !== undefined) next.splice(to, 0, item);
@@ -101,7 +142,7 @@ export function layoutReducer(
     }
     case "step": {
       // Hidden modules are skipped: a step passes the next module shown.
-      const shown = layout.modules.filter((slot) => !slot.hidden);
+      const shown = shownModules(layout);
       const at = shown.findIndex((slot) => slot.id === action.id);
       const over = shown[at + action.by];
       if (at < 0 || !over) return layout;
@@ -131,10 +172,6 @@ export function layoutReducer(
   }
 }
 
-/** The modules shown, in order. */
-export const shownModules = (layout: IntelligenceLayout) =>
-  layout.modules.filter((slot) => !slot.hidden);
-
 /** Whether the layout is the default one, so Reset has nothing to do. */
 export const isDefaultLayout = (layout: IntelligenceLayout) =>
   serializeLayout(layout) === serializeLayout(DEFAULT_LAYOUT);
@@ -144,7 +181,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** A slot as stored, if it reads as one. */
 function slotOf(value: unknown): ModuleSlot | null {
-  if (!isRecord(value) || !isOneOf(MODULE_IDS, value.id)) return null;
+  if (!isRecord(value) || !isModuleId(value.id)) return null;
   return {
     id: value.id,
     size: isOneOf(MODULE_SIZES, value.size) ? value.size : (DEFAULT_SIZE.get(value.id) ?? "small"),

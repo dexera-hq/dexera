@@ -10,15 +10,16 @@ import {
   type PositioningSummary,
 } from "@dexera/api-client";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { LoadingSample } from "@/components/loading/loading";
+import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import {
   type IntelligenceView,
+  marketOrDefault,
   NEWS_MARKETS,
   NEWS_VIEWS,
   type NewsView,
@@ -251,6 +252,31 @@ function DayView({
   );
 }
 
+/** The days the context shows, once the page runs and knows the reader's day. */
+type Days = {
+  day: Date;
+  calendarDay: Date;
+  today: Date;
+  first: Date;
+  last: Date;
+  /** The end of the day shown, or undefined for today. */
+  asOf: number | undefined;
+  onDay: (day: Date) => void;
+};
+
+/** A view that needs the reader's day, its skeleton until the page knows it. */
+function WithDays({
+  days,
+  wait,
+  children,
+}: {
+  days: Days | null;
+  wait: LoadingSampleProps;
+  children: (days: Days) => ReactNode;
+}) {
+  return days ? children(days) : <LoadingSample {...wait} />;
+}
+
 /** What the sections show, loaded or still on its way. */
 type SectionData = {
   news: NewsState;
@@ -262,16 +288,7 @@ type SectionData = {
   /** The day shown, as the feed's heading says it. */
   heading: string;
   /** The days the context shows, unknown until the page runs. */
-  days: {
-    day: Date;
-    calendarDay: Date;
-    today: Date;
-    first: Date;
-    last: Date;
-    /** The end of the day shown, or undefined for today. */
-    asOf: number | undefined;
-    onDay: (day: Date) => void;
-  } | null;
+  days: Days | null;
   onLoadMore: () => void;
   onRetryNews: () => void;
   onRetryOverview: () => void;
@@ -327,6 +344,11 @@ function Sections({
   const open = (section: ModuleId, next?: InstrumentId | null) =>
     go(next === undefined ? { section } : { section, market: next });
 
+  const openDay = (at: Date) => {
+    days?.onDay(at);
+    open("calendar");
+  };
+
   const links: MarketLinks = {
     stories: (instrument) => {
       change({ categories: [] });
@@ -338,10 +360,7 @@ function Sections({
     },
     seasonality: (instrument) => open("seasonality", instrument),
     funding: (instrument) => open("funding", instrument),
-    calendar: (at) => {
-      days?.onDay(at);
-      open("calendar");
-    },
+    calendar: openDay,
   };
 
   const section: Section = place.section;
@@ -369,10 +388,7 @@ function Sections({
               open("news");
             }}
             onFutures={pickFutures}
-            onEvent={(at) => {
-              days?.onDay(at);
-              open("calendar");
-            }}
+            onEvent={openDay}
           />
         )}
       />
@@ -498,50 +514,50 @@ function Sections({
       ) : null}
 
       {section === "positioning" ? (
-        days ? (
-          <PositioningPanel
-            asOf={days.asOf}
-            focus={market}
-            picked={view.futures}
-            onPick={pickFutures}
-          />
-        ) : (
-          <LoadingSample {...POSITIONING_WAIT} />
-        )
+        <WithDays days={days} wait={POSITIONING_WAIT}>
+          {({ asOf }) => (
+            <PositioningPanel
+              asOf={asOf}
+              focus={market}
+              picked={view.futures}
+              onPick={pickFutures}
+            />
+          )}
+        </WithDays>
       ) : null}
 
       {section === "funding" ? (
-        days ? (
-          <FundingPanel
-            market={market ?? NEWS_MARKETS[0]!}
-            onMarket={(next) => go({ market: next })}
-          />
-        ) : (
-          <LoadingSample {...FUNDING_WAIT} />
-        )
+        <WithDays days={days} wait={FUNDING_WAIT}>
+          {() => (
+            <FundingPanel
+              market={marketOrDefault(market)}
+              onMarket={(next) => go({ market: next })}
+            />
+          )}
+        </WithDays>
       ) : null}
 
       {section === "seasonality" ? (
-        days ? (
-          <SeasonalityPanel day={days.day} isToday={isToday} market={market ?? NEWS_MARKETS[0]!} />
-        ) : (
-          <LoadingSample {...SEASONALITY_WAIT} />
-        )
+        <WithDays days={days} wait={SEASONALITY_WAIT}>
+          {({ day }) => (
+            <SeasonalityPanel day={day} isToday={isToday} market={marketOrDefault(market)} />
+          )}
+        </WithDays>
       ) : null}
 
       {section === "calendar" ? (
-        days ? (
-          <CalendarPanel
-            day={days.calendarDay}
-            today={days.today}
-            first={days.first}
-            last={days.last}
-            market={market}
-            onDay={days.onDay}
-          />
-        ) : (
-          <LoadingSample {...CALENDAR_WAIT} />
-        )
+        <WithDays days={days} wait={CALENDAR_WAIT}>
+          {(known) => (
+            <CalendarPanel
+              day={known.calendarDay}
+              today={known.today}
+              first={known.first}
+              last={known.last}
+              market={market}
+              onDay={known.onDay}
+            />
+          )}
+        </WithDays>
       ) : null}
     </section>
   );

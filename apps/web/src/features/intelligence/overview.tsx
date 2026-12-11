@@ -33,6 +33,7 @@ import {
   ResizeFieldRectangleIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
+import type { HugeiconsIconProps } from "@hugeicons/react";
 import type { Route } from "next";
 import Link from "next/link";
 import {
@@ -49,32 +50,35 @@ import {
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { isPlainClick } from "@/lib/plain-click";
 import { REDUCED_MOTION, useMedia } from "@/lib/use-media";
+import { across, cellsIn, type GridMeasures, gridMeasures } from "./grid";
 import styles from "./layout.module.css";
 import {
+  type Axis,
   DEFAULT_LAYOUT,
+  hiddenModules,
   type IntelligenceLayout,
   isDefaultLayout,
+  isModuleId,
   type LayoutAction,
+  MOST_SPAN,
   type ModuleId,
   type ModuleSize,
+  moved,
+  resized,
+  SIZE_LABELS,
   SIZE_SPAN,
+  type Span,
   shownModules,
   sizeOf,
+  toggled,
 } from "./layout-model";
-import { inPage } from "./section-nav";
 import { type Place, placeHref, SECTION_ICONS, SECTION_LABELS } from "./sections";
-import { FLIP_KEY, useFlip } from "./use-flip";
+import { FLIP_KEY, HELD, useFlip } from "./use-flip";
 
 /** Pointers that can drag and resize precisely; a touch screen moves cards through their menus. */
 const FINE_POINTER = "(hover: hover) and (pointer: fine)";
-
-export const SIZE_LABELS = {
-  small: "Small",
-  wide: "Wide",
-  tall: "Tall",
-  large: "Large",
-} satisfies Record<ModuleSize, string>;
 
 /** How long after a drop a click on the card's title is the drop's, not a click to open it. */
 const DROP_CLICK_MS = 300;
@@ -82,11 +86,20 @@ const DROP_CLICK_MS = 300;
 const INSTRUCTIONS =
   "To move a module, press Space or Enter on its handle. Use the arrow keys to move it, Space or Enter to drop it, or Escape to cancel.";
 
-/** "News, position 2 of 6". */
+/** "position 2 of 6". */
 const positionText = (order: readonly ModuleId[], id: UniqueIdentifier) =>
-  `position ${order.indexOf(id as ModuleId) + 1} of ${order.length}`;
+  `position ${isModuleId(id) ? order.indexOf(id) + 1 : 0} of ${order.length}`;
 
-const labelOf = (id: UniqueIdentifier) => SECTION_LABELS[id as ModuleId];
+const labelOf = (id: UniqueIdentifier) => (isModuleId(id) ? SECTION_LABELS[id] : String(id));
+
+/** A menu item's icon. */
+const menuIcon = (icon: HugeiconsIconProps["icon"]) => <Icon icon={icon} size={16} />;
+
+/** The glide wraps every layout change, so the sortable list animates none itself. */
+const animateLayoutChanges: AnimateLayoutChanges = () => false;
+
+/** The grid reflows as the preview changes, so the sortable strategy moves nothing itself. */
+const noStrategy = () => null;
 
 /** The overview: a card per module shown, in the reader's order and sizes, and a last card that
  *  adds hidden modules back. With a mouse, a card moves by its header and resizes by its corner,
@@ -163,39 +176,38 @@ export function Overview({
       `Moving cancelled. ${labelOf(active.id)} is back in ${positionText(committed, active.id)}.`,
   };
 
+  const settle = () => {
+    setPreview(null);
+    setDragged(null);
+  };
   const onDragStart = ({ active }: DragStartEvent) => {
-    setDragged(active.id as ModuleId);
+    if (!isModuleId(active.id)) return;
+    setDragged(active.id);
     setPreview(committed);
   };
   const onDragOver = ({ active, over }: DragOverEvent) => {
-    if (!over || active.id === over.id) return;
+    const id = active.id;
+    const target = over?.id;
+    if (!isModuleId(id) || !isModuleId(target) || id === target) return;
     glide();
     setPreview((current) => {
-      const list = [...(current ?? committed)];
-      const from = list.indexOf(active.id as ModuleId);
-      const to = list.indexOf(over.id as ModuleId);
-      if (from < 0 || to < 0) return current;
-      list.splice(to, 0, ...list.splice(from, 1));
-      return list;
+      const list = current ?? committed;
+      const from = list.indexOf(id);
+      const to = list.indexOf(target);
+      return from < 0 || to < 0 ? current : moved(list, from, to);
     });
   };
   const onDragEnd = ({ active }: DragEndEvent) => {
-    const id = active.id as ModuleId;
-    const final = orderRef.current;
-    const at = final.indexOf(id);
+    const id = active.id;
     // The module takes the place of the one that was at its new position.
-    if (at >= 0 && at !== committed.indexOf(id)) {
-      const target = committed[at];
-      if (target) dispatch({ type: "move", id, over: target });
-    }
-    setPreview(null);
-    setDragged(null);
+    const target = isModuleId(id) ? committed[orderRef.current.indexOf(id)] : undefined;
+    if (isModuleId(id) && target && target !== id) dispatch({ type: "move", id, over: target });
+    settle();
     droppedAt.current = performance.now();
   };
   const onDragCancel = () => {
     glide();
-    setPreview(null);
-    setDragged(null);
+    settle();
   };
 
   const step = (id: ModuleId, by: -1 | 1) => {
@@ -228,11 +240,8 @@ export function Overview({
     dispatch({ type: "reset" });
     say("Layout reset.");
   };
-  const hidden = known.modules.filter((slot) => slot.hidden).map((slot) => slot.id);
+  const hidden = hiddenModules(known);
   const custom = !isDefaultLayout(known);
-
-  // The glide above moves cards, so the sortable list moves none itself.
-  const animateLayoutChanges: AnimateLayoutChanges = () => false;
 
   return (
     <section className={styles.overview} aria-label="Overview">
@@ -250,36 +259,37 @@ export function Overview({
         onDragEnd={onDragEnd}
         onDragCancel={onDragCancel}
       >
-        {/* The grid reflows as the preview changes, so the strategy moves nothing itself. */}
-        <SortableContext items={order} strategy={() => null}>
+        <SortableContext items={order} strategy={noStrategy}>
           <div ref={grid} className={styles.grid} data-pending={layout === null || undefined}>
-            {order.map((id, index) => (
-              <ModuleCard
-                key={id}
-                id={id}
-                size={sizeOfModule(id)}
-                href={placeHref({ ...place, section: id }) as Route}
-                direct={precise}
-                first={index === 0}
-                last={index === order.length - 1}
-                dragging={dragged === id}
-                animateLayoutChanges={animateLayoutChanges}
-                onOpen={() => {
-                  // Letting go of a card dragged by its title is not a click on it.
-                  if (performance.now() - droppedAt.current > DROP_CLICK_MS) onOpen(id);
-                }}
-                onStep={(by) => step(id, by)}
-                onResize={(size) => resize(id, size)}
-                onPreviewSize={(size) => {
-                  glide();
-                  setResizing(size ? { id, size } : null);
-                }}
-                onHide={() => hide(id)}
-                onReset={custom ? reset : undefined}
-              >
-                {renderModule(id, sizeOfModule(id))}
-              </ModuleCard>
-            ))}
+            {order.map((id, index) => {
+              const size = sizeOfModule(id);
+              return (
+                <ModuleCard
+                  key={id}
+                  id={id}
+                  size={size}
+                  href={placeHref({ ...place, section: id })}
+                  direct={precise}
+                  first={index === 0}
+                  last={index === order.length - 1}
+                  dragging={dragged === id}
+                  onOpen={() => {
+                    // Letting go of a card dragged by its title is not a click on it.
+                    if (performance.now() - droppedAt.current > DROP_CLICK_MS) onOpen(id);
+                  }}
+                  onStep={(by) => step(id, by)}
+                  onResize={(size) => resize(id, size)}
+                  onPreviewSize={(size) => {
+                    glide();
+                    setResizing(size ? { id, size } : null);
+                  }}
+                  onHide={() => hide(id)}
+                  onReset={custom ? reset : undefined}
+                >
+                  {renderModule(id, size)}
+                </ModuleCard>
+              );
+            })}
             {hidden.length > 0 ? (
               <AddCard
                 hidden={hidden}
@@ -353,14 +363,14 @@ function AddCard({
         items={[
           ...hidden.map((id) => ({
             label: SECTION_LABELS[id],
-            icon: <Icon icon={SECTION_ICONS[id]} size={16} />,
+            icon: menuIcon(SECTION_ICONS[id]),
             onSelect: () => onAdd(id),
           })),
           ...(onReset
             ? [
                 {
                   label: "Reset layout",
-                  icon: <Icon icon={ArrowReloadHorizontalIcon} size={16} />,
+                  icon: menuIcon(ArrowReloadHorizontalIcon),
                   separatorBefore: true,
                   onSelect: onReset,
                 },
@@ -383,7 +393,6 @@ function ModuleCard({
   first,
   last,
   dragging,
-  animateLayoutChanges,
   onOpen,
   onStep,
   onResize,
@@ -400,7 +409,6 @@ function ModuleCard({
   first: boolean;
   last: boolean;
   dragging: boolean;
-  animateLayoutChanges: AnimateLayoutChanges;
   onOpen: () => void;
   onStep: (by: -1 | 1) => void;
   onResize: (size: ModuleSize) => void;
@@ -415,6 +423,11 @@ function ModuleCard({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({ id, animateLayoutChanges, disabled: !direct });
   const span = SIZE_SPAN[size];
+  const resizeItem = (axis: Axis, grow: string, shrink: string) => ({
+    label: span[axis] === 2 ? shrink : grow,
+    icon: menuIcon(ResizeFieldRectangleIcon),
+    onSelect: () => onResize(toggled(size, axis)),
+  });
   const cardRef = useRef<HTMLElement | null>(null);
   // A grid of one column has no width to choose: read as the menu opens.
   const [columns, setColumns] = useState(1);
@@ -450,7 +463,7 @@ function ModuleCard({
             draggable={false}
             className={styles.cardTitle}
             onClick={(event) => {
-              if (!inPage(event)) return;
+              if (!isPlainClick(event)) return;
               event.preventDefault();
               onOpen();
             }}
@@ -479,8 +492,8 @@ function ModuleCard({
             label={`${label} options`}
             align="end"
             onOpenChange={(open) => {
-              const measures = open && cardRef.current && gridMeasures(cardRef.current);
-              if (measures) setColumns(measures.columns);
+              const grid = open ? cardRef.current?.parentElement : null;
+              if (grid) setColumns(gridMeasures(grid).columns);
             }}
             trigger={
               <button type="button" className={styles.handle} aria-label={`${label} options`}>
@@ -490,7 +503,7 @@ function ModuleCard({
             items={[
               {
                 label: "Open",
-                icon: <Icon icon={ArrowUpRight01Icon} size={16} />,
+                icon: menuIcon(ArrowUpRight01Icon),
                 onSelect: onOpen,
               },
               // A mouse moves and resizes the card itself. A touch screen does it here.
@@ -499,40 +512,28 @@ function ModuleCard({
                 : [
                     {
                       label: "Move up",
-                      icon: <Icon icon={ArrowUp02Icon} size={16} />,
+                      icon: menuIcon(ArrowUp02Icon),
                       disabled: first,
                       onSelect: () => onStep(-1),
                     },
                     {
                       label: "Move down",
-                      icon: <Icon icon={ArrowDown02Icon} size={16} />,
+                      icon: menuIcon(ArrowDown02Icon),
                       disabled: last,
                       onSelect: () => onStep(1),
                     },
-                    ...(columns > 1
-                      ? [
-                          {
-                            label: span.columns === 2 ? "Make narrower" : "Make wider",
-                            icon: <Icon icon={ResizeFieldRectangleIcon} size={16} />,
-                            onSelect: () => onResize(sizeOf(3 - span.columns, span.rows)),
-                          },
-                        ]
-                      : []),
-                    {
-                      label: span.rows === 2 ? "Make shorter" : "Make taller",
-                      icon: <Icon icon={ResizeFieldRectangleIcon} size={16} />,
-                      onSelect: () => onResize(sizeOf(span.columns, 3 - span.rows)),
-                    },
+                    ...(columns > 1 ? [resizeItem("columns", "Make wider", "Make narrower")] : []),
+                    resizeItem("rows", "Make taller", "Make shorter"),
                   ]),
               {
                 label: "Hide",
-                icon: <Icon icon={ViewOffSlashIcon} size={16} />,
+                icon: menuIcon(ViewOffSlashIcon),
                 separatorBefore: true,
                 onSelect: onHide,
               },
               {
                 label: "Reset layout",
-                icon: <Icon icon={ArrowReloadHorizontalIcon} size={16} />,
+                icon: menuIcon(ArrowReloadHorizontalIcon),
                 disabled: !onReset,
                 onSelect: () => onReset?.(),
               },
@@ -551,28 +552,18 @@ function ModuleCard({
   );
 }
 
-/** The grid's measures, read as a resize starts. */
-function gridMeasures(card: HTMLElement) {
-  const grid = card.parentElement;
-  if (!grid) return null;
-  const style = getComputedStyle(grid);
-  const tracks = style.gridTemplateColumns.split(" ").filter(Boolean);
-  return {
-    columns: tracks.length,
-    column: Number.parseFloat(tracks[0] ?? "0"),
-    row: Number.parseFloat(style.gridAutoRows),
-    columnGap: Number.parseFloat(style.columnGap) || 0,
-    rowGap: Number.parseFloat(style.rowGap) || 0,
-  };
-}
-
 /** Past its smallest or largest size a card stretches on a little, then holds. */
 const STRETCH = 0.15;
 const yielding = (value: number, min: number, max: number) =>
   value < min ? min - (min - value) * STRETCH : value > max ? max + (value - max) * STRETCH : value;
 
-/** The length of `cells` cells and the gaps between them. */
-const across = (cells: number, cell: number, gap: number) => cells * cell + (cells - 1) * gap;
+/** What each arrow key on the grip makes of the card. */
+const KEY_SPANS: Partial<Record<string, Partial<Span>>> = {
+  ArrowRight: { columns: 2 },
+  ArrowLeft: { columns: 1 },
+  ArrowDown: { rows: 2 },
+  ArrowUp: { rows: 1 },
+};
 
 /** The card's corner: dragging it shapes the card freely under the pointer while an outline shows
  *  the size it will snap to, and the other cards make room. On release the card settles into that
@@ -595,7 +586,7 @@ function ResizeGrip({
     y: number;
     width: number;
     height: number;
-    measures: NonNullable<ReturnType<typeof gridMeasures>>;
+    measures: GridMeasures;
     /** The size as the drag began, and the one it snaps to now. */
     from: ModuleSize;
     size: ModuleSize;
@@ -604,8 +595,9 @@ function ResizeGrip({
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     const card = event.currentTarget.closest<HTMLElement>("[data-module]");
-    const measures = card && gridMeasures(card);
-    if (!card || !measures) return;
+    const grid = card?.parentElement;
+    if (!card || !grid) return;
+    const measures = gridMeasures(grid);
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const rect = card.getBoundingClientRect();
@@ -621,41 +613,30 @@ function ResizeGrip({
     };
     card.style.setProperty("--snap-width", `${rect.width}px`);
     card.style.setProperty("--snap-height", `${rect.height}px`);
-    card.dataset.resizing = "";
+    card.setAttribute(HELD, "");
   };
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const start = drag.current;
     if (!start) return;
     const { card, measures } = start;
-    const most = Math.min(2, measures.columns);
+    const { column, row, columnGap, rowGap } = measures;
+    const most = Math.min(MOST_SPAN, measures.columns);
     const width = yielding(
       start.width + event.clientX - start.x,
-      measures.column,
-      across(most, measures.column, measures.columnGap),
+      column,
+      across(most, column, columnGap),
     );
     const height = yielding(
       start.height + event.clientY - start.y,
-      measures.row,
-      across(2, measures.row, measures.rowGap),
+      row,
+      across(MOST_SPAN, row, rowGap),
     );
     card.style.width = `${width}px`;
     card.style.height = `${height}px`;
-    const columns = Math.min(
-      most,
-      Math.max(
-        1,
-        Math.round((width + measures.columnGap) / (measures.column + measures.columnGap)),
-      ),
-    );
-    const rows = Math.min(
-      2,
-      Math.max(1, Math.round((height + measures.rowGap) / (measures.row + measures.rowGap))),
-    );
-    card.style.setProperty(
-      "--snap-width",
-      `${across(columns, measures.column, measures.columnGap)}px`,
-    );
-    card.style.setProperty("--snap-height", `${across(rows, measures.row, measures.rowGap)}px`);
+    const columns = cellsIn(width, column, columnGap, most);
+    const rows = cellsIn(height, row, rowGap, MOST_SPAN);
+    card.style.setProperty("--snap-width", `${across(columns, column, columnGap)}px`);
+    card.style.setProperty("--snap-height", `${across(rows, row, rowGap)}px`);
     const next = sizeOf(columns, rows);
     if (next !== start.size) {
       start.size = next;
@@ -667,7 +648,7 @@ function ResizeGrip({
     drag.current = null;
     if (!start) return;
     // The card settles from where the pointer left it into its cell.
-    delete start.card.dataset.resizing;
+    start.card.removeAttribute(HELD);
     onPreview(null);
     // The size shown while dragging is a preview: compare with the one the drag began at.
     if (keep && start.size !== start.from) onResize(start.size);
@@ -679,16 +660,10 @@ function ResizeGrip({
       if (event.key === "Escape") end(false);
       return;
     }
-    const span = SIZE_SPAN[size];
-    const change = {
-      ArrowRight: [2, span.rows],
-      ArrowLeft: [1, span.rows],
-      ArrowDown: [span.columns, 2],
-      ArrowUp: [span.columns, 1],
-    }[event.key];
+    const change = KEY_SPANS[event.key];
     if (!change) return;
     event.preventDefault();
-    const next = sizeOf(change[0]!, change[1]!);
+    const next = resized(size, change);
     if (next !== size) onResize(next);
   };
 

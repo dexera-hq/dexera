@@ -7,14 +7,14 @@ import type {
   OutlookOverview,
   PositioningSummary,
 } from "@dexera/api-client";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
 import { Loading } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { NEWS_MARKETS } from "@/lib/intelligence-view";
+import { marketOrDefault } from "@/lib/intelligence-view";
 import { formatSignedPercent } from "@/lib/market-format";
 import { addDays, formatTime, startOfDay, timeLeft } from "@/lib/time";
 import type { Fetched } from "@/lib/use-fetched";
@@ -45,8 +45,9 @@ import {
   WEEK_DAYS,
   windowOf,
 } from "./funding-model";
+import { columnCount } from "./grid";
 import { sideOf, symbolOf } from "./labels";
-import { MODULE_IDS, type ModuleId, type ModuleSize, SIZE_SPAN } from "./layout-model";
+import { isTall, isWide, type ModuleId, type ModuleSize, SIZE_SPAN } from "./layout-model";
 import { Conviction } from "./lean";
 import { LEAN_LABELS, reasonLabel, signedWeight } from "./lean-model";
 import styles from "./modules.module.css";
@@ -76,7 +77,7 @@ export type ModuleContext = {
 };
 
 /** How many rows a card of this size has room for, for a skeleton or a list split in groups. */
-const rowsFor = (size: ModuleSize, each = 4) => (SIZE_SPAN[size].rows === 2 ? each * 2 + 1 : each);
+const rowsFor = (size: ModuleSize, each = 4) => (isTall(size) ? each * 2 + 1 : each);
 
 /** The most rows a list offers before it is measured. */
 const MOST_ROWS = 24;
@@ -95,7 +96,7 @@ function useFit() {
       if (!row) return;
       const style = getComputedStyle(list);
       const gap = Number.parseFloat(style.rowGap) || 0;
-      const columns = style.gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      const columns = columnCount(style);
       const room = body.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
       const rows = Math.max(1, Math.floor((room + gap) / (row.offsetHeight + gap)));
       setFit(rows * columns);
@@ -108,20 +109,9 @@ function useFit() {
   return { ref, fit };
 }
 
-/** A tall or large card has room for a chart as well. */
-const roomy = (size: ModuleSize) => SIZE_SPAN[size].rows === 2;
-
 /** The card's body for a module. */
 export function ModuleBody({ id, ...context }: { id: ModuleId } & ModuleContext) {
-  const body = {
-    news: NewsModule,
-    outlook: OutlookModule,
-    positioning: PositioningModule,
-    funding: FundingModule,
-    seasonality: SeasonalityModule,
-    calendar: CalendarModule,
-  } satisfies Record<(typeof MODULE_IDS)[number], (context: ModuleContext) => ReactNode>;
-  const Body = body[id];
+  const Body = MODULE_BODIES[id];
   return <Body {...context} />;
 }
 
@@ -129,6 +119,9 @@ export function ModuleBody({ id, ...context }: { id: ModuleId } & ModuleContext)
 function Quiet({ children }: { children: ReactNode }) {
   return <p className={styles.quiet}>{children}</p>;
 }
+
+/** A card's load failure, Arc's alert kept to the card's measure. */
+const problem = (alert: ReactNode) => <div className={styles.failed}>{alert}</div>;
 
 /** Why a card could not load, with a retry, kept small. */
 function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -191,7 +184,7 @@ function MarketName({ market }: { market: InstrumentId }) {
 /** The day's newest stories, each opening the news on it. A wide card shows the markets they may
  *  move. */
 function NewsModule({ size, news, isToday, onStory, onRetryNews }: ModuleContext) {
-  const wide = SIZE_SPAN[size].columns === 2;
+  const wide = isWide(size);
   return (
     <Loading
       loading={news.kind === "loading"}
@@ -239,7 +232,7 @@ function OutlookModule({ size, market, outlook, isToday, open, onRetryOutlook }:
       state={outlook}
       label="Loading the outlook"
       sample={<RowsSample count={rowsFor(size)} />}
-      problem={(alert) => <div className={styles.failed}>{alert}</div>}
+      problem={problem}
       onRetry={onRetryOutlook}
     >
       {(data) => {
@@ -313,7 +306,7 @@ function PositioningModule({ size, market, days, open, onFutures }: ModuleContex
       state={days ? overview.state : { kind: "loading" }}
       label="Loading positioning"
       sample={<RowsSample count={rowsFor(size, 3)} />}
-      problem={(alert) => <div className={styles.failed}>{alert}</div>}
+      problem={problem}
       onRetry={overview.reload}
     >
       {(data) => {
@@ -339,7 +332,7 @@ function PositioningModule({ size, market, days, open, onFutures }: ModuleContex
               <p className={styles.caption}>
                 {label}. {weekStreakText(focused.streak)}.
               </p>
-              {roomy(size) ? (
+              {isTall(size) ? (
                 <NetLine values={focused.recent} label="Speculators' net over the last year" />
               ) : null}
             </div>
@@ -403,7 +396,7 @@ function FundingModule({ size, market, open }: ModuleContext) {
       state={overview.state}
       label="Loading funding"
       sample={<RowsSample count={rowsFor(size, 3)} />}
-      problem={(alert) => <div className={styles.failed}>{alert}</div>}
+      problem={problem}
       onRetry={overview.reload}
     >
       {(data) => {
@@ -431,7 +424,7 @@ function FundingModule({ size, market, open }: ModuleContext) {
                   side={sideOf(week?.mean_apr_pct)}
                 />
               </Stats>
-              {roomy(size) ? (
+              {isTall(size) ? (
                 <NetLine
                   values={summary.daily_apr_pct}
                   label={`${symbolOf(market)} daily funding, a year's rate`}
@@ -478,7 +471,7 @@ function FundingModule({ size, market, open }: ModuleContext) {
 /** How the market followed, or the first tracked one, has done in this month and on this
  *  weekday, with every month's bars when there is room. */
 function SeasonalityModule({ size, market, days }: ModuleContext) {
-  const shown = market ?? NEWS_MARKETS[0]!;
+  const shown = marketOrDefault(market);
   const stats = useFetched(
     (signal) => fetchSeasonality(shown, signal),
     "We couldn't load seasonality.",
@@ -489,7 +482,7 @@ function SeasonalityModule({ size, market, days }: ModuleContext) {
       state={days ? stats.state : { kind: "loading" }}
       label="Loading seasonality"
       sample={<RowsSample count={2} />}
-      problem={(alert) => <div className={styles.failed}>{alert}</div>}
+      problem={problem}
       onRetry={stats.reload}
     >
       {(data) => {
@@ -517,7 +510,7 @@ function SeasonalityModule({ size, market, days }: ModuleContext) {
                 side={sideOf(weekday.samples ? weekday.mean_pct : null)}
               />
             </Stats>
-            {roomy(size) ? <MonthBars stats={data.stats} month={season.month} /> : null}
+            {isTall(size) ? <MonthBars stats={data.stats} month={season.month} /> : null}
           </div>
         );
       }}
@@ -546,7 +539,7 @@ function CalendarModule({ size, market, days, onEvent }: ModuleContext) {
       state={upcoming.state}
       label="Loading the calendar"
       sample={<RowsSample count={rowsFor(size)} />}
-      problem={(alert) => <div className={styles.failed}>{alert}</div>}
+      problem={problem}
       onRetry={upcoming.reload}
     >
       {(page) => {
@@ -582,3 +575,12 @@ function CalendarModule({ size, market, days, onEvent }: ModuleContext) {
     </FetchedView>
   );
 }
+
+const MODULE_BODIES = {
+  news: NewsModule,
+  outlook: OutlookModule,
+  positioning: PositioningModule,
+  funding: FundingModule,
+  seasonality: SeasonalityModule,
+  calendar: CalendarModule,
+} satisfies Record<ModuleId, ComponentType<ModuleContext>>;

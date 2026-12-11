@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import type { LoadingSampleProps } from "@/components/loading/loading";
 import { formatSigned, formatSignedPercent, ordinal } from "@/lib/market-format";
 import { DAY_MS, formatTime } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
@@ -83,7 +84,10 @@ const PercentileTrack = ({ summary }: { summary: FundingSummary }) => {
 };
 
 /** The skeleton of the tab and its label, also shown before the reader's day is known. */
-export const FUNDING_WAIT = { label: "Loading funding", sample: <FundingSample /> };
+export const FUNDING_WAIT: LoadingSampleProps = {
+  label: "Loading funding",
+  sample: <FundingSample />,
+};
 
 /** Funding: what each side pays to hold a perpetual, the markets where it is most one sided, and
  *  one market's rates over 90 days beside the list. */

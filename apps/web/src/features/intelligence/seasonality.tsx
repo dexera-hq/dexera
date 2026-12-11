@@ -4,6 +4,7 @@ import type { InstrumentId, MarketStats, PeriodStat } from "@dexera/api-client";
 import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import type { LoadingSampleProps } from "@/components/loading/loading";
 import { formatSignedPercent, ordinal, rangeShare } from "@/lib/market-format";
 import { clockTime, DAY_MS } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
@@ -69,7 +70,10 @@ function throughDay(season: ReturnType<typeof seasonOf>, computedAt: number) {
 }
 
 /** The skeleton of the tab and its label, also shown before the reader's day is known. */
-export const SEASONALITY_WAIT = { label: "Loading seasonality", sample: <SeasonsSample /> };
+export const SEASONALITY_WAIT: LoadingSampleProps = {
+  label: "Loading seasonality",
+  sample: <SeasonsSample />,
+};
 
 /** Seasonality: how one market has done in the month, on the weekday and at the hours of the day
  *  shown, its typical year against this one, and its volatility and range now. */

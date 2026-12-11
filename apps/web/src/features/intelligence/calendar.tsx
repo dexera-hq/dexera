@@ -7,7 +7,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { LoadingSample } from "@/components/loading/loading";
+import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { clamp } from "@/lib/scale";
 import {
@@ -47,7 +47,10 @@ const SHOWN_MARKETS = 5;
 const BOARD_DAYS = 42;
 
 /** The skeleton of the board and its label, also shown before the reader's day is known. */
-export const CALENDAR_WAIT = { label: "Loading the calendar", sample: <BoardSample /> };
+export const CALENDAR_WAIT: LoadingSampleProps = {
+  label: "Loading the calendar",
+  sample: <BoardSample />,
+};
 
 /** Calendar: the next major events counting down, the month of the day shown with what each day
  *  holds, and that day's events in full. Picking a day here picks it for every tab. */

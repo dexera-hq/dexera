@@ -22,21 +22,29 @@ import {
   YESTERDAY,
 } from "../src/features/intelligence/day";
 import { bucketRates, fundingStreakText } from "../src/features/intelligence/funding-model";
+import { across, cellsIn } from "../src/features/intelligence/grid";
 import { sideOf, sideOfDirection, storyCount } from "../src/features/intelligence/labels";
 import {
   DEFAULT_LAYOUT,
+  hiddenModules,
   type IntelligenceLayout,
   isDefaultLayout,
+  isModuleId,
+  isTall,
+  isWide,
   LAYOUT_VERSION,
   layoutOf,
   layoutReducer,
   MODULE_IDS,
   MODULE_SIZES,
+  moved,
   parseLayout,
+  resized,
   SIZE_SPAN,
   serializeLayout,
   shownModules,
   sizeOf,
+  toggled,
 } from "../src/features/intelligence/layout-model";
 import {
   convictionOf,
@@ -51,7 +59,10 @@ import { byStories, matching } from "../src/features/intelligence/rank";
 import { placeHref, placeOf, placeQuery, SECTIONS } from "../src/features/intelligence/sections";
 import {
   DEFAULT_INTELLIGENCE_VIEW,
+  DEFAULT_MARKET,
   type IntelligenceView,
+  marketOrDefault,
+  NEWS_MARKETS,
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
@@ -150,8 +161,19 @@ test("the layout moves, steps, resizes, hides, shows and resets its modules", ()
   assert.equal(sizeOf(1, 2), "tall");
   assert.equal(sizeOf(3, 1), "wide");
   assert.equal(sizeOf(0, 0), "small");
-  for (const size of MODULE_SIZES)
+  for (const size of MODULE_SIZES) {
     assert.equal(sizeOf(SIZE_SPAN[size].columns, SIZE_SPAN[size].rows), size);
+    // Turning either way twice comes back to the same size.
+    assert.equal(toggled(toggled(size, "columns"), "columns"), size);
+    assert.equal(toggled(toggled(size, "rows"), "rows"), size);
+    assert.equal(isWide(size), SIZE_SPAN[size].columns === 2);
+    assert.equal(isTall(size), SIZE_SPAN[size].rows === 2);
+  }
+  assert.equal(resized("small", { columns: 2 }), "wide");
+  assert.equal(resized("large", { rows: 1 }), "wide");
+  assert.equal(resized("tall", {}), "tall");
+  assert.equal(toggled("wide", "rows"), "large");
+  assert.equal(toggled("wide", "columns"), "small");
 
   // Adding a hidden module back puts it last, and adding one shown changes nothing.
   layout = layoutReducer(layout, { type: "add", id: "outlook" });
@@ -160,6 +182,40 @@ test("the layout moves, steps, resizes, hides, shows and resets its modules", ()
   assert.equal(isDefaultLayout(layout), false);
   assert.equal(layoutReducer(layout, { type: "reset" }), DEFAULT_LAYOUT);
   assert.equal(isDefaultLayout(DEFAULT_LAYOUT), true);
+});
+
+test("layout helpers reorder, list the hidden and know a module id", () => {
+  assert.deepEqual(moved(["a", "b", "c", "d"], 0, 2), ["b", "c", "a", "d"]);
+  assert.deepEqual(moved(["a", "b", "c"], 2, 0), ["c", "a", "b"]);
+  assert.deepEqual(moved(["a", "b"], 5, 0), ["a", "b"]);
+  const hidden = layoutReducer(layoutReducer(DEFAULT_LAYOUT, { type: "hide", id: "funding" }), {
+    type: "hide",
+    id: "news",
+  });
+  assert.deepEqual(hiddenModules(hidden), ["news", "funding"]);
+  assert.deepEqual(hiddenModules(DEFAULT_LAYOUT), []);
+  for (const id of MODULE_IDS) assert.equal(isModuleId(id), true);
+  assert.equal(isModuleId("overview"), false);
+  assert.equal(isModuleId(3), false);
+});
+
+test("grid lengths round to whole cells, between one and the most", () => {
+  assert.equal(across(1, 300, 16), 300);
+  assert.equal(across(2, 300, 16), 616);
+  assert.equal(cellsIn(616, 300, 16, 2), 2);
+  assert.equal(cellsIn(450, 300, 16, 2), 1);
+  assert.equal(cellsIn(470, 300, 16, 2), 2);
+  assert.equal(cellsIn(2000, 300, 16, 2), 2);
+  assert.equal(cellsIn(10, 300, 16, 2), 1);
+  // A grid of one column never offers two.
+  assert.equal(cellsIn(616, 300, 16, 1), 1);
+});
+
+test("modules showing one market show the first tracked one when none is followed", () => {
+  assert.equal(DEFAULT_MARKET, NEWS_MARKETS[0]);
+  assert.equal(marketOrDefault(null), DEFAULT_MARKET);
+  const other = NEWS_MARKETS[1]!;
+  assert.equal(marketOrDefault(other), other);
 });
 
 test("a saved layout reads back, and a corrupt one is repaired or replaced by the default", () => {

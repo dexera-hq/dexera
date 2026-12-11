@@ -48,8 +48,7 @@
   line-height: var(--leading-display);
 }
 
-.lede,
-.panelLede {
+.lede {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);

@@ -23,6 +23,12 @@ export type NewsView = (typeof NEWS_VIEWS)[number];
 /** The markets the API reads news for, in its order. */
 export const NEWS_MARKETS: readonly InstrumentId[] = API_LIMITS.news_markets;
 
+/** The market a module that shows one market at a time shows when none is followed. */
+export const DEFAULT_MARKET: InstrumentId = API_LIMITS.news_markets[0];
+
+/** The market followed, or the default one. */
+export const marketOrDefault = (market: InstrumentId | null) => market ?? DEFAULT_MARKET;
+
 export type IntelligenceView = {
   /** Stories in any of these topics; none is every topic. */
   categories: NewsCategory[];

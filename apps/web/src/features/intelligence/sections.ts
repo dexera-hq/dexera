@@ -10,6 +10,7 @@ import {
   Sun03Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
+import type { Route } from "next";
 import { NEWS_MARKETS } from "@/lib/intelligence-view";
 import { ROUTES } from "@/lib/routes";
 import { MODULE_IDS, type ModuleId } from "./layout-model";
@@ -67,8 +68,8 @@ export function placeQuery(place: Place) {
   return query;
 }
 
-/** The page's address for a place. */
-export function placeHref(place: Place) {
+/** The page's address for a place, a route of this app. */
+export function placeHref(place: Place): Route {
   const query = placeQuery(place).toString();
-  return `${ROUTES.intelligence}${query ? `?${query}` : ""}`;
+  return `${ROUTES.intelligence}${query ? `?${query}` : ""}` as Route;
 }

@@ -413,7 +413,7 @@ The market menu in the header (`MarketFocus`, single select, "All markets" first
 filter on the page. Following a market narrows the news, shows its outlook's detail in place of the
 cards, its positioning when its futures are tracked, its funding and seasons, and the calendar's
 events that usually move it (`moving` in `calendar.tsx`). Without one, Funding and Seasonality show
-the first tracked market.
+the first tracked market (`DEFAULT_MARKET` in `lib/intelligence-view.ts`).
 
 The overview (`overview.tsx`, [ADR 0027](../decisions/0027-intelligence-layout.md)) is a grid of
 cards, four columns on a wide content column, two on a medium one and one on a phone, with rows of
@@ -431,8 +431,11 @@ moves the card up or down and makes it wider, narrower, taller or shorter. While
 hidden, the last card is an empty cell with a plus and the hidden modules' marks, opening a menu
 that adds one back, last, or resets the layout. Focus follows a module hidden or added. Motion is
 off under reduced motion.
-The layout is `layout-model.ts`'s (reducer, validation and versioned migrations) and
-`use-layout.ts` keeps it in `localStorage`. The grid stays invisible until it is read, so cards
+The layout is `layout-model.ts`'s (reducer, validation and versioned migrations, and the size
+helpers every card, menu and grip share: `resized`, `toggled`, `isWide`, `isTall`) and
+`use-layout.ts` keeps it in `localStorage`. `grid.ts` reads the grid's tracks for the grip and for
+`FitList`, and `isPlainClick` (`lib/plain-click.ts`) decides which link clicks the page handles in
+place. The grid stays invisible until it is read, so cards
 never jump.
 
 News shows the day's stories or its topics (Arc's `segmented-control`). Stories are one card with

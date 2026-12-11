@@ -6,8 +6,9 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 /** The attribute naming each element that glides; its value tells it from its siblings. */
 export const FLIP_KEY = "data-flip";
 
-/** Elements a pointer is shaping hold still: the pointer moves them, not the glide. */
-const HELD = "data-resizing";
+/** The attribute on an element a pointer is shaping: it holds still, as the pointer moves it, not
+ *  the glide. */
+export const HELD = "data-resizing";
 
 const ANIMATION_ID = "flip";
 const EASE = `cubic-bezier(${motionTokens.ease.standard.join(", ")})`;
