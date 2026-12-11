@@ -223,8 +223,8 @@ between chunks and steps, leaving the rest for the next day. A ledger is checked
 added to during and after it, so overlapping runs (a cron still running when the next starts, or
 pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
 for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
-ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
-day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+ledgers: what people write, the ledgers' own upserts (one or two a minute, about a dozen in the
+cleanup's minute, which flushes before each step; about 1,250 rows on 2026-12-10) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
 rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents

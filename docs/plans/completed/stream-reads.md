@@ -345,7 +345,7 @@ invocation in ten) for job lines and routes. Aggregate figures only.
 - **Web:** 59% of web requests since #239 were 404s.
 - **Ledger upserts:** about 1,250 on 2026-12-10, one or two a minute, but 13 in the cleanup's
   minute on 2026-12-11, more than the four a minute [the guards](../../engineering/deployment.md#plan-and-budgets)
-  assume. The cleanup flushes its meters before each step, so a cleanup that deletes a little in
+  assumed (now corrected). The cleanup flushes its meters before each step, so a cleanup that deletes a little in
   several steps adds one upsert for each.
 
 **Plan, spend limits and ledgers** (Billing and D1 read access, the same day):
