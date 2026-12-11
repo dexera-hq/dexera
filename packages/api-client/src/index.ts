@@ -24,6 +24,7 @@ import type {
   CotMarket,
   CreateRoomRequest,
   DelistingNotification,
+  EconomicEventHistory,
   EmailCodeAccepted,
   EmailCodeRequest,
   ErrorBody,
@@ -124,6 +125,7 @@ import {
   validateChatRoom,
   validateCreateRoomRequest,
   validateDelistingNotification,
+  validateEconomicEventHistory,
   validateEmailCodeAccepted,
   validateEmailCodeRequest,
   validateErrorResponse,
@@ -326,6 +328,7 @@ export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeaso
 export const isFundingOverview: Guard<FundingOverview> = validateFundingOverview;
 export const isFundingHistory: Guard<FundingHistory> = validateFundingHistory;
 export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
+export const isEconomicEventHistory: Guard<EconomicEventHistory> = validateEconomicEventHistory;
 export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
@@ -410,7 +413,7 @@ export function parseHealthResponse(value: unknown): HealthResponse {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-export type Query = Record<string, string | number | undefined>;
+export type Query = Record<string, string | number | boolean | undefined>;
 
 /** `query` as URL search parameters; parameters that are `undefined` are left out. */
 export function queryParams(query: Query): URLSearchParams {
@@ -1890,6 +1893,25 @@ export const getCalendar = (
     ["GET", "/v1/intelligence/calendar", 200 satisfies Status<"calendar">],
     isCalendarPage,
     { ...options, query },
+  );
+
+/** Historical and upcoming prints for one economic calendar series. */
+export const getCalendarEventHistory = (
+  transport: ApiTransport,
+  token: SessionToken,
+  eventId: string,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    [
+      "GET",
+      "/v1/intelligence/calendar/events/{event_id}",
+      200 satisfies Status<"calendar_event_history">,
+    ],
+    isEconomicEventHistory,
+    { ...options, params: { event_id: eventId } },
   );
 
 /** Every tracked market's outlook: news, positioning, seasonality, volatility and events. */
