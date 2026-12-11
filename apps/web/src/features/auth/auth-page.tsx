@@ -4,7 +4,7 @@ import type { Route } from "next";
 import Image from "next/image";
 import { useState } from "react";
 import { Wordmark } from "@/components/wordmark/wordmark";
-import { type AuthMode, loginHref, type SignInReason } from "@/lib/login";
+import { type AuthMode, loginHref } from "@/lib/login";
 import { ROUTES } from "@/lib/routes";
 import { AuthFlow } from "./auth-flow";
 import styles from "./auth-page.module.css";
@@ -14,15 +14,7 @@ import styles from "./auth-page.module.css";
  * phones. Switching between the two keeps the page and what was typed, and updates the address
  * so a reload opens the same one.
  */
-export function AuthPage({
-  mode,
-  next,
-  reason,
-}: {
-  mode: AuthMode;
-  next: Route | null;
-  reason: SignInReason | undefined;
-}) {
+export function AuthPage({ mode, next }: { mode: AuthMode; next: Route | null }) {
   const [photo, setPhoto] = useState(true);
   return (
     <div className={styles.page}>
@@ -51,7 +43,6 @@ export function AuthPage({
           <AuthFlow
             initialMode={mode}
             next={next}
-            reason={reason}
             onModeChange={(to) =>
               window.history.replaceState(null, "", loginHref(next ?? undefined, { mode: to }))
             }

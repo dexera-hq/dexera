@@ -50,6 +50,7 @@ export type ChatMessage = Schemas["ChatMessage"];
 export type ChatRole = Schemas["ChatRole"];
 export type ChatRoom = Schemas["ChatRoom"];
 export type Citation = Schemas["Citation"];
+export type CodeRequestPurpose = Schemas["CodeRequestPurpose"];
 export type CotMarket = Schemas["CotMarket"];
 export type CreateRoomRequest = Schemas["CreateRoomRequest"];
 export type Crowding = Schemas["Crowding"];
@@ -127,6 +128,7 @@ export type OutlookOverview = Schemas["OutlookOverview"];
 export type OutlookSources = Schemas["OutlookSources"];
 export type PasswordChangeRequest = Schemas["PasswordChangeRequest"];
 export type PasswordProof = Schemas["PasswordProof"];
+export type PasswordResetRequest = Schemas["PasswordResetRequest"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
 export type PasswordStatus = Schemas["PasswordStatus"];
 export type PeriodStat = Schemas["PeriodStat"];
@@ -312,6 +314,10 @@ export const API_ENUMS = {
   "ChatRole": [
     "user",
     "assistant"
+  ],
+  "CodeRequestPurpose": [
+    "sign_in",
+    "reset_password"
   ],
   "CotMarket": [
     "bitcoin",
@@ -662,7 +668,7 @@ export const API_ENUMS = {
     "extreme"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "CentralBank" | "ChatRole" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "FundingDivergence" | "FundingSide" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "CentralBank" | "ChatRole" | "CodeRequestPurpose" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "FundingDivergence" | "FundingSide" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */

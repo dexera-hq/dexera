@@ -179,10 +179,10 @@ test(
       sameSite: "Lax" as const,
     };
     await context.addCookies([dead]);
-    // The landing page trusts the cookie's presence, the dashboard checks it, and sign in says why.
+    // The landing page trusts the cookie's presence, the dashboard checks it, and sign in opens.
     await page.goto("/");
-    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard&reason=expired$/);
-    await expect(page.getByText("Your session ended")).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);
+    await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
     expect((await context.cookies()).some((entry) => entry.name === SESSION_COOKIE)).toBe(false);
     await testInfo.attach("expired", { body: await page.screenshot(), contentType: "image/png" });
     // With the cookie gone, the landing page shows again: no loop.
@@ -207,11 +207,64 @@ test(
     } catch {
       // Already on its way to sign in.
     }
-    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fsettings&reason=expired$/);
-    await expect(page.getByText("Your session ended")).toBeVisible();
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fsettings$/);
+    await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
     await hydrated(page);
     await usePassword(page, account.username, account.password);
     await onDashboard(page, "/dashboard/settings");
+  },
+);
+
+test(
+  "a forgotten password is reset with an emailed code and signs in",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    // The sign-up code's resend wait passes before the reset code is sent.
+    test.setTimeout(90_000);
+    const account = await signUp(page.request, baseURL, "forgot");
+    await page.context().clearCookies();
+    await page.goto("/login?next=%2Fdashboard%2Fsettings");
+    await hydrated(page);
+    await page.getByRole("button", { name: "Password", exact: true }).click();
+    await page.getByRole("textbox", { name: "Username or email" }).fill(account.email);
+    await page.getByRole("button", { name: "Forgot password?" }).click();
+    await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+    // The address typed to sign in carries over.
+    await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(
+      account.email,
+    );
+    const sent = codeCount(account.email);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Email me a code" }).click();
+      await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 45_000, intervals: [5_000] });
+    const code = await latestCode(account.email, sent);
+    // A whole code moves on to the new password instead of sending anything.
+    await page.keyboard.type(code);
+    const password = page.getByRole("textbox", { name: "New password", exact: true });
+    await expect(password).toBeFocused();
+    await password.fill("short");
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
+    await expect(password).toBeFocused();
+    await password.fill("Granite peaks 42!");
+    expect(await fitsViewport(page)).toBe(true);
+    await testInfo.attach("reset", { body: await page.screenshot(), contentType: "image/png" });
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await onDashboard(page, "/dashboard/settings");
+    const origin = { Origin: new URL(baseURL ?? "http://127.0.0.1").origin };
+    for (const [password, status] of [
+      [account.password, 401],
+      ["Granite peaks 42!", 200],
+    ] as const) {
+      const signedIn = await page.request.post("/api/auth/password", {
+        data: { login: account.username, password },
+        headers: origin,
+      });
+      expect(signedIn.status(), password).toBe(status);
+    }
   },
 );
 

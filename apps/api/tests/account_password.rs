@@ -268,7 +268,7 @@ async fn a_change_races_safely_with_other_changes_and_sign_ins() {
         expires_at: app.clock.now() + SESSION_TTL,
     };
     let change = |expected: &PasswordHash, session: &str| PasswordChange {
-        session: SessionToken::parse(session).unwrap().digest(),
+        session: Some(SessionToken::parse(session).unwrap().digest()),
         expected: Some(expected.clone()),
         hash: PasswordHash::new(&AccountPassword::parse(NEW).unwrap()).unwrap(),
         code: None,
@@ -286,7 +286,7 @@ async fn a_change_races_safely_with_other_changes_and_sign_ins() {
             .unwrap()
     );
     let stale = PasswordChange {
-        session: winner.replacement.token.clone(),
+        session: Some(winner.replacement.token.clone()),
         ..change(&old, &token)
     };
     assert!(!app.store.change_password(&stale).await.unwrap());

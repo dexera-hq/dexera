@@ -280,7 +280,8 @@ test(
     await signUp(page.request, baseURL, "me");
     await page.goto("/dashboard/settings");
     await hydrated(page);
-    await expect(page.getByText("Nobody is blocked")).toBeVisible();
+    // Nobody blocked yet: the section stays away.
+    await expect(page.getByRole("region", { name: "Blocked people" })).toHaveCount(0);
     const headers = { Origin: new URL(baseURL ?? "").origin };
     const blocked = await page.request.put(`/api/chat/blocks/${account.id}`, {
       headers,
@@ -403,21 +404,18 @@ test.describe("while it loads", () => {
     await expect(main).not.toContainText("Filler");
   });
 
-  test("blocked people fill the row they end up with", async ({ page, baseURL }) => {
+  test("blocked people show only once someone is blocked", async ({ page, baseURL }) => {
     const release = await hold(page, /\/api\/chat\/blocks$/);
     await page.context().clearCookies();
     await signUp(page.request, baseURL, "loadblk");
     const group = page.getByRole("region", { name: "Blocked people" });
     await page.goto("/dashboard/settings");
     await hydrated(page);
-    const skeleton = group.locator("[skullet-loading]");
-    await expect(skeleton).toHaveCSS("opacity", "1");
-    const before = await group.boundingBox();
+    // Most people block nobody, so neither the wait nor the empty list holds a place.
+    await expect(group).toHaveCount(0);
     release();
-    await expect(group.getByText("Nobody is blocked")).toBeVisible();
-    await expect(skeleton).toHaveCount(0);
     await page.waitForTimeout(500);
-    expect((await group.boundingBox())?.height).toBe(before?.height);
+    await expect(group).toHaveCount(0);
   });
 
   test("what is empty sits in the middle of its container", PHONE, async ({ page, isMobile }) => {
@@ -470,10 +468,5 @@ test.describe("while it loads", () => {
     await expect(main.getByText("Nothing has been done yet.")).toBeVisible();
     await page.waitForTimeout(400);
     await centered('[class*="_surface"]', ['[class*="_nothing"]']);
-    await page.goto("/dashboard/settings");
-    await expect(main.getByText("Nobody is blocked")).toBeVisible();
-    await page.waitForTimeout(400);
-    const blocked = 'section:has([class*="_empty"])';
-    await centered(`${blocked} > div`, [`${blocked} [class*="_empty"]`]);
   });
 });

@@ -1366,7 +1366,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,\nthe username is checked first.",
+        "summary": "Sends a six digit code to the address, to sign in, to confirm a sign up or to reset a\npassword. When signing up, the username is checked first.",
         "operationId": "request_code",
         "parameters": [
           {
@@ -1413,6 +1413,16 @@
               }
             }
           },
+          "403": {
+            "description": "A reset was asked for while passwords are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The username is taken",
             "content": {
@@ -1435,6 +1445,108 @@
           },
           "503": {
             "description": "Email delivery or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-dexera-limit": "auth"
+      }
+    },
+    "/v1/auth/password-reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sets a new password with the latest code sent to the address, ends every session of the\naccount and signs in.",
+        "operationId": "reset_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The password is reset and signed in; every earlier session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, email address or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The code was right, but no account uses the address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The password or code was changed or used meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Attempt limit reached for this code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -8211,6 +8323,14 @@
           }
         }
       },
+      "CodeRequestPurpose": {
+        "type": "string",
+        "description": "Why a code is asked for while signed out.",
+        "enum": [
+          "sign_in",
+          "reset_password"
+        ]
+      },
       "CotMarket": {
         "type": "string",
         "description": "The futures markets whose positioning Dexera follows. Each is read from one report\nfamily and may stand for one of Dexera's perpetuals.",
@@ -8408,6 +8528,10 @@
         "properties": {
           "email": {
             "$ref": "#/components/schemas/EmailAddress"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/CodeRequestPurpose",
+            "description": "What the code is for, which only words the email: either proves the address."
           },
           "username": {
             "oneOf": [
@@ -10161,6 +10285,27 @@
           }
         ],
         "description": "What shows that the person, and not only someone at their open session, asks."
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "code",
+          "new_password"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EmailCode",
+            "description": "The latest code sent to the address."
+          },
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          },
+          "new_password": {
+            "$ref": "#/components/schemas/AccountPassword"
+          }
+        },
+        "additionalProperties": false
       },
       "PasswordSessionRequest": {
         "type": "object",

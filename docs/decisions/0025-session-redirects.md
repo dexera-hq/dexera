@@ -31,8 +31,7 @@ Node.js middleware experimental and unmaintained; the Edge `middleware` file is 
   dashboard. They are rare requests, so the check is cheap.
 - **A refused cookie is cleared once.** When the API answers 401 for the cookie's token, the page
   sends the browser to `GET /api/auth/expired?next=…`. It checks the token again and:
-  refused, clears the cookie and opens `/login?next=…&reason=expired`, where sign in says the
-  session ended; valid again (signed in meanwhile), goes on to `next`; no answer, opens sign in
+  refused, clears the cookie and opens `/login?next=…`; valid again (signed in meanwhile), goes on to `next`; no answer, opens sign in
   and keeps the cookie. Sign in then shows, since an outage never redirects, so nothing loops.
   The route removes only a cookie the API refuses, so a link from another site cannot sign anyone
   out, and it is a GET because it is reached by redirects.
@@ -45,8 +44,7 @@ Node.js middleware experimental and unmaintained; the Edge `middleware` file is 
 
 ## Consequences
 
-Someone whose session was revoked elsewhere goes from the landing page to sign in once, told
-their session ended; after that the landing page shows again. A request with a stale cookie
+Someone whose session was revoked elsewhere goes from the landing page to sign in once; after that the landing page shows again. A request with a stale cookie
 costs two session checks on that one visit. Signed-in visitors to `/` cost no API request; the
 dashboard checks their session as before. The passkey and single sign-on buttons, which only said
 they were unavailable, and the passkey sign-up preview are removed; WebAuthn or OAuth would come

@@ -13,12 +13,6 @@ export const AUTH_PAGES = {
 } as const satisfies Record<AuthMode, Route>;
 
 /**
- * Why the sign-in page was opened, when the person did not choose to: `expired` after their
- * session ended while they were using the app.
- */
-export type SignInReason = "expired";
-
-/**
  * A return path that stays on this site and inside the dashboard, or null. Anything else
  * (other origins, protocol-relative or backslash tricks, other pages) is refused, so the
  * parameter cannot become an open redirect.
@@ -41,11 +35,6 @@ export function afterSignIn(next: unknown): Route {
   return safeNext(next) ?? ROUTES.dashboard;
 }
 
-/** The reason a query parameter gives, or undefined for anything else. */
-export function signInReason(value: unknown): SignInReason | undefined {
-  return value === "expired" ? value : undefined;
-}
-
 function withQuery(path: Route, query: Record<string, string | undefined>): Route {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value) search.set(key, value);
@@ -54,11 +43,8 @@ function withQuery(path: Route, query: Record<string, string | undefined>): Rout
 }
 
 /** A sign-in page (or sign up), returning to `next` afterwards when it is a safe dashboard path. */
-export function loginHref(
-  next?: string,
-  { mode = "sign-in", reason }: { mode?: AuthMode; reason?: SignInReason } = {},
-): Route {
-  return withQuery(AUTH_PAGES[mode], { next: safeNext(next) ?? undefined, reason });
+export function loginHref(next?: string, { mode = "sign-in" }: { mode?: AuthMode } = {}): Route {
+  return withQuery(AUTH_PAGES[mode], { next: safeNext(next) ?? undefined });
 }
 
 /**
@@ -87,7 +73,7 @@ export function landingRedirect(hasSessionCookie: boolean): Route | null {
 
 /**
  * Where a signed-out request to a dashboard page goes to sign in and come back to `next`. A
- * refused cookie goes through `expiredHref` first, which clears it and says the session ended.
+ * refused cookie goes through `expiredHref` first, which clears it.
  */
 export function signInHref(state: { stale: boolean }, next?: string): Route {
   return state.stale ? expiredHref(next) : loginHref(next);
@@ -114,14 +100,13 @@ export type TokenCheck = "valid" | "refused" | "unknown" | "none";
 export function expiredRedirect(check: TokenCheck, next: unknown): { to: Route; clear: boolean } {
   const target = safeNext(next) ?? undefined;
   if (check === "valid") return { to: afterSignIn(target), clear: false };
-  if (check === "refused") return { to: loginHref(target, { reason: "expired" }), clear: true };
-  return { to: loginHref(target), clear: false };
+  return { to: loginHref(target), clear: check === "refused" };
 }
 
 /** Sends the browser to sign in, returning to the current dashboard page afterwards. */
 export function goToLogin() {
   // A session that ended still has its cookie, so sign in sends it through `expiredHref`, which
-  // says why. One without a cookie is simply signed out.
+  // clears it. One without a cookie is simply signed out.
   window.location.assign(loginHref(`${window.location.pathname}${window.location.search}`));
 }
 

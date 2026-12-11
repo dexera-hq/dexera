@@ -12,7 +12,6 @@ import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { PasswordField } from "@/components/arc/password-field/password-field";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { CodeEntry, isWholeCode } from "@/components/code-entry/code-entry";
 import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
@@ -44,15 +43,11 @@ const FIELD_OF: Partial<Record<string, Field>> = {
   password_unchanged: "next",
 };
 
-const PROOFS = [
-  { value: "current_password", label: "Current password" },
-  { value: "email_code", label: "Email code" },
-] satisfies { value: Proof; label: string }[];
-
 /**
  * The account's password: whether there is one, and a form in place to set a first one or change
  * it. `isSet` is null when the API could not say. A first password always takes an emailed code;
- * a change takes the current password or a code (ADR 0024).
+ * a change takes the current password, or in its place a code for someone who forgot it
+ * (ADR 0024).
  */
 export function PasswordSettings({
   email,
@@ -187,6 +182,19 @@ function PasswordForm({
     if (problem?.field === field) setProblem(null);
   };
 
+  /** Swaps the current password for an emailed code in the same place, sending it at once. */
+  const useCode = () => {
+    setProblem(null);
+    setProof("email_code");
+    if (!sent) void sendCode();
+    else focus("code");
+  };
+  const useCurrent = () => {
+    setProblem(null);
+    setProof("current_password");
+    focus("current");
+  };
+
   const sendCode = async () => {
     if (sending) return;
     setSending(true);
@@ -256,23 +264,10 @@ function PasswordForm({
         tabIndex={-1}
         aria-hidden="true"
       />
-      {isSet && (
-        <SegmentedControl
-          label="Confirm it's you with"
-          options={PROOFS}
-          value={proof}
-          onValueChange={(value) => {
-            setProblem(null);
-            setProof(value as Proof);
-            if (value === "current_password") focus("current");
-          }}
-          className={styles.proofs}
-        />
-      )}
       {byCode ? (
-        <div className={styles.codeStep}>
+        <div className={styles.proof}>
           <p className={styles.prose}>
-            {sent ? "Enter the code we sent to " : "We'll send a code to "}
+            {sent ? "Enter the code we sent to " : "We'll email a code to "}
             <span className={styles.address} data-sensitive="">
               {email}
             </span>
@@ -295,7 +290,8 @@ function PasswordForm({
               onResend={sendCode}
               expiresInSeconds={sent.expiresIn}
             />
-          ) : (
+          ) : null}
+          {!sent && (
             <Button
               type="button"
               variant="secondary"
@@ -307,20 +303,30 @@ function PasswordForm({
               Email me a code
             </Button>
           )}
+          {isSet && (
+            <button type="button" className={styles.swap} onClick={useCurrent}>
+              Use your current password instead
+            </button>
+          )}
         </div>
       ) : (
-        <PasswordField
-          name="current"
-          label="Current password"
-          autoComplete="current-password"
-          value={current}
-          readOnly={saving}
-          {...errorOf("current")}
-          onChange={(event) => {
-            setCurrent(event.target.value);
-            clear("current");
-          }}
-        />
+        <div className={styles.proof}>
+          <PasswordField
+            name="current"
+            label="Current password"
+            autoComplete="current-password"
+            value={current}
+            readOnly={saving}
+            {...errorOf("current")}
+            onChange={(event) => {
+              setCurrent(event.target.value);
+              clear("current");
+            }}
+          />
+          <button type="button" className={styles.swap} onClick={useCode}>
+            Forgot it? Use an email code
+          </button>
+        </div>
       )}
       {ready && (
         <NewPassword

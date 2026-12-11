@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { type AuthMode, authPageRedirect, safeNext, signInReason } from "@/lib/login";
+import { type AuthMode, authPageRedirect, safeNext } from "@/lib/login";
 import { sessionState } from "@/lib/server/account";
 import { AuthPage } from "./auth-page";
 
@@ -12,5 +12,5 @@ export type AuthSearchParams = Promise<Record<string, string | string[] | undefi
 export async function authRoute(mode: AuthMode, params: Awaited<AuthSearchParams>) {
   const target = authPageRedirect(await sessionState(), params.next);
   if (target) redirect(target);
-  return <AuthPage mode={mode} next={safeNext(params.next)} reason={signInReason(params.reason)} />;
+  return <AuthPage mode={mode} next={safeNext(params.next)} />;
 }

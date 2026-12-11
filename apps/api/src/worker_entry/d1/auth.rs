@@ -513,15 +513,16 @@ impl AuthStore for D1Store {
                     (
                         "UPDATE accounts SET password_hash = ?2 \
                          WHERE id = ?1 AND password_hash IS ?3 \
-                           AND EXISTS (SELECT 1 FROM sessions \
-                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5) \
+                           AND (?4 IS NOT NULL OR ?6 IS NOT NULL) \
+                           AND (?4 IS NULL OR EXISTS (SELECT 1 FROM sessions \
+                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)) \
                            AND (?6 IS NULL OR EXISTS (SELECT 1 FROM email_codes \
                              WHERE id = ?6 AND consumed_at IS NULL))",
                         vec![
                             account.clone(),
                             hash.clone(),
                             optional_text(change.expected.as_ref().map(PasswordHash::as_str)),
-                            text(change.session.as_str()),
+                            optional_text(change.session.as_ref().map(TokenDigest::as_str)),
                             time(session.created_at),
                             code.clone(),
                         ],

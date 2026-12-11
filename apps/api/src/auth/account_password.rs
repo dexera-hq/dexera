@@ -196,7 +196,7 @@ async fn change(
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
     let change = PasswordChange {
-        session: session_digest(headers).ok_or(ApiError::Unauthenticated)?,
+        session: Some(session_digest(headers).ok_or(ApiError::Unauthenticated)?),
         expected,
         hash,
         code,

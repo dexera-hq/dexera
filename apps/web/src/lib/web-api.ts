@@ -34,6 +34,8 @@ export const WEB_API = {
   authRegistration: "/api/auth/registration",
   /** POST `PasswordSessionRequest`: `SignedIn`. */
   authPassword: "/api/auth/password",
+  /** POST `PasswordResetRequest` (forgotten password): `SignedIn`, every other session ended. */
+  authReset: "/api/auth/reset",
   /** PUT `UsernameChange`: `Account`. */
   accountUsername: "/api/account/username",
   /** PUT `PasswordChangeRequest`: `SignedIn`, its session replacing every other of the account. */

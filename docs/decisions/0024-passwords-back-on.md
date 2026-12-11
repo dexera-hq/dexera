@@ -59,5 +59,17 @@ address that already has a username, so they need another way to set one.
 Accounts can sign in with a username or address and a password again, and sign up asks for one.
 Accounts made while passwords were off set one from settings with a code. A change signs every other
 device out. Each try costs one or two hashes (about 20 to 40 ms of CPU) and one attempt row; the
-limit bounds both. There is still no reset from the sign in page: someone who forgot their password
-signs in with a code and replaces it in settings.
+limit bounds both.
+
+## Amendment: reset from the sign-in page
+
+A forgotten password is reset from sign in, as people expect, rather than by signing in with a code
+and going to settings. `POST /v1/auth/email-codes` takes `purpose: "reset_password"`, which only
+words the email ("Your Dexera code to reset your password"); it is refused while passwords are off
+or with a username. `POST /v1/auth/password-reset` takes the address, the code and the new password:
+the password follows sign up's rules before the code is checked, the code is checked as at sign in
+(five guesses), and the change runs through the same store batch as settings, without a session but
+requiring the code, so it spends the code, ends every session and starts one. It grants nothing a
+code sign in does not, since a code already signs in. An address without an account gets a code
+like any other, and only someone holding the code learns there is no account (`no_account`). One
+hash per matching code, so codes' limits bound its CPU; its class is `AUTH`.

@@ -14,6 +14,7 @@
 pub mod account_password;
 pub mod credentials;
 pub mod password;
+pub mod password_reset;
 pub(crate) mod stream;
 pub mod username;
 
@@ -68,6 +69,20 @@ pub struct EmailCodeRequest {
     #[serde(default)]
     #[schema(value_type = Option<Username>)]
     username: Option<String>,
+    /// What the code is for, which only words the email: either proves the address.
+    #[serde(default)]
+    purpose: CodeRequestPurpose,
+}
+
+/// Why a code is asked for while signed out.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CodeRequestPurpose {
+    /// To sign in, or with a username, to sign up.
+    #[default]
+    SignIn,
+    /// To reset a forgotten password (`password_reset`).
+    ResetPassword,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -152,8 +167,8 @@ pub struct SessionResponse {
     expires_at_ms: Timestamp,
 }
 
-/// Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,
-/// the username is checked first.
+/// Sends a six digit code to the address, to sign in, to confirm a sign up or to reset a
+/// password. When signing up, the username is checked first.
 #[utoipa::path(
     post,
     path = "/v1/auth/email-codes",
@@ -163,6 +178,7 @@ pub struct SessionResponse {
     responses(
         (status = 202, description = "A code was sent", body = EmailCodeAccepted),
         (status = 400, description = "Malformed request, email address or username", body = ErrorResponse),
+        (status = 403, description = "A reset was asked for while passwords are off", body = ErrorResponse),
         (status = 409, description = "The username is taken", body = ErrorResponse),
         (status = 429, description = "Too many codes requested", body = ErrorResponse),
         (status = 503, description = "Email delivery or storage is unavailable", body = ErrorResponse)
@@ -181,10 +197,19 @@ pub async fn request_code(
         .map(|name| Username::parse(name).ok_or(ApiError::InvalidUsername))
         .transpose()?;
     let services = state.services()?;
+    let purpose = match (body.purpose, &username) {
+        (CodeRequestPurpose::SignIn, _) => CodePurpose::SignIn,
+        // A reset creates nothing, so it names no username.
+        (CodeRequestPurpose::ResetPassword, Some(_)) => return Err(ApiError::InvalidRequest),
+        (CodeRequestPurpose::ResetPassword, None) if !services.passwords => {
+            return Err(ApiError::PasswordsOff);
+        }
+        (CodeRequestPurpose::ResetPassword, None) => CodePurpose::ResetPassword,
+    };
     if let Some(username) = &username {
         ensure_available(services, username).await?;
     }
-    send_code(services, &headers, email, CodePurpose::SignIn).await
+    send_code(services, &headers, email, purpose).await
 }
 
 /// Emails a new code to the address, within the code limits. Shared by sign in, sign up and

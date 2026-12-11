@@ -9,7 +9,6 @@ import {
   loginHref,
   safeNext,
   signInHref,
-  signInReason,
 } from "../src/lib/login";
 import { isWithin, ROUTES } from "../src/lib/routes";
 
@@ -92,7 +91,7 @@ test("a dashboard page sends a refused cookie through the expired route", () => 
 test("the expired route clears only a refused token and never loops", () => {
   const next = "/dashboard/portfolio";
   assert.deepEqual(expiredRedirect("refused", next), {
-    to: "/login?next=%2Fdashboard%2Fportfolio&reason=expired",
+    to: "/login?next=%2Fdashboard%2Fportfolio",
     clear: true,
   });
   // Signed in again meanwhile: back where they were going, keeping the cookie.
@@ -116,12 +115,6 @@ test("the expired route clears only a refused token and never loops", () => {
   }
 });
 
-test("only a known reason is read from the query", () => {
-  assert.equal(signInReason("expired"), "expired");
-  assert.equal(signInReason("<script>"), undefined);
-  assert.equal(signInReason(["expired"]), undefined);
-});
-
 test("login links carry only a safe return path", () => {
   assert.equal(
     loginHref("/dashboard/terminal?interval=1m"),
@@ -130,10 +123,6 @@ test("login links carry only a safe return path", () => {
   assert.equal(loginHref("https://evil.example"), "/login");
   assert.equal(loginHref(), "/login");
   assert.equal(loginHref("/dashboard", { mode: "sign-up" }), "/signup?next=%2Fdashboard");
-  assert.equal(
-    loginHref("/dashboard", { reason: "expired" }),
-    "/login?next=%2Fdashboard&reason=expired",
-  );
 });
 
 test("a section contains its own pages only", () => {

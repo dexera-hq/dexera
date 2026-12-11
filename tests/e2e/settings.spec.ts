@@ -385,15 +385,21 @@ test(
 
     // A forgotten password is replaced with an emailed code instead.
     await page.getByRole("button", { name: "Change password" }).click();
-    await page.getByRole("button", { name: "Email code", exact: true }).click();
-    await expect(page.getByText(`We'll send a code to ${account.email}`)).toBeVisible();
     const sent = codeCount(account.email);
+    // The code takes the current password's place and is sent at once.
+    await page.getByRole("button", { name: "Forgot it? Use an email code" }).click();
+    await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(0);
     await expect(async () => {
-      await page.getByRole("button", { name: "Email me a code" }).click();
+      // The sign-up code's resend wait may refuse the first one.
+      const again = page.getByRole("button", { name: "Email me a code" });
+      if (await again.isVisible()) await again.click();
       await expect(page.getByText(`Enter the code we sent to ${account.email}`)).toBeVisible({
         timeout: 2_000,
       });
     }).toPass({ timeout: 45_000, intervals: [5_000] });
+    await expect(
+      page.getByRole("button", { name: "Use your current password instead" }),
+    ).toBeVisible();
     const code = await latestCode(account.email, sent);
     await page.keyboard.type(String((Number(code) + 1) % 1_000_000).padStart(6, "0"));
     await page.getByLabel("New password", { exact: true }).fill("a third password");
@@ -447,8 +453,11 @@ test(
     await expect(row).toContainText("You sign in with email codes.");
     await page.getByRole("button", { name: "Set password" }).click();
     // A first password needs a fresh code: there is no current password to choose.
-    await expect(page.getByRole("button", { name: "Current password" })).toHaveCount(0);
-    await expect(page.getByText(`We'll send a code to ${account.email}`)).toBeVisible();
+    await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Use your current password instead" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(`We'll email a code to ${account.email}`)).toBeVisible();
     const sent = codeCount(account.email);
     await expect(async () => {
       await page.getByRole("button", { name: "Email me a code" }).click();

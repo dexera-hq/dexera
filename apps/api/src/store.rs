@@ -377,8 +377,9 @@ pub struct NewSession {
 /// A proven password change and the session that replaces every earlier one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PasswordChange {
-    /// The session asking, which must still be live.
-    pub session: TokenDigest,
+    /// The session asking, which must still be live. None for a reset signed out, which only
+    /// an emailed code can prove: a change with neither is refused.
+    pub session: Option<TokenDigest>,
     /// The hash the proof was checked against; none when the account had no password.
     pub expected: Option<PasswordHash>,
     pub hash: PasswordHash,
@@ -927,7 +928,11 @@ impl AuthStore for MemoryStore {
         let mut state = self.available()?;
         let replacement = &change.replacement;
         let account = replacement.account;
-        if !state.is_live(account, &change.session, replacement.created_at) {
+        let proven = match &change.session {
+            Some(session) => state.is_live(account, session, replacement.created_at),
+            None => change.code.is_some(),
+        };
+        if !proven {
             return Ok(false);
         }
         let code = match change.code {

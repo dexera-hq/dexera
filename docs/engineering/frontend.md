@@ -23,11 +23,12 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | Route                                                                        | Purpose                                                                                                                                              |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                                                          | Waitlist landing page, or the dashboard when a session cookie is present                                                                             |
-| `/login`                                                                     | Sign in with an emailed code or a password. `?next=` returns to a dashboard page; `?reason=expired`                                                  |
+| `/login`                                                                     | Sign in with an emailed code or a password, or reset a forgotten password. `?next=` returns to a dashboard page                                      |
 | `/signup`                                                                    | Sign up: username, email and password, then a code. Both redirect a signed-in visitor (ADR 0025)                                                     |
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                                       |
 | `/status`                                                                    | API readiness check through the web proxy                                                                                                            |
-| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                                                                               |
+| `POST /api/auth/code`                                                        | Sends a code to sign in, to confirm a sign up (checks the username) or to reset a password                                                           |
+| `POST /api/auth/reset`                                                       | Resets a forgotten password with a code, ends every other session and signs in                                                                       |
 | `POST /api/auth/registration`                                                | Signs up with the code, a username and a password. Sets the cookie                                                                                   |
 | `POST /api/auth/password`                                                    | Signs in with a username or address and the password. Sets the cookie                                                                                |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                                                                       |
@@ -191,9 +192,10 @@ The name is Arc's `inline-edit`; only Enter or the check renames, and a refused 
 behind Try again.
 The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose badge says
 whether there is one (Set, or Not set with how the person signs in instead), and whose pen opens
-its form in place. A first one needs an emailed code; a change chooses the current password or a
-code with `segmented-control`, as the API requires (ADR 0024). The code uses `components/code-entry`
-and moves on to the new password once whole; the new password is `components/new-password`, its
+its form in place. A first one needs an emailed code; a change asks for the current password,
+and "Forgot it? Use an email code" puts a code in its place, sent at once, with a way back, as the
+API requires (ADR 0024). The code uses `components/code-entry` and moves on to the new password once
+whole; the new password is `components/new-password`, its
 checks ticking off while typing, with a reveal toggle on every field. A refused code clears for
 typing again and keeps the new password. A save says so in the row, turns the pen into a check,
 shows a success toast and replaces the cookie, as every other session ends. A field's refusal stays
@@ -229,8 +231,8 @@ proxy or middleware: server components decide, from the pure rules in `lib/login
 only that a session cookie is present and sends it to the dashboard, so the public page makes no
 API request. `/login` and `/signup` check the session (`features/auth/auth-route.tsx`) and send a
 valid one to `next` or the dashboard. A cookie the API refuses, found by those pages or the
-dashboard, goes once through `GET /api/auth/expired`, which clears it and opens sign in with
-`reason=expired`, shown as "Your session ended". An API that cannot answer never redirects, so
+dashboard, goes once through `GET /api/auth/expired`, which clears it and opens sign in. An API
+that cannot answer never redirects, so
 nothing loops. `safeNext` accepts only dashboard paths on this site; every redirect passes through
 it. Signing out of the dashboard is a full navigation to `/login`; a failed sign out keeps the
 session and says so in a toast with Try again.
@@ -240,7 +242,10 @@ what was typed and only rewrites the address. Wide screens put the photograph (a
 WebP behind a neutral veil) beside a single column; phones put a band of it above, with the
 wordmark in a chip on it. Sign in chooses the email code or the password with Arc's
 `segmented-control` (the password only while `PASSWORDS_ENABLED`); the address carries over
-between them. Sign up asks for a username, an address and a password (`components/new-password`,
+between them. "Forgot password?" under the password opens a reset in the same flow: an address
+(carried over from the login when it is one), then the code and a new password together, after
+which the person is signed in and every other session has ended. Each form's lede says what the
+person gets, never how the form works. Sign up asks for a username, an address and a password (`components/new-password`,
 Arc's `password-strength` with the API's length and advisory checks), then a code. The code step
 (`components/code-entry`, shared with settings) takes typing, paste and one-time-code autofill,
 submits on the sixth digit, says how long the code lasts from the API's answer, and counts the

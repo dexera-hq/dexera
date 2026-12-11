@@ -6,7 +6,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
@@ -18,7 +17,7 @@ import { Icon } from "@/components/icon/icon";
 import { NewPassword } from "@/components/new-password/new-password";
 import { passwordProblem, usernameProblem } from "@/lib/credentials";
 import { emailProblem } from "@/lib/email";
-import { type AuthMode, afterSignIn, loginHref, type SignInReason } from "@/lib/login";
+import { type AuthMode, afterSignIn, loginHref } from "@/lib/login";
 import { SITE } from "@/lib/site";
 import {
   type AuthFailure,
@@ -26,6 +25,7 @@ import {
   type CodeSentResult,
   register,
   requestCode,
+  resetPassword,
   type SignedInResult,
   signInWithPassword,
   verifyCode,
@@ -37,6 +37,8 @@ import { Welcome } from "./welcome";
 /** How sign in proves the person: an emailed code, or a password. */
 type Method = "code" | "password";
 type Busy = "send" | "resend" | "verify" | "password";
+/** The step's form before any code is sent. */
+type Form = "sign-in-form" | "sign-in-password" | "sign-up-form" | "reset-form";
 type Errors = Partial<Record<AuthField, string>> & { form?: string };
 /** A code on its way: to whom, when another may be sent, and how long it lasts. */
 type Sent = { email: string; resendAt: number; resendWait: number; expiresIn: number };
@@ -52,26 +54,35 @@ const HEADINGS = {
   "sign-up": "Create your account",
 } satisfies Record<AuthMode, string>;
 
+/** What each form says under its heading: what the person gets, never how the form works. */
+const LEDES = {
+  "sign-in-form": "Pick up your charts, trades and strategies where you left them.",
+  "sign-in-password": "Pick up your charts, trades and strategies where you left them.",
+  "sign-up-form": "Chart markets, trade on DEXs and test strategies in one place.",
+  "reset-form": "Enter your email and we'll send you a code to choose a new password.",
+} satisfies Record<Form, string>;
+
 /**
  * Sign in and sign up in one flow, so switching keeps what was typed. Sign in takes an emailed
  * code or a password; sign up takes a username, an address and a password, then a code that
- * proves the address. Success goes straight to `next` or the dashboard.
+ * proves the address. A forgotten password is reset with an emailed code and a new password.
+ * Success goes straight to `next` or the dashboard.
  */
 export function AuthFlow({
   initialMode,
   next,
-  reason,
   onModeChange,
 }: {
   initialMode: AuthMode;
   next: Route | null;
-  reason: SignInReason | undefined;
   onModeChange: (mode: AuthMode) => void;
 }) {
   const router = useRouter();
   const reduce = !!useReducedMotion();
   const [mode, setMode] = useState(initialMode);
   const [method, setMethod] = useState<Method>("code");
+  /** Resetting a forgotten password, from sign in's password method. */
+  const [resetting, setResetting] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const [direction, setDirection] = useState(1);
   const [email, setEmail] = useState("");
@@ -92,13 +103,21 @@ export function AuthFlow({
   const root = useRef<HTMLDivElement>(null);
 
   const signingUp = mode === "sign-up";
-  const usePassword = !signingUp && method === "password" && PASSWORDS_ENABLED;
-  const step = welcome ? "welcome" : sent ? "code" : `${mode}-${usePassword ? "password" : "form"}`;
+  const reset = !signingUp && resetting && PASSWORDS_ENABLED;
+  const usePassword = !signingUp && !reset && method === "password" && PASSWORDS_ENABLED;
+  const form: Form = reset
+    ? "reset-form"
+    : signingUp
+      ? "sign-up-form"
+      : usePassword
+        ? "sign-in-password"
+        : "sign-in-form";
+  const step = welcome ? "welcome" : sent ? (reset ? "reset-code" : "code") : form;
   const inputs = signingUp
     ? `up:${email.trim().toLowerCase()}`
     : usePassword
       ? `pw:${login.trim().toLowerCase()}`
-      : `code:${email.trim().toLowerCase()}`;
+      : `${reset ? "reset" : "code"}:${email.trim().toLowerCase()}`;
   const held = !!cooldown && heldFor === inputs;
   const custom: StepCustom = { direction, reduce };
 
@@ -146,6 +165,7 @@ export function AuthFlow({
     if (to === mode) return;
     settle();
     setMode(to);
+    setResetting(false);
     setSent(null);
     setErrors({});
     setCode("");
@@ -166,6 +186,21 @@ export function AuthFlow({
     if (to === "code" && login.includes("@")) setEmail(login);
     setDirection(to === "password" ? 1 : -1);
     focus(to === "password" ? (login || email ? "password" : "username") : "email");
+  }
+
+  /** Opens the reset form, or leaves it for the password sign in, keeping the address. */
+  function switchReset(to: boolean) {
+    settle();
+    setResetting(to);
+    setSent(null);
+    setErrors({});
+    setCode("");
+    setPassword("");
+    if (to && !email && login.includes("@")) setEmail(login);
+    if (!to) setMethod("password");
+    setDirection(to ? 1 : -1);
+    setStatus(to ? "Reset your password" : HEADINGS["sign-in"]);
+    focus(to ? "email" : "password");
   }
 
   function codeSent(address: string, result: CodeSentResult) {
@@ -189,6 +224,7 @@ export function AuthFlow({
       // Sign up's details can be refused at the last step: go back to them, keeping the rest.
       if (
         sent &&
+        !reset &&
         (result.field === "username" || result.field === "password" || result.field === "email")
       ) {
         setSent(null);
@@ -228,9 +264,12 @@ export function AuthFlow({
     setErrors({});
     setBusy("send");
     setStatus("Sending a code");
-    void current(requestCode(address, signingUp ? username.trim() : undefined), (result) =>
-      codeSent(address, result),
-    );
+    void current(requestCode(address, codeIntent()), (result) => codeSent(address, result));
+  }
+
+  /** What a code asked for now is for: a sign up's name, a reset, or a sign in. */
+  function codeIntent() {
+    return signingUp ? { username: username.trim() } : { reset };
   }
 
   function submitPassword(event: FormEvent) {
@@ -249,6 +288,25 @@ export function AuthFlow({
     void current(signInWithPassword(login.trim(), password), (result) =>
       signedIn(result, "password"),
     );
+  }
+
+  /** A reset takes the code and the new password together. */
+  function submitReset(event: FormEvent) {
+    event.preventDefault();
+    if (!sent || busy || welcome) return;
+    const problems: Errors = {};
+    if (!isWholeCode(code)) problems.code = "Enter all 6 digits.";
+    const word = passwordProblem(password);
+    if (word) problems.password = word;
+    if (problems.code || problems.password) {
+      setErrors(problems);
+      setStatus(problems.code ?? problems.password ?? "");
+      return focus(problems.code ? "code" : "password");
+    }
+    setErrors({});
+    setBusy("verify");
+    setStatus("Resetting your password");
+    void current(resetPassword(sent.email, code, password), (result) => signedIn(result, "code"));
   }
 
   function verify(value: string) {
@@ -272,7 +330,7 @@ export function AuthFlow({
     setErrors({});
     setCode("");
     setStatus("Sending a new code");
-    void current(requestCode(sent.email, signingUp ? username.trim() : undefined), (result) => {
+    void current(requestCode(sent.email, codeIntent()), (result) => {
       if (!result.ok) {
         setBusy(null);
         setStatus(result.message);
@@ -292,6 +350,7 @@ export function AuthFlow({
     setErrors({});
     setDirection(-1);
     setStatus(signingUp ? "Edit your details" : "Edit your email");
+    if (reset) setPassword("");
     focus("email");
   }
 
@@ -309,16 +368,16 @@ export function AuthFlow({
         >
           <h1>Check your inbox</h1>
           <p>
-            We sent a 6 digit code to{" "}
+            Enter the 6 digit code we sent to{" "}
             <span className={styles.address} data-sensitive="">
               {sent.email}
             </span>
-            .
+            {reset ? ", then choose a new password." : "."}
           </p>
         </motion.div>
       ) : (
         <motion.div
-          key={`${mode}-heading`}
+          key={reset ? "reset-heading" : `${mode}-heading`}
           className={styles.heading}
           custom={custom}
           variants={stepMotion}
@@ -326,12 +385,8 @@ export function AuthFlow({
           animate="center"
           exit="exit"
         >
-          <h1>{HEADINGS[mode]}</h1>
-          <p>
-            {signingUp
-              ? "Pick a username and a password. A code then confirms your email."
-              : "Chart, trade and test strategies in one workspace."}
-          </p>
+          <h1>{reset ? "Reset your password" : HEADINGS[mode]}</h1>
+          <p>{LEDES[form]}</p>
         </motion.div>
       )}
     </AnimatePresence>
@@ -339,11 +394,6 @@ export function AuthFlow({
 
   return (
     <div ref={root} className={styles.flow}>
-      {reason === "expired" && !welcome && !signingUp && (
-        <Alert tone="info" title="Your session ended">
-          Sign in again to pick up where you left off.
-        </Alert>
-      )}
       {heading}
       <AnimatePresence mode="popLayout" initial={false} custom={custom}>
         <motion.div
@@ -387,6 +437,89 @@ export function AuthFlow({
               />
               <Button type="submit" className={styles.wide} loading={busy === "verify"}>
                 {signingUp ? "Create account" : "Sign in"}
+              </Button>
+            </form>
+          )}
+
+          {step === "reset-form" && (
+            <form
+              className={styles.form}
+              noValidate
+              onSubmit={submitDetails}
+              aria-busy={busy === "send"}
+            >
+              <button type="button" className={styles.back} onClick={() => switchReset(false)}>
+                <Icon icon={ArrowLeft01Icon} size={14} />
+                Back to sign in
+              </button>
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="name@example.com"
+                value={email}
+                readOnly={busy === "send"}
+                {...(errors.email ? { error: errors.email } : {})}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (errors.email) setErrors({});
+                }}
+              />
+              <Button
+                type="submit"
+                className={styles.wide}
+                loading={busy === "send"}
+                aria-disabled={held || undefined}
+              >
+                Email me a code
+              </Button>
+            </form>
+          )}
+
+          {step === "reset-code" && sent && (
+            <form
+              className={styles.form}
+              noValidate
+              onSubmit={submitReset}
+              aria-busy={busy === "verify"}
+            >
+              <button type="button" className={styles.back} onClick={editDetails}>
+                <Icon icon={ArrowLeft01Icon} size={14} />
+                Use another email
+              </button>
+              <CodeEntry
+                value={code}
+                onChange={(value) => {
+                  setCode(value);
+                  if (errors.code) setErrors(({ code: _, ...rest }) => rest);
+                }}
+                // A whole code moves on to the new password rather than sending anything.
+                onComplete={() => focus("password")}
+                {...(errors.code ? { error: errors.code } : {})}
+                disabled={busy === "verify"}
+                resendAt={sent.resendAt}
+                resendWaitSeconds={sent.resendWait || RESEND_SECONDS}
+                resending={busy === "resend"}
+                onResend={resend}
+                expiresInSeconds={sent.expiresIn}
+              />
+              <NewPassword
+                label="New password"
+                name="password"
+                value={password}
+                readOnly={busy === "verify"}
+                {...(errors.password ? { error: errors.password } : {})}
+                onValueChange={(value) => {
+                  setPassword(value);
+                  if (errors.password) setErrors(({ password: _, ...rest }) => rest);
+                }}
+              />
+              <Button type="submit" className={styles.wide} loading={busy === "verify"}>
+                Reset password
               </Button>
             </form>
           )}
@@ -463,18 +596,27 @@ export function AuthFlow({
                   if (errors.login) setErrors({});
                 }}
               />
-              <PasswordField
-                label="Password"
-                name="password"
-                autoComplete="current-password"
-                value={password}
-                readOnly={busy === "password"}
-                {...(errors.password ? { error: errors.password } : {})}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  if (errors.password) setErrors({});
-                }}
-              />
+              <div className={styles.passwordRow}>
+                <PasswordField
+                  label="Password"
+                  name="password"
+                  autoComplete="current-password"
+                  value={password}
+                  readOnly={busy === "password"}
+                  {...(errors.password ? { error: errors.password } : {})}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    if (errors.password) setErrors({});
+                  }}
+                />
+                <button
+                  type="button"
+                  className={`${styles.inline} ${styles.forgot}`}
+                  onClick={() => switchReset(true)}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <Button
                 type="submit"
                 className={styles.wide}
@@ -483,17 +625,6 @@ export function AuthFlow({
               >
                 Sign in
               </Button>
-              <p className={styles.note}>
-                Forgot it?{" "}
-                <button
-                  type="button"
-                  className={styles.inline}
-                  onClick={() => switchMethod("code")}
-                >
-                  Sign in with an email code
-                </button>{" "}
-                and set a new one in Settings.
-              </p>
             </form>
           )}
 

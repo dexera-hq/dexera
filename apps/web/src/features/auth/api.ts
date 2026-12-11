@@ -67,14 +67,22 @@ async function attempt<T>(run: () => Promise<AuthResult<T>>): Promise<AuthResult
 }
 
 /**
- * Sends a code to sign in, or with `username` to confirm a sign up (the name is checked first).
- * The answer never says whether the address has an account: only the code can prove that.
+ * Sends a code: to sign in, with `username` to confirm a sign up (the name is checked first), or
+ * with `reset` to reset a forgotten password. The answer never says whether the address has an
+ * account: only the code can prove that.
  */
-export function requestCode(email: string, username?: string): Promise<CodeSentResult> {
+export function requestCode(
+  email: string,
+  { username, reset }: { username?: string; reset?: boolean } = {},
+): Promise<CodeSentResult> {
   return attempt(async () => {
     const sent = await webJson(WEB_API.authCode, isCodeSent, {
       method: "POST",
-      json: username === undefined ? { email } : { email, username },
+      json: {
+        email,
+        ...(username === undefined ? {} : { username }),
+        ...(reset ? { purpose: "reset_password" } : {}),
+      },
       expect: 202,
     });
     return {
@@ -118,6 +126,24 @@ export function signInWithPassword(login: string, password: string): Promise<Sig
         method: "POST",
         json: { login, password },
         // Each try counts toward the limit: a refusal is shown, never sent again by itself.
+        patient: false,
+      }),
+    ),
+  );
+}
+
+/** Resets a forgotten password with an emailed code, ending every other session, and signs in. */
+export function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<SignedInResult> {
+  return attempt(async () =>
+    signedIn(
+      await webJson(WEB_API.authReset, isSignedIn, {
+        method: "POST",
+        json: { email, code, new_password: newPassword },
+        // Each try spends one of the code's attempts: a refusal is shown, never sent again.
         patient: false,
       }),
     ),

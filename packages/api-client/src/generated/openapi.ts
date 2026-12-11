@@ -289,10 +289,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,
-         *     the username is checked first.
+         * Sends a six digit code to the address, to sign in, to confirm a sign up or to reset a
+         *     password. When signing up, the username is checked first.
          */
         post: operations["request_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sets a new password with the latest code sent to the address, ends every session of the
+         *     account and signs in.
+         */
+        post: operations["reset_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1621,6 +1641,11 @@ export interface components {
             url?: string | null;
         };
         /**
+         * @description Why a code is asked for while signed out.
+         * @enum {string}
+         */
+        CodeRequestPurpose: "sign_in" | "reset_password";
+        /**
          * @description The futures markets whose positioning Dexera follows. Each is read from one report
          *     family and may stand for one of Dexera's perpetuals.
          * @enum {string}
@@ -1695,6 +1720,8 @@ export interface components {
         };
         EmailCodeRequest: {
             email: components["schemas"]["EmailAddress"];
+            /** @description What the code is for, which only words the email: either proves the address. */
+            purpose?: components["schemas"]["CodeRequestPurpose"];
             username?: components["schemas"]["Username"] | null;
         };
         ErrorBody: {
@@ -2295,6 +2322,12 @@ export interface components {
             code: components["schemas"]["EmailCode"];
             /** @enum {string} */
             method: "email_code";
+        };
+        PasswordResetRequest: {
+            /** @description The latest code sent to the address. */
+            code: components["schemas"]["EmailCode"];
+            email: components["schemas"]["EmailAddress"];
+            new_password: components["schemas"]["AccountPassword"];
         };
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
@@ -4366,6 +4399,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description A reset was asked for while passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The username is taken */
             409: {
                 headers: {
@@ -4385,6 +4427,93 @@ export interface operations {
                 };
             };
             /** @description Email delivery or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description The password is reset and signed in; every earlier session ended */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            /** @description Malformed request, email address or password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The code was right, but no account uses the address */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The password or code was changed or used meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Attempt limit reached for this code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
