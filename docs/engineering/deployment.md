@@ -117,6 +117,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
+- **Read on Workers Paid, 2026-12-11** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-11)):
+  the cycle so far used under 6% of every budget. 2026-12-10 used 22% of the day's CPU and under 2%
+  of everything else. No run or request was cut and no ledger line was logged. The costliest
+  scheduled run used 183 ms.
 - **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
   were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
   alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
@@ -124,8 +128,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 - **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
   change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
-  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
-  `PUT /v1/account/password` against `limits.cpu_ms`.
+  In production (2026-12-11, one request each) a sign in used 94 ms and setting a password 80 ms,
+  an eighth of `limits.cpu_ms`. Read their P99 again as people use them.
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
@@ -219,8 +223,8 @@ between chunks and steps, leaving the rest for the next day. A ledger is checked
 added to during and after it, so overlapping runs (a cron still running when the next starts, or
 pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
 for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
-ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
-day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+ledgers: what people write, the ledgers' own upserts (one or two a minute, about a dozen in the
+cleanup's minute, which flushes before each step; about 1,250 rows on 2026-12-10) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
 rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents
@@ -231,7 +235,8 @@ started: act at once. Before it, Workers Logs show `write_budget_warning` and
 above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
 
 **The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
-limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+limits; beta since 2026-11-13), with a notification email, and the same for Durable Objects,
+which Dexera does not use (read 2026-12-11). It covers Workers requests and CPU only, not D1 or R2, and is
 enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
 Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
 Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs

@@ -28,7 +28,8 @@ results for the Cloudflare, landing page and sign in work are recorded in
 
 Production deploys pass their health check. On 2026-11-27 production D1 stored a sign-in code
 and Resend delivered it to its test address and to the owner's inbox. Argon2id's CPU
-time has been measured only in local `workerd` ([ADR 0024](../decisions/0024-passwords-back-on.md)).
+time was measured in local `workerd` and, on 2026-12-11, in one production sign in (94 ms) and one
+password set (80 ms) ([ADR 0024](../decisions/0024-passwords-back-on.md)).
 
 On 2026-11-30 the owner reported "Production works", after being asked to check email-code sign
 in, a picture upload, a watchlist, live prices, the WIF, TRUMP, ARB, S and W markets, and D1 row
