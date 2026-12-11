@@ -1,9 +1,10 @@
 "use client";
 
-import type { InstrumentId, MarketSeasonality, MarketStats, PeriodStat } from "@dexera/api-client";
+import type { InstrumentId, MarketStats, PeriodStat } from "@dexera/api-client";
 import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import type { LoadingSampleProps } from "@/components/loading/loading";
 import { formatSignedPercent, ordinal, rangeShare } from "@/lib/market-format";
 import { clockTime, DAY_MS } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
@@ -18,16 +19,14 @@ import {
   YearPath,
 } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
-import { REGIME_LABELS, REGIME_TONE } from "./context-labels";
 import { crowdedSide, hourExtremes, typicalAt, yearsUp } from "./context-model";
 import { MONTH_NAMES, utcShortDate, WEEKDAY_NAMES, weekName } from "./day";
-import { MarketPicker } from "./filters";
 import { sideOf, symbolOf } from "./labels";
 import { Stat, Stats, StatsSample } from "./stat";
 
 /** The day shown, as the statistics count it: its month, weekday from Monday and week of the
  *  year. */
-function seasonOf(day: Date) {
+export function seasonOf(day: Date) {
   const start = Date.UTC(day.getFullYear(), 0, 1);
   const at = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
   return {
@@ -36,6 +35,27 @@ function seasonOf(day: Date) {
     weekday: (day.getDay() + 6) % 7,
     week: Math.floor((at - start) / (7 * DAY_MS)),
   };
+}
+
+/** Each month's average return, the month shown picked out and read out until another is
+ *  pointed at. */
+export function MonthBars({ stats, month }: { stats: MarketStats; month: number }) {
+  return (
+    <SignedBars
+      label={`${symbolOf(stats.instrument)} average return by month`}
+      bars={stats.months.map(
+        (stat, index): Bar => ({
+          key: String(index),
+          label: MONTH_NAMES[index]!.slice(0, 1),
+          value: stat.samples ? stat.mean_pct : 0,
+          current: index === month,
+          readout: periodReadout(MONTH_NAMES[index]!, stat),
+          description: periodText(MONTH_NAMES[index]!, stat),
+        }),
+      )}
+      idle={periodReadout(MONTH_NAMES[month]!, stats.months[month]!)}
+    />
+  );
 }
 
 /** The last day a past week's year figure runs through, as a UTC date: the end of its week, of
@@ -50,18 +70,19 @@ function throughDay(season: ReturnType<typeof seasonOf>, computedAt: number) {
 }
 
 /** The skeleton of the tab and its label, also shown before the reader's day is known. */
-export const SEASONALITY_WAIT = { label: "Loading seasonality", sample: <SeasonsSample /> };
+export const SEASONALITY_WAIT: LoadingSampleProps = {
+  label: "Loading seasonality",
+  sample: <SeasonsSample />,
+};
 
 /** Seasonality: how one market has done in the month, on the weekday and at the hours of the day
  *  shown, its typical year against this one, and its volatility and range now. */
 export function SeasonalityPanel({
   market,
-  onMarket,
   day,
   isToday,
 }: {
   market: InstrumentId;
-  onMarket: (market: InstrumentId) => void;
   day: Date;
   isToday: boolean;
 }) {
@@ -72,12 +93,11 @@ export function SeasonalityPanel({
   );
   return (
     <>
-      <div className={styles.toolbar}>
-        <MarketPicker value={market} onChange={onMarket} />
-        {stats.state.kind === "ready" && stats.state.data ? (
-          <Badges read={stats.state.data} />
-        ) : null}
-      </div>
+      {stats.state.kind === "ready" && stats.state.data?.stale ? (
+        <div className={styles.toolbar}>
+          <Badge tone="danger">Out of date</Badge>
+        </div>
+      ) : null}
       <FetchedView state={stats.state} {...SEASONALITY_WAIT} onRetry={stats.reload}>
         {(data) =>
           data ? (
@@ -159,20 +179,7 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
       <div className={styles.grid2}>
         <section className={styles.card} aria-label="By month">
           <h3 className={styles.chartTitle}>By month</h3>
-          <SignedBars
-            label={`${symbol} average return by month`}
-            bars={stats.months.map(
-              (stat, index): Bar => ({
-                key: String(index),
-                label: MONTH_NAMES[index]!.slice(0, 1),
-                value: stat.samples ? stat.mean_pct : 0,
-                current: index === season.month,
-                readout: periodReadout(MONTH_NAMES[index]!, stat),
-                description: periodText(MONTH_NAMES[index]!, stat),
-              }),
-            )}
-            idle={periodReadout(monthName, month)}
-          />
+          <MonthBars stats={stats} month={season.month} />
         </section>
         <section className={styles.card} aria-label="By weekday">
           <h3 className={styles.chartTitle}>By weekday</h3>
@@ -203,20 +210,6 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
         <RangeCard stats={stats} />
       </div>
     </div>
-  );
-}
-
-/** How restless the market is now, and whether its figures are behind. */
-function Badges({ read: { stats, stale } }: { read: MarketSeasonality }) {
-  return (
-    <span className={styles.badges}>
-      {stats.volatility ? (
-        <Badge tone={REGIME_TONE[stats.volatility.regime]}>
-          {REGIME_LABELS[stats.volatility.regime]} volatility
-        </Badge>
-      ) : null}
-      {stale ? <Badge tone="danger">Out of date</Badge> : null}
-    </span>
   );
 }
 

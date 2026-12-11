@@ -2,9 +2,11 @@
  *  every statistic, the page only picks and words them. */
 import {
   API_LIMITS,
+  type InstrumentId,
   type MarketStats,
   type OutlookOverview,
   type PeriodStat,
+  type PositioningOverview,
 } from "@dexera/api-client";
 import { ordinal } from "@/lib/market-format";
 import type { Side } from "./labels";
@@ -57,3 +59,11 @@ export function hourExtremes(stats: MarketStats) {
 /** Each tracked market's outlook, by market. */
 export const outlookByMarket = (overview: OutlookOverview | null) =>
   new Map(overview?.markets.map((outlook) => [outlook.instrument, outlook]) ?? []);
+
+/** The futures a tracked market stands for, if any. */
+export const positioningOf = (overview: PositioningOverview, market: InstrumentId | null) =>
+  market ? overview.markets.find((summary) => summary.instrument === market) : undefined;
+
+/** Futures from the most crowded to the least, either way. */
+export const byCrowding = (overview: PositioningOverview) =>
+  [...overview.markets].sort((a, b) => Math.abs(b.percentile - 50) - Math.abs(a.percentile - 50));

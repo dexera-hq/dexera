@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 | Decision                       | Evidence required before choosing                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -8,9 +8,9 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                              |
 | Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0018): size, query model, backup/restore, tenancy and the budgets (ADR 0022) |
 | Historical data and artifacts  | Licenses, history depth beyond `lean` (ADR 0011, now unblocked), freshness, volume and replay access patterns            |
-| Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                                 |
+| Chart drawings across devices  | An API store for drawings, chart settings and Intelligence's layout per account, and its size limits (ADR 0010, 0027)    |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010)    |
-| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within the D1 budget             |
+| More market data venues        | Coverage beyond Hyperliquid and deeper history, within the D1 budget; shared IPs are ADR 0026 (proposed)                 |
 | DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0018                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                      |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
@@ -37,7 +37,8 @@ on 2026-11-29 because a hash exceeds that plan's CPU limit
 ([ADR 0012](0012-passwords-off-on-free-plan.md)); Workers Paid let them back on on 2026-12-09, with a
 password setting ([ADR 0024](0024-passwords-back-on.md)). On 2026-12-11 signed-in people started
 skipping the landing and sign-in pages, decided on the server without middleware
-([ADR 0025](0025-session-redirects.md)). Also on 2026-11-29 came Skullet for loading states
+([ADR 0025](0025-session-redirects.md)), and Intelligence's overview layout was kept per browser
+until an API store for per-account preferences exists ([ADR 0027](0027-intelligence-layout.md)). Also on 2026-11-29 came Skullet for loading states
 ([ADR 0013](0013-skullet-loading.md)), changing usernames ([ADR 0014](0014-account-settings.md)) and
 market logos ([ADR 0015](0015-market-logos.md)). News ingestion, starting with investingLive's
 feed, was decided on 2026-12-07 ([ADR 0019](0019-news-ingestion.md)), and positioning, seasonality, the calendar and

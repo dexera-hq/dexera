@@ -8,12 +8,6 @@
   gap: var(--space-3);
 }
 
-.badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .empty {
   display: grid;
   align-content: center;
@@ -720,4 +714,11 @@ section.detail > :is(.detailHead, .detailStats) {
   section.detail > :is(.detailHead, .detailStats) {
     animation: none;
   }
+}
+
+/* A line above a board saying why it is not on the market followed. */
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
 }

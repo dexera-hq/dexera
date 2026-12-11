@@ -9,7 +9,9 @@ use crate::market::{
         self, Delisting, Expiry, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument,
     },
 };
-use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
+use catalog::{
+    KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, SpotMeta, price_decimals, reconcile,
+};
 
 /// 2026-11-28T12:00:30Z.
 const NOW: i64 = 1_795_867_230_000;
@@ -153,11 +155,11 @@ fn candles(request: &Value) -> Value {
 
 #[async_trait]
 impl Transport for Fake {
-    async fn info(&self, request: Value) -> Result<Value, ProviderError> {
+    async fn info(&self, request: Value) -> Result<String, ProviderError> {
         self.requests.lock().unwrap().push(request.clone());
         let kind = request["type"].as_str().unwrap_or_default();
         if let Some(reply) = self.reply.lock().unwrap().get(kind) {
-            return Ok(reply.clone());
+            return Ok(reply.to_string());
         }
         Ok(match kind {
             "metaAndAssetCtxs" => perpetuals(),
@@ -165,7 +167,8 @@ impl Transport for Fake {
             "allMids" => json!({ "BTC": "59820.5", "@107": "63.9", "kPEPE": "0.0043" }),
             "candleSnapshot" => candles(&request),
             _ => return Err(ProviderError),
-        })
+        }
+        .to_string())
     }
 
     async fn icon(&self, name: &str) -> Result<Option<Vec<u8>>, ProviderError> {
@@ -434,7 +437,7 @@ async fn tickers_combine_mids_daily_statistics_and_the_hourly_range() {
 }
 
 #[tokio::test]
-async fn many_tickers_share_one_catalog_and_mid_price_read() {
+async fn quotes_read_prices_from_the_mid_prices_alone() {
     let fake = Arc::new(Fake::default());
     let (market, steps) = market(&fake);
     let ids = [
@@ -443,18 +446,212 @@ async fn many_tickers_share_one_catalog_and_mid_price_read() {
         id("KPEPE-PERP"),
         id("ETH-PERP"),
     ];
-    let tickers = market.tickers(&ids).await;
-    assert_eq!(tickers.len(), 3);
-    assert_eq!(tickers[&id("HYPE-USDC")].last, 63.9);
-    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    let quotes = market.quotes(&ids, &[]).await;
+    assert_eq!(
+        quotes.prices,
+        HashMap::from([
+            (id("BTC-PERP"), 59_820.5),
+            (id("HYPE-USDC"), 63.9),
+            (id("KPEPE-PERP"), 0.0043),
+        ])
+    );
+    assert!(quotes.tickers.is_empty());
     assert_eq!(fake.count("allMids"), 1);
-    // No candles: they would take a request for each market.
-    assert_eq!(fake.count("candleSnapshot"), 0);
-    // A second later the mids are read again.
+    // Without a store the catalog is derived from both catalog reads, once a minute, as before.
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
     steps.sleep(MIDS_TTL).await;
-    market.tickers(&ids).await;
+    market.quotes(&ids, &[]).await;
     assert_eq!(fake.count("allMids"), 2);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
     assert_eq!(fake.count("candleSnapshot"), 0);
+}
+
+/// A market as a new invocation of the alert job reads it: the ingester has stored the catalog.
+async fn job_market(fake: &Arc<Fake>) -> (HyperliquidMarket, Arc<MemoryMarketStore>) {
+    let (ingester, steps, store) = stored_market(fake);
+    ingester.sync(HistoryMode::Lean).await;
+    fake.requests.lock().unwrap().clear();
+    let market =
+        HyperliquidMarket::new(fake.clone(), steps.clone(), steps).with_store(store.clone());
+    (market, store)
+}
+
+#[tokio::test]
+async fn quotes_read_only_the_watched_markets_rows_and_the_statistics_they_need() {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    let reads = store.full_reads().catalog;
+    // Prices alone: the mid prices, and no statistics.
+    let quotes = market.quotes(&[id("BTC-PERP"), id("HYPE-USDC")], &[]).await;
+    assert_eq!(quotes.prices[&id("BTC-PERP")], 59_820.5);
+    assert_eq!(quotes.prices[&id("HYPE-USDC")], 63.9);
+    assert_eq!(store.full_reads().catalog, reads);
+    assert_eq!(fake.count("allMids"), 1);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 0);
+    assert_eq!(fake.count("spotMetaAndAssetCtxs"), 0);
+
+    // A perpetual's ticker reads the perpetuals' statistics, and not the spot markets'.
+    let quotes = market.quotes(&[], &[id("BTC-PERP")]).await;
+    let btc = quotes.tickers[&id("BTC-PERP")];
+    assert_eq!((btc.last, btc.open_24h), (59_820.5, 60_488.0));
+    // No day range is read: it is the last price.
+    assert_eq!((btc.low_24h, btc.high_24h), (59_820.5, 59_820.5));
+    let perpetual = btc.perpetual.unwrap();
+    assert_eq!(perpetual.funding_rate, 0.000_012_5);
+    assert_eq!(perpetual.max_leverage, Some(40));
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    assert_eq!(fake.count("spotMetaAndAssetCtxs"), 0);
+
+    // A spot market's ticker reads the spot markets' statistics alone.
+    let quotes = market.quotes(&[], &[id("HYPE-USDC")]).await;
+    let hype = quotes.tickers[&id("HYPE-USDC")];
+    assert_eq!((hype.last, hype.volume_24h), (63.9, 944_870.57));
+    assert_eq!(hype.perpetual, None);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    assert_eq!(fake.count("spotMetaAndAssetCtxs"), 1);
+
+    // The recent minutes of a watched market read no catalog either.
+    let candles = market
+        .candles(&id("BTC-PERP"), Interval::OneMinute, None, 5)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!candles.is_empty());
+    assert_eq!(store.full_reads().catalog, reads);
+    assert_eq!(fake.count("candleSnapshot"), 1);
+}
+
+#[tokio::test]
+async fn a_price_with_no_mid_comes_from_its_statistics() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = job_market(&fake).await;
+    // Listed today, with no mid price: its mark.
+    let quotes = market.quotes(&[id("NEWCOIN-PERP")], &[]).await;
+    assert_eq!(quotes.prices[&id("NEWCOIN-PERP")], 2.0);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    assert_eq!(fake.count("spotMetaAndAssetCtxs"), 0);
+}
+
+#[tokio::test]
+async fn quotes_leave_out_delisted_markets_and_fail_without_mid_prices() {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    let mut btc = store
+        .instruments_of(&[id("BTC-PERP")])
+        .await
+        .unwrap()
+        .remove(0);
+    btc.listed = false;
+    store.save_instruments(&[btc], false).await.unwrap();
+    let ids = [id("BTC-PERP"), id("KPEPE-PERP")];
+    let quotes = market.quotes(&ids, &ids).await;
+    assert_eq!(
+        quotes.prices.keys().collect::<Vec<_>>(),
+        [&id("KPEPE-PERP")]
+    );
+    assert_eq!(
+        quotes.tickers.keys().collect::<Vec<_>>(),
+        [&id("KPEPE-PERP")]
+    );
+
+    // The statistics failing leaves the prices with a mid.
+    let fake = Arc::new(Fake::default());
+    let (market, _) = job_market(&fake).await;
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("metaAndAssetCtxs", json!({ "not": "a reply" }));
+    let quotes = market.quotes(&ids, &ids).await;
+    assert_eq!(quotes.prices.len(), 2);
+    assert!(quotes.tickers.is_empty());
+
+    // No mid prices: nothing, which the job reads as the source being down.
+    let fake = Arc::new(Fake::default());
+    let (market, _) = job_market(&fake).await;
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("allMids", json!(["not", "a", "reply"]));
+    assert!(market.quotes(&ids, &ids).await.is_empty());
+}
+
+#[tokio::test]
+async fn quotes_keep_the_rows_they_read_for_a_minute_and_never_read_the_catalog_for_unknown_markets()
+ {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    let (catalog, targeted) = (store.full_reads().catalog, store.targeted_reads());
+    let ids = [id("BTC-PERP"), id("KPEPE-PERP")];
+    market.quotes(&ids, &[]).await;
+    assert_eq!(store.targeted_reads(), targeted + 1);
+    // Within the minute only the markets not read yet are read.
+    market.quotes(&ids, &[]).await;
+    assert_eq!(store.targeted_reads(), targeted + 1);
+    let quotes = market.quotes(&[id("BTC-PERP"), id("HYPE-USDC")], &[]).await;
+    assert_eq!(quotes.prices.len(), 2);
+    assert_eq!(store.targeted_reads(), targeted + 2);
+    // A market the stored catalog does not have is left out, without reading the catalog.
+    let quotes = market.quotes(&[id("ETH-PERP")], &[id("ETH-PERP")]).await;
+    assert!(quotes.is_empty());
+    assert_eq!(store.full_reads().catalog, catalog);
+
+    // Before the ingester's first catalog, the markets come from Hyperliquid's.
+    let fake = Arc::new(Fake::default());
+    let (_, steps, store) = stored_market(&fake);
+    let market =
+        HyperliquidMarket::new(fake.clone(), steps.clone(), steps).with_store(store.clone());
+    let quotes = market.quotes(&[id("BTC-PERP")], &[]).await;
+    assert_eq!(quotes.prices[&id("BTC-PERP")], 59_820.5);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+}
+
+#[tokio::test]
+async fn rows_read_one_by_one_are_forgotten_when_the_catalog_changes() {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    market.quotes(&[id("BTC-PERP")], &[]).await;
+    let mut btc = store
+        .instruments_of(&[id("BTC-PERP")])
+        .await
+        .unwrap()
+        .remove(0);
+    btc.listed = false;
+    store.save_instruments(&[btc], false).await.unwrap();
+    // Reading the catalog finds it changed, and with it the market read before.
+    assert_eq!(market.inner.cache().entries.len(), 1);
+    market.instruments().await.unwrap();
+    assert!(market.inner.cache().entries.is_empty());
+    assert!(market.quotes(&[id("BTC-PERP")], &[]).await.is_empty());
+}
+
+#[test]
+fn a_spot_context_without_its_coin_fails_the_whole_reply() {
+    let mut spot = spot();
+    spot[1][0].as_object_mut().unwrap().remove("coin");
+    let (meta, contexts): (SpotMeta, Vec<AssetContext>) = serde_json::from_value(spot).unwrap();
+    assert!(catalog::spot_statistics(&contexts).is_err());
+    let perpetuals = serde_json::from_value(perpetuals()).unwrap();
+    assert!(Snapshot::parse(perpetuals, (meta, contexts)).is_err());
+}
+
+#[test]
+fn a_live_perpetual_s_statistics_win_over_a_delisted_one_with_its_coin() {
+    let mut perpetuals = perpetuals();
+    let universe = perpetuals[0]["universe"].as_array_mut().unwrap();
+    // A delisted BTC after the live one, and a live MATIC after the delisted one.
+    universe.push(json!({ "szDecimals": 5, "name": "BTC", "maxLeverage": 3, "isDelisted": true }));
+    universe.push(json!({ "szDecimals": 1, "name": "MATIC", "maxLeverage": 5 }));
+    let contexts = perpetuals[1].as_array_mut().unwrap();
+    let mut stale = contexts[0].clone();
+    stale["markPx"] = json!("1.0");
+    contexts.push(stale);
+    let mut live = contexts[1].clone();
+    live["markPx"] = json!("0.5");
+    contexts.push(live);
+    let statistics =
+        catalog::perpetual_statistics(serde_json::from_value(perpetuals).unwrap()).unwrap();
+    assert_eq!(statistics["BTC"].mark, 59_816.0);
+    assert_eq!(statistics["MATIC"].mark, 0.5);
 }
 
 #[tokio::test]

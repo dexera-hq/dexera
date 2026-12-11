@@ -166,5 +166,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0020](docs/decisions/0020-market-context-sources.md): positioning, seasonality, the calendar and an outlook.
 - [ADR 0022](docs/decisions/0022-workers-paid.md): Workers Paid, within what it includes, and the guards that keep it so.
 - [ADR 0024](docs/decisions/0024-passwords-back-on.md): passwords back on, and setting one in settings.
+- [ADR 0027](docs/decisions/0027-intelligence-layout.md): Intelligence's overview layout, per browser for now.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

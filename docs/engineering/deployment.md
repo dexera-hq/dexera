@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -43,12 +43,14 @@ API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, 
 R2 Storage: Edit, Account › Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
 Zone: Read.
 
-The edge's rate limiting rule ([ADR 0016](../decisions/0016-rate-limits.md)) is applied by hand, once
-and after it changes, with a separate short-lived token for the `usedexera.com` zone: Zone WAF: Edit
-and Zone: Read.
+The edge's two rules ([ADR 0016](../decisions/0016-rate-limits.md)), the rate limiting rule on
+`/api/auth/` and the custom rule that blocks scanners, are applied by hand, once and after they
+change, with a separate short-lived token for the `usedexera.com` zone: Zone WAF: Edit and Zone:
+Read.
 
 ```sh
-CLOUDFLARE_API_TOKEN=... pnpm firewall        # says whether the zone has the rule
+pnpm firewall show                            # prints the rules as committed, no token
+CLOUDFLARE_API_TOKEN=... pnpm firewall        # says whether the zone has them
 CLOUDFLARE_API_TOKEN=... pnpm firewall apply  # makes it so
 ```
 
@@ -95,7 +97,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
   highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
   (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
-  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  be read, which still writes expiries, `alert_job_tickers_blind` when prices could be read but no
+  other metric, `alert_job_failed`, `alert_job_write_failed`, and
   `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
   an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
   the first run after it resumes if their level is still crossed.
@@ -114,6 +117,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
+- **Read on Workers Paid, 2026-12-11** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-11)):
+  the cycle so far used under 6% of every budget. 2026-12-10 used 22% of the day's CPU and under 2%
+  of everything else. No run or request was cut and no ledger line was logged. The costliest
+  scheduled run used 183 ms.
 - **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
   were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
   alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were
@@ -121,8 +128,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 - **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
   change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
-  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
-  `PUT /v1/account/password` against `limits.cpu_ms`.
+  In production (2026-12-11, one request each) a sign in used 94 ms and setting a password 80 ms,
+  an eighth of `limits.cpu_ms`. Read their P99 again as people use them.
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
@@ -189,11 +196,13 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
-accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
-30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
-ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
-entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Production cost
+about what local does on 2026-12-11 (44 ms a run at P50 with one alert, about 6% of the included
+CPU a cycle), so a run now reads only what its alerts need ([ADR 0023](../decisions/0023-alerts-every-minute.md),
+amended 2026-12-11). Measured locally after that: 17 ms a run with one alert (from 37 to 40), about
+2 to 3% a cycle expected in production; at 100 accounts of 100 alerts, 84 ms a quiet run (from
+100), about 3.7 million ms a 30 day cycle, 12% of what is included, reading about 10,000 index
+entries a run, 2% of D1's reads. Read the production figures after the deploy. A tab visible all day checks for alert changes four times a minute,
 about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
 watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
 public launch.
@@ -214,8 +223,8 @@ between chunks and steps, leaving the rest for the next day. A ledger is checked
 added to during and after it, so overlapping runs (a cron still running when the next starts, or
 pictures saved at once) can each pass the same check: the overshoot is about one run's worst case
 for each overlapping invocation, a small part of a day's budget, inside the 10% margin. Outside the
-ledgers: what people write, the ledgers' own upserts (at most four a minute, about 6,000 rows a
-day) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
+ledgers: what people write, the ledgers' own upserts (one or two a minute, about a dozen in the
+cleanup's minute, which flushes before each step; about 1,250 rows on 2026-12-10) and the local chat simulation. The Workers spend limit is the account's backstop. ADR 0016's
 rate limits and the edge rule bound what one person or address can spend.
 
 ## Cost incidents
@@ -226,7 +235,8 @@ started: act at once. Before it, Workers Logs show `write_budget_warning` and
 above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
 
 **The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
-limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+limits; beta since 2026-11-13), with a notification email, and the same for Durable Objects,
+which Dexera does not use (read 2026-12-11). It covers Workers requests and CPU only, not D1 or R2, and is
 enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
 Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
 Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs
@@ -265,11 +275,12 @@ deploy token's permissions).
   Under Attack mode, so Cloudflare answers before a Worker runs.
 
 **What is billed.** Requests Cloudflare stops before a Worker runs are not billed: its DDoS
-protection, the edge rule on `/api/auth/` (`pnpm firewall`), WAF and IP rules, challenges, and
-static assets, which Workers Assets serves without the Worker. Every other request is billed and
-counts toward the spend limit, the API's own rate limit refusals and the web Worker's 404s for
-scanners included (76% of web requests on 2026-12-07). The web Worker's call to the API through
-the service binding is not billed as a second request, but both Workers' CPU counts. Every
+protection, the edge's rules (`pnpm firewall`: the limit on `/api/auth/` and the scanner block),
+other WAF and IP rules, challenges, and static assets, which Workers Assets serves without the
+Worker. Every other request is billed and counts toward the spend limit, including the API's own
+rate limit refusals and the scanners' 404s the edge rule does not match. Before the rule, 59% of
+web requests were 404s (2026-12-09 to 2026-12-11), and the rule matches 79% of a week's 404s.
+The web Worker's call to the API through the service binding is not billed as a second request, but both Workers' CPU counts. Every
 expensive API route has a rate limit class (ADR 0016): streams, the assistant, wallet syncs
 (per account and day), picture saves (per account, and the R2 ledger for everyone) and sign in.
 

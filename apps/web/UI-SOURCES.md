@@ -516,6 +516,25 @@ Motion was additionally checked on the local implementation through frame sample
   `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
   dependency.
 
+## dnd-kit (moving Intelligence's cards)
+
+`@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0 and `@dnd-kit/utilities` 3.2.2 (MIT), pinned,
+added on 2026-12-11 for the Intelligence overview's cards (`features/intelligence/overview.tsx`).
+Dragging cards of different sizes in a grid, by pointer and keyboard, with screen reader
+announcements, is what it is built for, and a hand-rolled version would have to rebuild its
+collision detection, auto scroll, keyboard sensor and live region. `@dnd-kit/react` was not used,
+as it is still 0.x. Arc's free `reorderable-list` was read and not used: it is a vertical list,
+and the cards needed a two-dimensional grid with spans. The cards are Dexera's own CSS module on
+Arc tokens, with Arc's `dropdown-menu` and `tooltip`. Changes from dnd-kit's defaults:
+a pointer must move 4px before a drag starts, so a click on a card's title still opens it; the
+sortable strategy moves nothing and its layout animation is off, as the CSS grid reflows from a
+preview order and Dexera's own `use-flip.ts` glides every card (on moves, resizes, hides, adds
+and resets, with the Web Animations API, eased by Arc's `standard` curve); the announcements and
+instructions are Dexera's words; no drop animation or glide under reduced motion; and
+`DndContext` gets a `useId` id so the server's and browser's ids match. Touch screens get no drag:
+a card's menu moves and resizes it. The last card's plus opens Arc's `dropdown-menu` of hidden
+modules, each with its icon.
+
 ## Hugeicons (icons)
 
 `@hugeicons/react` with `@hugeicons/core-free-icons` (MIT, stroke rounded style). Render icons
@@ -567,9 +586,9 @@ keeps the copyright header, and a visible link to rareui.com must stay where peo
 
 | Item                 | SHA-256 (first 16) | Used for                                                |
 | -------------------- | ------------------ | ------------------------------------------------------- |
-| `bounce-sidebar`     | `400b6a99bd14ace0` | Dashboard sidebar sections, expanded and collapsed      |
+| `bounce-sidebar`     | `400b6a99bd14ace0` | Dashboard sidebar sections, Intelligence's section rail |
 | `animated-counter`   | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
-| `gooey-nav`          | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
+| `gooey-nav`          | `4594f1d5cc88121a` | Tool panel tabs, market type filter                     |
 | `delete-button`      | `04fb156b78724760` | Deleting a chat room or message                         |
 | `toast`              | `722a38460cf914b0` | Every toast, through `components/toast`                 |
 | `ai-status`          | `58d1a6ac343bc0d5` | Era's status line above each reply                      |
@@ -612,8 +631,10 @@ reduced motion. Upstream's `toast.promise` is not ported, as nothing waits on on
 
 `bounce-sidebar` (2026-12-08) is the dashboard's sections, in the sidebar, the collapsed rail and
 the phone drawer. Changes: items are Next links with an icon, the current one set by the caller's
-`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; `onNavigate` runs after a click
-(the drawer closes), `iconOnly` keeps only the icons and leaves the labels to assistive
+`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; the component is generic over
+its items, so `onNavigate` and `wrapLink` get the caller's own item back; `onNavigate` runs on a
+click with the event and the item (the drawer closes; Intelligence's rail stays in the page and
+pushes the address itself, with `prefetch` off for those in-page links), `iconOnly` keeps only the icons and leaves the labels to assistive
 technology for the collapsed rail, and `wrapLink` lets the shell put a tooltip on each. Upstream's
 headings and its buttons without links are not ported, as nothing uses them. The dot is
 `--foreground` instead of orange and sits beside the list in its own box, not inside the `ul`. It

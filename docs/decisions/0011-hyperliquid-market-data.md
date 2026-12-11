@@ -1,6 +1,6 @@
 # ADR 0011: Hyperliquid as the market data provider
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Status: accepted on 2026-11-28 by the owner's request to choose a market data provider,
 preferably free, and use it everywhere. Resolves the "Market data provider" row of
@@ -52,9 +52,10 @@ environment, including local development by default.
 - **Budget.** Hyperliquid limits each IP to 1,200 weight a minute. Each isolate caches resolved
   values only: the catalog with its contexts for a minute (2 × 20 weight), mid prices for a
   second (2 weight), and each market's day range for five minutes. The alert job (ADR 0023)
-  reads every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
-  and mid price read, and the last five closed minutes' candles of at most 20 of them, one request
-  each (400 weight). Workers
+  reads every alerted market through `MarketData::quotes`: those markets' stored catalog rows, the
+  mid prices, and the statistics replies only for the kinds of market whose other metrics it
+  watches (ADR 0023, amended 2026-12-11), and the last five closed minutes' candles of at most 20
+  of them, one request each (400 weight). Workers
   refuse to share a pending request between requests, so pending reads are not shared.
 - **Validation.** Replies are untrusted. Numbers must be finite. Prices and marks must be
   positive, and candles must be consistent (low ≤ open/close ≤ high, volume ≥ 0). A
@@ -203,6 +204,7 @@ rolling forward.
   The symptom is 429 replies (`hyperliquid_rejected`). The catalog and stored history then still
   load, but tickers, alerts and live updates wait, and the ingester stops for the minute. The remedy is a Durable Object
   that fans out one socket per market, or a dedicated node or proxy. Each of those needs its own
-  decision.
+  decision. [Hyperliquid egress](../plans/active/hyperliquid-egress.md) plans the fix and
+  [ADR 0026](0026-hyperliquid-egress.md) proposes the endpoint (2026-12-11).
 - Hyperliquid's API terms apply. The data is used to display markets inside Dexera, not
   redistributed as a feed.
