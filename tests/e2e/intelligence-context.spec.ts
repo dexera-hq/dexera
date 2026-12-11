@@ -120,7 +120,7 @@ test("Calendar shows economic table, filters, event history chart, month view an
   const dialog = page.getByRole("dialog", { name: "GDP MoM" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("region", { name: "What this event means" })).toBeVisible();
-  await expect(dialog.getByText(/Stronger than forecast/)).toBeVisible();
+  await expect(dialog.getByText(/Stronger than forecast/).first()).toBeVisible();
   await expect(
     dialog.getByRole("img", { name: /GDP MoM actual versus forecast across \d+ releases/ }),
   ).toBeVisible();
@@ -135,6 +135,7 @@ test("Calendar shows economic table, filters, event history chart, month view an
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
   }
+  await expect(page.locator("[data-pending]")).toHaveCount(0);
 
   // Search narrows the table instantly; clearing restores it.
   const search = page.getByRole("searchbox", { name: "Filter events" });
