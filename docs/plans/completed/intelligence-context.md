@@ -1,6 +1,6 @@
 # Intelligence market context
 
-Owner: Dexera maintainers | Reviewed: 2026-12-10
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 ## Objective
 
@@ -50,7 +50,7 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
 4. Docs: ADR 0020, open decisions, architecture, backend and frontend guides, README, UI sources.
    Done.
 5. Confirm the Worker's CPU per statistics run in production. Done on 2026-12-09
-   ([figures](../completed/stream-reads.md#production-reading-2026-12-09)): 59 runs, P50 43.7 ms, P90 62.1 ms,
+   ([figures](stream-reads.md#production-reading-2026-12-09)): 59 runs, P50 43.7 ms, P90 62.1 ms,
    maximum 71 ms, every run over the free plan's 10 ms (about 2 ms natively), none cut or failed.
    Positioning runs used P50 8.4 ms, maximum 25 ms, and its first fill wrote 1,731 report rows in
    the first 15 hours; one CFTC read was unreachable (16:03 on 2026-12-08) and the next succeeded.
@@ -62,9 +62,12 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
 7. Phase three, web (stacked pull request): the lean on every Markets card with its factor
    breakdown, a Funding tab with its chart, funding in the market detail, the banks' decisions in
    the calendar and a badge when some dates are missing, browser tests. Done.
-8. Open: show that the first positioning fill is complete (both families to the latest week; an
-   analytics token cannot read the rows), then move this plan to `completed/`. A funding run's CPU
-   was read on 2026-12-11 ([figures](../completed/stream-reads.md#production-reading-2026-12-11)):
+8. Confirm the first positioning fill and a funding run's CPU in production. Done on 2026-12-11
+   ([figures](stream-reads.md#production-reading-2026-12-11)). Both families are filled to the
+   latest week (2026-12-01): ten markets hold 159 weeks from 2023-11-21, Solana and XRP 72 and 69
+   weeks from 2025-07-22, where their CFTC data begins, and both sources are fresh with no
+   failure. A funding run's CPU
+   was read the same day:
    190 runs after #240, P50 28.3 ms, P99 99.8 ms, at most 103 ms, none cut or failed. Bringing a statistics run under 10 ms is no
    longer needed: Workers Paid does not cut it there
    ([ADR 0022](../../decisions/0022-workers-paid.md)), and #240 raised the caps sized for that limit.

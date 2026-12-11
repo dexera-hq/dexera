@@ -235,7 +235,8 @@ started: act at once. Before it, Workers Logs show `write_budget_warning` and
 above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
 
 **The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
-limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is
+limits; beta since 2026-11-13), with a notification email, and the same for Durable Objects,
+which Dexera does not use (read 2026-12-11). It covers Workers requests and CPU only, not D1 or R2, and is
 enforced minutes late, so spending can pass it slightly. At the limit Cloudflare rejects every
 Worker invocation with error 1103 until the next billing cycle: `usedexera.com` answers with
 Cloudflare's 1103 error page, `/api/health` fails (so does the deploy's last step), scheduled runs

@@ -336,8 +336,8 @@ invocation in ten) for job lines and routes. Aggregate figures only.
   a day, 0.04% of the day's reads); the reads stopped with it.
 - **#240's relaxed caps** raised statistics' maximum from 71 to 142 ms and news' P99 from 46 to
   55 ms. Funding, not read before, uses 28 ms at P50.
-- **Cleanup** ran both nights at 03:17:01 (13.1 and 40.2 ms) and logged all seven steps. It found nothing old enough
-  to delete, so it wrote no row to `dexera-cleanup`.
+- **Cleanup** ran both nights at 03:17:01 (13.1 and 40.2 ms) and logged all seven steps. On 2026-12-10 it deleted
+  nothing; on 2026-12-11 its ledger, `dexera-cleanup`, recorded 7 rows.
 - **Hyperliquid 429s** (`hyperliquid_rejected`) continue as before, 15 to 78 sampled lines a day,
   with the failed candle and catalog syncs they cause, the most on 2026-12-10 after funding started.
 - **Passwords:** no `POST /v1/auth/password-session` or `PUT /v1/account/password` request is in the
@@ -345,10 +345,19 @@ invocation in ten) for job lines and routes. Aggregate figures only.
 - **Web:** 59% of web requests since #239 were 404s.
 - **Ledger upserts:** about 1,250 on 2026-12-10, one or two a minute, but 13 in the cleanup's
   minute on 2026-12-11, more than the four a minute [the guards](../../engineering/deployment.md#plan-and-budgets)
-  assume. Which ledgers they were, only the `write_budget` rows show.
+  assume. The cleanup flushes its meters before each step, so a cleanup that deletes a little in
+  several steps adds one upsert for each.
 
-**Not read:** the subscription, the spend limit and the `write_budget` rows. The token had Account
-Analytics and Workers Logs, but not Billing or D1 read access.
+**Plan, spend limits and ledgers** (Billing and D1 read access, the same day):
+
+- Workers Paid ($5 a month) is active, and the billing period runs from the 12th to the 12th.
+- Two spend policies are enabled, each a $0.01 `usage_block` with a notification email: Workers,
+  and Durable Objects. A third policy, an email alert at $7 of total spend, is on.
+- `write_budget` rows: on 2026-12-09, `dexera-market` 5,029 and `dexera` 368. On 2026-12-10,
+  `dexera-market` 16,525 (1.8% of its day), `dexera` 272 and `dexera-alerts` 10. On 2026-12-11 so
+  far, `dexera-market` 9,472 and `dexera-cleanup` 7. The ledger counts exactly. D1's analytics,
+  sampled, estimated 14,850 for `dexera-market` on 2026-12-10.
+- Storage: `dexera-market` 27 MB, `dexera` under 1 MB, 0.6% of the 4.5 GB budget.
 
 ## Remaining risks
 
