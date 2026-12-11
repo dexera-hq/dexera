@@ -51,6 +51,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Execution plans
 
+- [Active: Replay entry and interaction](plans/active/replay-interaction.md)
+
 - [Completed: Manual market replay](plans/completed/manual-market-replay.md)
 
 - [Completed: Watchlist UI review](plans/completed/watchlist-ui-review.md)
