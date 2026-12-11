@@ -7,9 +7,15 @@ use serde_json::json;
 
 use super::{D1Store, number, optional_text, optional_time, stored, text, time};
 use crate::{
-    clock::{CivilDate, Timestamp},
+    clock::{CivilDate, Span, Timestamp},
     intelligence::{
         SourceId, SourceStatus,
+        calendar::EventImportance,
+        economic::{
+            CountryCurrency, EconomicSector, MAX_COUNTRIES, StoredEconomicDetail,
+            StoredEconomicEvent,
+            store::{EconomicFilter, EconomicStore},
+        },
         funding::{FundingSeries, FundingSummary, store::FundingStore},
         lexicon::MAX_MARKET_ROWS,
         meetings::{CentralBank, MAX_BANKS, MAX_MEETINGS, Meeting, store::MeetingStore},
@@ -328,5 +334,163 @@ impl MeetingStore for D1Store {
             })
             .flatten()
             .collect())
+    }
+}
+
+#[derive(Deserialize)]
+struct EconomicEventRow {
+    id: String,
+    event_id: String,
+    at_ms: i64,
+    country: String,
+    currency: String,
+    importance: String,
+    sector: String,
+    detail: String,
+}
+
+impl EconomicEventRow {
+    fn into_event(self) -> Option<StoredEconomicEvent> {
+        let importance = EventImportance::parse(&self.importance)?;
+        let sector = EconomicSector::parse(&self.sector)?;
+        let detail: StoredEconomicDetail = serde_json::from_str(&self.detail).ok()?;
+        Some(StoredEconomicEvent {
+            id: self.id,
+            event_id: self.event_id,
+            at_ms: Timestamp::from_unix_ms(self.at_ms),
+            country: self.country,
+            currency: self.currency,
+            importance,
+            sector,
+            detail,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct CountryCurrencyRow {
+    country: String,
+    currency: String,
+}
+
+#[async_trait]
+impl EconomicStore for D1Store {
+    async fn save(&self, state: &SourceState, events: &[StoredEconomicEvent]) -> StoreResult<()> {
+        let mut statements = Vec::new();
+        if !events.is_empty() {
+            let mut rows = Vec::with_capacity(events.len());
+            for event in events {
+                let detail = serde_json::to_string(&event.detail).map_err(|_| StoreError)?;
+                rows.push(json!({
+                    "id": event.id,
+                    "event_id": event.event_id,
+                    "at_ms": event.at_ms.unix_ms(),
+                    "country": event.country,
+                    "currency": event.currency,
+                    "importance": event.importance.as_str(),
+                    "sector": event.sector.as_str(),
+                    "detail": detail,
+                }));
+            }
+            let payload = serde_json::to_string(&rows).map_err(|_| StoreError)?;
+            statements.push((
+                sql::SAVE_ECONOMIC_EVENTS,
+                vec![text(&payload), optional_time(state.checked_at)],
+            ));
+        }
+        statements.push((sql::SAVE_STATE, state_values(state)));
+        self.batch("economic_save", statements).await.map(drop)
+    }
+
+    async fn events(
+        &self,
+        span: Span,
+        filter: &EconomicFilter,
+        limit: usize,
+    ) -> StoreResult<Vec<StoredEconomicEvent>> {
+        let countries = (!filter.countries.is_empty())
+            .then(|| serde_json::to_string(&filter.countries).ok())
+            .flatten();
+        let importance = (!filter.importance.is_empty())
+            .then(|| {
+                let names: Vec<&str> = filter
+                    .importance
+                    .iter()
+                    .map(|level| level.as_str())
+                    .collect();
+                serde_json::to_string(&names).ok()
+            })
+            .flatten();
+        let sectors = (!filter.sectors.is_empty())
+            .then(|| {
+                let names: Vec<&str> = filter
+                    .sectors
+                    .iter()
+                    .map(|sector| sector.as_str())
+                    .collect();
+                serde_json::to_string(&names).ok()
+            })
+            .flatten();
+        let rows = self
+            .all::<EconomicEventRow>(
+                "economic_events",
+                sql::ECONOMIC_EVENTS,
+                vec![
+                    time(span.start),
+                    time(span.end),
+                    optional_text(countries.as_deref()),
+                    optional_text(importance.as_deref()),
+                    optional_text(sectors.as_deref()),
+                    number(u32::try_from(limit).unwrap_or(u32::MAX)),
+                ],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(EconomicEventRow::into_event)
+            .collect())
+    }
+
+    async fn history(&self, event_id: &str, limit: usize) -> StoreResult<Vec<StoredEconomicEvent>> {
+        let rows = self
+            .all::<EconomicEventRow>(
+                "economic_event_history",
+                sql::ECONOMIC_EVENT_HISTORY,
+                vec![
+                    text(event_id),
+                    number(u32::try_from(limit).unwrap_or(u32::MAX)),
+                ],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(EconomicEventRow::into_event)
+            .collect())
+    }
+
+    async fn countries(&self) -> StoreResult<Vec<CountryCurrency>> {
+        let rows = self
+            .all::<CountryCurrencyRow>(
+                "economic_countries",
+                sql::ECONOMIC_COUNTRIES,
+                vec![number(MAX_COUNTRIES)],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| CountryCurrency {
+                country: row.country,
+                currency: row.currency,
+            })
+            .collect())
+    }
+
+    async fn expire(&self, before: Timestamp) -> StoreResult<()> {
+        self.batch(
+            "economic_expire",
+            vec![(sql::EXPIRE_ECONOMIC_EVENTS, vec![time(before)])],
+        )
+        .await
+        .map(drop)
     }
 }

@@ -20,7 +20,14 @@
   // cron run the context sources instead (ADR 0020). Each run is a job that a PAUSE_* variable or
   // secret stops without a deploy (`budget::Job::switch`, docs/engineering/deployment.md).
   "triggers": {
-    "crons": ["17 3 * * *", "* * * * *", "*/1 * * * *", "*/5 * * * *", "*/10 * * * *"]
+    "crons": [
+      "17 3 * * *",
+      "* * * * *",
+      "*/1 * * * *",
+      "*/5 * * * *",
+      "*/6 * * * *",
+      "*/10 * * * *"
+    ]
   },
   "d1_databases": [
     {
@@ -54,7 +61,9 @@
     // The CFTC's public Commitments of Traders reports; public domain figures (ADR 0020).
     "POSITIONING": "cftc",
     // The ECB's and BoJ's published meeting pages; decision days only (ADR 0020).
-    "MEETINGS": "banks"
+    "MEETINGS": "banks",
+    // Global economic calendar releases (actual, forecast, previous; ADR 0027).
+    "ECONOMIC_CALENDAR": "biquote"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
   // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.
