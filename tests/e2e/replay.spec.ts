@@ -3,6 +3,8 @@ import { expect, fitsViewport, hydrated, openTerminal, PHONE, signUp, test } fro
 import { connect, installWallet } from "./wallet";
 
 async function capture(page: Page, info: TestInfo, name: string) {
+  const reduced = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["dark", "light"]) {
     await page.evaluate((t) => {
       document.documentElement.dataset.theme = t;
@@ -14,6 +16,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
       contentType: "image/png",
     });
   }
+  await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
 }
 
 test(
@@ -22,27 +25,41 @@ test(
   async ({ page, baseURL, isMobile }, info) => {
     await signUp(page.request, baseURL, "replayspot");
     await openTerminal(page, "?instrument=SOL-USDC&interval=1m");
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start replay" })).toBeDisabled();
     const plot = await page.getByRole("figure").getByRole("application").boundingBox();
     if (!plot) throw new Error("The terminal chart has no plot.");
     const x = plot.x + plot.width * 0.4;
-    const y = plot.y + plot.height * 0.5;
+    const y = plot.y + plot.height * 0.4;
     if (isMobile) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
-    await page.getByRole("button", { name: "Replay from here" }).click();
+    const picked = page.getByLabel("Starting minute (UTC)");
+    await expect(picked).not.toHaveValue("");
+    const minute = await picked.inputValue();
+    await capture(page, info, "picker");
+    await page.getByRole("button", { name: "Start replay" }).click();
     await expect(page.getByRole("heading", { name: "SOL/USDC" })).toBeVisible();
-    // Pick a fixed full hour before now, even if the terminal's current hour just opened.
-    await page.getByText("Playable periods", { exact: true }).click();
+    await expect(page.locator("time")).toHaveAttribute(
+      "datetime",
+      new Date(`${minute}:00Z`).toISOString(),
+    );
+    await page.getByRole("button", { name: "Change start" }).click();
+    await expect(page.getByRole("heading", { name: "Available in this window" })).toBeVisible();
     const at = Math.floor(Date.now() / 3600000) * 3600000 - 3600000;
     await page.getByLabel("Starting minute (UTC)").fill(new Date(at).toISOString().slice(0, 16));
-    await page.getByRole("button", { name: "Start at this minute" }).click();
+    await page.getByRole("button", { name: "Start replay" }).click();
     const endpoint = (url: string) => new URL(url).pathname === "/api/replay";
     await expect(page.getByRole("button", { name: "Buy spot" })).toBeEnabled();
     await expect(page.getByText("Live prices", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Enter short" })).toHaveCount(0);
     const before = page.locator("time");
     const stamp = await before.getAttribute("datetime");
-    await page.getByRole("button", { name: "Next candle" }).focus();
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Costs & fills" }).click();
+    await expect(page.getByRole("dialog")).toContainText("0.02%");
+    await expect(page.getByRole("dialog")).toContainText("0.05%");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press("n");
     await expect(before).not.toHaveAttribute("datetime", stamp!);
     const response = page.waitForResponse((r) => endpoint(r.url()) && r.url().includes("entered="));
     await page.getByRole("button", { name: "Buy spot" }).click();
@@ -61,7 +78,7 @@ test(
 );
 
 test(
-  "replay an owned closing fill, compare the net result and reopen the original trade",
+  "replay from an owned opening fill, compare the net result and reopen the original trade",
   PHONE,
   async ({ page, baseURL, browser }, info) => {
     await installWallet(page);
@@ -74,7 +91,25 @@ test(
       .getByRole("button", { name: /^View .* trade/ })
       .first();
     await latest.click();
+    const first = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/replay");
     await page.getByRole("link", { name: "Replay this trade" }).click();
+    const opening = await (await first).json();
+    const portfolio = await (await page.request.get("/api/portfolio?period=all")).json();
+    const wallet = new URL(page.url()).searchParams.get("wallet");
+    const number = Number(new URL(page.url()).searchParams.get("number"));
+    const source = portfolio.trades.find(
+      (t: { replay_ref: { wallet: string; number: number } }) =>
+        t.replay_ref.wallet === wallet && t.replay_ref.number === number,
+    );
+    expect(opening.cursor_ms).toBe(source.opened_at_ms);
+    expect(opening.position.opening_at_ms).toBe(source.opened_at_ms);
+    expect(opening.position.opening_price).toBe(opening.candles.at(-1).close);
+    expect(opening.position.net).toBe(-opening.position.fees);
+    await expect(page.locator("time")).toHaveAttribute(
+      "datetime",
+      new Date(source.opened_at_ms).toISOString(),
+    );
+    await expect(page.getByText("Opening fill", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Exit position" })).toBeEnabled();
     await expect(page.getByText("Actual net P&L", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Cost basis", { exact: true })).toBeVisible();

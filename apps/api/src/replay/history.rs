@@ -26,6 +26,7 @@ pub(super) struct History {
 }
 
 struct Entry {
+    demo: bool,
     market: InstrumentId,
     start: i64,
     end: i64,
@@ -43,6 +44,7 @@ impl ReplayCache {
         q: &ReplayQuery,
         end: i64,
         now: i64,
+        demo: bool,
     ) -> Result<Arc<History>, ApiError> {
         let start = q.start_ms - WARMUP * MIN;
         if let Some(entry) = self
@@ -51,7 +53,8 @@ impl ReplayCache {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .find(|e| {
-                e.market == q.instrument
+                e.demo == demo
+                    && e.market == q.instrument
                     && e.start == start
                     && e.end == end
                     && now - e.read_at < TTL
@@ -60,45 +63,52 @@ impl ReplayCache {
             return Ok(entry.history.clone());
         }
         state.spend(Action::ReplayWindow, owner, 1)?;
-        let market = state.market()?;
         let count = ((end - start) / MIN) as u32;
-        let mut bars = market
-            .candles(
-                &q.instrument,
-                Interval::OneMinute,
-                Some(Timestamp::from_unix_ms(end)),
-                count,
-            )
-            .await?
-            .ok_or(ApiError::UnknownInstrument)?;
-        // For a delisted instrument the adapter returns its last stored rows before
-        // the requested end, even if it left earlier. Offer that observed window by date.
-        let latest = bars
-            .last()
-            .map(|b| b.time_ms.unix_ms() + MIN)
-            .unwrap_or(end);
-        let observed_end = if latest < start { latest } else { end };
-        let observed_start = observed_end - i64::from(count) * MIN;
-        bars.retain(|b| {
-            (observed_start..observed_end).contains(&b.time_ms.unix_ms())
-                && b.time_ms.unix_ms() == floor(b.time_ms.unix_ms())
-        });
-        let rates = if q.instrument.kind() == InstrumentKind::Perpetual && !bars.is_empty() {
-            market
-                .funding_history(
+        let (bars, rates) = if demo {
+            crate::mock::venue::replay_window(&q.instrument, start, end)
+                .ok_or(ApiError::UnknownInstrument)?
+        } else {
+            let market = state.market()?;
+            let mut bars = market
+                .candles(
                     &q.instrument,
-                    Timestamp::from_unix_ms(observed_start),
-                    Timestamp::from_unix_ms(observed_end),
+                    Interval::OneMinute,
+                    Some(Timestamp::from_unix_ms(end)),
+                    count,
                 )
                 .await?
-                .filter(|page| page.invalid == 0)
-                .map(|page| page.points)
-                .unwrap_or_default()
-        } else {
-            Vec::new()
+                .ok_or(ApiError::UnknownInstrument)?;
+            // For a delisted instrument the adapter returns its last stored rows before
+            // the requested end, even if it left earlier. Offer that observed window by date.
+            let latest = bars
+                .last()
+                .map(|b| b.time_ms.unix_ms() + MIN)
+                .unwrap_or(end);
+            let observed_end = if latest < start { latest } else { end };
+            let observed_start = observed_end - i64::from(count) * MIN;
+            bars.retain(|b| {
+                (observed_start..observed_end).contains(&b.time_ms.unix_ms())
+                    && b.time_ms.unix_ms() == floor(b.time_ms.unix_ms())
+            });
+            let rates = if q.instrument.kind() == InstrumentKind::Perpetual && !bars.is_empty() {
+                market
+                    .funding_history(
+                        &q.instrument,
+                        Timestamp::from_unix_ms(observed_start),
+                        Timestamp::from_unix_ms(observed_end),
+                    )
+                    .await?
+                    .filter(|page| page.invalid == 0)
+                    .map(|page| page.points)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            (bars, rates)
         };
         let mut hash = Sha256::new();
-        hash.update(b"manual-replay-v1");
+        hash.update(b"manual-replay-v2");
+        hash.update([u8::from(demo)]);
         hash.update(q.instrument.as_str());
         hash.update(start.to_le_bytes());
         hash.update(end.to_le_bytes());
@@ -127,6 +137,7 @@ impl ReplayCache {
             cache.pop_front();
         }
         cache.push_back(Entry {
+            demo,
             market: q.instrument.clone(),
             start,
             end,

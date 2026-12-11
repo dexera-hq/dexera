@@ -2814,6 +2814,10 @@ export interface components {
             funding: number;
             /** Format: double */
             net: number;
+            /** Format: int64 */
+            opening_at_ms: number;
+            /** Format: double */
+            opening_price: number;
             /** Format: double */
             quantity: number;
             short: boolean;

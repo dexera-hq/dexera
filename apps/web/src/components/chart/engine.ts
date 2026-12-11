@@ -265,6 +265,7 @@ export class ChartEngine {
 
   /** The engine's own copy of the bars: live updates change it in place. */
   private bars: ChartBar[] = [];
+  private replayMinute?: number;
   private executions: readonly ExecutionMarker[] = [];
   /** The array the caller last passed, to skip setting the same one again. */
   private source: readonly ChartBar[] | null = null;
@@ -408,6 +409,11 @@ export class ChartEngine {
     this.resize();
   }
 
+  selectReplayMinute(time?: number) {
+    this.replayMinute = time;
+    this.invalidate(false);
+  }
+
   barAtClientX(x: number) {
     const local = x - this.overlay.getBoundingClientRect().left;
     return this.bars[Math.round(this.indexAt(local))]?.time;
@@ -467,7 +473,13 @@ export class ChartEngine {
       if (following) right += this.bars.length - 1 - indexOfTime(this.bars, last, this.interval);
       this.shiftIndices(right - this.right);
     }
-    this.setView(right);
+    if (
+      this.callbacks.historical &&
+      following &&
+      (bars.at(-1)?.time ?? 0) === (last ?? 0) + this.interval
+    )
+      this.animateView(right, this.spacing);
+    else this.setView(right);
   }
 
   /**
@@ -853,6 +865,12 @@ export class ChartEngine {
           range = this.seriesView()?.range(this.bars, from, to, lastClose) ?? null;
           for (const overlay of this.placed("overlay")) {
             range = union(range, this.studyRange(overlay, from, to));
+          }
+          // An intraminute execution can sit outside all previously closed candles.
+          for (const mark of this.executions) {
+            const x = this.xOf(indexOfTime(this.bars, mark.time, this.interval));
+            if (x >= 0 && x <= this.plotWidth)
+              range = union(range, { min: mark.price, max: mark.price });
           }
           // The prices stay clear of the strips along the pane's bottom.
           if (range)
@@ -1295,6 +1313,24 @@ export class ChartEngine {
           color,
           theme.background,
         );
+      }
+    }
+
+    if (this.replayMinute !== undefined) {
+      const x = this.xOf(indexOfTime(this.bars, this.replayMinute, this.interval));
+      if (x >= 0 && x < plotWidth) {
+        ctx.save();
+        ctx.fillStyle = theme.foreground;
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(x - this.spacing / 2, 0, this.spacing, plotHeight);
+        ctx.globalAlpha = 1;
+        ctx.setLineDash(CROSSHAIR_DASH);
+        ctx.strokeStyle = theme.foreground;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, plotHeight);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 

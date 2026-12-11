@@ -1,5 +1,5 @@
 mod support;
-use dexera_api::{store::WalletId, wallets::store::WalletStore};
+use dexera_api::store::WalletId;
 use std::sync::atomic::Ordering;
 use support::{START, TestApp};
 
@@ -44,7 +44,7 @@ async fn every_catalog_market_can_replay_without_a_wallet_and_returns_only_revea
 }
 #[tokio::test]
 async fn invalid_actions_changed_history_and_a_foreign_wallet_are_refused() {
-    let app = TestApp::new();
+    let app = TestApp::simulated_wallets();
     let token = app.session_token().await;
     let start = (START.unix_ms() / 60_000 - 200) * 60_000;
     let base = format!("/v1/replay?instrument=SOL-USDC&start_ms={start}");
@@ -80,7 +80,7 @@ async fn invalid_actions_changed_history_and_a_foreign_wallet_are_refused() {
         .authorized_json("GET", "/v1/portfolio?period=all", &token, None)
         .await;
     let trade = &portfolio["trades"][0];
-    let start = trade["closed_at_ms"].as_i64().unwrap() / 60_000 * 60_000;
+    let start = trade["opened_at_ms"].as_i64().unwrap() / 60_000 * 60_000;
     let path = format!(
         "/v1/replay?instrument={}-PERP&start_ms={start}&wallet={}&number={}",
         trade["asset"].as_str().unwrap(),
@@ -105,18 +105,17 @@ async fn invalid_actions_changed_history_and_a_foreign_wallet_are_refused() {
 }
 
 #[tokio::test]
-async fn an_old_ledger_recovers_the_same_pre_exit_position_or_reports_missing_history() {
-    let app = TestApp::new();
+async fn opening_fill_controls_the_first_frame_and_missing_executions_are_explicit() {
+    let app = TestApp::simulated_wallets();
     let token = app.session_token().await;
     app.link(&token, "legacy").await;
     let (_, portfolio) = app
         .authorized_json("GET", "/v1/portfolio?period=all", &token, None)
         .await;
     let trade = &portfolio["trades"][0];
-    let owner = app.store.account_named("member").unwrap().id;
     let wallet = WalletId::parse(trade["replay_ref"]["wallet"].as_str().unwrap()).unwrap();
     let number = trade["replay_ref"]["number"].as_u64().unwrap() as u32;
-    let start = trade["closed_at_ms"].as_i64().unwrap() / 60_000 * 60_000;
+    let start = trade["opened_at_ms"].as_i64().unwrap() / 60_000 * 60_000;
     let path = format!(
         "/v1/replay?instrument={}-PERP&start_ms={start}&wallet={wallet}&number={number}",
         trade["asset"].as_str().unwrap()
@@ -124,45 +123,15 @@ async fn an_old_ledger_recovers_the_same_pre_exit_position_or_reports_missing_hi
     let (status, current) = app.authorized_json("GET", &path, &token, None).await;
     assert_eq!(status, 200);
     assert!(current["position"].is_object());
-    let stored = app.wallets.ledger(owner, wallet).await.unwrap().unwrap();
-    let mut ledger = stored.ledger.unwrap();
-    ledger
-        .trips
-        .iter_mut()
-        .find(|t| t.number == number)
-        .unwrap()
-        .before_exit = None;
-    assert!(
-        app.wallets
-            .save_ledger(owner, wallet, stored.revision, &ledger)
-            .await
-            .unwrap()
-    );
+    assert_eq!(current["cursor_ms"], trade["opened_at_ms"]);
+    assert_eq!(current["source"], "simulated");
+    let p = &current["position"];
+    assert_eq!(p["net"].as_f64().unwrap(), -p["fees"].as_f64().unwrap());
+    assert_eq!(p["funding"], 0.0);
+    assert_eq!(p["basis"], p["opening_price"]);
     assert_eq!(
-        app.authorized_json("GET", &path, &token, None).await.1,
-        current
-    );
-    // A changed pre-exit basis must not silently reprice an in-progress session.
-    let pinned = format!("{path}&version={}", current["version"].as_str().unwrap());
-    let mut revised = ledger.clone();
-    let trip = revised
-        .trips
-        .iter_mut()
-        .find(|t| t.number == number)
-        .unwrap();
-    trip.entry_value = trip
-        .entry_value
-        .plus(dexera_api::wallets::units::Fixed::from_units(1))
-        .unwrap();
-    assert!(
-        app.wallets
-            .save_ledger(owner, wallet, stored.revision + 1, &revised)
-            .await
-            .unwrap()
-    );
-    assert_eq!(
-        app.authorized_json("GET", &pinned, &token, None).await.0,
-        409
+        p["opening_price"],
+        current["candles"].as_array().unwrap().last().unwrap()["close"]
     );
     app.venue.down.store(true, Ordering::Relaxed);
     assert_eq!(app.authorized_json("GET", &path, &token, None).await.0, 503);

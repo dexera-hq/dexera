@@ -21,7 +21,7 @@ The screen keeps labels, dates, counts and fee context concise. Calculation expl
 methodology live in this document, without a page footer or educational captions.
 The page says when simulated figures are included.
 
-The closed trade drawer offers [manual market replay](manual-market-replay.md). A completed replay can reopen the original trade by its full wallet ID and trade number, including trades outside the default period.
+The closed trade drawer starts [manual market replay](manual-market-replay.md) at the recorded opening execution. The replay clock determines which later fills contribute to the remaining quantity, cost and fees. A completed replay can reopen the original trade by its full wallet ID and trade number, including trades outside the default period.
 
 ## Connected wallets
 

@@ -108,7 +108,6 @@ impl Trade {
     fn trip(&self) -> Trip {
         let (size, exit) = (self.size(), self.exit.as_ref());
         Trip {
-            before_exit: None,
             number: self.number(),
             market: self.market(),
             short: self.side == Side::Short,

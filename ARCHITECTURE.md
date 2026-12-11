@@ -114,7 +114,7 @@ answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` an
 
 ## Manual market replay
 
-The Rust `replay` module serves cursor-bounded frames through authenticated `GET /v1/replay`. An isolate caches only public market windows. The owner-scoped wallet ledger supplies the original position and settled result. The standalone Next page renders revealed candles and can reopen the source Portfolio drawer. Replay has no persistence or signing permissions. See [execution and coverage](docs/product/manual-market-replay.md).
+The Rust `replay` module serves cursor-bounded frames through authenticated `GET /v1/replay`. An isolate caches only public market windows. The owner-scoped wallet ledger identifies the trade and its settled result. A bounded venue page reconstructs the opening execution and subsequent inventory up to each decision. Only simulated wallets read the matching fixture price path. The standalone Next page renders revealed candles and can reopen the source Portfolio drawer. Replay has no persistence or signing permissions. See [execution and coverage](docs/product/manual-market-replay.md).
 
 ## Future domain map
 

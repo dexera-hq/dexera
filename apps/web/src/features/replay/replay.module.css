@@ -1,22 +1,28 @@
 .page {
-  width: min(100%, 1560px);
+  max-width: 1552px;
   margin: 0 auto;
   padding: 0 clamp(16px, 3vw, 44px) 32px;
   font-variant-numeric: tabular-nums;
 }
 .nav,
 .nav a,
-.market,
 .heading,
-.heading time,
+.market,
+.utilities,
 .ticketTitle,
-.sides {
+.transportRow,
+.clock,
+.scale,
+.figures > div,
+.costs > div,
+.comparison > div,
+.history button {
   display: flex;
   align-items: center;
 }
 .nav {
-  min-height: 56px;
   gap: 12px;
+  min-height: 52px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
 }
@@ -30,192 +36,323 @@
   color: var(--foreground);
 }
 .nav > span,
-.heading time,
-.interval,
-.position small,
+.caption,
+.market span:not(:first-child),
+.scale,
+.help,
 .figures dt,
-.details p,
-.details li {
+.costs dt,
+.comparison dt,
+.history p {
   color: var(--text-muted);
 }
+.nav h1,
+.ticketTitle h2 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 .nav svg,
-.heading svg,
-.actions svg {
+.utilities svg,
+.transport svg,
+.ticketTitle svg,
+.history svg,
+.returnTrade svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 .heading {
-  min-height: 88px;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 16px 0;
+  gap: 12px;
+  padding: 22px 0;
 }
 .market {
-  gap: 10px;
-}
-.market h2,
-.position strong {
-  font-weight: 500;
-  letter-spacing: var(--tracking-display);
+  gap: 12px;
 }
 .market h2 {
-  font-size: var(--text-2xl);
+  font: 550 var(--text-2xl) / 1.1 var(--font-display);
+  letter-spacing: var(--tracking-display);
 }
-.interval {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
+.market > div > span {
   font-size: var(--text-xs);
 }
-.heading time {
-  gap: 6px;
-  font-size: var(--text-sm);
+.utilities {
+  gap: 4px;
 }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+  grid-template-columns: minmax(0, 1fr) minmax(254px, 290px);
+  gap: 16px;
+  align-items: start;
+}
+.deck,
+.ticket {
+  min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-surface);
+  background: var(--background);
   overflow: hidden;
 }
 .plot {
   position: relative;
-  height: clamp(440px, 69dvh, 790px);
+  height: clamp(370px, 56dvh, 740px);
   min-width: 0;
   display: grid;
   place-items: center;
+}
+.empty {
+  text-align: center;
 }
 .sample {
   width: 100%;
   height: 100%;
   padding: 16px;
 }
-.ticket {
-  border-left: 1px solid var(--border);
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
+.transport {
+  background: var(--surface-raised);
+  padding: 16px 20px 12px;
+  border-top: 1px solid var(--border);
 }
-.ticketTitle h2 {
-  font-weight: 500;
-  font-size: var(--text-lg);
+.transportRow,
+.scale,
+.figures > div,
+.costs > div,
+.comparison > div,
+.history button {
+  justify-content: space-between;
+  gap: 12px;
 }
-.position {
+.clock {
+  gap: 10px;
+}
+.clock > svg {
+  color: var(--text-secondary);
+  width: 20px;
+  height: 20px;
+}
+.clock > div,
+.position,
+.dateForm,
+.history {
   display: grid;
-  gap: 2px;
 }
-.position span {
-  font-size: var(--text-sm);
-}
-.position strong {
-  font-size: var(--text-3xl);
-  overflow-wrap: anywhere;
-  line-height: 1.2;
-}
-.position small,
-.details,
-.notice {
+.caption,
+.scale,
+.side {
   font-size: var(--text-xs);
 }
+.clock time {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  animation: arrive 200ms ease-out;
+}
+.timeline {
+  padding-top: 18px;
+}
+.track {
+  position: relative;
+  height: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 7px) left center / 100%
+    6px no-repeat;
+}
+.track::before {
+  position: absolute;
+  content: "";
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--border);
+}
+.played {
+  height: 2px;
+  position: absolute;
+  top: 50%;
+  background: var(--foreground);
+  transition: width 240ms ease;
+}
+.played::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  height: 12px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--foreground);
+}
+.scale {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.ticket {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+}
+.ticketTitle {
+  gap: 8px;
+}
+.ticketTitle svg {
+  color: var(--text-secondary);
+}
+.position {
+  padding: 17px 16px;
+  gap: 10px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  justify-items: start;
+}
+.position strong {
+  --counter-text-size: clamp(24px, 2.6vw, 38px);
+  font-size: var(--counter-text-size);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
 .position strong[data-tone="1"] {
-  color: var(--market-up, var(--success));
+  --counter-color: var(--market-up, var(--success));
 }
 .position strong[data-tone="-1"] {
-  color: var(--market-down, var(--danger));
+  --counter-color: var(--market-down, var(--danger));
 }
-.figures {
+.side {
+  color: var(--text-secondary);
+  animation: arrive 220ms ease-out;
+}
+.position[data-state="held"] .side {
+  font-weight: 550;
+}
+.figures,
+.costs,
+.comparison {
   display: grid;
-  gap: 8px;
+  gap: 9px;
   margin: 0;
   font-size: var(--text-sm);
 }
-.figures > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.figures dd {
+.figures dd,
+.costs dd,
+.comparison dd {
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
+  font-weight: 500;
 }
-.actions,
-.notice,
-.details form {
-  display: grid;
+.comparison {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  animation: arrive 240ms ease-out;
+}
+.actions {
+  display: flex;
   gap: 8px;
 }
-.sides {
-  gap: 8px;
-}
-.sides > button {
+.actions button {
   flex: 1;
 }
-.details {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
-}
-.details summary {
-  cursor: pointer;
+.notice {
+  display: grid;
+  gap: 8px;
   font-size: var(--text-sm);
 }
-.details p,
-.details ul,
-.details form {
-  margin-top: 10px;
+.notice a,
+.returnTrade {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+.returnTrade {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  min-height: 40px;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  background: var(--surface-muted);
+  text-decoration: none;
+}
+.help {
+  font-size: var(--text-sm);
+  margin: 14px 0 0;
+}
+.dateForm {
+  gap: 20px;
+}
+.history {
+  gap: 6px;
+}
+.history h3 {
+  font-size: var(--text-sm);
+  font-weight: 550;
+  margin-bottom: 2px;
+}
+.history p,
+.history button {
+  font-size: var(--text-xs);
+}
+.history button {
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 @media (max-width: 760px) {
   .page {
-    padding: 0 12px 24px;
+    padding: 0 10px 24px;
   }
   .nav {
     min-height: 44px;
   }
   .heading {
-    min-height: auto;
-    padding: 12px 0;
+    padding: 14px 2px;
+    flex-wrap: wrap;
+  }
+  .market {
+    gap: 8px;
   }
   .market h2 {
     font-size: var(--text-lg);
   }
-  .heading time {
-    font-size: var(--text-xs);
-  }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .plot {
-    height: clamp(275px, 42dvh, 440px);
-  }
-  .ticket {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-    padding: 16px;
     gap: 12px;
   }
-  .ticketTitle h2 {
-    font-size: var(--text-base);
+  .plot {
+    height: clamp(260px, 40dvh, 410px);
   }
-  .actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .transport {
+    padding: 10px 12px;
   }
-  .sides {
-    flex-wrap: wrap;
+  .timeline {
+    padding-top: 9px;
   }
-  .position strong {
-    font-size: var(--text-2xl);
+  .ticket {
+    gap: 12px;
+    padding: 14px;
+  }
+  .position {
+    padding: 12px;
+    gap: 6px;
   }
 }
-
-.details a,
-.notice a {
-  color: var(--text-secondary);
-  text-underline-offset: 3px;
+@media (prefers-reduced-motion: reduce) {
+  .clock time,
+  .side,
+  .comparison {
+    animation: none;
+  }
+  .played {
+    transition: none;
+  }
 }
-
 :global([data-theme="light"]) .page {
   --market-up: var(--success);
   --market-down: var(--danger);
@@ -227,16 +364,4 @@
   --radius-small: 6px;
   --radius-panel: 10px;
   --radius-control: 10px;
-}
-
-.returnTrade {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  border-radius: var(--radius-control);
-  background: var(--foreground);
-  color: var(--background);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
 }

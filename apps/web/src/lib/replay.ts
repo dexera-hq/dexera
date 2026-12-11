@@ -13,3 +13,5 @@ export function replayHref(instrument: string, time: number, wallet?: WalletId, 
   }
   return `${ROUTES.replay}?${query}` as const;
 }
+
+export const isoMinute = (at: number) => new Date(at).toISOString().slice(0, 16);

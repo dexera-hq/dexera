@@ -1,6 +1,11 @@
 "use client";
 
-import { Add01Icon, ArrowRightDoubleIcon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  ArrowRightDoubleIcon,
+  Cancel01Icon,
+  TimeQuarterPassIcon,
+} from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "motion/react";
 import {
   type CSSProperties,
@@ -18,8 +23,10 @@ import {
   FloatingButtonGroup,
   type FloatingButtonGroupItem,
 } from "@/components/arc/floating-button-group/floating-button-group";
+import { Input } from "@/components/arc/input/input";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { isoMinute } from "@/lib/replay";
 import { ValueStore } from "@/lib/value-store";
 import styles from "./chart.module.css";
 import { type ChartColors, ChartColorsProvider } from "./chart-colors";
@@ -131,7 +138,19 @@ export function Chart({
   ref,
 }: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
-  const picked = useRef<number | undefined>(undefined);
+  const [replayPick, setReplayPick] = useState<{ chart: string; minute: string } | null>(null);
+  const selecting = replayPick?.chart === label;
+  const minute = selecting ? replayPick.minute : "";
+  const selection = minute ? Date.parse(`${minute}:00Z`) : Number.NaN;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pickerTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (selecting) pickerTitle.current?.focus({ preventScroll: true });
+  }, [selecting]);
+  const closePicker = () => {
+    setReplayPick(null);
+    trigger.current?.focus();
+  };
   const engine = useRef<ChartEngine | null>(null);
   const [legend] = useState<LegendStore>(() => new ValueStore());
   const [ownSettings, setOwnSettings] = useState(() => defaultSettings(registry));
@@ -149,7 +168,7 @@ export function Chart({
   const [picking, setPicking] = useState(false);
 
   // What the engine's callbacks and the actions read at the time they run.
-  const current = { onReplayAt, onReachStart, onSettingsChange, onDrawingsChange, settings };
+  const current = { label, onReplayAt, onReachStart, onSettingsChange, onDrawingsChange, settings };
   const latest = useRef(current);
   latest.current = current;
 
@@ -182,7 +201,12 @@ export function Chart({
     setTheme(resolved);
     const instance = new ChartEngine(element, resolved, registry, {
       ...(historical ? { historical } : {}),
-      ...(replayEnabled ? { onReplayAt: (time: number) => latest.current.onReplayAt?.(time) } : {}),
+      ...(replayEnabled
+        ? {
+            onReplayAt: (time: number) =>
+              setReplayPick({ chart: latest.current.label, minute: isoMinute(time * 1000) }),
+          }
+        : {}),
       onReachStart: () => latest.current.onReachStart?.(),
       onLegend: (value) => legend.set(value),
       onLayout: setLayout,
@@ -224,6 +248,11 @@ export function Chart({
   useEffect(() => engine.current?.setBars(bars), [bars, registry]);
   useEffect(() => engine.current?.setDrawings(drawings), [drawings, registry]);
   useEffect(() => engine.current?.setExecutions(executions ?? []), [executions, registry]);
+  useEffect(
+    () =>
+      engine.current?.selectReplayMinute(Number.isFinite(selection) ? selection / 1000 : undefined),
+    [selection, registry],
+  );
   useEffect(() => engine.current?.setTool(tool), [tool, registry]);
 
   const toolboxActions: ToolboxActions = {
@@ -317,8 +346,12 @@ export function Chart({
           <div
             ref={host}
             className={styles.canvas}
-            onPointerDown={(event) => {
-              picked.current = engine.current?.barAtClientX(event.clientX);
+            onPointerDownCapture={(event) => {
+              if (!selecting || event.button !== 0) return;
+              const time = engine.current?.barAtClientX(event.clientX);
+              if (time === undefined) return;
+              event.stopPropagation();
+              setReplayPick({ chart: label, minute: isoMinute(time * 1000) });
             }}
           />
           <div className={styles.top}>
@@ -335,17 +368,13 @@ export function Chart({
                   size="sm"
                   variant="ghost"
                   disabled={!bars.length}
-                  onClick={() => {
-                    // Without a selection, leave room for decisions on a currently trading market.
-                    const latestStart = Date.now() / 1000 - 30 * 60;
-                    const time =
-                      bars.find((b) => b.time === picked.current)?.time ??
-                      bars.findLast((b) => b.time <= latestStart)?.time ??
-                      bars[0]?.time;
-                    if (time !== undefined) onReplayAt(time);
-                  }}
+                  ref={trigger}
+                  aria-expanded={selecting}
+                  onClick={() =>
+                    selecting ? closePicker() : setReplayPick({ chart: label, minute: "" })
+                  }
                 >
-                  Replay from here
+                  <Icon icon={TimeQuarterPassIcon} /> Replay
                 </Button>
               )}
               <Dialog open={picking} onOpenChange={setPicking}>
@@ -382,6 +411,53 @@ export function Chart({
               <Legend {...legendProps} pane={pane.id} />
             </div>
           ))}
+          {onReplayAt && selecting && (
+            <form
+              className={styles.replayPicker}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closePicker();
+              }}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (Number.isFinite(selection) && selection <= Date.now())
+                  onReplayAt(selection / 1000);
+              }}
+            >
+              <div className={styles.pickerTitle}>
+                <h3 tabIndex={-1} ref={pickerTitle}>
+                  Choose a starting candle
+                </h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Cancel selection"
+                  onClick={closePicker}
+                >
+                  <Icon icon={Cancel01Icon} />
+                </Button>
+              </div>
+              <p>Tap a candle or enter a time in UTC.</p>
+              <div className={styles.pickerFields}>
+                <Input
+                  type="datetime-local"
+                  label="Starting minute (UTC)"
+                  hideLabel
+                  required
+                  max={isoMinute(Date.now())}
+                  value={minute}
+                  onChange={(event) => setReplayPick({ chart: label, minute: event.target.value })}
+                />
+                <Button
+                  size="sm"
+                  type="submit"
+                  disabled={!Number.isFinite(selection) || selection > Date.now()}
+                >
+                  Start replay
+                </Button>
+              </div>
+            </form>
+          )}
           <DrawingBar
             selection={selected && selectedTool ? { drawing: selected, tool: selectedTool } : null}
             onChange={(id, change) => engine.current?.updateDrawing(id, change)}

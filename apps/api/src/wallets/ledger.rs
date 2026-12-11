@@ -118,20 +118,9 @@ impl Interval {
     }
 }
 
-/// Accounting immediately before the fill that flattened or reversed this position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ExitBasis {
-    pub quantity: Fixed,
-    pub cost: Fixed,
-    pub gross: Fixed,
-    pub fees: Fixed,
-}
-
 /// A position from flat to flat, or so far.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trip {
-    #[serde(rename = "b", default, skip_serializing_if = "Option::is_none")]
-    pub before_exit: Option<ExitBasis>,
     #[serde(rename = "n")]
     pub number: u32,
     #[serde(rename = "m")]
@@ -167,7 +156,6 @@ impl Trip {
     fn new(number: u32, market: &Market, short: bool, opened: Option<Timestamp>) -> Self {
         Self {
             number,
-            before_exit: None,
             market: market.clone(),
             short,
             opened,
@@ -195,27 +183,6 @@ impl Trip {
             return Ok(None);
         }
         Ok(Some(self.gross.minus(self.fees)?.plus(self.funding)?))
-    }
-
-    pub(crate) fn exit_basis(
-        &self,
-        quantity: Fixed,
-        proceeds: Fixed,
-        gross: Fixed,
-        fees: Fixed,
-    ) -> Result<ExitBasis, Unreadable> {
-        // The prior closing proceeds and realized result give the cost already removed from inventory.
-        let sold_cost = if self.short {
-            proceeds.plus(gross)?
-        } else {
-            proceeds.minus(gross)?
-        };
-        Ok(ExitBasis {
-            quantity,
-            cost: self.entry_value.minus(sold_cost)?,
-            gross,
-            fees,
-        })
     }
 
     fn enter(&mut self, size: Fixed, price: Fixed, fee: Fixed) -> Result<(), Unreadable> {
@@ -641,14 +608,6 @@ impl Ledger {
                 Some(trip) => trip,
                 None => self.begin(fill, fill.start, None),
             };
-            if closing == fill.start.abs()? && closed.whole() && !unknown {
-                closed.before_exit = Some(closed.exit_basis(
-                    closing,
-                    closed.exit_value,
-                    closed.gross,
-                    closed.fees,
-                )?);
-            }
             closed.exit(closing, price, closing_fee)?;
             closed.gross = closed.gross.plus(fill.gross.unwrap_or_default())?;
             closed.liquidated |= fill.liquidated;

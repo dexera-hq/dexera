@@ -7,9 +7,19 @@ import {
   type ReplayFrame,
   type WalletId,
 } from "@dexera/api-client";
-import { ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Calendar03Icon,
+  Clock01Icon,
+  Invoice01Icon,
+  NextIcon,
+  TradeUpIcon,
+} from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { Button } from "@/components/arc/button/button";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
 import { Chart } from "@/components/chart/chart";
@@ -21,7 +31,7 @@ import { LoadingOverlay } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { leaveIfSignedOut } from "@/lib/login";
 import { formatPrice, marketName } from "@/lib/market-format";
-import { replayHref } from "@/lib/replay";
+import { isoMinute, replayHref } from "@/lib/replay";
 import { ROUTES } from "@/lib/routes";
 import { MINUTE_MS } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
@@ -36,8 +46,8 @@ type Props = {
   trade: { walletId: WalletId; tradeNumber: number } | undefined;
 };
 const initial: Orders = { step: 0 };
-const isoMinute = (at: number) => new Date(at).toISOString().slice(0, 16);
-const dayTime = new Intl.DateTimeFormat("en-GB", {
+
+const clockFormat: Intl.DateTimeFormatOptions = {
   timeZone: "UTC",
   day: "2-digit",
   month: "short",
@@ -45,6 +55,11 @@ const dayTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
+};
+const dayTime = new Intl.DateTimeFormat("en-GB", clockFormat);
+const fillTime = new Intl.DateTimeFormat("en-GB", {
+  ...clockFormat,
+  second: "2-digit",
 });
 const amounts = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 function money(value: number, signed = false) {
@@ -59,7 +74,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const [orders, setOrders] = useState(initial);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
-  const [date, setDate] = useState(() => isoMinute(start));
+
   const request = useRef<AbortController | null>(null);
   const pinned = useRef<{ version: string; end_ms: number } | undefined>(undefined);
   const [changed, setChanged] = useState(false);
@@ -97,7 +112,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
           setError("The next candle or funding settlement is unavailable. Your replay is paused.");
           return;
         }
-        pinned.current = { version: data.version, end_ms: data.end_ms };
+        if (!data.missing_basis) pinned.current = { version: data.version, end_ms: data.end_ms };
         setOrders(next);
         setFrame(data);
       } catch (failure) {
@@ -133,10 +148,10 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const position = frame?.position;
   const executions = useMemo(() => {
     const marks: ExecutionMarker[] = [];
-    if (position && orders.entered)
+    if (position)
       marks.push({
-        time: (start + (orders.entered - 1) * MINUTE_MS) / 1000,
-        price: position.basis,
+        time: (trade ? position.opening_at_ms : position.opening_at_ms - MINUTE_MS) / 1000,
+        price: position.opening_price,
         label: "Entry",
       });
     if (position?.exit_price != null)
@@ -146,7 +161,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
         label: "Exit",
       });
     return marks;
-  }, [position, orders, start]);
+  }, [position, orders.step, start, trade]);
   const done = position?.exit_price != null;
   const span = frame?.ranges.find((r) => r.from_ms <= start && start <= r.to_ms);
   const nextAt = start + (orders.step + 1) * MINUTE_MS;
@@ -169,6 +184,38 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const empty =
     !pending && (!isInstrumentId(instrument) || frame?.missing_basis || (frame && !bars.length));
   const title = frame?.missing_basis ? "Position history unavailable" : "No playable history here";
+  const base = market?.base ?? instrument.split("-")[0];
+  const perp = instrument.endsWith("-PERP");
+  const available = span && frame ? Math.min(frame.end_ms, span.to_ms) : start;
+  const steps = Math.max(0, (available - start) / MINUTE_MS);
+  const canStep = canAdvance && !pending && !(position && finalCandle);
+  const advance = useRef<() => void>(() => {});
+  advance.current = () => {
+    if (canStep) next();
+  };
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (
+        event.key.toLowerCase() !== "n" ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      )
+        return;
+      if (
+        document.querySelector('[role="dialog"]') ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      event.preventDefault();
+      advance.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   return (
     <main className={styles.page}>
       <nav className={styles.nav} aria-label="Replay navigation">
@@ -181,105 +228,209 @@ export function Replay({ instrument, market, start, trade }: Props) {
       </nav>
       <header className={styles.heading}>
         <div className={styles.market}>
-          {isInstrumentId(instrument) && <MarketLogo market={instrument} />}
-          <h2>{label}</h2>
-          <span className={styles.interval}>1m</span>
+          {isInstrumentId(instrument) && <MarketLogo market={instrument} size={28} />}
+          <div>
+            <h2>{label}</h2>
+            <span>
+              {perp ? "1 minute" : "Spot · 1 minute"}
+              {frame?.source === "simulated" && " · Demo market"}
+            </span>
+          </div>
         </div>
-        {frame && (
-          <time dateTime={new Date(frame.cursor_ms).toISOString()}>
-            <Icon icon={Clock01Icon} />
-            {dayTime.format(frame.cursor_ms)} UTC
-          </time>
-        )}
+        <div className={styles.utilities}>
+          {!trade && <StartDialog instrument={instrument} start={start} frame={frame} />}
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="sm">
+                <Icon icon={Invoice01Icon} />
+                Costs &amp; fills
+              </Button>
+            </DialogTrigger>
+            <DialogContent
+              title="Costs & fills"
+              description="These assumptions apply to simulated orders."
+            >
+              <dl className={styles.costs}>
+                <Metric name="Fill price" value="Next minute’s close" />
+                <Metric name="Adverse slippage" value="0.02%" />
+                <Metric name="Fee per fill" value="0.05%" />
+                {perp && <Metric name="Funding" value="Hourly settlement" />}
+              </dl>
+              {perp && (
+                <p className={styles.help}>
+                  Funding uses the historical rate and the last closed candle as the reference
+                  price.
+                </p>
+              )}
+              {trade && (
+                <p className={styles.help}>
+                  Your opening fill and subsequent size changes use the recorded prices and fees
+                  until you exit.
+                </p>
+              )}
+            </DialogContent>
+          </Dialog>
+        </div>
       </header>
       <div className={styles.workspace}>
-        <section className={styles.plot} aria-label="Historical price chart">
-          {!!bars.length && !frame?.missing_basis && (
-            <Chart
-              historical
-              executions={executions}
-              bars={bars}
-              precision={precision}
-              label={`${label}, replay`}
+        <section className={styles.deck} aria-label="Historical price chart">
+          <div className={styles.plot}>
+            {!!bars.length && !frame?.missing_basis && (
+              <Chart
+                historical
+                executions={executions}
+                bars={bars}
+                precision={precision}
+                label={`${label}, replay`}
+              />
+            )}
+            {empty && (
+              <div className={styles.empty}>
+                <EmptyState
+                  title={title}
+                  description={
+                    frame?.missing_basis
+                      ? "The opening execution or subsequent position history could not be verified."
+                      : trade
+                        ? "One-minute history is unavailable at this trade’s opening."
+                        : "Choose another starting minute for this market."
+                  }
+                />
+                {!trade && !frame?.ranges.length && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      window.location.assign(replayHref(instrument, Date.now() - 60 * MINUTE_MS))
+                    }
+                  >
+                    Check recent history
+                  </Button>
+                )}
+              </div>
+            )}
+            {!frame && error && (
+              <EmptyState
+                title="Replay paused"
+                description="Historical data could not be loaded."
+              />
+            )}
+            <LoadingOverlay
+              loading={pending && !frame}
+              label="Loading replay"
+              sample={<div className={styles.sample}>Historical candles</div>}
             />
-          )}
-          {empty && (
-            <EmptyState
-              title={title}
-              description={
-                frame?.missing_basis
-                  ? "The remaining position before this trade closed could not be verified."
-                  : trade
-                    ? "The market has no continuous one-minute history at this exit."
-                    : "Choose another starting minute to check this market’s history."
-              }
-            />
-          )}
-          {!frame && error && (
-            <EmptyState title="Replay paused" description="Historical data could not be loaded." />
-          )}
-          <LoadingOverlay
-            loading={pending && !frame}
-            label="Loading replay"
-            sample={<div className={styles.sample}>Historical candles</div>}
-          />
+          </div>
+          <div className={styles.transport}>
+            <div className={styles.transportRow}>
+              <div className={styles.clock}>
+                <Icon icon={Clock01Icon} />
+                <div>
+                  <span className={styles.caption}>
+                    {trade && !orders.step ? "Trade opened" : "Replay time"}
+                  </span>
+                  <time
+                    key={frame?.cursor_ms}
+                    dateTime={frame ? new Date(frame.cursor_ms).toISOString() : undefined}
+                  >
+                    {frame
+                      ? (trade && orders.step === 0 ? fillTime : dayTime).format(frame.cursor_ms) +
+                        " UTC"
+                      : "—"}
+                  </time>
+                </div>
+              </div>
+              <Button disabled={!canStep} onClick={() => next()} aria-keyshortcuts="N">
+                <Icon icon={NextIcon} />
+                Next candle
+              </Button>
+            </div>
+            {steps > 0 && (
+              <div className={styles.timeline}>
+                <div
+                  className={styles.track}
+                  role="progressbar"
+                  aria-label="Minutes replayed"
+                  aria-valuemin={0}
+                  aria-valuemax={steps}
+                  aria-valuenow={orders.step}
+                >
+                  <div
+                    className={styles.played}
+                    style={{ width: `${(100 * orders.step) / steps}%` }}
+                  />
+                </div>
+                <div className={styles.scale}>
+                  <span>{clockTime(start)}</span>
+                  <span>
+                    {orders.step} / {steps} min
+                  </span>
+                  <span>{clockTime(available)} UTC</span>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
         <aside className={styles.ticket} aria-label="Replay controls" aria-busy={pending}>
           <div className={styles.ticketTitle}>
+            <Icon icon={TradeUpIcon} />
             <h2>{done ? "Replay result" : "Simulated position"}</h2>
           </div>
-          <div className={styles.position}>
-            <span>
+          <div className={styles.position} data-state={position ? "held" : "flat"}>
+            <span className={styles.caption}>
+              {done ? "Simulated net P&L" : "Net P&L"} · {quote}
+            </span>
+            <strong data-tone={position ? Math.sign(position.net) : 0}>
+              {position ? (
+                <AnimatedCounter
+                  value={position.net}
+                  prefix={position.net > 0 ? "+" : ""}
+                  decimals={money(position.net).split(".")[1]?.length ?? 2}
+                />
+              ) : (
+                "—"
+              )}
+            </strong>
+            <span className={styles.side} key={done ? "closed" : position ? "open" : "flat"}>
               {position
-                ? `${position.short ? "Short" : "Long"} · ${amounts.format(position.quantity)} ${market?.base ?? instrument.split("-")[0]}`
+                ? `${done ? "Closed" : position.short ? "Short" : "Long"} · ${amounts.format(position.quantity)} ${base}`
                 : pending && !frame
                   ? "Loading position"
                   : empty || (error && !frame)
                     ? "Unavailable"
-                    : "Flat"}
+                    : "No open position"}
             </span>
-            <strong data-tone={position ? Math.sign(position.net) : 0}>
-              {position ? money(position.net, true) : "—"}
-            </strong>
-            <small>
-              {done ? "Simulated net P&L" : "Net P&L"} · {quote}
-            </small>
           </div>
-          <dl className={styles.figures}>
-            {position && (
-              <>
-                <Metric name="Average entry" value={formatPrice(position.basis, precision)} />
-                {trade && <Metric name="Cost basis" value={money(position.cost_basis)} />}
-                <Metric name="Fees paid" value={money(position.fees)} />
-                {instrument.endsWith("-PERP") && (
-                  <Metric name="Funding" value={money(position.funding, true)} />
-                )}
-                {position.exit_price != null && (
-                  <Metric name="Exit price" value={formatPrice(position.exit_price, precision)} />
-                )}
-                {position.actual_net != null && (
-                  <>
-                    <Metric name="Actual net P&L" value={money(position.actual_net, true)} />
-                    <Metric
-                      name="Difference"
-                      value={money(position.net - position.actual_net, true)}
-                    />
-                  </>
-                )}
-              </>
-            )}
-            {!position && bars.length > 0 && (
-              <Metric name="Order size" value={`1 ${market?.base ?? instrument.split("-")[0]}`} />
-            )}
-          </dl>
+          {position ? (
+            <dl className={styles.figures}>
+              <Metric name="Opening fill" value={formatPrice(position.opening_price, precision)} />
+              {trade && (
+                <>
+                  <Metric name="Average entry" value={formatPrice(position.basis, precision)} />
+                  <Metric name="Cost basis" value={money(position.cost_basis)} />
+                </>
+              )}
+              <Metric name="Fees paid" value={money(position.fees)} />
+              {perp && <Metric name="Funding" value={money(position.funding, true)} />}
+              {position.exit_price != null && (
+                <Metric name="Exit price" value={formatPrice(position.exit_price, precision)} />
+              )}
+            </dl>
+          ) : (
+            !!bars.length && (
+              <dl className={styles.figures}>
+                <Metric name="Order size" value={`1 ${base}`} />
+              </dl>
+            )
+          )}
+          {position?.actual_net != null && (
+            <dl className={styles.comparison}>
+              <Metric name="Actual net P&L" value={money(position.actual_net, true)} />
+              <Metric name="Difference" value={money(position.net - position.actual_net, true)} />
+            </dl>
+          )}
           {!done && (
             <div className={styles.actions}>
-              <Button
-                disabled={!canAdvance || pending || (!!position && finalCandle)}
-                onClick={() => next()}
-              >
-                Next candle <Icon icon={ArrowRight01Icon} />
-              </Button>
               {position ? (
                 <Button
                   variant="secondary"
@@ -290,26 +441,24 @@ export function Replay({ instrument, market, start, trade }: Props) {
                 </Button>
               ) : (
                 !trade && (
-                  <div className={styles.sides}>
+                  <>
                     <Button
                       variant="secondary"
-                      disabled={!canAdvance || pending || (span && nextAt + MINUTE_MS > span.to_ms)}
+                      disabled={!canAdvance || pending || finalCandle}
                       onClick={() => enter("long")}
                     >
-                      {instrument.endsWith("-PERP") ? "Enter long" : "Buy spot"}
+                      {perp ? "Enter long" : "Buy spot"}
                     </Button>
-                    {instrument.endsWith("-PERP") && (
+                    {perp && (
                       <Button
                         variant="secondary"
-                        disabled={
-                          !canAdvance || pending || (span && nextAt + MINUTE_MS > span.to_ms)
-                        }
+                        disabled={!canAdvance || pending || finalCandle}
                         onClick={() => enter("short")}
                       >
                         Enter short
                       </Button>
                     )}
-                  </div>
+                  </>
                 )
               )}
             </div>
@@ -351,75 +500,81 @@ export function Replay({ instrument, market, start, trade }: Props) {
               View original trade
             </a>
           )}
-          <details className={styles.details} open={empty || undefined}>
-            <summary>Playable periods</summary>
-            {frame?.ranges.length ? (
-              <ul>
-                {frame.ranges.map((r) => (
-                  <li key={r.from_ms}>
-                    {(!trade || empty) && r.to_ms - r.from_ms >= MINUTE_MS * 2 ? (
-                      <a href={replayHref(instrument, r.from_ms)}>
-                        {dayTime.format(r.from_ms)} – {dayTime.format(r.to_ms)} UTC
-                      </a>
-                    ) : (
-                      <>
-                        {dayTime.format(r.from_ms)} – {dayTime.format(r.to_ms)} UTC
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No verified period in this window.</p>
-            )}
-            {empty && !frame?.ranges.length && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() =>
-                  window.location.assign(replayHref(instrument, Date.now() - 60 * MINUTE_MS))
-                }
-              >
-                Check recent history
-              </Button>
-            )}
-            {!trade && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const at = Date.parse(`${date}:00Z`);
-                  if (Number.isFinite(at)) window.location.assign(replayHref(instrument, at));
-                }}
-              >
-                <Input
-                  label="Starting minute (UTC)"
-                  type="datetime-local"
-                  required
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-                <Button size="sm" variant="secondary" type="submit">
-                  Start at this minute
-                </Button>
-              </form>
-            )}
-          </details>
-          <details className={styles.details}>
-            <summary>Execution settings</summary>
-            <p>
-              Orders fill at the next one-minute close with 0.02% adverse slippage and a 0.05% fee
-              per fill.
-            </p>
-            {instrument.endsWith("-PERP") && (
-              <p>
-                Historical hourly funding uses the last closed candle price as an oracle estimate.
-              </p>
-            )}
-            {frame?.source === "simulated" && <p>Simulated market data.</p>}
-          </details>
         </aside>
       </div>
     </main>
+  );
+}
+
+const clockTime = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+
+function StartDialog({
+  instrument,
+  start,
+  frame,
+}: {
+  instrument: string;
+  start: number;
+  frame: ReplayFrame | null;
+}) {
+  const [date, setDate] = useState(isoMinute(start));
+  const ranges = frame?.ranges.filter((r) => r.to_ms - r.from_ms >= 2 * MINUTE_MS) ?? [];
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="secondary" size="sm">
+          <Icon icon={Calendar03Icon} />
+          Change start
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Choose a start time"
+        description="Select a minute to start a new replay."
+      >
+        <form
+          className={styles.dateForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const at = Date.parse(`${date}:00Z`);
+            if (Number.isFinite(at) && at <= Date.now())
+              window.location.assign(replayHref(instrument, at));
+          }}
+        >
+          <Input
+            label="Starting minute (UTC)"
+            type="datetime-local"
+            required
+            max={isoMinute(Date.now())}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <div className={styles.history}>
+            <h3>Available in this window</h3>
+            {ranges.length ? (
+              ranges.map((range) => (
+                <button
+                  type="button"
+                  key={range.from_ms}
+                  onClick={() => setDate(isoMinute(range.from_ms))}
+                >
+                  <span>
+                    {dayTime.format(range.from_ms)} –{" "}
+                    {new Date(range.to_ms).getUTCDate() === new Date(range.from_ms).getUTCDate()
+                      ? clockTime(range.to_ms)
+                      : dayTime.format(range.to_ms)}{" "}
+                    UTC
+                  </span>
+                  <Icon icon={ArrowRight01Icon} />
+                </button>
+              ))
+            ) : (
+              <p>No continuous history found.</p>
+            )}
+          </div>
+          <Button type="submit">Start replay</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 function Metric({ name, value }: { name: string; value: string }) {

@@ -97,6 +97,8 @@ pub struct ReplayPosition {
     pub fees: f64,
     pub funding: f64,
     pub net: f64,
+    pub opening_price: f64,
+    pub opening_at_ms: i64,
     pub exit_price: Option<f64>,
     pub actual_net: Option<f64>,
 }
@@ -129,17 +131,41 @@ pub async fn replay_frame(
         return Err(ApiError::InvalidRequest);
     }
     state.spend(Action::Replay, owner, 1)?;
-    let seed = match q.wallet.zip(q.number) {
-        Some((wallet, number)) => position::owned(&state, owner, wallet, number, &q, now).await?,
-        None => None,
-    };
-    let market = state.market()?;
     let end = q
         .end_ms
         .unwrap_or_else(|| (q.start_ms + i64::from(STEPS) * MIN).min(floor(now.unix_ms())));
+    let seed = match q.wallet.zip(q.number) {
+        Some((wallet, number)) => {
+            position::owned(&state, owner, wallet, number, &q, end, now).await?
+        }
+        None => None,
+    };
+    if q.wallet.is_some() && seed.is_none() {
+        return Ok(Json(ReplayFrame {
+            cursor_ms: q.start_ms,
+            end_ms: end,
+            version: String::new(),
+            ranges: vec![],
+            candles: vec![],
+            position: None,
+            source: state.market()?.source(),
+            missing_basis: true,
+            max_step: STEPS,
+        }));
+    }
+    if seed
+        .as_ref()
+        .is_some_and(|s| s.source == DataSource::Hyperliquid)
+        && state.market()?.source() != DataSource::Hyperliquid
+    {
+        return Err(ApiError::VenueUnavailable);
+    }
+    let demo = seed
+        .as_ref()
+        .is_some_and(|s| s.source == DataSource::Simulated);
     let history = state
         .replay
-        .read(&state, owner, &q, end, now.unix_ms())
+        .read(&state, owner, &q, end, now.unix_ms(), demo)
         .await?;
     let version = seed
         .as_ref()
@@ -167,7 +193,7 @@ pub async fn replay_frame(
         version,
         end_ms: end,
         cursor_ms: if q.step == 0 {
-            seed.as_ref().map_or(cursor, |s| s.at)
+            seed.as_ref().map_or(cursor, |s| s.lots[0].at)
         } else {
             cursor
         },
@@ -175,7 +201,11 @@ pub async fn replay_frame(
         ranges: history.ranges.clone(),
         candles: bars,
         position,
-        source: market.source(),
+        source: if demo {
+            DataSource::Simulated
+        } else {
+            state.market()?.source()
+        },
         max_step: STEPS,
     }))
 }
@@ -239,14 +269,20 @@ fn value(
         return Ok(None);
     };
     let (qty, cost, prior, mut fees, mut funding, short, since) = if let Some(s) = seed {
+        let cut = if q.step == 0 {
+            s.lots[0].at
+        } else {
+            last.time_ms.unix_ms() + MIN
+        };
+        let basis = s.at(cut).ok_or(Unreadable)?;
         (
-            s.basis.quantity,
-            s.basis.cost,
-            s.basis.gross,
-            s.basis.fees,
-            s.funding,
+            basis.quantity,
+            basis.cost,
+            basis.gross,
+            basis.fees,
+            Fixed::ZERO,
             s.short,
-            s.at,
+            s.lots[0].at,
         )
     } else {
         let Some(entry) = q.entered else {
@@ -285,12 +321,20 @@ fn value(
             .checked_sub(1)
             .and_then(|i| bars.get(i))
             .ok_or(Unreadable)?;
-        let payment = qty
+        // Settlements precede fills at the same instant.
+        let held = match seed {
+            Some(s) => s.at(rate.time_ms.unix_ms() - 1).ok_or(Unreadable)?.quantity,
+            None => qty,
+        };
+        let payment = held
             .times(fixed(reference.close)?)?
             .times(fixed(rate.rate)?)?;
         funding = funding.minus(signed(payment, short)?)?;
     }
-    let mark = fixed(last.close)?;
+    let mark = match seed.filter(|_| q.step == 0) {
+        Some(s) => s.at(s.lots[0].at).ok_or(Unreadable)?.price,
+        None => fixed(last.close)?,
+    };
     let price = if q.exit == 1 {
         execution(mark, short)?
     } else {
@@ -312,6 +356,10 @@ fn value(
         fees: decimal(fees),
         funding: decimal(funding),
         net: decimal(net),
+        opening_at_ms: since,
+        opening_price: decimal(
+            seed.map_or(cost.over(qty)?.ok_or(Unreadable)?, |s| s.lots[0].price),
+        ),
         exit_price: (q.exit == 1).then(|| decimal(price)),
         actual_net: seed.filter(|_| q.exit == 1).map(|s| decimal(s.actual)),
     }))
@@ -395,6 +443,35 @@ mod tests {
             value(&q, None, &bars, &rates).unwrap().unwrap().funding,
             -0.11
         );
+    }
+
+    #[test]
+    fn owned_funding_uses_the_quantity_held_before_the_settlement() {
+        let lot = |at, n| position::Lot {
+            at,
+            price: fixed(100.).unwrap(),
+            quantity: fixed(n).unwrap(),
+            cost: fixed(100. * n).unwrap(),
+            fees: Fixed::ZERO,
+            gross: Fixed::ZERO,
+        };
+        let seed = Seed {
+            lots: vec![lot(HOUR - 2 * MIN, 2.), lot(HOUR, 4.)],
+            short: false,
+            actual: Fixed::ZERO,
+            source: DataSource::Hyperliquid,
+        };
+        let bars = [bar(HOUR - 2 * MIN, 100.), bar(HOUR - MIN, 100.)];
+        let p = value(
+            &query(PortfolioSide::Long),
+            Some(&seed),
+            &bars,
+            &[rate(HOUR, 0.001)],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(p.quantity, 4.);
+        assert_eq!(p.funding, -0.2);
     }
 
     #[test]

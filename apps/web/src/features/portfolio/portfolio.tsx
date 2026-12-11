@@ -526,17 +526,21 @@ function PortfolioData({
           {detail && (
             <>
               <TradeDetail trade={detail} />
-              <a
-                className={styles.replayLink}
-                href={replayHref(
-                  `${detail.asset}-PERP`,
-                  Date.parse(detail.closedAt),
-                  detail.replay.wallet,
-                  detail.replay.number,
-                )}
-              >
-                Replay this trade
-              </a>
+              {detail.openedAt ? (
+                <a
+                  className={styles.replayLink}
+                  href={replayHref(
+                    `${detail.asset}-PERP`,
+                    Date.parse(detail.openedAt),
+                    detail.replay.wallet,
+                    detail.replay.number,
+                  )}
+                >
+                  Replay this trade
+                </a>
+              ) : (
+                <p>Opening execution unavailable</p>
+              )}
             </>
           )}
         </DrawerContent>

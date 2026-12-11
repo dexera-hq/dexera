@@ -4,7 +4,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 ## Outcome and acceptance
 
-The original [planning commit](https://github.com/dexera-hq/dexera/commit/44fd397) precedes the implementation. The terminal launches wallet-free sessions on catalog markets. Portfolio resumes the remaining position immediately before its final closing fill. The trader advances through closed one-minute bars, chooses an exit and compares the simulated net result with the recorded trade. The final action opens the exact source drawer in Portfolio.
+The original [planning commit](https://github.com/dexera-hq/dexera/commit/44fd397) precedes the implementation. The terminal launches wallet-free sessions on catalog markets. The initial delivery resumed a trade before its final closing fill. The [interaction revision](replay-interaction.md) now starts it at the recorded opening execution. The trader advances through closed one-minute bars, chooses an exit and compares the simulated net result with the recorded trade. The final action opens the exact source drawer in Portfolio.
 
 The [product model](../../product/manual-market-replay.md) describes fees, adverse slippage, hourly funding, fixed-point arithmetic and the clock used for decisions. The [interactive read budget](../../engineering/deployment.md#interactive-replay-reads) covers the public window and the private ledger. All screen data except availability boundaries is limited to the cursor. Only a completed owned trade receives the actual result.
 

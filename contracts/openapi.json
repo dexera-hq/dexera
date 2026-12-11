@@ -12000,7 +12000,9 @@
           "cost_basis",
           "fees",
           "funding",
-          "net"
+          "net",
+          "opening_price",
+          "opening_at_ms"
         ],
         "properties": {
           "actual_net": {
@@ -12036,6 +12038,14 @@
             "format": "double"
           },
           "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "opening_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "opening_price": {
             "type": "number",
             "format": "double"
           },
