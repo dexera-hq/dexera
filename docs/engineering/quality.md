@@ -69,9 +69,10 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Intelligence's overview layout ([ADR 0027](../decisions/0027-intelligence-layout.md), 2026-12-11)
 has unit tests for the reducer (moves, steps past hidden modules, sizes, hiding, adding back,
 reset), serialization, repair of corrupt or partial layouts and migration through injected
-versions, and browser tests for moving by keyboard, menu and pointer, resizing by menu, corner and
-arrow keys, hiding and adding back, reset, persistence across reloads, corrupt stored layouts, the
-section and market in the address (reload, back and a shared link) and a phone. Remaining gaps:
+versions, and browser tests for moving by keyboard and pointer, resizing by corner (free under the
+pointer, snapped on release) and arrow keys, a mouse's card menu, hiding and adding back, reset, persistence across reloads, corrupt stored layouts, the
+section and market in the address (reload, back and a shared link) and a phone moving and
+resizing through menus. Remaining gaps:
 the layout is per browser; dragging was tried in Chromium only, and with no screen reader beyond
 the live region's text; the topic map does not follow the market, as the API has no topics per
 market; the light theme is not shipped, so light was seen only by forcing it.

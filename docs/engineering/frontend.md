@@ -419,13 +419,18 @@ The overview (`overview.tsx`, [ADR 0027](../decisions/0027-intelligence-layout.m
 cards, four columns on a wide content column, two on a medium one and one on a phone, with rows of
 one height and dense packing. Each card's heading links to its full view and its body
 (`modules.tsx`) shows as many whole rows as fit (`FitList`). With a mouse, the card's header drags
-it (dnd-kit, the grid reflowing live under a lifted copy) and its corner resizes it to the nearest
-of four sizes (small, wide, tall, large), with Escape cancelling. A drag handle stands in for the
+it (dnd-kit, the grid reflowing live under a lifted copy) and its corner resizes it: the card
+follows the pointer freely, stretching a little past its smallest and largest size, while a dashed
+outline shows which of four sizes (small, wide, tall, large) it snaps to and the other cards make
+room. On release it settles into that size, and Escape cancels. A drag handle stands in for the
 header on the keyboard (Space, arrows, Space, announced in a live region), and arrow keys on the
-corner change the size. Each card's menu moves it earlier or later, sets its size, hides it and
-resets the layout, which is how a touch screen arranges cards: there is no drag on touch. While a
-module is hidden, a dashed last card lists it with a button to add it back, last, and the layout
-resets from there too. Focus follows a module hidden or added. Motion is off under reduced motion.
+corner change the size. Every change glides: `use-flip.ts` measures the cards before a change and
+animates each from its old place and size to its new one, picking up mid glide. Each card's menu,
+with icons, opens, hides and resets the layout. On a touch screen, where there is no drag, it also
+moves the card up or down and makes it wider, narrower, taller or shorter. While a module is
+hidden, the last card is an empty cell with a plus and the hidden modules' marks, opening a menu
+that adds one back, last, or resets the layout. Focus follows a module hidden or added. Motion is
+off under reduced motion.
 The layout is `layout-model.ts`'s (reducer, validation and versioned migrations) and
 `use-layout.ts` keeps it in `localStorage`. The grid stays invisible until it is read, so cards
 never jump.
@@ -492,8 +497,8 @@ Seasonality and Topics (`Stats` and `Stat`, with `StatsSample` for their skeleto
 market's detail, the year's range). Stale positioning and statistics get a badge. The handlers'
 503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts` covers the sections, an
 outage and phone widths, opening the page with `openIntelligence`, and
-`tests/e2e/intelligence-layout.spec.ts` the overview: moving by keyboard, menu and pointer,
-resizing, hiding and adding back, reset, a corrupt stored layout, the market in the address and a
+`tests/e2e/intelligence-layout.spec.ts` the overview: moving by keyboard and pointer, resizing by
+corner and arrow keys, hiding and adding back, reset, a corrupt stored layout, the market in the address and a
 phone.
 
 The sections, their tools and the feed's heading render at once, before the reader's day is known.

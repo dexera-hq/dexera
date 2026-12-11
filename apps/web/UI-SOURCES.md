@@ -525,12 +525,15 @@ announcements, is what it is built for, and a hand-rolled version would have to 
 collision detection, auto scroll, keyboard sensor and live region. `@dnd-kit/react` was not used,
 as it is still 0.x. Arc's free `reorderable-list` was read and not used: it is a vertical list,
 and the cards needed a two-dimensional grid with spans. The cards are Dexera's own CSS module on
-Arc tokens, with Arc's `dropdown-menu`, `tooltip` and `button`. Changes from dnd-kit's defaults:
+Arc tokens, with Arc's `dropdown-menu` and `tooltip`. Changes from dnd-kit's defaults:
 a pointer must move 4px before a drag starts, so a click on a card's title still opens it; the
-sortable strategy moves nothing, as the CSS grid reflows from a preview order; the announcements
-and instructions are Dexera's words; no drop animation or layout easing under reduced motion; and
+sortable strategy moves nothing and its layout animation is off, as the CSS grid reflows from a
+preview order and Dexera's own `use-flip.ts` glides every card (on moves, resizes, hides, adds
+and resets, with the Web Animations API, eased by Arc's `standard` curve); the announcements and
+instructions are Dexera's words; no drop animation or glide under reduced motion; and
 `DndContext` gets a `useId` id so the server's and browser's ids match. Touch screens get no drag:
-a card's menu moves it.
+a card's menu moves and resizes it. The last card's plus opens Arc's `dropdown-menu` of hidden
+modules, each with its icon.
 
 ## Hugeicons (icons)
 

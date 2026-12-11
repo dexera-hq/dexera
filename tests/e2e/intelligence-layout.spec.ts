@@ -35,7 +35,7 @@ async function openOverview(page: Page, baseURL: string | undefined, label: stri
   await expect.poll(() => order(page)).toEqual(DEFAULT_ORDER);
 }
 
-test("A card moves by keyboard, by its menu and by pointer, and the order is kept", async ({
+test("A card moves by keyboard and by pointer, and the order is kept", async ({
   page,
   baseURL,
 }) => {
@@ -59,11 +59,10 @@ test("A card moves by keyboard, by its menu and by pointer, and the order is kep
     "Outlook dropped in position 1 of 6",
   );
 
-  // The menu moves it too, and says where it went.
+  // With a mouse the card moves itself, so its menu only opens, hides and resets.
   await page.getByRole("button", { name: "Outlook options" }).click();
-  await page.getByRole("menuitem", { name: "Move later" }).click();
-  await expect(live(page)).toHaveText("Outlook moved to position 2 of 6.");
-  await expect.poll(() => order(page)).toEqual(DEFAULT_ORDER);
+  await expect(page.getByRole("menuitem")).toHaveText(["Open", "Hide", "Reset layout"]);
+  await page.keyboard.press("Escape");
 
   // A mouse drags a card by its header onto another's place.
   const from = await card(page, "positioning").locator("header").boundingBox();
@@ -74,9 +73,8 @@ test("A card moves by keyboard, by its menu and by pointer, and the order is kep
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 4 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await page.mouse.up();
-  await expect
-    .poll(() => order(page))
-    .toEqual(["news", "outlook", "funding", "positioning", "calendar", "seasonality"]);
+  const dropped = ["outlook", "news", "funding", "positioning", "calendar", "seasonality"];
+  await expect.poll(() => order(page)).toEqual(dropped);
   // Letting go is not a click on the card's title.
   await expect(intelligenceSection(page, "Overview")).toHaveAttribute("aria-current", "page");
 
@@ -84,23 +82,23 @@ test("A card moves by keyboard, by its menu and by pointer, and the order is kep
   await settled(page);
   await page.reload();
   await hydrated(page);
-  await expect
-    .poll(() => order(page))
-    .toEqual(["news", "outlook", "funding", "positioning", "calendar", "seasonality"]);
+  await expect.poll(() => order(page)).toEqual(dropped);
 });
 
-test("A card resizes by its menu, its corner and the arrow keys", async ({ page, baseURL }) => {
+test("A card resizes by its corner and the arrow keys", async ({ page, baseURL }) => {
   await openOverview(page, baseURL, "layoutsize");
   const funding = card(page, "funding");
   await expect(funding).toHaveAttribute("data-size", "small");
 
-  await page.getByRole("button", { name: "Funding options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Tall" }).click();
+  // Arrow keys on the corner: down makes it taller.
+  const grip = page.getByRole("button", { name: /^Resize Funding/ });
+  await grip.focus();
+  await page.keyboard.press("ArrowDown");
   await expect(funding).toHaveAttribute("data-size", "tall");
   await expect(live(page)).toHaveText("Funding is tall.");
 
-  // The corner snaps to the nearest size: half a tall card shorter makes it small again.
-  const grip = page.getByRole("button", { name: /^Resize Funding/ });
+  // The corner shapes the card freely under the pointer and snaps to the nearest size: half a
+  // tall card shorter makes it small again.
   await funding.scrollIntoViewIfNeeded();
   await funding.hover();
   const box = await grip.boundingBox();
@@ -108,12 +106,20 @@ test("A card resizes by its menu, its corner and the arrow keys", async ({ page,
   if (!box) throw new Error("The corner has no box.");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y - height / 2, { steps: 8 });
+  await page.mouse.move(box.x + box.width / 2, box.y - height / 2 + 20, { steps: 8 });
+  await expect(funding).toHaveAttribute("data-resizing", "");
   await expect(funding).toHaveAttribute("data-size", "small");
+  // Between sizes, the card follows the pointer rather than a cell.
+  await expect
+    .poll(async () => Math.round((await funding.boundingBox())?.height ?? 0))
+    .toBeGreaterThan(Math.round(height / 2));
   await page.mouse.up();
+  await expect(funding).not.toHaveAttribute("data-resizing");
   await expect(funding).toHaveAttribute("data-size", "small");
+  // On release it settles into its cell.
+  await expect(funding).not.toHaveAttribute("style", /(^|;\s*)height:/);
 
-  // Arrow keys on the corner: right makes it wider, down taller.
+  // Right makes it wider, and down taller.
   await grip.focus();
   await page.keyboard.press("ArrowRight");
   await expect(funding).toHaveAttribute("data-size", "wide");
@@ -139,15 +145,15 @@ test("A hidden module comes back from the last card, and Reset restores the defa
   await expect(card(page, "positioning")).toHaveCount(0);
   await expect(live(page)).toHaveText("Positioning hidden. The last card adds it back.");
   // Focus moves to the card that adds it back.
-  const again = add(page).getByRole("button", { name: "Add Positioning" });
-  await expect(again).toBeFocused();
+  await expect(add(page).getByRole("button", { name: "Add module" })).toBeFocused();
 
   await settled(page);
   await page.reload();
   await hydrated(page);
   await expect(card(page, "positioning")).toHaveCount(0);
 
-  await add(page).getByRole("button", { name: "Add Positioning" }).click();
+  await add(page).getByRole("button", { name: "Add module" }).click();
+  await page.getByRole("menuitem", { name: "Positioning" }).click();
   await expect(card(page, "positioning")).toBeVisible();
   await expect.poll(async () => (await order(page)).at(-1)).toBe("positioning");
   await expect(card(page, "positioning").getByRole("link", { name: "Positioning" })).toBeFocused();
@@ -168,8 +174,9 @@ test("A hidden module comes back from the last card, and Reset restores the defa
   }
   await expect(page.locator("[data-module]")).toHaveCount(0);
   await expect(add(page).getByRole("heading")).toHaveText("Every module is hidden");
-  await expect(add(page).getByRole("button", { name: /^Add / })).toHaveCount(6);
-  await add(page).getByRole("button", { name: "Reset layout" }).click();
+  await add(page).getByRole("button").click();
+  await expect(page.getByRole("menuitem")).toHaveCount(7);
+  await page.getByRole("menuitem", { name: "Reset layout" }).click();
   await expect.poll(() => order(page)).toEqual(DEFAULT_ORDER);
 });
 
@@ -216,7 +223,7 @@ test("The market followed and the section live in the address", async ({ page, b
 });
 
 test(
-  "A phone shows one column and moves cards through their menus",
+  "A phone shows one column and moves and resizes cards through their menus",
   PHONE,
   async ({ page, baseURL, isMobile }) => {
     test.skip(!isMobile, "A phone only");
@@ -232,11 +239,18 @@ test(
     await expect(page.getByRole("button", { name: /^Resize / })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Outlook options" }).click();
-    await page.getByRole("menuitem", { name: "Move earlier" }).click();
+    await page.getByRole("menuitem", { name: "Move up" }).click();
     await expect.poll(() => order(page)).toEqual(["outlook", "news", ...DEFAULT_ORDER.slice(2)]);
     await page.getByRole("button", { name: "Outlook options" }).click();
+    // One column has no width to choose.
+    await expect(page.getByRole("menuitem", { name: /^Make (wider|narrower)/ })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Make taller" }).click();
+    await expect(card(page, "outlook")).toHaveAttribute("data-rows", "2");
+    await page.getByRole("button", { name: "Outlook options" }).click();
     await page.getByRole("menuitem", { name: "Hide" }).click();
-    await expect(add(page).getByRole("button", { name: "Add Outlook" })).toBeVisible();
+    await page.getByRole("button", { name: "Add module" }).click();
+    await expect(page.getByRole("menuitem", { name: "Outlook" })).toBeVisible();
+    await page.keyboard.press("Escape");
     expect(await fitsViewport(page)).toBe(true);
   },
 );

@@ -22,11 +22,16 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  ArrowDown02Icon,
+  ArrowReloadHorizontalIcon,
   ArrowRight01Icon,
+  ArrowUp02Icon,
+  ArrowUpRight01Icon,
   DragDropVerticalIcon,
   MoreHorizontalIcon,
   PlusSignIcon,
   ResizeFieldRectangleIcon,
+  ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
 import type { Route } from "next";
 import Link from "next/link";
@@ -41,7 +46,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
@@ -52,7 +56,6 @@ import {
   type IntelligenceLayout,
   isDefaultLayout,
   type LayoutAction,
-  MODULE_SIZES,
   type ModuleId,
   type ModuleSize,
   SIZE_SPAN,
@@ -61,6 +64,7 @@ import {
 } from "./layout-model";
 import { inPage } from "./section-nav";
 import { type Place, placeHref, SECTION_ICONS, SECTION_LABELS } from "./sections";
+import { FLIP_KEY, useFlip } from "./use-flip";
 
 /** Pointers that can drag and resize precisely; a touch screen moves cards through their menus. */
 const FINE_POINTER = "(hover: hover) and (pointer: fine)";
@@ -137,6 +141,8 @@ export function Overview({
     setFocus(null);
   }, [focus]);
   const droppedAt = useRef(0);
+  // Cards glide to their new places on every change, unless motion is reduced.
+  const glide = useFlip(grid, reduced);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -163,6 +169,7 @@ export function Overview({
   };
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over || active.id === over.id) return;
+    glide();
     setPreview((current) => {
       const list = [...(current ?? committed)];
       const from = list.indexOf(active.id as ModuleId);
@@ -186,6 +193,7 @@ export function Overview({
     droppedAt.current = performance.now();
   };
   const onDragCancel = () => {
+    glide();
     setPreview(null);
     setDragged(null);
   };
@@ -194,32 +202,37 @@ export function Overview({
     const at = committed.indexOf(id);
     const next = at + by;
     if (next < 0 || next >= committed.length) return;
+    glide();
     dispatch({ type: "step", id, by });
     say(`${SECTION_LABELS[id]} moved to position ${next + 1} of ${committed.length}.`);
   };
   const resize = (id: ModuleId, size: ModuleSize) => {
+    glide();
     dispatch({ type: "resize", id, size });
     say(`${SECTION_LABELS[id]} is ${SIZE_LABELS[size].toLowerCase()}.`);
   };
   const hide = (id: ModuleId) => {
+    glide();
     dispatch({ type: "hide", id });
     say(`${SECTION_LABELS[id]} hidden. The last card adds it back.`);
     setFocus("add");
   };
   const add = (id: ModuleId) => {
+    glide();
     dispatch({ type: "add", id });
     say(`${SECTION_LABELS[id]} added.`);
     setFocus(id);
   };
   const reset = () => {
+    glide();
     dispatch({ type: "reset" });
     say("Layout reset.");
   };
   const hidden = known.modules.filter((slot) => slot.hidden).map((slot) => slot.id);
   const custom = !isDefaultLayout(known);
 
-  // Layout changes ease cards into their new places, unless motion is reduced.
-  const animateLayoutChanges: AnimateLayoutChanges = () => !reduced;
+  // The glide above moves cards, so the sortable list moves none itself.
+  const animateLayoutChanges: AnimateLayoutChanges = () => false;
 
   return (
     <section className={styles.overview} aria-label="Overview">
@@ -257,7 +270,10 @@ export function Overview({
                 }}
                 onStep={(by) => step(id, by)}
                 onResize={(size) => resize(id, size)}
-                onPreviewSize={(size) => setResizing(size ? { id, size } : null)}
+                onPreviewSize={(size) => {
+                  glide();
+                  setResizing(size ? { id, size } : null);
+                }}
                 onHide={() => hide(id)}
                 onReset={custom ? reset : undefined}
               >
@@ -289,8 +305,8 @@ export function Overview({
   );
 }
 
-/** The last card, while a module is hidden: a button a hidden module to add it back, and Reset
- *  when the layout is not the default. */
+/** The last card, while a module is hidden: an empty cell with a plus, showing the hidden modules'
+ *  marks. It opens a menu of them, and Reset when the layout is not the default. */
 function AddCard({
   hidden,
   alone,
@@ -304,39 +320,54 @@ function AddCard({
   onReset?: (() => void) | undefined;
 }) {
   const titleId = useId();
+  const title = alone ? "Every module is hidden" : "Add a module";
   return (
     <section
       className={styles.addCard}
       data-add=""
       data-columns={alone ? 2 : 1}
+      {...{ [FLIP_KEY]: "add" }}
       aria-labelledby={titleId}
     >
-      <h2 id={titleId} className={styles.addTitle}>
-        <span className={styles.addMark} aria-hidden="true">
-          <Icon icon={PlusSignIcon} size={16} />
-        </span>
-        {alone ? "Every module is hidden" : "Add a module"}
+      <h2 id={titleId} className={styles.hiddenTitle}>
+        {title}
       </h2>
-      <ul className={styles.addList}>
-        {hidden.map((id) => (
-          <li key={id}>
-            <button
-              type="button"
-              className={styles.addOption}
-              aria-label={`Add ${SECTION_LABELS[id]}`}
-              onClick={() => onAdd(id)}
-            >
-              <Icon icon={SECTION_ICONS[id]} size={16} />
-              {SECTION_LABELS[id]}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {onReset ? (
-        <Button type="button" variant="ghost" size="sm" className={styles.reset} onClick={onReset}>
-          Reset layout
-        </Button>
-      ) : null}
+      <DropdownMenu
+        label="Add a module"
+        align="center"
+        trigger={
+          <button type="button" className={styles.addButton}>
+            <span className={styles.addMark} aria-hidden="true">
+              <Icon icon={PlusSignIcon} size={18} />
+            </span>
+            <span className={styles.addText}>{alone ? title : "Add module"}</span>
+            <span className={styles.addMarks} aria-hidden="true">
+              {hidden.map((id) => (
+                <span key={id} className={styles.addHidden}>
+                  <Icon icon={SECTION_ICONS[id]} size={14} />
+                </span>
+              ))}
+            </span>
+          </button>
+        }
+        items={[
+          ...hidden.map((id) => ({
+            label: SECTION_LABELS[id],
+            icon: <Icon icon={SECTION_ICONS[id]} size={16} />,
+            onSelect: () => onAdd(id),
+          })),
+          ...(onReset
+            ? [
+                {
+                  label: "Reset layout",
+                  icon: <Icon icon={ArrowReloadHorizontalIcon} size={16} />,
+                  separatorBefore: true,
+                  onSelect: onReset,
+                },
+              ]
+            : []),
+        ]}
+      />
     </section>
   );
 }
@@ -384,15 +415,22 @@ function ModuleCard({
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({ id, animateLayoutChanges, disabled: !direct });
   const span = SIZE_SPAN[size];
+  const cardRef = useRef<HTMLElement | null>(null);
+  // A grid of one column has no width to choose: read as the menu opens.
+  const [columns, setColumns] = useState(1);
   return (
     <article
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        cardRef.current = node;
+      }}
       className={styles.card}
       data-module={id}
       data-size={size}
       data-columns={span.columns}
       data-rows={span.rows}
       data-dragging={dragging || undefined}
+      {...{ [FLIP_KEY]: id }}
       aria-labelledby={titleId}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
@@ -440,22 +478,64 @@ function ModuleCard({
           <DropdownMenu
             label={`${label} options`}
             align="end"
+            onOpenChange={(open) => {
+              const measures = open && cardRef.current && gridMeasures(cardRef.current);
+              if (measures) setColumns(measures.columns);
+            }}
             trigger={
               <button type="button" className={styles.handle} aria-label={`${label} options`}>
                 <Icon icon={MoreHorizontalIcon} size={16} />
               </button>
             }
             items={[
-              { label: "Move earlier", disabled: first, onSelect: () => onStep(-1) },
-              { label: "Move later", disabled: last, onSelect: () => onStep(1) },
-              ...MODULE_SIZES.map((option, index) => ({
-                label: SIZE_LABELS[option],
-                checked: option === size,
-                separatorBefore: index === 0,
-                onSelect: () => onResize(option),
-              })),
-              { label: "Hide", separatorBefore: true, onSelect: onHide },
-              { label: "Reset layout", disabled: !onReset, onSelect: () => onReset?.() },
+              {
+                label: "Open",
+                icon: <Icon icon={ArrowUpRight01Icon} size={16} />,
+                onSelect: onOpen,
+              },
+              // A mouse moves and resizes the card itself. A touch screen does it here.
+              ...(direct
+                ? []
+                : [
+                    {
+                      label: "Move up",
+                      icon: <Icon icon={ArrowUp02Icon} size={16} />,
+                      disabled: first,
+                      onSelect: () => onStep(-1),
+                    },
+                    {
+                      label: "Move down",
+                      icon: <Icon icon={ArrowDown02Icon} size={16} />,
+                      disabled: last,
+                      onSelect: () => onStep(1),
+                    },
+                    ...(columns > 1
+                      ? [
+                          {
+                            label: span.columns === 2 ? "Make narrower" : "Make wider",
+                            icon: <Icon icon={ResizeFieldRectangleIcon} size={16} />,
+                            onSelect: () => onResize(sizeOf(3 - span.columns, span.rows)),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: span.rows === 2 ? "Make shorter" : "Make taller",
+                      icon: <Icon icon={ResizeFieldRectangleIcon} size={16} />,
+                      onSelect: () => onResize(sizeOf(span.columns, 3 - span.rows)),
+                    },
+                  ]),
+              {
+                label: "Hide",
+                icon: <Icon icon={ViewOffSlashIcon} size={16} />,
+                separatorBefore: true,
+                onSelect: onHide,
+              },
+              {
+                label: "Reset layout",
+                icon: <Icon icon={ArrowReloadHorizontalIcon} size={16} />,
+                disabled: !onReset,
+                onSelect: () => onReset?.(),
+              },
             ]}
           />
         </div>
@@ -463,6 +543,7 @@ function ModuleCard({
       <div className={styles.cardBody} data-fit="">
         {children}
       </div>
+      <span className={styles.snap} aria-hidden="true" />
       {direct ? (
         <ResizeGrip label={label} size={size} onResize={onResize} onPreview={onPreviewSize} />
       ) : null}
@@ -485,8 +566,18 @@ function gridMeasures(card: HTMLElement) {
   };
 }
 
-/** The card's corner: dragging it snaps the card to the nearest size, shown as it goes and kept on
- *  release; Escape puts it back. The arrow keys make it wider, narrower, taller or shorter. */
+/** Past its smallest or largest size a card stretches on a little, then holds. */
+const STRETCH = 0.15;
+const yielding = (value: number, min: number, max: number) =>
+  value < min ? min - (min - value) * STRETCH : value > max ? max + (value - max) * STRETCH : value;
+
+/** The length of `cells` cells and the gaps between them. */
+const across = (cells: number, cell: number, gap: number) => cells * cell + (cells - 1) * gap;
+
+/** The card's corner: dragging it shapes the card freely under the pointer while an outline shows
+ *  the size it will snap to, and the other cards make room. On release the card settles into that
+ *  size and it is kept, and Escape puts it back. The arrow keys make it wider, narrower, taller or
+ *  shorter. */
 function ResizeGrip({
   label,
   size,
@@ -499,12 +590,13 @@ function ResizeGrip({
   onPreview: (size: ModuleSize | null) => void;
 }) {
   const drag = useRef<{
+    card: HTMLElement;
     x: number;
     y: number;
     width: number;
     height: number;
     measures: NonNullable<ReturnType<typeof gridMeasures>>;
-    /** The size as the drag began, and the one it shows now. */
+    /** The size as the drag began, and the one it snaps to now. */
     from: ModuleSize;
     size: ModuleSize;
   } | null>(null);
@@ -518,6 +610,7 @@ function ResizeGrip({
     event.currentTarget.setPointerCapture(event.pointerId);
     const rect = card.getBoundingClientRect();
     drag.current = {
+      card,
       x: event.clientX,
       y: event.clientY,
       width: rect.width,
@@ -526,19 +619,44 @@ function ResizeGrip({
       from: size,
       size,
     };
+    card.style.setProperty("--snap-width", `${rect.width}px`);
+    card.style.setProperty("--snap-height", `${rect.height}px`);
+    card.dataset.resizing = "";
   };
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const start = drag.current;
     if (!start) return;
-    const { measures } = start;
-    const columns = Math.round(
-      (start.width + event.clientX - start.x + measures.columnGap) /
-        (measures.column + measures.columnGap),
+    const { card, measures } = start;
+    const most = Math.min(2, measures.columns);
+    const width = yielding(
+      start.width + event.clientX - start.x,
+      measures.column,
+      across(most, measures.column, measures.columnGap),
     );
-    const rows = Math.round(
-      (start.height + event.clientY - start.y + measures.rowGap) / (measures.row + measures.rowGap),
+    const height = yielding(
+      start.height + event.clientY - start.y,
+      measures.row,
+      across(2, measures.row, measures.rowGap),
     );
-    const next = sizeOf(Math.min(columns, measures.columns), rows);
+    card.style.width = `${width}px`;
+    card.style.height = `${height}px`;
+    const columns = Math.min(
+      most,
+      Math.max(
+        1,
+        Math.round((width + measures.columnGap) / (measures.column + measures.columnGap)),
+      ),
+    );
+    const rows = Math.min(
+      2,
+      Math.max(1, Math.round((height + measures.rowGap) / (measures.row + measures.rowGap))),
+    );
+    card.style.setProperty(
+      "--snap-width",
+      `${across(columns, measures.column, measures.columnGap)}px`,
+    );
+    card.style.setProperty("--snap-height", `${across(rows, measures.row, measures.rowGap)}px`);
+    const next = sizeOf(columns, rows);
     if (next !== start.size) {
       start.size = next;
       onPreview(next);
@@ -547,9 +665,14 @@ function ResizeGrip({
   const end = (keep: boolean) => {
     const start = drag.current;
     drag.current = null;
+    if (!start) return;
+    // The card settles from where the pointer left it into its cell.
+    delete start.card.dataset.resizing;
     onPreview(null);
     // The size shown while dragging is a preview: compare with the one the drag began at.
-    if (keep && start && start.size !== start.from) onResize(start.size);
+    if (keep && start.size !== start.from) onResize(start.size);
+    start.card.style.removeProperty("width");
+    start.card.style.removeProperty("height");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (drag.current) {
@@ -578,9 +701,7 @@ function ResizeGrip({
       onPointerMove={onPointerMove}
       onPointerUp={() => end(true)}
       onPointerCancel={() => end(false)}
-      onLostPointerCapture={() => {
-        if (drag.current) end(true);
-      }}
+      onLostPointerCapture={() => end(true)}
       onKeyDown={onKeyDown}
     >
       <Icon icon={ResizeFieldRectangleIcon} size={14} />

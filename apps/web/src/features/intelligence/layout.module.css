@@ -1,6 +1,6 @@
 /* Intelligence's frame: the sections beside or above the content, and the overview's grid of
-   module cards with the card that adds hidden ones back. Breakpoints follow the page's own width, not the window's, so the
-   dashboard sidebar's width counts. */
+   module cards with the card that adds hidden ones back. Breakpoints follow the page's own width,
+   not the window's, so the dashboard sidebar's width counts. */
 
 .body {
   display: grid;
@@ -364,27 +364,57 @@
   cursor: grabbing;
 }
 
-/* The last card: hidden modules to add back, on a dashed outline that reads as an empty cell. */
+/* A card the pointer is resizing rises above the others, which make room beneath it. */
+.card[data-resizing] {
+  z-index: 2;
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-floating);
+  user-select: none;
+}
+
+/* The size a resized card snaps to on release, outlined from its corner and gliding between
+   sizes. */
+.snap {
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: var(--snap-width, 100%);
+  height: var(--snap-height, 100%);
+  border: 1px dashed var(--text-muted);
+  border-radius: var(--radius-surface);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    width var(--duration-fast) var(--ease-standard),
+    height var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.card[data-resizing] > .snap {
+  opacity: 1;
+}
+
+/* The last card: an empty cell with a plus, which adds hidden modules back. */
 .addCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4);
-  overflow: auto;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .addCard[data-columns="2"] {
   grid-column: span 2;
 }
 
-/* In one column the card is as tall as what it holds, not a whole cell. */
+/* In one column the card is a short row, not a whole cell. */
 @container intel-content (max-width: 34rem) {
   .addCard {
     align-self: start;
+    min-height: 9rem;
   }
 
   .addCard[data-columns="2"] {
@@ -392,73 +422,81 @@
   }
 }
 
-.addTitle {
+.hiddenTitle {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
+.addButton {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: 500;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .addMark {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-pill);
-}
-
-.addList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.addOption {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height-sm);
-  padding: 0 var(--space-3);
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--foreground);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
   transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+    rotate var(--duration-standard) var(--ease-standard),
+    scale var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
-.addOption > svg {
+.addText {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* The hidden modules' marks, overlapping like a stack. */
+.addMarks {
+  display: flex;
+  padding-left: 6px;
+}
+
+.addHidden {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--text-secondary);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .addOption:hover {
+  .addCard:has(.addButton:hover),
+  .addCard:has(.addButton[aria-expanded="true"]) {
+    border-color: var(--text-muted);
+    background: var(--surface);
+  }
+
+  .addButton:hover .addMark,
+  .addButton[aria-expanded="true"] .addMark {
+    rotate: 90deg;
     border-color: var(--border-strong);
-    background: var(--surface-muted);
   }
 }
 
-@media (pointer: coarse) {
-  .addOption {
-    min-height: 44px;
-  }
-}
-
-.reset {
-  align-self: start;
-  margin-top: auto;
+.addButton:active .addMark {
+  scale: 0.94;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -470,7 +508,9 @@
   .card,
   .handle,
   .grip,
-  .addOption,
+  .snap,
+  .addCard,
+  .addMark,
   .cardGo,
   .stripItem {
     transition: none;
