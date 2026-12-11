@@ -27,6 +27,7 @@ pub enum Setting {
     News,
     Positioning,
     Meetings,
+    EconomicCalendar,
 }
 
 impl Setting {
@@ -49,6 +50,7 @@ impl Setting {
             Self::News => "NEWS",
             Self::Positioning => "POSITIONING",
             Self::Meetings => "MEETINGS",
+            Self::EconomicCalendar => "ECONOMIC_CALENDAR",
         }
     }
 
@@ -75,7 +77,7 @@ pub const LOCAL_ENVIRONMENT: &str = "local";
 /// positioning from the CFTC's reports, the banks' meetings from their sites, the
 /// assistant and the portfolio from the mock providers, and simulated people chat in simulated
 /// rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 9] = [
+pub const LOCAL_SETTINGS: [(Setting, &str); 10] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, MarketProvider::HYPERLIQUID),
@@ -85,6 +87,7 @@ pub const LOCAL_SETTINGS: [(Setting, &str); 9] = [
     (Setting::News, NewsProvider::INVESTINGLIVE),
     (Setting::Positioning, PositioningProvider::CFTC),
     (Setting::Meetings, MeetingsProvider::BANKS),
+    (Setting::EconomicCalendar, EconomicCalendarProvider::BIQUOTE),
 ];
 
 /// Resend API keys start with this.
@@ -316,6 +319,37 @@ impl MeetingsProvider {
             Some(_) => Err(ConfigError::OneOf(
                 setting,
                 &[Self::BANKS, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
+/// Where the economic calendar runs read global macro releases (`ECONOMIC_CALENDAR`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EconomicCalendarProvider {
+    /// biquote.io's public economic calendar JSON API. Accepted in every environment.
+    Biquote,
+    /// Deterministic local economic calendar (`crate::mock::economic`). Accepted only locally.
+    Mock,
+}
+
+impl EconomicCalendarProvider {
+    pub const BIQUOTE: &str = "biquote";
+
+    /// Reads `ECONOMIC_CALENDAR`. Unset falls back to Dexera's built-in schedules and bank
+    /// meetings alone.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::EconomicCalendar;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::BIQUOTE) => Ok(Some(Self::Biquote)),
+            Some(Provider::MOCK) if is_local(&read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::BIQUOTE, Provider::MOCK, "unset"],
             )),
         }
     }

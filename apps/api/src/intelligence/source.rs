@@ -11,8 +11,8 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar, funding,
-    meetings,
+    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar, economic,
+    funding, meetings,
     positioning::report,
     rss::{self, FeedError, RawItem},
     stats,
@@ -66,7 +66,7 @@ pub struct SourceDescriptor {
 }
 
 /// Every source Dexera reads or computes from, one per `SourceId`.
-pub const SOURCES: [&SourceDescriptor; 9] = [
+pub const SOURCES: [&SourceDescriptor; 10] = [
     &INVESTINGLIVE.source,
     &SIMULATED.source,
     &report::FINANCIAL.source,
@@ -76,6 +76,7 @@ pub const SOURCES: [&SourceDescriptor; 9] = [
     &funding::ingest::FUNDING,
     &meetings::page::ECB.source,
     &meetings::page::BOJ.source,
+    &economic::feed::BIQUOTE.source,
 ];
 
 /// What a source keeps between runs, in `intel_sources`, whatever its kind.

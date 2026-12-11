@@ -65,15 +65,19 @@ pub const MARKET_SYNC_CRON: &str = "* * * * *";
 pub const ALERTS_CRON: &str = "*/1 * * * *";
 /// The news ingester's schedule: its own invocation, so its CPU time is its own.
 pub const NEWS_SYNC_CRON: &str = "*/5 * * * *";
+/// The economic calendar ingester's schedule: every six minutes in its own invocation so newly
+/// released actuals land promptly without taking slots from the market ingester (ADR 0027).
+pub const ECONOMIC_CALENDAR_CRON: &str = "*/6 * * * *";
 /// The daily cleanup's schedule.
 pub const CLEANUP_CRON: &str = "17 3 * * *";
 /// Every schedule by the name the contract exports it under (`config::manifest`): exactly the
 /// crons of `wrangler.jsonc`, which `tests/harness/deploy.test.mjs` holds it to, and the ones the
 /// dev runner and the browser tests run.
-pub const CRONS: [(&str, &str); 5] = [
+pub const CRONS: [(&str, &str); 6] = [
     ("market_sync", MARKET_SYNC_CRON),
     ("alerts", ALERTS_CRON),
     ("news", NEWS_SYNC_CRON),
+    ("economic_calendar", ECONOMIC_CALENDAR_CRON),
     ("wallet_history", wallets::BACKFILL_CRON),
     ("cleanup", CLEANUP_CRON),
 ];
@@ -95,6 +99,8 @@ pub enum Job {
     Funding,
     /// A central bank's meeting page.
     Meetings,
+    /// Global economic calendar releases (ADR 0027).
+    EconomicCalendar,
     /// One step of a linked wallet's history backfill.
     WalletHistory,
     /// The daily cleanup.
@@ -104,7 +110,7 @@ pub enum Job {
 }
 
 impl Job {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Alerts,
         Self::MarketSync,
         Self::News,
@@ -112,6 +118,7 @@ impl Job {
         Self::Statistics,
         Self::Funding,
         Self::Meetings,
+        Self::EconomicCalendar,
         Self::WalletHistory,
         Self::Cleanup,
     ];
@@ -121,6 +128,7 @@ impl Job {
     pub fn scheduled(cron: &str, minute: u32) -> Option<Self> {
         Some(match cron {
             NEWS_SYNC_CRON => Self::News,
+            ECONOMIC_CALENDAR_CRON => Self::EconomicCalendar,
             ALERTS_CRON => Self::Alerts,
             CLEANUP_CRON => Self::Cleanup,
             wallets::BACKFILL_CRON => Self::WalletHistory,
@@ -144,6 +152,7 @@ impl Job {
             Self::Statistics => "statistics",
             Self::Funding => "funding",
             Self::Meetings => "meetings",
+            Self::EconomicCalendar => "economic_calendar",
             Self::WalletHistory => "wallet_history",
             Self::Cleanup => "cleanup",
             Self::Alerts => "alerts",
@@ -159,6 +168,7 @@ impl Job {
             Self::Statistics => "PAUSE_STATISTICS",
             Self::Funding => "PAUSE_FUNDING",
             Self::Meetings => "PAUSE_MEETINGS",
+            Self::EconomicCalendar => "PAUSE_ECONOMIC_CALENDAR",
             Self::WalletHistory => "PAUSE_WALLET_HISTORY",
             Self::Cleanup => "PAUSE_CLEANUP",
             Self::Alerts => "PAUSE_ALERTS",
@@ -170,9 +180,12 @@ impl Job {
     pub const fn databases(self) -> &'static [Database] {
         match self {
             Self::MarketSync | Self::Cleanup => &[Database::Market, Database::Account],
-            Self::News | Self::Positioning | Self::Statistics | Self::Funding | Self::Meetings => {
-                &[Database::Market]
-            }
+            Self::News
+            | Self::Positioning
+            | Self::Statistics
+            | Self::Funding
+            | Self::Meetings
+            | Self::EconomicCalendar => &[Database::Market],
             Self::WalletHistory | Self::Alerts => &[Database::Account],
         }
     }
