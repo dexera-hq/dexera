@@ -81,7 +81,7 @@ test("the logo route is for signed-in people and names only markets", async ({ p
   expect(signedOut.status()).toBe(401);
   expect(signedOut.headers()["cache-control"]).toBe("no-store");
   await signUp(page.request, baseURL, "lroute");
-  await page.goto("/login");
+  await page.goto("/status");
   const answers = await page.evaluate(() =>
     Promise.all(
       // The simulated market has no logos.

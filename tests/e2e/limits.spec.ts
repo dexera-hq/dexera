@@ -239,7 +239,6 @@ test(
     await page.context().clearCookies();
     await page.goto("/login");
     await hydrated(page);
-    await page.getByRole("button", { name: /continue with email|email code|use email/i }).click();
     await page.getByRole("textbox", { name: "Email" }).fill(account.email);
     const sent = (await latestCode(account.email)) !== "";
     expect(sent).toBe(true);

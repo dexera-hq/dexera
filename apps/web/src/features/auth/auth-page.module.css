@@ -1,0 +1,310 @@
+/*
+ * Sign in and sign up. Wide screens put the photograph beside the form; phones put a band of it
+ * above. The form keeps one column at a reading width and starts at the same height for every
+ * step, so a taller step grows downward instead of moving what was already there.
+ */
+.page {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: auto 1fr;
+  background: var(--background);
+}
+
+@media (min-width: 960px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) minmax(440px, 1fr);
+    grid-template-rows: none;
+  }
+}
+
+/* The photograph, inset from the window and rounded like Arc's surfaces. */
+.visual {
+  position: relative;
+  height: clamp(132px, 22dvh, 220px);
+  margin: var(--space-2) var(--space-2) 0;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+
+@media (min-width: 960px) {
+  .visual {
+    position: sticky;
+    top: var(--space-3);
+    height: calc(100dvh - var(--space-6));
+    margin: var(--space-3) 0 var(--space-3) var(--space-3);
+    border-radius: var(--radius-surface);
+  }
+}
+
+.photoFrame {
+  position: absolute;
+  inset: 0;
+}
+
+.photo {
+  object-fit: cover;
+  object-position: 60% 62%;
+}
+
+/* A neutral veil quiets the photograph toward the page's own background, in either theme. */
+.visual::after {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--background) 18%, transparent);
+  content: "";
+}
+
+/* On phones the wordmark rides on the photograph, in a chip that keeps it legible in either theme. */
+.visualMark {
+  position: absolute;
+  z-index: 1;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+  .visualMark {
+    background: var(--background);
+  }
+}
+
+@media (min-width: 960px) {
+  .visualMark {
+    display: none;
+  }
+}
+
+.bar {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.panel {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: auto 1fr;
+  padding: var(--space-4) var(--space-4) var(--space-8);
+}
+
+@media (min-width: 960px) {
+  .panel {
+    padding: var(--space-6) var(--space-12) var(--space-10);
+  }
+}
+
+.column {
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+  padding-top: var(--space-4);
+}
+
+@media (min-width: 960px) {
+  .column {
+    padding-top: clamp(var(--space-12), 16dvh, 10rem);
+  }
+}
+
+.flow {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.heading {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.heading h1 {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+}
+
+.heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.address {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.step {
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The two ways to sign in share the width evenly. */
+.methods {
+  display: flex;
+}
+
+.methods > div {
+  flex: 1 1 auto;
+}
+
+.methods button {
+  flex: 1 1 0;
+}
+
+.wide {
+  width: 100%;
+  margin-top: var(--space-1);
+}
+
+/* Going back from the code to the details, above the slots. */
+.back {
+  display: inline-flex;
+  min-height: var(--control-height-sm);
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  margin-inline-start: calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* The password and, under its end, the way back in when it is forgotten. */
+.passwordRow {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.switch {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* A choice inside a sentence: underlined, and the full row height on touch. */
+.inline {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
+}
+
+.forgot {
+  justify-self: end;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .forgot:hover {
+    color: var(--foreground);
+  }
+
+  .inline:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .back:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .back {
+    min-height: 44px;
+  }
+
+  .inline {
+    padding-block: 12px;
+  }
+}
+
+.formError {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+/* The moment between signing in and the dashboard. */
+.welcome {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.tick {
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-3);
+  overflow: visible;
+  color: var(--success);
+}
+
+.welcomeTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.welcomeNote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.srOnly {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back,
+  .inline {
+    transition: none;
+  }
+}

@@ -1,9 +1,9 @@
 import type { Variants } from "motion/react";
-import { motionTokens } from "../../lib/motion-tokens";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 
 export type StepCustom = { direction: number; reduce: boolean };
 
-/** Steps rise into place; going back, they settle down from above. */
+/** Steps rise into place going forward; going back, they settle down from above. */
 export const stepMotion: Variants = {
   enter: ({ direction, reduce }: StepCustom) =>
     reduce ? { opacity: 0 } : { opacity: 0, y: direction * 12 },

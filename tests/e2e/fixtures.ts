@@ -86,6 +86,18 @@ export function adminState(): string {
   return resolve(directory, "admin.json");
 }
 
+/** Where global setup keeps the passwordless account made for a project (`makePasswordless`). */
+export function passwordlessFile(project: string): string {
+  const directory = process.env.DEXERA_ARTIFACT_DIR;
+  if (!directory) throw new Error("DEXERA_ARTIFACT_DIR is not set");
+  return resolve(directory, `passwordless-${project}.json`);
+}
+
+/** The project's account without a password, made by global setup. */
+export function passwordlessAccount(project: string): ReturnType<typeof newAccount> {
+  return JSON.parse(readFileSync(passwordlessFile(project), "utf8"));
+}
+
 function loggedCodes(email: string): string[] {
   const directory = process.env.DEXERA_ARTIFACT_DIR;
   if (!directory) throw new Error("DEXERA_ARTIFACT_DIR is not set");

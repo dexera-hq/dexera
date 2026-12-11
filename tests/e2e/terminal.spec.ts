@@ -22,16 +22,16 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
   await page.goto("/dashboard/terminal?instrument=ETH-PERP&interval=4h");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
   await hydrated(page);
-  await page.getByRole("button", { name: "Use your password instead" }).click();
+  await page.getByRole("button", { name: "Password", exact: true }).click();
   await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
-  await page.getByLabel("Password", { exact: true }).fill(account.password);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
 
-  // The old address and a bare /dashboard both end up in the right place.
+  // The old address, signed in, and a bare /dashboard both end up in the right place.
   await page.goto("/sign-in");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
 });
@@ -801,7 +801,7 @@ test("terminal routes validate input, require a session and refuse cross-site re
   // Signed in, malformed and unknown markets are refused. The browser sends the Secure
   // session cookie; Playwright's request client does not over local http.
   await signUp(request, baseURL, "routes");
-  await page.goto("/login");
+  await page.goto("/status");
   const statuses = await page.evaluate(async () => {
     const status = async (path: string) => {
       const response = await fetch(path);

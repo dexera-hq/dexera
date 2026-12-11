@@ -329,7 +329,8 @@ export function OtpInput({
               aria-invalid={error ? true : undefined}
               value={character}
               data-filled={character ? "true" : undefined}
-              maxLength={1}
+              // Dexera: the first slot takes a whole code, so one-time-code autofill is not cut to a digit.
+              maxLength={index === 0 ? length : 1}
               inputMode={inputMode}
               autoComplete={index === 0 ? "one-time-code" : "off"}
               disabled={disabled}

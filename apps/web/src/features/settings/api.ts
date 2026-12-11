@@ -7,6 +7,7 @@ import {
   isAccount,
   isAccountAvatar,
   isBlockList,
+  type PasswordChangeRequest,
 } from "@dexera/api-client";
 import { type CodeSent, isCodeSent, isSignedIn, type SignedIn, WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson } from "@/lib/web-client";
@@ -22,15 +23,13 @@ export function requestPasswordCode(): Promise<CodeSent> {
 }
 
 /** How a password change is proven: the current password, or an emailed code. */
-export type PasswordProof =
-  | { method: "current_password"; password: string }
-  | { method: "email_code"; code: string };
+export type PasswordProof = PasswordChangeRequest["proof"];
 
 /** Sets or changes the password. Every other session of the account ends. */
 export function savePassword(proof: PasswordProof, password: string): Promise<SignedIn> {
   return webJson(WEB_API.accountPassword, isSignedIn, {
     method: "PUT",
-    json: { proof, new_password: password },
+    json: { proof, new_password: password } satisfies PasswordChangeRequest,
     // Each try counts toward the limit: a refusal is shown, never sent again by itself.
     patient: false,
   });

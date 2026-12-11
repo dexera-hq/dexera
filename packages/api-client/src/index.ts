@@ -53,6 +53,7 @@ import type {
   NotificationUpdate,
   OutlookOverview,
   PasswordChangeRequest,
+  PasswordResetRequest,
   PasswordSessionRequest,
   PasswordStatus,
   PlatformActionRequest,
@@ -148,6 +149,7 @@ import {
   validateNotificationUpdate,
   validateOutlookOverview,
   validatePasswordChangeRequest,
+  validatePasswordResetRequest,
   validatePasswordSessionRequest,
   validatePasswordStatus,
   validatePlatformActionRequest,
@@ -303,6 +305,7 @@ export const isSessionRequest: Guard<SessionRequest> = validateSessionRequest;
 export const isRegistrationRequest: Guard<RegistrationRequest> = validateRegistrationRequest;
 export const isPasswordSessionRequest: Guard<PasswordSessionRequest> =
   validatePasswordSessionRequest;
+export const isPasswordResetRequest: Guard<PasswordResetRequest> = validatePasswordResetRequest;
 export const isSessionResponse: Guard<SessionResponse> = validateSessionResponse;
 export const isSessionToken: Guard<SessionToken> = validateSessionToken;
 export const isEmailCodeAccepted: Guard<EmailCodeAccepted> = validateEmailCodeAccepted;
@@ -596,6 +599,21 @@ export async function createPasswordSession(
   return result(
     response,
     201 satisfies Status<"create_password_session">,
+    validateSessionCreated,
+    "session response",
+  );
+}
+
+/** Resets a forgotten password with an emailed code: every session ends and a new one starts. */
+export async function resetPassword(
+  transport: ApiTransport,
+  body: PasswordResetRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "POST", "/v1/auth/password-reset", { ...options, body });
+  return result(
+    response,
+    201 satisfies Status<"reset_password">,
     validateSessionCreated,
     "session response",
   );

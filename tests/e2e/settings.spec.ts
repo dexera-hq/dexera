@@ -6,6 +6,7 @@ import {
   hydrated,
   latestCode,
   PHONE,
+  passwordlessAccount,
   signUp,
   test,
 } from "./fixtures";
@@ -323,9 +324,14 @@ test(
     await page.getByRole("button", { name: "Change password" }).click();
     const current = page.getByLabel("Current password", { exact: true });
     const next = page.getByLabel("New password", { exact: true });
-    // What the browser can check shows on its field before anything is sent.
+    // What the browser can check shows on its field before anything is sent, and the checks
+    // tick off while typing.
     await current.fill(account.password);
     await next.fill("short");
+    await expect(page.getByRole("meter", { name: "Password strength" })).toHaveAttribute(
+      "aria-valuetext",
+      "Too short",
+    );
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
     await expect(next).toBeFocused();
@@ -337,24 +343,23 @@ test(
       page.getByText("That isn't your current password. Try again, or use an email code.").first(),
     ).toBeVisible();
     await expect(next).toHaveValue("a brand new password");
-    // An outage says so and keeps the form.
+    // An outage says so once, in a toast that can retry, and keeps the form.
     await page.route("**/api/account/password", (route) =>
       route.fulfill({ status: 503, body: "" }),
     );
     await current.fill(account.password);
     await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Password not changed", { exact: true })).toBeVisible();
     await expect(
-      page
-        .locator("main")
-        .getByRole("alert")
-        .filter({ hasText: "We couldn't reach Dexera. Check your connection and try again." }),
-    ).toBeVisible();
+      page.getByText("We couldn't reach Dexera. Check your connection and try again."),
+    ).toHaveCount(1);
     await expect(page.getByText("That isn't your current password.")).toHaveCount(0);
     await expect(current).toHaveValue(account.password);
     await page.unroute("**/api/account/password");
 
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(row).toContainText("Saved. Your other devices are signed out.");
+    await expect(page.getByText("Password changed", { exact: true })).toBeVisible();
     await expect(current).toHaveCount(0);
     expect(await fitsViewport(page)).toBe(true);
     await testInfo.attach("password-saved", {
@@ -377,17 +382,21 @@ test(
 
     // A forgotten password is replaced with an emailed code instead.
     await page.getByRole("button", { name: "Change password" }).click();
-    await page.getByRole("button", { name: "Use an email code instead" }).click();
-    await expect(
-      page.getByText(`Confirm it's you with a code sent to ${account.email}`),
-    ).toBeVisible();
     const sent = codeCount(account.email);
+    // The code takes the current password's place and is sent at once.
+    await page.getByRole("button", { name: "Forgot it? Use an email code" }).click();
+    await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(0);
     await expect(async () => {
-      await page.getByRole("button", { name: "Email me a code" }).click();
+      // The sign-up code's resend wait may refuse the first one.
+      const again = page.getByRole("button", { name: "Email me a code" });
+      if (await again.isVisible()) await again.click();
       await expect(page.getByText(`Enter the code we sent to ${account.email}`)).toBeVisible({
         timeout: 2_000,
       });
     }).toPass({ timeout: 45_000, intervals: [5_000] });
+    await expect(
+      page.getByRole("button", { name: "Use your current password instead" }),
+    ).toBeVisible();
     const code = await latestCode(account.email, sent);
     await page.keyboard.type(String((Number(code) + 1) % 1_000_000).padStart(6, "0"));
     await page.getByLabel("New password", { exact: true }).fill("a third password");
@@ -408,5 +417,75 @@ test(
       headers: origin,
     });
     expect(third.status()).toBe(200);
+  },
+);
+
+test(
+  "a person without a password sets a first one with an emailed code",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    // The first code waits out the cooldown of the code that made the account.
+    test.setTimeout(90_000);
+    const account = passwordlessAccount(testInfo.project.name);
+    const origin = { Origin: new URL(baseURL ?? "http://127.0.0.1").origin };
+    // Signs in with a code, as such an account does.
+    const before = codeCount(account.email);
+    await expect(async () => {
+      const sent = await page.request.post("/api/auth/code", {
+        data: { email: account.email },
+        headers: origin,
+      });
+      expect(sent.status()).toBe(202);
+    }).toPass({ timeout: 45_000, intervals: [5_000] });
+    const signIn = await page.request.post("/api/auth/session", {
+      data: { email: account.email, code: await latestCode(account.email, before) },
+      headers: origin,
+    });
+    expect(signIn.status()).toBe(200);
+
+    await page.goto("/dashboard/settings");
+    await hydrated(page);
+    const row = page.getByRole("group", { name: "Password" });
+    await expect(row).toContainText("You sign in with email codes.");
+    await page.getByRole("button", { name: "Set password" }).click();
+    // A first password needs a fresh code: there is no current password to choose.
+    await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Use your current password instead" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(`We'll email a code to ${account.email}`)).toBeVisible();
+    const sent = codeCount(account.email);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Email me a code" }).click();
+      await expect(page.getByText(`Enter the code we sent to ${account.email}`)).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 45_000, intervals: [5_000] });
+    await expect(
+      page.getByRole("button", { name: /Resend code, available in \d+ seconds/ }),
+    ).toBeVisible();
+    await page.keyboard.type(await latestCode(account.email, sent));
+    // A whole code moves on to the new password.
+    const password = page.getByRole("textbox", { name: "Password", exact: true });
+    await expect(password).toBeFocused();
+    await password.fill("Granite peaks 42!");
+    await expect(page.getByRole("meter", { name: "Password strength" })).toHaveAttribute(
+      "aria-valuetext",
+      "Strong",
+    );
+    expect(await fitsViewport(page)).toBe(true);
+    await testInfo.attach("first-password", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Password set", { exact: true })).toBeVisible();
+    await expect(row).toContainText("Saved. Your other devices are signed out.");
+    await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
+    const signedIn = await page.request.post("/api/auth/password", {
+      data: { login: account.username, password: "Granite peaks 42!" },
+      headers: origin,
+    });
+    expect(signedIn.status()).toBe(200);
   },
 );

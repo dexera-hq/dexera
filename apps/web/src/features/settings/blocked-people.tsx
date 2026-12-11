@@ -1,7 +1,7 @@
 "use client";
 
 import type { BlockedPerson } from "@dexera/api-client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { useOutcome } from "@/components/outcome/use-outcome";
@@ -17,11 +17,19 @@ import { formatMoment } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchBlocks } from "./api";
 
-/** The people whose chat messages are hidden, each to unblock. */
+/**
+ * The people whose chat messages are hidden, each to unblock. Most people block nobody, so the
+ * section shows only once someone is blocked, or the list could not load. Unblocking the last
+ * person keeps it, saying nobody is blocked, so the undo has its place.
+ */
 export function BlockedPeople() {
   const { state, reload, replace } = useFetched(fetchBlocks, "Blocked people could not load.");
   const { done, failed } = useOutcome();
   const [pending, setPending] = useState<string | null>(null);
+  const hadPeople = useRef(false);
+  if (state.kind === "ready" && state.data.people.length > 0) hadPeople.current = true;
+  const shown = state.kind === "error" || (state.kind === "ready" && hadPeople.current);
+  if (!shown) return null;
   const unblock = async (person: BlockedPerson) => {
     setPending(person.id);
     try {
@@ -40,7 +48,6 @@ export function BlockedPeople() {
         <FetchedView
           state={state}
           label="Loading blocked people"
-          // Most people have blocked nobody, and that is one row.
           sample={<SettingsRow label="Filler for blocked people" />}
           problem={(alert) => <SettingsBlock>{alert}</SettingsBlock>}
           onRetry={reload}

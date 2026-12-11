@@ -56,6 +56,7 @@ pub trait Mailer: Send + Sync {
 pub enum CodePurpose {
     SignIn,
     SetPassword,
+    ResetPassword,
 }
 
 impl CodePurpose {
@@ -72,6 +73,11 @@ impl CodePurpose {
                 "Use this code to set your password:",
                 "If you didn't request it, someone may be signed in to your account. Don't share \
                  the code. Setting a password yourself in Settings signs out every other device.",
+            ),
+            Self::ResetPassword => (
+                "Your Dexera code to reset your password",
+                "Use this code to reset your password:",
+                "If you didn't request it, you can ignore this email. Your password stays the same.",
             ),
         }
     }

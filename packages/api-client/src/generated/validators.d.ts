@@ -49,6 +49,7 @@ export declare const validateChatMessage: ValidateFunction<components["schemas"]
 export declare const validateChatRole: ValidateFunction<components["schemas"]["ChatRole"]>;
 export declare const validateChatRoom: ValidateFunction<components["schemas"]["ChatRoom"]>;
 export declare const validateCitation: ValidateFunction<components["schemas"]["Citation"]>;
+export declare const validateCodeRequestPurpose: ValidateFunction<components["schemas"]["CodeRequestPurpose"]>;
 export declare const validateCotMarket: ValidateFunction<components["schemas"]["CotMarket"]>;
 export declare const validateCreateRoomRequest: ValidateFunction<components["schemas"]["CreateRoomRequest"]>;
 export declare const validateCrowding: ValidateFunction<components["schemas"]["Crowding"]>;
@@ -126,6 +127,7 @@ export declare const validateOutlookOverview: ValidateFunction<components["schem
 export declare const validateOutlookSources: ValidateFunction<components["schemas"]["OutlookSources"]>;
 export declare const validatePasswordChangeRequest: ValidateFunction<components["schemas"]["PasswordChangeRequest"]>;
 export declare const validatePasswordProof: ValidateFunction<components["schemas"]["PasswordProof"]>;
+export declare const validatePasswordResetRequest: ValidateFunction<components["schemas"]["PasswordResetRequest"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
 export declare const validatePasswordStatus: ValidateFunction<components["schemas"]["PasswordStatus"]>;
 export declare const validatePeriodStat: ValidateFunction<components["schemas"]["PeriodStat"]>;

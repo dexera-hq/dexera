@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginHref, safeNext } from "../src/lib/login";
+import {
+  afterSignIn,
+  authPageRedirect,
+  expiredHref,
+  expiredRedirect,
+  landingRedirect,
+  loginHref,
+  safeNext,
+  signInHref,
+} from "../src/lib/login";
 import { isWithin, ROUTES } from "../src/lib/routes";
 
 test("return paths stay inside the dashboard on this site", () => {
@@ -15,6 +24,13 @@ test("return paths stay inside the dashboard on this site", () => {
     "/\\evil.example",
     "/dashboard-evil",
     "/login",
+    "/",
+    "/api/auth/expired",
+    "javascript:alert(1)",
+    "/\t/evil.example/dashboard",
+    "/dash\nboard",
+    "%2F%2Fevil.example",
+    "/%2F%2Fevil.example",
     "dashboard",
     "",
     undefined,
@@ -25,6 +41,82 @@ test("return paths stay inside the dashboard on this site", () => {
   // Fragments are dropped; encoded traversal is normalized and must still land in the dashboard.
   assert.equal(safeNext("/dashboard/terminal#chart"), "/dashboard/terminal");
   assert.equal(safeNext("/dashboard/../login"), null);
+  assert.equal(safeNext("/dashboard/%2e%2e/login"), null);
+  // A path that only looks like a host stays a path on this site.
+  assert.equal(safeNext("/dashboard/%2F%2Fevil.example"), "/dashboard/%2F%2Fevil.example");
+});
+
+test("signing in goes to a safe next, or the dashboard", () => {
+  assert.equal(afterSignIn("/dashboard/settings"), "/dashboard/settings");
+  assert.equal(afterSignIn("https://evil.example/dashboard"), "/dashboard");
+  assert.equal(afterSignIn("//evil.example"), "/dashboard");
+  assert.equal(afterSignIn(undefined), "/dashboard");
+  assert.equal(afterSignIn(["/dashboard/settings"]), "/dashboard");
+});
+
+test("the landing page redirects on the cookie's presence alone", () => {
+  assert.equal(landingRedirect(true), "/dashboard");
+  assert.equal(landingRedirect(false), null);
+});
+
+test("sign-in pages send a valid session on and clear a refused one once", () => {
+  const next = "/dashboard/terminal?interval=1h";
+  assert.equal(authPageRedirect({ kind: "signed-in" }, next), next);
+  assert.equal(authPageRedirect({ kind: "signed-in" }, "https://evil.example"), "/dashboard");
+  assert.equal(
+    authPageRedirect({ kind: "signed-out", stale: true }, next),
+    "/api/auth/expired?next=%2Fdashboard%2Fterminal%3Finterval%3D1h",
+  );
+  assert.equal(
+    authPageRedirect({ kind: "signed-out", stale: true }, "//evil.example"),
+    "/api/auth/expired",
+  );
+  // No cookie, or an API that cannot answer: the page shows, so nothing can loop.
+  assert.equal(authPageRedirect({ kind: "signed-out", stale: false }, next), null);
+  assert.equal(authPageRedirect({ kind: "unavailable" }, next), null);
+});
+
+test("a dashboard page sends a refused cookie through the expired route", () => {
+  assert.equal(
+    signInHref({ stale: false }, "/dashboard/settings"),
+    "/login?next=%2Fdashboard%2Fsettings",
+  );
+  assert.equal(
+    signInHref({ stale: true }, "/dashboard/settings"),
+    "/api/auth/expired?next=%2Fdashboard%2Fsettings",
+  );
+  assert.equal(expiredHref("https://evil.example"), "/api/auth/expired");
+});
+
+test("the expired route clears only a refused token and never loops", () => {
+  const refused = { kind: "signed-out", stale: true } as const;
+  const valid = { kind: "signed-in" } as const;
+  const unknown = { kind: "unavailable" } as const;
+  const none = { kind: "signed-out", stale: false } as const;
+  const next = "/dashboard/portfolio";
+  assert.deepEqual(expiredRedirect(refused, next), {
+    to: "/login?next=%2Fdashboard%2Fportfolio",
+    clear: true,
+  });
+  // Signed in again meanwhile: back where they were going, keeping the cookie.
+  assert.deepEqual(expiredRedirect(valid, next), { to: next, clear: false });
+  // An outage keeps the cookie and lands on sign in, which shows rather than redirecting again.
+  assert.deepEqual(expiredRedirect(unknown, next), {
+    to: "/login?next=%2Fdashboard%2Fportfolio",
+    clear: false,
+  });
+  assert.deepEqual(expiredRedirect(none, null), { to: "/login", clear: false });
+  assert.deepEqual(expiredRedirect(valid, "https://evil.example"), {
+    to: "/dashboard",
+    clear: false,
+  });
+  // The destination is always a path on this site.
+  for (const check of [valid, refused, unknown, none]) {
+    for (const next of ["//evil.example", "https://evil.example", "/\\evil", "/dashboard"]) {
+      const { to } = expiredRedirect(check, next);
+      assert.match(to, /^\/(?!\/)/, `${JSON.stringify(check)} ${next}`);
+    }
+  }
 });
 
 test("login links carry only a safe return path", () => {
@@ -34,6 +126,7 @@ test("login links carry only a safe return path", () => {
   );
   assert.equal(loginHref("https://evil.example"), "/login");
   assert.equal(loginHref(), "/login");
+  assert.equal(loginHref("/dashboard", { mode: "sign-up" }), "/signup?next=%2Fdashboard");
 });
 
 test("a section contains its own pages only", () => {

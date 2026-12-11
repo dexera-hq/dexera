@@ -18,7 +18,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     servedControls(),
   ]);
   if (session.kind === "unavailable") return <SessionUnavailable />;
-  if (session.kind === "signed-out") return <LoginRedirect />;
+  if (session.kind === "signed-out") return <LoginRedirect stale={session.stale} />;
   return (
     <DashboardFrame account={session.account} initialSidebar={sidebar} initialControls={controls}>
       {children}

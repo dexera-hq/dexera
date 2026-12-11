@@ -374,16 +374,43 @@ pub struct NewSession {
     pub expires_at: Timestamp,
 }
 
+/// Who asks for a password change: a signed-in session, or an emailed code alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeAuthority {
+    /// Signed in. The session must still be live. The code is set when an emailed code
+    /// proved the change in place of the current password.
+    Session {
+        session: TokenDigest,
+        code: Option<CodeId>,
+    },
+    /// A forgotten password, reset while signed out. Only the code proves it.
+    Code(CodeId),
+}
+
+impl ChangeAuthority {
+    pub fn session(&self) -> Option<&TokenDigest> {
+        match self {
+            Self::Session { session, .. } => Some(session),
+            Self::Code(_) => None,
+        }
+    }
+
+    /// The code to spend with the change, if one proved it.
+    pub fn code(&self) -> Option<CodeId> {
+        match self {
+            Self::Session { code, .. } => *code,
+            Self::Code(code) => Some(*code),
+        }
+    }
+}
+
 /// A proven password change and the session that replaces every earlier one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PasswordChange {
-    /// The session asking, which must still be live.
-    pub session: TokenDigest,
+    pub authority: ChangeAuthority,
     /// The hash the proof was checked against; none when the account had no password.
     pub expected: Option<PasswordHash>,
     pub hash: PasswordHash,
-    /// The emailed code that proved it, if one did: spent with the change.
-    pub code: Option<CodeId>,
     /// Its `created_at` is the time of the change.
     pub replacement: NewSession,
 }
@@ -927,10 +954,12 @@ impl AuthStore for MemoryStore {
         let mut state = self.available()?;
         let replacement = &change.replacement;
         let account = replacement.account;
-        if !state.is_live(account, &change.session, replacement.created_at) {
+        if let Some(session) = change.authority.session()
+            && !state.is_live(account, session, replacement.created_at)
+        {
             return Ok(false);
         }
-        let code = match change.code {
+        let code = match change.authority.code() {
             Some(id) => {
                 let Some(found) = state
                     .codes

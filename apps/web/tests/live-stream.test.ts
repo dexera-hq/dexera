@@ -123,7 +123,11 @@ test("a refusal ends it, unless the caller keeps trying", async (t) => {
 test("a session that ended signs out, refused or said by the stream", async (t) => {
   const visited: string[] = [];
   const window = {
-    location: { pathname: "/", search: "", assign: (to: string) => visited.push(to) },
+    location: {
+      pathname: "/dashboard/terminal",
+      search: "",
+      assign: (to: string) => visited.push(to),
+    },
   };
   Object.assign(globalThis, { window });
   t.after(() => Reflect.deleteProperty(globalThis, "window"));
@@ -139,7 +143,9 @@ test("a session that ended signs out, refused or said by the stream", async (t) 
     assert.deepEqual(end, { kind: "signed_out" });
     assert.equal(opened, 1);
   }
-  assert.equal(visited.length, 2);
+  // The page leaves once, however many requests find the session ended, through the route that
+  // clears the refused cookie.
+  assert.deepEqual(visited, ["/api/auth/expired?next=%2Fdashboard%2Fterminal"]);
 });
 
 test("a limit, refusing or said by the stream, is waited out", async (t) => {

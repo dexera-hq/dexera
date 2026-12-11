@@ -503,7 +503,7 @@ impl AuthStore for D1Store {
         let session = &change.replacement;
         let account = text(&session.account.to_string());
         let hash = text(change.hash.as_str());
-        let code = optional_text(change.code.map(|id| id.to_string()).as_deref());
+        let code = optional_text(change.authority.code().map(|id| id.to_string()).as_deref());
         // One transaction. The later statements run only once the first stored this request's
         // hash, whose salt no other request shares.
         let results = self
@@ -513,15 +513,15 @@ impl AuthStore for D1Store {
                     (
                         "UPDATE accounts SET password_hash = ?2 \
                          WHERE id = ?1 AND password_hash IS ?3 \
-                           AND EXISTS (SELECT 1 FROM sessions \
-                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5) \
+                           AND (?4 IS NULL OR EXISTS (SELECT 1 FROM sessions \
+                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)) \
                            AND (?6 IS NULL OR EXISTS (SELECT 1 FROM email_codes \
                              WHERE id = ?6 AND consumed_at IS NULL))",
                         vec![
                             account.clone(),
                             hash.clone(),
                             optional_text(change.expected.as_ref().map(PasswordHash::as_str)),
-                            text(change.session.as_str()),
+                            optional_text(change.authority.session().map(TokenDigest::as_str)),
                             time(session.created_at),
                             code.clone(),
                         ],

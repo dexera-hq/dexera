@@ -55,7 +55,7 @@ use utoipa_axum::{
 use crate::{
     alerts::AlertServices,
     assistant::Assistant,
-    auth::{account_password, username},
+    auth::{account_password, password_reset, username},
     avatar::store::PictureStore,
     chat::ChatServices,
     clock::Clock,
@@ -308,6 +308,8 @@ api!(
     auth::register[AUTH],
     auth::create_session[AUTH],
     auth::create_password_session[AUTH],
+    // Hashes once per matching code, and codes are limited per address and client.
+    password_reset::reset_password[AUTH],
     auth::current_session[READ],
     auth::delete_session
         [Policy::Exempt("Signing out must always work; an unknown token writes nothing")],
