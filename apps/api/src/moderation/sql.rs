@@ -199,7 +199,7 @@ pub const TRANSFER: &str = concat!(
 
 /// Deletes the message `?3` of room `?2` at `?4`.
 pub const DELETE_MESSAGE: &str = concat!(
-    "UPDATE chat_messages SET body = '', deleted_at = ?4, revision = \
+    "UPDATE chat_messages SET body = '', pings = NULL, deleted_at = ?4, revision = \
        (SELECT COALESCE(MAX(revision), 0) + 1 FROM chat_messages WHERE room_id = ?2) \
      WHERE room_id = ?2 AND id = ?3 AND deleted_at IS NULL AND ",
     claimed!("?1")

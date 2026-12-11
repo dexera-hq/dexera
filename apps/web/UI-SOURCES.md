@@ -388,12 +388,14 @@ Motion was additionally checked on the local implementation through frame sample
   button (`stop` label). `lib/icons.tsx` adds `Plus`, `ArrowUpRight` and `Square` for them.
   For chat rooms, `onTextChange` reports the plain text as it changes (the typing indicator),
   `onKeyDown` runs before the composer's own keys (Escape cancels a reply, the up arrow edits
-  the last message), the handle's `insertText` inserts at the caret (Mention), and
-  `TypingDots` is exported for the typing indicator.
+  the last message), the handle's `insertText` inserts at the caret (Mention), `replaceRange`
+  replaces a matched keyword span with a `$<INSTRUMENT_ID>` token ping while keeping caret and
+  focus, and `TypingDots` is exported for the typing indicator.
 - `mention-input`: `bare` drops the field's border and background for a field inside another
   box, and the `--mention-input-padding` and `--mention-input-line-height` variables set its
   metrics; `onKeyDown` runs for keys the open suggestions do not take, before its own; the
-  handle's `mention` inserts a person as a whole mention at the caret. The popover's 18px and
+  handle's `mention` inserts a person as a whole mention at the caret, and `replaceRange` replaces
+  a character range while preserving surrounding `@` mentions and the caret's relative position. The popover's 18px and
   the options' 12px corners read `--radius-panel` and `--radius-control`.
 - `inline-edit`: `editing` and `onEditingChange` open and close the field from outside (an Edit
   action) and report every change; `clickToEdit={false}` keeps the text plain and selectable

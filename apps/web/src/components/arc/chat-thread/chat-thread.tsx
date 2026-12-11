@@ -437,6 +437,8 @@ export interface ChatComposerHandle {
   insertText: (text: string) => void;
   /** Dexera: with `people`, inserts a person as a whole mention at the caret. */
   mention: (person: MentionPerson) => void;
+  /** Dexera: replaces a character range with `text` and keeps focus in the plain text box. */
+  replaceRange: (from: number, to: number, text: string) => void;
 }
 
 /** Dexera: a button that looks like the composer's attach button, for the stacked toolbar's
@@ -544,6 +546,20 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       });
     },
     mention: (person) => mentionRef.current?.mention(person),
+    replaceRange: (from, to, insert) => {
+      if (people) return mentionRef.current?.replaceRange(from, to, insert);
+      const area = areaRef.current;
+      const prevStart = area?.selectionStart ?? text.length;
+      const prevEnd = area?.selectionEnd ?? prevStart;
+      const delta = insert.length - (to - from);
+      const nextStart = prevStart > to ? prevStart + delta : from + insert.length;
+      const nextEnd = prevEnd > to ? prevEnd + delta : nextStart;
+      changeText(text.slice(0, from) + insert + text.slice(to));
+      requestAnimationFrame(() => {
+        area?.focus();
+        area?.setSelectionRange(nextStart, nextEnd);
+      });
+    },
   }));
 
   const add = (list: FileList | File[] | null) => {

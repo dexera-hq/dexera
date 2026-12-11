@@ -53,6 +53,7 @@ use crate::{
     clock::{Timer, Timestamp},
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::{Action, Exact, Window},
+    market::InstrumentId,
     moderation::{
         self, Deed, PlatformRole,
         blocks::BlockStore,
@@ -106,6 +107,8 @@ pub const MAX_TYPING: u32 = 10;
 pub const REPLY_EXCERPT_CHARS: usize = 100;
 /// Distinct people one message notifies at most; names past them are ignored.
 pub const MAX_MENTIONS: usize = 10;
+/// Distinct markets one message pings at most; tokens past them are left as plain text.
+pub const MAX_MARKET_PINGS: usize = 5;
 /// Characters of a message a mention notification quotes, its ellipsis included.
 pub const MENTION_EXCERPT_CHARS: usize = 140;
 
@@ -277,6 +280,112 @@ impl Mentions {
             excerpt: mention_excerpt(body),
         })
     }
+}
+
+/// A market pinged in a message (`$BTC-PERP`), with its snapshot price when posted.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct MarketPing {
+    pub instrument: InstrumentId,
+    /// Last price when the message was posted; absent if unavailable at the time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(exclusive_minimum = 0)]
+    pub price: Option<f64>,
+    /// 24 hour change ratio when the message was posted (`0.05` for `+5%`); absent if unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_24h: Option<f64>,
+}
+
+/// Extracts distinct `$INSTRUMENT` market ping ids from a message's text, in order of first
+/// appearance, at most `MAX_MARKET_PINGS`.
+///
+/// Matches `$` at the start or after a character that is not a word character or `$`, followed by
+/// a canonical `InstrumentId` (`BASE-QUOTE` or `BASE-PERP`), ended by a character that is not a
+/// word character or `-` (or the end).
+pub fn parse_market_pings(body: &str) -> Vec<InstrumentId> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut ids: Vec<InstrumentId> = Vec::new();
+    let mut previous: Option<char> = None;
+    for (index, c) in body.char_indices() {
+        let starts = c == '$' && !previous.is_some_and(|prev| word(prev) || prev == '$');
+        previous = Some(c);
+        if !starts || ids.len() == MAX_MARKET_PINGS {
+            continue;
+        }
+        let rest = &body[index + 1..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-'))
+            .unwrap_or(rest.len());
+        if rest[end..]
+            .chars()
+            .next()
+            .is_some_and(|next| word(next) || next == '-')
+        {
+            continue;
+        }
+        if let Some(id) = InstrumentId::parse(&rest[..end])
+            && !ids.contains(&id)
+        {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// Resolves market pings in `ids`, keeping any snapshot already in `existing` and reading prices
+/// for newly added listed markets in one batch. Never fails chat posting if market data is absent
+/// or unavailable; unlisted ids are omitted.
+async fn resolve_pings(
+    state: &AppState,
+    ids: &[InstrumentId],
+    existing: &[MarketPing],
+) -> Vec<MarketPing> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let missing: Vec<InstrumentId> = ids
+        .iter()
+        .filter(|id| !existing.iter().any(|ping| &ping.instrument == *id))
+        .cloned()
+        .collect();
+    let mut resolved: Vec<MarketPing> = Vec::new();
+    if !missing.is_empty()
+        && let Ok(market) = state.market()
+        && let Ok(catalog) = market.instruments().await
+    {
+        let valid: Vec<InstrumentId> = missing
+            .into_iter()
+            .filter(|id| catalog.iter().any(|item| &item.id == id))
+            .collect();
+        if !valid.is_empty() {
+            let prices = market.last_prices(&valid).await;
+            for instrument in valid {
+                let (price, change_24h) = match prices.get(&instrument) {
+                    Some(quote) if quote.last.is_finite() && quote.last > 0.0 => {
+                        let change = (quote.open_24h.is_finite()
+                            && quote.open_24h > 0.0
+                            && quote.change_24h().is_finite())
+                        .then(|| quote.change_24h());
+                        (Some(quote.last), change)
+                    }
+                    _ => (None, None),
+                };
+                resolved.push(MarketPing {
+                    instrument,
+                    price,
+                    change_24h,
+                });
+            }
+        }
+    }
+    ids.iter()
+        .filter_map(|id| {
+            existing
+                .iter()
+                .find(|ping| &ping.instrument == id)
+                .or_else(|| resolved.iter().find(|ping| &ping.instrument == id))
+                .cloned()
+        })
+        .collect()
 }
 
 /// The message as one line: runs of whitespace become single spaces, and a longer message is
@@ -455,6 +564,10 @@ pub struct RoomMessage {
     // Utoipa takes literal limits; a test holds this one to `Reaction::ALL`.
     #[schema(max_items = 8)]
     reactions: Vec<RoomReaction>,
+    /// Markets pinged in the message (`$BTC-PERP`), with their snapshot price when posted.
+    // Utoipa takes literal limits; a test holds this one to `MAX_MARKET_PINGS`.
+    #[schema(max_items = 5)]
+    pings: Vec<MarketPing>,
     /// Whether a report of it is open. Only those who moderate the room and stand above its author
     /// learn of it.
     reported: bool,
@@ -487,6 +600,7 @@ impl RoomMessage {
                     mine: count.mine,
                 })
                 .collect(),
+            pings: record.pings,
         }
     }
 }
@@ -506,7 +620,7 @@ pub struct RoomMessagePage {
 pub enum RoomEvent {
     /// A new or changed message, in revision order. Clients replace a message they have with
     /// the same id.
-    Message { message: RoomMessage },
+    Message { message: Box<RoomMessage> },
     /// A message was deleted.
     Deleted { id: MessageId, revision: Revision },
     /// The usernames of the other people typing, sent when they change. Empty when nobody is.
@@ -544,7 +658,7 @@ impl RoomEvent {
             })
         } else {
             Some(Self::Message {
-                message: RoomMessage::new(record, viewer, power),
+                message: Box::new(RoomMessage::new(record, viewer, power)),
             })
         }
     }
@@ -1027,12 +1141,15 @@ pub async fn post_message(
             .map_err(unavailable)?
             .ok_or(ApiError::UnknownMessage)?;
     }
+    let ping_ids = parse_market_pings(text);
+    let pings = resolve_pings(&state, &ping_ids, &[]).await;
     let message = NewMessage {
         room,
         author: viewer,
         body: text.to_owned(),
         reply_to: body.reply_to,
         created_at: now,
+        pings,
     };
     let limits = MessageLimits {
         sent: Window::new(Exact::PostMessage, now),
@@ -1098,9 +1215,22 @@ pub async fn edit_message(
     state.spend(Action::EditMessage, viewer, 1)?;
     let record = chat.open_room(room, viewer).await?;
     let power = record.power(viewer, account.role, now);
+    let ping_ids = parse_market_pings(text);
+    let pings = if ping_ids.is_empty() {
+        Vec::new()
+    } else {
+        let existing = chat
+            .store
+            .message(room, message, viewer)
+            .await
+            .map_err(unavailable)?
+            .map(|stored| stored.pings)
+            .unwrap_or_default();
+        resolve_pings(&state, &ping_ids, &existing).await
+    };
     refused(
         chat.store
-            .edit_message(room, message, viewer, text, now)
+            .edit_message(room, message, viewer, text, &pings, now)
             .await
             .map_err(unavailable)?,
     )?;
@@ -1591,6 +1721,39 @@ mod tests {
         assert!(Mentions::of("no one here").is_none());
     }
 
+    fn ping_ids(body: &str) -> Vec<String> {
+        parse_market_pings(body)
+            .into_iter()
+            .map(|id| id.as_str().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn market_pings_are_dollar_instrument_ids_at_word_boundaries() {
+        assert_eq!(ping_ids("$BTC-PERP will improve right?"), ["BTC-PERP"]);
+        assert_eq!(
+            ping_ids("($BTC-PERP) vs $ETH-USDC, and $BTC-PERP again."),
+            ["BTC-PERP", "ETH-USDC"]
+        );
+        assert_eq!(ping_ids("Check $S-PERP!"), ["S-PERP"]);
+        for body in [
+            "BTC is at $94,250",
+            "$btc-perp lowercase",
+            "$BTC no quote",
+            "foo$BTC-PERP",
+            "$$BTC-PERP",
+            "$BTC-PERP-EXTRA",
+            "$BTC-PERPfoo",
+            "plain text without pings",
+        ] {
+            assert!(ping_ids(body).is_empty(), "{body:?}");
+        }
+        let many = "$BTC-PERP $ETH-PERP $SOL-PERP $XRP-PERP $DOGE-PERP $AVAX-PERP $LINK-PERP";
+        let parsed = ping_ids(many);
+        assert_eq!(parsed.len(), MAX_MARKET_PINGS);
+        assert_eq!(parsed[MAX_MARKET_PINGS - 1], "DOGE-PERP");
+    }
+
     #[test]
     fn mention_excerpts_are_one_line_within_the_limit() {
         assert_eq!(
@@ -1636,6 +1799,10 @@ mod tests {
         assert_eq!(
             schemas["RoomMessage"]["properties"]["reactions"]["maxItems"],
             Reaction::ALL.len()
+        );
+        assert_eq!(
+            schemas["RoomMessage"]["properties"]["pings"]["maxItems"],
+            MAX_MARKET_PINGS
         );
         assert_eq!(
             schemas["RoomReply"]["properties"]["excerpt"]["maxLength"],

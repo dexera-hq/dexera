@@ -57,6 +57,8 @@ export interface MentionInputHandle {
   openSuggestions: (kind: MentionKind) => void;
   /** Dexera: inserts a person as a whole mention at the caret, adding a space first when needed. */
   mention: (person: MentionPerson) => void;
+  /** Dexera: replaces a character range with `text` and keeps the caret relative to the edit. */
+  replaceRange: (from: number, to: number, text: string) => void;
   clear: () => void;
   textarea: HTMLTextAreaElement | null;
 }
@@ -500,6 +502,23 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
           end: start + token.length,
         };
         typeText(`${space}${token} `, from, to);
+      },
+      replaceRange: (from, to, text) => {
+        const area = areaRef.current;
+        if (!area) return;
+        const wasFocused = document.activeElement === area;
+        const prevStart = wasFocused ? area.selectionStart : live.current.text.length;
+        const prevEnd = wasFocused ? area.selectionEnd : prevStart;
+        const delta = text.length - (to - from);
+        const nextStart = prevStart > to ? prevStart + delta : from + text.length;
+        const nextEnd = prevEnd > to ? prevEnd + delta : nextStart;
+        typeText(text, from, to);
+        requestAnimationFrame(() => {
+          area.focus({ preventScroll: true });
+          area.setSelectionRange(nextStart, nextEnd);
+          lastCaret.current = nextStart;
+          setCaret(nextStart === nextEnd ? nextStart : null);
+        });
       },
       clear: () => {
         commit(EMPTY);

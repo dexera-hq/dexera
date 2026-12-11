@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 
 pub use super::memory::MemoryChatStore;
-use super::{Mentions, Reaction, RoomName};
+use super::{MarketPing, Mentions, Reaction, RoomName};
 use crate::{
     auth::credentials::{RoomPasswordDigest, Username},
     clock::Timestamp,
@@ -117,7 +117,7 @@ impl Marker {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NewMessage {
     pub room: RoomId,
     pub author: AccountId,
@@ -125,6 +125,8 @@ pub struct NewMessage {
     /// A message in the same room this one replies to.
     pub reply_to: Option<MessageId>,
     pub created_at: Timestamp,
+    /// Snapshot market pings resolved when posted.
+    pub pings: Vec<MarketPing>,
 }
 
 /// The message a reply answers, as its author's name and picture and the start of its text.
@@ -151,7 +153,7 @@ pub struct ReactionCount {
 }
 
 /// A stored message with its author's current username and picture, as one viewer sees it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MessageRecord {
     /// Increases with every message in every room, so it orders and pages a room's messages.
     pub id: MessageId,
@@ -175,6 +177,7 @@ pub struct MessageRecord {
     pub reported: Option<Rank>,
     pub reply: Option<ReplyRecord>,
     pub reactions: Vec<ReactionCount>,
+    pub pings: Vec<MarketPing>,
 }
 
 impl MessageRecord {
@@ -304,13 +307,15 @@ pub trait ChatStore: Send + Sync {
         id: MessageId,
         viewer: AccountId,
     ) -> StoreResult<Option<MessageRecord>>;
-    /// Replaces the text of `author`'s message and marks it edited, at the next revision.
+    /// Replaces the text and resolved market pings of `author`'s message and marks it edited, at
+    /// the next revision.
     async fn edit_message(
         &self,
         room: RoomId,
         id: MessageId,
         author: AccountId,
         body: &str,
+        pings: &[MarketPing],
         now: Timestamp,
     ) -> StoreResult<MessageChange>;
     /// Deletes `author`'s message: its text, reactions and the mention notifications it left

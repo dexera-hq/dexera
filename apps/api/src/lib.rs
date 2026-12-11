@@ -478,6 +478,7 @@ fn client_constants() -> Value {
             "wallets": wallets::MAX_WALLETS,
             "wallet_name_chars": wallets::WalletName::MAX_CHARS,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
+            "room_message_pings": chat::MAX_MARKET_PINGS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
             "reason_chars": moderation::Reason::MAX_CHARS,
             "report_note_chars": reports::ReportNote::MAX_CHARS,

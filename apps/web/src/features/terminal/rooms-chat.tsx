@@ -1,12 +1,13 @@
 "use client";
 
-import type { ChatRoom } from "@dexera/api-client";
+import type { ChatRoom, InstrumentId } from "@dexera/api-client";
 import { ArrowDown01Icon, LockIcon, Search01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
 import { deleteRoom } from "@/lib/chat-api";
 import { leaveIfSignedOut } from "@/lib/login";
+import type { MarketCatalog } from "@/lib/market-format";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { fetchRooms, returnToRoom } from "./api";
 import { RoomConversation } from "./room-conversation";
@@ -23,7 +24,13 @@ type Form = "create" | "join" | null;
  * person's private rooms, public rooms, and creating or joining one); the open room's
  * conversation fills the rest.
  */
-export function RoomsChat() {
+export function RoomsChat({
+  catalog,
+  onSelectInstrument,
+}: {
+  catalog: MarketCatalog;
+  onSelectInstrument: (id: InstrumentId) => void;
+}) {
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [searching, setSearching] = useState(false);
   const [form, setForm] = useState<Form>(null);
@@ -143,6 +150,8 @@ export function RoomsChat() {
         <RoomConversation
           key={room.id}
           room={room}
+          catalog={catalog}
+          onSelectInstrument={onSelectInstrument}
           header={header}
           returnFocus={switcher}
           onGone={() => {

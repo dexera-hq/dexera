@@ -1080,3 +1080,67 @@ async fn simulated_people_chat_around_the_clock_and_answer_real_people() {
         event["type"] == "message" && event["message"]["author"]["name"] == *typist
     }));
 }
+
+#[tokio::test]
+async fn market_pings_snapshot_prices_on_post_and_preserve_them_on_edit() {
+    let app = TestApp::new();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    let (_, room) = ada.create("Markets", None).await;
+    let room = id(&room);
+
+    // Posting with a listed perpetual snapshots its current price and 24h change.
+    let (status, posted) = ada
+        .say(&room, "$BTC-PERP will improve right? Not $FAKE-PERP.")
+        .await;
+    assert_eq!(status, 201, "{posted}");
+    let message_id = posted["id"].as_i64().unwrap();
+    let pings = posted["pings"].as_array().unwrap();
+    assert_eq!(pings.len(), 1, "{pings:?}");
+    assert_eq!(pings[0]["instrument"], "BTC-PERP");
+    let initial_btc_price = pings[0]["price"].as_f64().expect("snapshot price");
+    assert!(initial_btc_price > 0.0);
+    assert!(pings[0]["change_24h"].as_f64().is_some());
+
+    // Another participant reading the room or its stream receives the same snapshot.
+    let (_, streamed) = events(bob.stream(&room, 0).await, 5).await;
+    let delivered = streamed
+        .iter()
+        .find(|event| event["type"] == "message" && event["message"]["id"] == message_id)
+        .expect("streamed ping message");
+    assert_eq!(delivered["message"]["pings"], posted["pings"]);
+
+    // Advance time so prices move, then edit the message to keep BTC-PERP and add ETH-USDC.
+    app.clock.advance(Duration::from_secs(30 * 60));
+    let (status, edited) = ada
+        .edit(&room, message_id, "$BTC-PERP and $ETH-USDC look strong.")
+        .await;
+    assert_eq!(status, 200, "{edited}");
+    let edited_pings = edited["pings"].as_array().unwrap();
+    assert_eq!(edited_pings.len(), 2, "{edited_pings:?}");
+    assert_eq!(edited_pings[0]["instrument"], "BTC-PERP");
+    assert_eq!(
+        edited_pings[0]["price"].as_f64(),
+        Some(initial_btc_price),
+        "original snapshot price is preserved on edit"
+    );
+    assert_eq!(edited_pings[1]["instrument"], "ETH-USDC");
+    assert!(edited_pings[1]["price"].as_f64().is_some_and(|p| p > 0.0));
+
+    // Removing pings from an edit clears them.
+    let (status, plain) = ada.edit(&room, message_id, "Never mind.").await;
+    assert_eq!(status, 200, "{plain}");
+    assert_eq!(plain["pings"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn market_pings_do_not_block_chat_when_market_data_is_absent() {
+    let app = TestApp::without_providers();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let (_, room) = ada.create("Offline", None).await;
+    let room = id(&room);
+
+    let (status, posted) = ada.say(&room, "$BTC-PERP still sends cleanly").await;
+    assert_eq!(status, 201, "{posted}");
+    assert_eq!(posted["pings"].as_array().unwrap().len(), 0);
+}

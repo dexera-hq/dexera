@@ -104,7 +104,7 @@ before(async () => {
   await run(
     "INSERT INTO chat_messages (id, room_id, author_id, body, created_at, revision) VALUES (1, 'den', 'bob', 'hello', 5, 1), (2, 'hall', 'bob', 'hi', 5, 1)",
   );
-  await migrate((file) => file === MIGRATION);
+  await migrate((file) => file >= MIGRATION);
 });
 
 beforeEach(async () => {

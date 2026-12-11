@@ -8,7 +8,7 @@ use super::{D1Store, avatar, counted, failed, number, optional_text, refusal, te
 use crate::{
     auth::credentials::{RoomPasswordDigest, Username},
     chat::{
-        self, Mentions, Reaction, RoomName, author_name,
+        self, MarketPing, Mentions, Reaction, RoomName, author_name,
         store::{
             ChatStore, CreatedRoom, JoinAttempt, Marker, MessageChange, MessageLimits,
             MessageRange, MessageRecord, NewMessage, NewRoom, Posted, ReactionCount, ReplyRecord,
@@ -73,6 +73,7 @@ struct MessageRow {
     author_name: Option<String>,
     author_avatar: Option<String>,
     body: String,
+    pings: Option<String>,
     created_at: i64,
     edited_at: Option<i64>,
     deleted_at: Option<i64>,
@@ -110,6 +111,13 @@ impl MessageRow {
             })?,
             None => Vec::new(),
         };
+        let pings: Vec<MarketPing> = match self.pings.as_deref() {
+            Some(json) => serde_json::from_str(json).map_err(|_| {
+                tracing::error!(operation = "chat_pings", "d1_unreadable");
+                StoreError
+            })?,
+            None => Vec::new(),
+        };
         let created_at = Timestamp::from_unix_ms(self.created_at);
         let marker = Marker::of(&self.body, created_at, self.deleted_at.is_some());
         Ok(MessageRecord {
@@ -137,6 +145,7 @@ impl MessageRow {
                     })
                 })
                 .collect(),
+            pings,
         })
     }
 }
@@ -219,6 +228,19 @@ pub(super) const NOTIFY_MENTIONS: &str = "INSERT INTO notifications \
        AND NOT EXISTS (SELECT 1 FROM notifications WHERE message_id = m.id) \
        AND (?2 IS NULL OR EXISTS ( \
          SELECT 1 FROM chat_simulation WHERE room_id = ?1 AND claim = ?2))";
+
+/// Encodes market pings for storage: NULL when none, JSON otherwise.
+fn encode_pings(pings: &[MarketPing]) -> StoreResult<JsValue> {
+    if pings.is_empty() {
+        return Ok(JsValue::NULL);
+    }
+    serde_json::to_string(pings)
+        .map(|json| text(&json))
+        .map_err(|_| {
+            tracing::error!(operation = "chat_pings_encode", "d1_unreadable");
+            StoreError
+        })
+}
 
 /// The values `NOTIFY_MENTIONS` binds for a message by `author` in `room` at `at`.
 pub(super) fn mention_values(
@@ -468,12 +490,14 @@ impl ChatStore for D1Store {
         // Without a limit on repeats, its window is the other's and `?9` is null, which refuses
         // nothing.
         let repeated = limits.repeated.unwrap_or(limits.sent);
+        let pings = encode_pings(&message.pings)?;
         let mut statements = vec![(
             concat!(
                 "INSERT INTO chat_messages \
-                   (room_id, author_id, body, reply_to, created_at, revision) \
+                   (room_id, author_id, body, reply_to, created_at, revision, pings) \
                  SELECT ?1, ?2, ?3, ?4, ?5, ",
                 next_revision!(),
+                ", ?10",
                 // One read of the author's window answers both limits.
                 " WHERE NOT EXISTS (SELECT 1 FROM ( \
                    SELECT SUM(created_at >= ?6) AS sent, \
@@ -495,6 +519,7 @@ impl ChatStore for D1Store {
                 limits
                     .repeated
                     .map_or(JsValue::NULL, |window| JsValue::from(window.max())),
+                pings,
             ],
         )];
         // One transaction: the mentions are stored only with the message.
@@ -612,21 +637,23 @@ impl ChatStore for D1Store {
         id: MessageId,
         author: AccountId,
         body: &str,
+        pings: &[MarketPing],
         now: Timestamp,
     ) -> StoreResult<MessageChange> {
         let room_id = room;
         let room = text(&room.to_string());
         let author_value = text(&author.to_string());
+        let pings = encode_pings(pings)?;
         let results = self
             .batch(
                 "edit_chat_message",
                 vec![
                     (
                         concat!(
-                            "UPDATE chat_messages SET body = ?4, edited_at = ?5, revision = ",
+                            "UPDATE chat_messages SET body = ?4, pings = ?6, edited_at = ?5, revision = ",
                             next_revision!(),
                             " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
-                             AND deleted_at IS NULL AND body <> ?4 AND ",
+                             AND deleted_at IS NULL AND (body <> ?4 OR pings IS NOT ?6) AND ",
                             moderation::sql::may_speak!("?3", "?1", "?5")
                         ),
                         vec![
@@ -635,6 +662,7 @@ impl ChatStore for D1Store {
                             author_value.clone(),
                             text(body),
                             time(now),
+                            pings,
                         ],
                     ),
                     (
@@ -677,7 +705,7 @@ impl ChatStore for D1Store {
                 vec![
                     (
                         concat!(
-                            "UPDATE chat_messages SET body = '', deleted_at = ?4, revision = ",
+                            "UPDATE chat_messages SET body = '', pings = NULL, deleted_at = ?4, revision = ",
                             next_revision!(),
                             " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
                              AND deleted_at IS NULL"

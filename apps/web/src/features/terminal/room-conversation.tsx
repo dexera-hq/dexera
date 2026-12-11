@@ -3,6 +3,8 @@
 import {
   API_RATE_LIMITS,
   type ChatRoom,
+  type Instrument,
+  type InstrumentId,
   type RoomAction,
   type RoomActionRequest,
   type RoomMessage,
@@ -35,10 +37,12 @@ import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
+import { MarketLogo } from "@/components/market-logo/market-logo";
 import type { Someone } from "@/components/moderation/person";
 import { useOutcome } from "@/components/outcome/use-outcome";
 import { setBlocked } from "@/lib/chat-api";
 import { focusFell } from "@/lib/focus";
+import { type MarketCatalog, marketName } from "@/lib/market-format";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { useDeadline } from "@/lib/use-deadline";
@@ -47,6 +51,7 @@ import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { moderate, removeMessage, returnToRoom } from "./api";
 import { MessagesSample } from "./loading-samples";
+import { detectMarketKeywords, type MarketSuggestion, pingPromptLabel } from "./market-pings";
 import { type MessageActions, MessageView } from "./room-message";
 import { RoomDialogs } from "./room-steps";
 import { ReportedPill, type RoomDialog, RoomMenu } from "./room-tools";
@@ -92,6 +97,8 @@ const ACTED: Record<RoomAction, (name: string) => string> = {
  */
 export function RoomConversation({
   room,
+  catalog,
+  onSelectInstrument,
   header,
   onGone,
   returnFocus,
@@ -100,6 +107,8 @@ export function RoomConversation({
   onDeleted,
 }: {
   room: ChatRoom;
+  catalog: MarketCatalog;
+  onSelectInstrument: (id: InstrumentId) => void;
   header: ReactNode;
   onGone: () => void;
   /** What the person may do here changed. */
@@ -136,6 +145,8 @@ export function RoomConversation({
   const sending = useCooldown();
   const acting = useCooldown();
   const draft = useRef("");
+  const [draftText, setDraftText] = useState("");
+  const [dismissedPings, setDismissedPings] = useState<Set<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const composer = useRef<ChatComposerHandle>(null);
   // The message whose reaction picker is open keeps its toolbar while the pointer crosses others
@@ -289,8 +300,32 @@ export function RoomConversation({
         target.dataset.flash = "";
         window.setTimeout(() => delete target.dataset.flash, 1_600);
       },
+      selectMarket: onSelectInstrument,
     };
-  }, [edit, remove, react, holdActing, openDialog, block, drop, roomId]);
+  }, [edit, remove, react, holdActing, openDialog, block, drop, roomId, onSelectInstrument]);
+
+  const marketSuggestions = useMemo(
+    () => detectMarketKeywords(draftText, catalog.instruments, dismissedPings),
+    [draftText, catalog.instruments, dismissedPings],
+  );
+
+  const acceptMarketPing = useCallback((suggestion: MarketSuggestion, market: Instrument) => {
+    const atEnd = suggestion.end >= draft.current.length;
+    composer.current?.replaceRange(
+      suggestion.start,
+      suggestion.end,
+      atEnd ? `$${market.id} ` : `$${market.id}`,
+    );
+  }, []);
+
+  const dismissMarketPings = useCallback(() => {
+    setDismissedPings((current) => {
+      const next = new Set(current);
+      for (const suggestion of marketSuggestions) next.add(suggestion.base);
+      return next;
+    });
+    composer.current?.focus();
+  }, [marketSuggestions]);
 
   // Typing @ in the composer suggests whoever is typing and the recent authors, with their pictures.
   const people = useMemo<MentionPerson[]>(
@@ -387,6 +422,7 @@ export function RoomConversation({
                   <MessageView
                     key={message.id}
                     message={message}
+                    catalog={catalog}
                     first={startsRun(chat.messages[index - 1], message)}
                     active={active === message.id}
                     picking={picking === message.id}
@@ -474,6 +510,40 @@ export function RoomConversation({
             </Button>
           </div>
         )}
+        {ready && !timedOut && marketSuggestions.length > 0 && (
+          <div className={styles.pingBar} role="region" aria-label="Token ping suggestions">
+            <div className={styles.pingBarContent}>
+              <span className={styles.pingBarLabel}>Ping token</span>
+              <div className={styles.pingChoices}>
+                {marketSuggestions.flatMap((suggestion) =>
+                  suggestion.markets.map((market) => (
+                    <button
+                      key={market.id}
+                      type="button"
+                      className={styles.pingChoice}
+                      aria-label={`Ping ${marketName(market)}`}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => acceptMarketPing(suggestion, market)}
+                    >
+                      <MarketLogo market={market.id} size={16} />
+                      <span>{pingPromptLabel(market)}</span>
+                    </button>
+                  )),
+                )}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={styles.iconButton}
+              aria-label="Dismiss token suggestions"
+              onClick={dismissMarketPings}
+            >
+              <Icon icon={Cancel01Icon} size={14} />
+            </Button>
+          </div>
+        )}
         <ChatComposer
           ref={composer}
           layout="stacked"
@@ -499,6 +569,10 @@ export function RoomConversation({
           }}
           onTextChange={(text) => {
             draft.current = text;
+            setDraftText(text);
+            if (!text.trim()) {
+              setDismissedPings((current) => (current.size === 0 ? current : new Set()));
+            }
             chat.draftChanged(text);
           }}
           onKeyDown={(event, text) => {

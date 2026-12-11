@@ -33,6 +33,7 @@ const message = {
   body: "gm",
   sent_at_ms: 1_800_000_000_000,
   reactions: [],
+  pings: [],
   reported: false,
 };
 

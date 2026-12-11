@@ -1,6 +1,13 @@
 "use client";
 
-import { type MessageId, REACTIONS, type Reaction, type RoomMessage } from "@dexera/api-client";
+import {
+  type InstrumentId,
+  type MarketPing,
+  type MessageId,
+  REACTIONS,
+  type Reaction,
+  type RoomMessage,
+} from "@dexera/api-client";
 import {
   ArrowTurnBackwardIcon,
   AtIcon,
@@ -25,12 +32,23 @@ import {
 } from "@/components/arc/floating-button-group/floating-button-group";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
+import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { avatarSrc } from "@/lib/account";
 import { focusOnClose } from "@/lib/focus";
+import {
+  findMarket,
+  formatChange,
+  formatPrice,
+  type MarketCatalog,
+  marketTitle,
+  priceDecimals,
+} from "@/lib/market-format";
 import { formatTime } from "@/lib/time";
+import { pingChipLabel, splitMessageTokens } from "./market-pings";
 import {
   MESSAGE_SELECTOR,
   messageElementId,
@@ -72,6 +90,8 @@ export type MessageActions = {
   removeFor: (message: RoomMessage) => void;
   /** Scrolls to a message shown in the list. */
   jump: (id: MessageId) => void;
+  /** Opens a pinged market in the terminal's chart. */
+  selectMarket: (id: InstrumentId) => void;
 };
 
 /**
@@ -84,6 +104,7 @@ export type MessageActions = {
  */
 export function MessageView({
   message,
+  catalog,
   first,
   active,
   picking,
@@ -93,6 +114,7 @@ export function MessageView({
   actions,
 }: {
   message: RoomMessage;
+  catalog: MarketCatalog;
   /** Whether the person moderates the room. */
   moderates: boolean;
   first: boolean;
@@ -234,14 +256,24 @@ export function MessageView({
           onSave={(body) => actions.save(message, body)}
           render={(text) => (
             <>
-              <MessageText text={text} />
+              <MessageText
+                text={text}
+                pings={message.pings}
+                catalog={catalog}
+                onSelectMarket={actions.selectMarket}
+              />
               {edited}
             </>
           )}
         />
       ) : (
         <p className={styles.body}>
-          <MessageText text={message.body} />
+          <MessageText
+            text={message.body}
+            pings={message.pings}
+            catalog={catalog}
+            onSelectMarket={actions.selectMarket}
+          />
           {edited}
         </p>
       )}
@@ -321,22 +353,89 @@ function keyboardInMessage() {
     : false;
 }
 
-/** Plain text, with `@username` mentions set apart. Never rendered as HTML. */
-function MessageText({ text }: { text: string }) {
-  const parts = text.split(/(@[A-Za-z0-9_]{3,20})\b/);
+/** Plain text, with `@username` mentions and clickable `$INSTRUMENT` market pings set apart. Never rendered as HTML. */
+function MessageText({
+  text,
+  pings,
+  catalog,
+  onSelectMarket,
+}: {
+  text: string;
+  pings: readonly MarketPing[];
+  catalog: MarketCatalog;
+  onSelectMarket: (id: InstrumentId) => void;
+}) {
+  const segments = splitMessageTokens(text, pings);
   return (
     <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          // Parts alternate between text and mentions and never reorder, so the index keys them.
-          <span key={index} className={styles.mention}>
-            {part}
-          </span>
-        ) : (
-          part
-        ),
-      )}
+      {segments.map((segment, index) => {
+        if (segment.kind === "mention") {
+          return (
+            <span key={index} className={styles.mention}>
+              {segment.text}
+            </span>
+          );
+        }
+        if (segment.kind === "ping") {
+          return (
+            <MarketPingChip
+              key={`${index}-${segment.ping.instrument}`}
+              ping={segment.ping}
+              catalog={catalog}
+              onSelect={onSelectMarket}
+            />
+          );
+        }
+        return segment.text;
+      })}
     </>
+  );
+}
+
+/** An inline clickable market chip inside a chat message showing logo, symbol and snapshot price. */
+function MarketPingChip({
+  ping,
+  catalog,
+  onSelect,
+}: {
+  ping: MarketPing;
+  catalog: MarketCatalog;
+  onSelect: (id: InstrumentId) => void;
+}) {
+  const instrument = findMarket(catalog, ping.instrument);
+  const title = marketTitle(ping.instrument, instrument);
+  const symbol = pingChipLabel(ping.instrument, instrument);
+  const formattedPrice =
+    ping.price != null ? `$${formatPrice(ping.price, priceDecimals(instrument))}` : null;
+  const formattedChange = ping.change_24h != null ? formatChange(ping.change_24h) : null;
+  const tip = [
+    title,
+    formattedPrice && formattedChange ? `${formattedPrice} (${formattedChange})` : formattedPrice,
+    "Open chart",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const accessibleName = formattedPrice
+    ? `Open ${title} chart, ${formattedPrice}`
+    : `Open ${title} chart`;
+
+  return (
+    <Tooltip content={tip}>
+      <button
+        type="button"
+        className={styles.marketPing}
+        aria-label={accessibleName}
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect(ping.instrument);
+        }}
+      >
+        <MarketLogo market={ping.instrument} size={16} />
+        <span className={styles.marketPingSymbol}>{symbol}</span>
+        {formattedPrice && <span className={styles.marketPingPrice}>{formattedPrice}</span>}
+      </button>
+    </Tooltip>
   );
 }
 

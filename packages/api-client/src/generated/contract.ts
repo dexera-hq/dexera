@@ -101,6 +101,7 @@ export type MarketEvent = Schemas["MarketEvent"];
 export type MarketFunding = Schemas["MarketFunding"];
 export type MarketImpact = Schemas["MarketImpact"];
 export type MarketOutlook = Schemas["MarketOutlook"];
+export type MarketPing = Schemas["MarketPing"];
 export type MarketPulse = Schemas["MarketPulse"];
 export type MarketSeasonality = Schemas["MarketSeasonality"];
 export type MarketSet = Schemas["MarketSet"];
@@ -791,6 +792,7 @@ export const API_LIMITS = {
   "report_note_chars": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
+  "room_message_pings": 5,
   "room_name_max_chars": 40,
   "room_name_min_chars": 3,
   "room_password_max_chars": 64,

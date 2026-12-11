@@ -351,3 +351,90 @@ test("simulated people populate public rooms and answer mentions live", async ({
     }),
   ).toBeVisible({ timeout: 30_000 });
 });
+
+test(
+  "typing a crypto keyword prompts to ping the token with its snapshot price and clicking opens its chart",
+  PHONE,
+  async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const room = `Pings ${unique()}`;
+    await signUp(page.request, baseURL, "pinger");
+    // Open the terminal on ETH-PERP so clicking a BTC ping proves the chart switches to BTC-PERP.
+    await page.goto("/dashboard/terminal?instrument=ETH-PERP");
+    await hydrated(page);
+    await expect(page.getByRole("region", { name: "ETH perpetual chart" })).toBeVisible();
+    await page.getByRole("tab", { name: "Chat" }).click();
+    const panel = page.getByRole("tabpanel", { name: "Chat" });
+
+    const created = await page.evaluate(async (name) => {
+      const response = await fetch("/api/chat/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      return response.status;
+    }, room);
+    expect(created).toBe(201);
+    await enterRoom(page, panel, room);
+
+    const other = await browser.newContext({ baseURL });
+    const viewerPage = await other.newPage();
+    await signUp(viewerPage.request, baseURL, "viewer");
+    await viewerPage.goto("/dashboard/terminal?instrument=ETH-PERP");
+    await hydrated(viewerPage);
+    await viewerPage.getByRole("tab", { name: "Chat" }).click();
+    const viewerPanel = viewerPage.getByRole("tabpanel", { name: "Chat" });
+    await enterRoom(viewerPage, viewerPanel, room);
+
+    // Typing a crypto keyword surfaces a dismissible bar with matching markets (perp first, then spot).
+    const box = panel.getByRole("combobox", { name: `Message ${room}` });
+    await box.click();
+    await box.pressSequentially("Btc will improve right?");
+    const promptBar = panel.getByRole("region", { name: "Token ping suggestions" });
+    await expect(promptBar).toBeVisible();
+    const btcPerpChoice = promptBar.getByRole("button", { name: "Ping BTC perpetual" });
+    const btcSpotChoice = promptBar.getByRole("button", { name: "Ping BTC/USDC" });
+    await expect(btcPerpChoice).toBeVisible();
+    await expect(btcSpotChoice).toBeVisible();
+
+    // Dismissing hides the prompt without altering the text; accepting after re-typing inserts $BTC-PERP.
+    await promptBar.getByRole("button", { name: "Dismiss token suggestions" }).click();
+    await expect(promptBar).toHaveCount(0);
+    await expect(box).toHaveValue("Btc will improve right?");
+
+    // Clearing resets dismissed suggestions; typing again prompts and clicking replaces Btc -> $BTC-PERP.
+    await box.fill("");
+    await box.pressSequentially("Btc will improve right?");
+    await expect(btcPerpChoice).toBeVisible();
+    await btcPerpChoice.click();
+    await expect(box).toHaveValue("$BTC-PERP will improve right?");
+    await expect(promptBar).toHaveCount(0);
+    await box.press("Enter");
+
+    // Both participants see the inline clickable chip with BTC and its formatted snapshot price.
+    const hostPing = panel.getByRole("button", { name: /^Open BTC perpetual chart, \$[\d,]+/ });
+    await expect(hostPing).toBeVisible();
+    await expect(hostPing).toContainText("BTC");
+    await expect(hostPing).toContainText(/\$[\d,]+/);
+
+    const viewerPing = viewerPanel.getByRole("button", {
+      name: /^Open BTC perpetual chart, \$[\d,]+/,
+    });
+    await expect(viewerPing).toBeVisible({ timeout: 10_000 });
+
+    // Clicking the ping switches the terminal's chart and URL to BTC-PERP.
+    await viewerPing.click();
+    await expect(viewerPage.getByRole("region", { name: "BTC perpetual chart" })).toBeVisible();
+    await expect(viewerPage).toHaveURL(/instrument=BTC-PERP/);
+
+    // Ignoring the prompt sends plain text without creating a ping chip.
+    await box.fill("Eth looks steady");
+    await expect(promptBar).toBeVisible();
+    await box.press("Enter");
+    const plain = panel.getByRole("listitem").filter({ hasText: "Eth looks steady" });
+    await expect(plain).toBeVisible();
+    await expect(plain.getByRole("button", { name: /^Open ETH/ })).toHaveCount(0);
+
+    await other.close();
+  },
+);
