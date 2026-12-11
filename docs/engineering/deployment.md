@@ -203,6 +203,22 @@ about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 23
 watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
 public launch.
 
+**Reading the cycle's use.** `pnpm usage` reads production, read-only, against these budgets: the
+plan and the Workers spend limit, the cycle's Workers requests and CPU, D1 rows and storage per
+database, R2 operations, each ledger's cycle and day, every scheduled job's CPU a run over the last
+day, and the last day's failed invocations and warning and error lines. The budgets come from
+`contracts/reads.json` (`budgets`, exported by `apps/api/src/plan.rs`). It exits 1 when anything
+reaches 75% of its budget, Workers Paid is not active or no Workers spend limit is enabled. Use a
+short-lived account token with only Account Analytics, Workers Observability, Billing and D1 Read:
+
+```sh
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... pnpm usage
+```
+
+Run it each cycle (the 12th) and after a change to a job, a limit or a budget, and record what
+matters in the plan or decision it measures. It prints aggregates only. Workers Logs keep about one
+invocation in ten, so its log line counts are samples.
+
 **Guards.** Each Worker caps an invocation's CPU (`limits.cpu_ms`): 750 ms for the API, about
 twice its highest daily P99 (328 ms) and four times its costliest scheduled run (177 ms); a firing
 alert minute, in its own invocation, takes about 120 ms in production terms at 250 writes; 1,000 ms
@@ -227,8 +243,8 @@ rate limits and the edge rule bound what one person or address can spend.
 
 **Signals.** The usage based billing notification at $7 (Billing, Notifications) means overage has
 started: act at once. Before it, Workers Logs show `write_budget_warning` and
-`write_budget_reached`, and the Workers and D1 dashboards show the cycle's use against the budgets
-above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
+`write_budget_reached`, and `pnpm usage` (or the Workers and D1 dashboards) shows the cycle's use
+against the budgets above. Set `notification_email` on the spend limit's policy: dashboard limits send none by default.
 
 **The spend limit.** The owner set a Workers spend limit of $0.01 of overage (Billing, Spend
 limits; beta since 2026-11-13). It covers Workers requests and CPU only, not D1 or R2, and is

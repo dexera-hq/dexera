@@ -123,6 +123,11 @@ impl Cycle {
     }
 }
 
+/// What a cycle includes of one thing and what Dexera may use of it, as `pnpm usage` reads them.
+fn allowance(allowance: Allowance) -> Value {
+    json!({ "included": allowance.included, "cycle_budget": allowance.cycle_budget() })
+}
+
 /// The budgets, how open streams are paced and the statements they and the ingester repeat.
 pub fn manifest() -> Value {
     json!({
@@ -132,6 +137,23 @@ pub fn manifest() -> Value {
         "cpu_ms_per_day": CPU_MS.least_daily_budget(),
         "rows_written_per_day": ROWS_WRITTEN.least_daily_budget(),
         "scheduled_rows_written_per_day": SCHEDULED_ROWS_WRITTEN / LONGEST_CYCLE_DAYS,
+        "budgets": {
+            "warning_percent": WARNING_PERCENT,
+            "resources": {
+                "requests": allowance(REQUESTS),
+                "cpu_ms": allowance(CPU_MS),
+                "rows_read": allowance(ROWS_READ),
+                "rows_written": allowance(ROWS_WRITTEN),
+                "d1_bytes": allowance(D1_BYTES),
+                "r2_writes": allowance(R2_WRITES),
+                "r2_reads": allowance(R2_READS),
+                "r2_bytes": allowance(R2_BYTES),
+            },
+            "ledgers": budget::Ledger::ALL
+                .iter()
+                .map(|ledger| (ledger.name().to_owned(), json!(ledger.cycle_budget())))
+                .collect::<serde_json::Map<_, _>>(),
+        },
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {
             "check_seconds": alerts::VISIBLE_CHECK.as_secs(),
