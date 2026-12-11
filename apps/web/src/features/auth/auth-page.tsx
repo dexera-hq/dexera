@@ -23,16 +23,19 @@ export function AuthPage({ mode, next }: { mode: AuthMode; next: Route | null })
           <Wordmark href={ROUTES.home} />
         </div>
         {photo && (
-          <Image
-            src="/media/auth-mountains.webp"
-            alt=""
-            fill
-            sizes="(min-width: 960px) 50vw, 100vw"
-            preload
-            unoptimized
-            className={styles.photo}
-            onError={() => setPhoto(false)}
-          />
+          // Its own positioned frame: the panel turns sticky on wide screens, which `fill` refuses.
+          <div className={styles.photoFrame}>
+            <Image
+              src="/media/auth-mountains.webp"
+              alt=""
+              fill
+              sizes="(min-width: 960px) 50vw, 100vw"
+              preload
+              unoptimized
+              className={styles.photo}
+              onError={() => setPhoto(false)}
+            />
+          </div>
         )}
       </div>
       <main className={styles.panel}>

@@ -37,6 +37,11 @@
   }
 }
 
+.photoFrame {
+  position: absolute;
+  inset: 0;
+}
+
 .photo {
   object-fit: cover;
   object-position: 60% 62%;
