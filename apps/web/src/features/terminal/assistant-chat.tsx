@@ -58,15 +58,24 @@ type Props = {
   marketLabel: string;
   /** The signed-in person, shown beside their messages. */
   account: { name: string; avatarSrc?: string };
+  /** One-shot question staged by another page (e.g. "Ask Era" on a calendar event). */
+  queuedPrompt?: string | null;
 };
 
 /** Chat with the contextual assistant about the market on screen. */
-export function AssistantChat({ context, marketLabel, account }: Props) {
+export function AssistantChat({ context, marketLabel, account, queuedPrompt }: Props) {
   const { turns, busy, ask, stop, reset } = useAssistant();
   const [composing, setComposing] = useState(false);
   const composer = useRef<ChatComposerHandle>(null);
   // The account data among the draft's chips, which the attach menu shows as checked.
   const [attached, setAttached] = useState<AssistantAttachment[]>([]);
+  const lastQueued = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!queuedPrompt || lastQueued.current === queuedPrompt) return;
+    lastQueued.current = queuedPrompt;
+    void ask([queuedPrompt], context);
+  }, [queuedPrompt, ask, context]);
 
   const retry = (replyIndex: number) => {
     const question = turns[replyIndex - 1];
