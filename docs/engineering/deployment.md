@@ -128,8 +128,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   at P50, news 14 ms. Passwords were off for that reason ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 - **Passwords:** a password sign in measured 21 ms of CPU warm and 49 ms cold in local `workerd`, a
   change with the current password 39 ms ([ADR 0024](../decisions/0024-passwords-back-on.md)).
-  After a deploy, read the API's CPU P99 for `POST /v1/auth/password-session` and
-  `PUT /v1/account/password` against `limits.cpu_ms`.
+  In production (2026-12-11, one request each) a sign in used 94 ms and setting a password 80 ms,
+  an eighth of `limits.cpu_ms`. Read their P99 again as people use them.
 - **Wallet history:** migration 0009 enqueues linked wallets. A ten-minute cron claims one wallet
   and runs one sync step, sharing the interactive sync quota. An abandoned lease expires after two
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.

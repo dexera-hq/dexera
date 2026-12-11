@@ -1,6 +1,6 @@
 # ADR 0024: Passwords back on, and setting one in settings
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Status: accepted on 2026-12-09 by the owner's decision to turn passwords back on. Supersedes
 [ADR 0012](0012-passwords-off-on-free-plan.md); restores the password parts of
@@ -25,8 +25,8 @@ fresh local D1.
 
 These are a little above ADR 0012's 17.5 ms and 37 ms, which used its own profiling script; dense
 sampling adds some overhead. OWASP's first Argon2id recommendation (19 MiB, two passes, one lane)
-fits more than ten times over, so the parameters stay. Production CPU time for password requests is
-still to be read once this is deployed.
+fits more than ten times over, so the parameters stay. In production, the first production requests on 2026-12-11 used 94 ms for a password sign in and 80 ms to set a password after an email code, one request each, an eighth of the 750 ms cap and about twice
+the local cold figure ([reading](../plans/completed/stream-reads.md#production-reading-2026-12-11)).
 
 Accounts made while passwords were off have a username and no password, and sign up refuses an
 address that already has a username, so they need another way to set one.

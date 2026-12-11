@@ -340,8 +340,9 @@ invocation in ten) for job lines and routes. Aggregate figures only.
   nothing; on 2026-12-11 its ledger, `dexera-cleanup`, recorded 7 rows.
 - **Hyperliquid 429s** (`hyperliquid_rejected`) continue as before, 15 to 78 sampled lines a day,
   with the failed candle and catalog syncs they cause, the most on 2026-12-10 after funding started.
-- **Passwords:** no `POST /v1/auth/password-session` or `PUT /v1/account/password` request is in the
-  sampled logs, so their production CPU is still unread.
+- **Passwords:** the owner used them after the reading (13:45 UTC). `POST /v1/auth/password-session`
+  used 94 ms of CPU (601 ms wall) and `PUT /v1/account/password` 80 ms, after an email code. The web
+  Worker's proxy added 10 to 14 ms. One request each, an eighth of the 750 ms cap.
 - **Web:** 59% of web requests since #239 were 404s.
 - **Ledger upserts:** about 1,250 on 2026-12-10, one or two a minute, but 13 in the cleanup's
   minute on 2026-12-11, more than the four a minute [the guards](../../engineering/deployment.md#plan-and-budgets)
