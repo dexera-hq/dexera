@@ -382,6 +382,15 @@ impl From<Ticker> for LastPrice {
     }
 }
 
+/// Each of `ids` once, in no particular order.
+pub fn distinct<'a>(ids: impl IntoIterator<Item = &'a InstrumentId>) -> Vec<InstrumentId> {
+    ids.into_iter()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
 /// What the alert job reads of the markets it watches (`MarketData::quotes`).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Quotes {
@@ -508,14 +517,7 @@ pub trait MarketData: Send + Sync {
     /// market. Adapters override it to read no more than that takes, once a minute: alerts watch
     /// no part of the 24 hour range, and a price needs no statistics.
     async fn quotes(&self, prices: &[InstrumentId], tickers: &[InstrumentId]) -> Quotes {
-        let ids: Vec<InstrumentId> = prices
-            .iter()
-            .chain(tickers)
-            .cloned()
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        let read = self.tickers(&ids).await;
+        let read = self.tickers(&distinct(prices.iter().chain(tickers))).await;
         Quotes {
             prices: prices
                 .iter()

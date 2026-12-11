@@ -19,7 +19,7 @@
 //! state changed, at most `MAX_WRITES`, the ones that fired first. With no ticker at all, the
 //! market data source is down: the run writes expiries alone, and the next run tries the rest.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use futures_util::future;
 
@@ -31,7 +31,7 @@ use super::{
 use crate::{
     budget::{ROWS_PER_CHANGE, ROWS_PER_TRIGGER},
     clock::Timestamp,
-    market::{InstrumentId, Interval, MarketData, Quotes},
+    market::{InstrumentId, Interval, MarketData, Quotes, distinct},
     store::StoreError,
 };
 
@@ -110,14 +110,13 @@ pub async fn run(
         tracing::warn!(groups = groups.len(), "alert_job_groups_full");
     }
     // A price needs no more than the price; the other metrics read the market's ticker.
-    let watched = |price: bool| -> Vec<InstrumentId> {
-        groups
-            .iter()
-            .filter(|group| (group.market.metric == AlertMetric::Price) == price)
-            .map(|group| group.market.instrument.clone())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect()
+    let watched = |price: bool| {
+        distinct(
+            groups
+                .iter()
+                .filter(|group| (group.market.metric == AlertMetric::Price) == price)
+                .map(|group| &group.market.instrument),
+        )
     };
     let tickers = watched(false);
     let quotes = market.quotes(&watched(true), &tickers).await;

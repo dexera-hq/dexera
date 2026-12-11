@@ -22,7 +22,7 @@
 //! one alert most of its CPU time.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -30,7 +30,7 @@ use std::{
 use async_trait::async_trait;
 use futures_util::{
     FutureExt, StreamExt,
-    future::{self, Either},
+    future::{self, Either, OptionFuture},
     stream::{self, BoxStream},
 };
 use serde::{
@@ -42,7 +42,7 @@ use serde_json::{Value, json};
 use super::{
     Candle, DataSource, FUNDING_PAGE, FundingPage, FundingPoint, Instrument, InstrumentId,
     InstrumentKind, Interval, LastPrice, MarketData, MarketUpdate, PerpetualTicker, ProviderError,
-    Quotes, Ticker, history::MarketStore, logo::LogoImage, next_funding,
+    Quotes, Ticker, distinct, history::MarketStore, logo::LogoImage, next_funding,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -295,8 +295,10 @@ impl Statistics {
         })
     }
 
-    fn last(&self) -> f64 {
-        self.mid.unwrap_or(self.mark)
+    /// The last price: `mid`, Hyperliquid's mid price of the market when it has one, otherwise
+    /// the context's mid, otherwise its mark.
+    fn last(&self, mid: Option<&f64>) -> f64 {
+        mid.copied().or(self.mid).unwrap_or(self.mark)
     }
 }
 
@@ -546,12 +548,7 @@ impl Inner {
             && (!records.is_empty() || store.has_instruments().await == Ok(true))
         {
             let mut cache = self.cache();
-            for record in records {
-                let entry = Entry {
-                    instrument: record.instrument,
-                    coin: record.coin,
-                    listed: record.listed,
-                };
+            for entry in records.into_iter().map(Entry::from) {
                 let id = entry.instrument.id.clone();
                 cache.entries.insert(
                     id.clone(),
@@ -574,20 +571,9 @@ impl Inner {
             .collect()
     }
 
-    /// The catalog entry of `id`, listed or delisted: one `entries` read while it is fresh,
-    /// otherwise the catalog's. Either is kept for `CATALOG_TTL` at most, and both are forgotten
-    /// when this isolate sees the catalog change.
+    /// The catalog entry of `id`, listed or delisted (`entries`).
     async fn entry(&self, id: &InstrumentId) -> Result<Option<Entry>, ProviderError> {
-        let now = self.clock.now();
-        if let Some(entry) = self
-            .cache()
-            .entries
-            .get(id)
-            .and_then(|cached| cached.fresh(now, CATALOG_TTL))
-        {
-            return Ok(Some(Entry::clone(&entry)));
-        }
-        Ok(self.listing().await?.find(id).cloned())
+        Ok(self.entries(std::slice::from_ref(id)).await?.remove(id))
     }
 
     /// Each perpetual's statistics by coin, from `metaAndAssetCtxs` alone (20 weight), not
@@ -655,17 +641,22 @@ impl Inner {
         Ok(candles)
     }
 
-    /// The range of the hourly candles that overlap the last 24 hours.
-    async fn range(&self, coin: &str) -> Result<Option<Range>, ProviderError> {
+    /// The day range of `coin` while one read is fresh, without reading it.
+    fn cached_range(&self, coin: &str) -> Option<Range> {
         let now = self.clock.now();
-        if let Some(range) = self
-            .cache()
+        self.cache()
             .ranges
             .get(coin)
             .and_then(|cached| cached.fresh(now, RANGE_TTL))
-        {
-            return Ok(Some(*range));
+            .map(|range| *range)
+    }
+
+    /// The range of the hourly candles that overlap the last 24 hours.
+    async fn range(&self, coin: &str) -> Result<Option<Range>, ProviderError> {
+        if let Some(range) = self.cached_range(coin) {
+            return Ok(Some(range));
         }
+        let now = self.clock.now();
         let end = now.unix_ms();
         let start = Interval::OneHour.open_of(end - Interval::OneDay.millis());
         let candles = self.candles(coin, Interval::OneHour, start, end).await?;
@@ -703,7 +694,7 @@ impl Inner {
         let Some(statistics) = snapshot.statistics(coin) else {
             return Ok(None);
         };
-        let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
+        let last = statistics.last(mids.get(coin));
         let range = self.range(coin).await?;
         Ok(Some(ticker(statistics, last, range, self.clock.now())))
     }
@@ -949,7 +940,7 @@ impl Live {
                 if context.coin == self.coin
                     && let Some(statistics) = Statistics::from_context(&context.ctx, self.contract)
                 {
-                    let last = statistics.last();
+                    let last = statistics.last(None);
                     let range = Range {
                         high: self.ticker.high_24h,
                         low: self.ticker.low_24h,
@@ -1066,13 +1057,7 @@ impl MarketData for HyperliquidMarket {
     /// asked for a ticker, or for a price with no mid. No candles: a day range not read already
     /// is the last price. Without mid prices nothing is read.
     async fn quotes(&self, prices: &[InstrumentId], tickers: &[InstrumentId]) -> Quotes {
-        let ids: Vec<InstrumentId> = prices
-            .iter()
-            .chain(tickers)
-            .cloned()
-            .collect::<std::collections::HashSet<_>>()
-            .into_iter()
-            .collect();
+        let ids = distinct(prices.iter().chain(tickers));
         if ids.is_empty() {
             return Quotes::default();
         }
@@ -1088,33 +1073,22 @@ impl MarketData for HyperliquidMarket {
             .iter()
             .filter_map(listed)
             .filter(|entry| !mids.contains_key(&entry.coin));
-        let mut kinds = tickers
+        let needed: HashSet<InstrumentKind> = tickers
             .iter()
             .filter_map(listed)
             .chain(without_mid)
-            .map(|entry| entry.instrument.kind);
-        let (perpetual, spot) = (
-            kinds.clone().any(|kind| kind == InstrumentKind::Perpetual),
-            kinds.any(|kind| kind == InstrumentKind::Spot),
-        );
+            .map(|entry| entry.instrument.kind)
+            .collect();
+        let perpetual = needed
+            .contains(&InstrumentKind::Perpetual)
+            .then(|| self.inner.perpetual_statistics());
+        let spot = needed
+            .contains(&InstrumentKind::Spot)
+            .then(|| self.inner.spot_statistics());
         // The adapter logs its own failures; those markets' values are left out.
-        let (perpetual, spot) = future::join(
-            async {
-                if perpetual {
-                    self.inner.perpetual_statistics().await.ok()
-                } else {
-                    None
-                }
-            },
-            async {
-                if spot {
-                    self.inner.spot_statistics().await.ok()
-                } else {
-                    None
-                }
-            },
-        )
-        .await;
+        let (perpetual, spot) =
+            future::join(OptionFuture::from(perpetual), OptionFuture::from(spot)).await;
+        let (perpetual, spot) = (perpetual.and_then(Result::ok), spot.and_then(Result::ok));
         let statistics = |entry: &Entry| match entry.instrument.kind {
             InstrumentKind::Perpetual => perpetual.as_ref()?.get(&entry.coin),
             InstrumentKind::Spot => spot.as_ref()?.get(&entry.coin),
@@ -1127,7 +1101,7 @@ impl MarketData for HyperliquidMarket {
                     let entry = listed(id)?;
                     let last = match mids.get(&entry.coin) {
                         Some(mid) => *mid,
-                        None => statistics(entry)?.last(),
+                        None => statistics(entry)?.last(None),
                     };
                     Some((id.clone(), last))
                 })
@@ -1137,17 +1111,8 @@ impl MarketData for HyperliquidMarket {
                 .filter_map(|id| {
                     let entry = listed(id)?;
                     let statistics = statistics(entry)?;
-                    let last = mids
-                        .get(&entry.coin)
-                        .copied()
-                        .unwrap_or_else(|| statistics.last());
-                    let range = self
-                        .inner
-                        .cache()
-                        .ranges
-                        .get(&entry.coin)
-                        .and_then(|cached| cached.fresh(now, RANGE_TTL))
-                        .map(|range| *range);
+                    let last = statistics.last(mids.get(&entry.coin));
+                    let range = self.inner.cached_range(&entry.coin);
                     Some((id.clone(), ticker(statistics, last, range, now)))
                 })
                 .collect(),
@@ -1170,8 +1135,7 @@ impl MarketData for HyperliquidMarket {
             .filter_map(|id| {
                 let coin = &listing.listed(id)?.coin;
                 let statistics = snapshot.statistics(coin)?;
-                let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
-                let ticker = ticker(statistics, last, None, now);
+                let ticker = ticker(statistics, statistics.last(mids.get(coin)), None, now);
                 Some((id.clone(), ticker.into()))
             })
             .collect()

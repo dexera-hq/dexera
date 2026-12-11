@@ -53,6 +53,29 @@ struct PerpetualAsset {
     is_delisted: bool,
 }
 
+impl PerpetualAsset {
+    fn contract(&self) -> Contract {
+        Contract::Perpetual {
+            max_leverage: self.max_leverage,
+        }
+    }
+}
+
+impl PerpetualMeta {
+    /// Each perpetual with its context: a `metaAndAssetCtxs` reply lists both in the same order,
+    /// so a reply whose lengths differ is one this adapter does not understand.
+    fn with_contexts<'a>(
+        &'a self,
+        contexts: &'a [AssetContext],
+    ) -> Result<impl Iterator<Item = (&'a PerpetualAsset, &'a AssetContext)>, ProviderError> {
+        if self.universe.len() != contexts.len() {
+            tracing::error!("hyperliquid_contexts_mismatched");
+            return Err(ProviderError);
+        }
+        Ok(self.universe.iter().zip(contexts))
+    }
+}
+
 #[derive(Deserialize)]
 pub(super) struct SpotMeta {
     universe: Vec<SpotPair>,
@@ -99,22 +122,14 @@ impl Snapshot {
         (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
         (spot, spot_contexts): (SpotMeta, Vec<AssetContext>),
     ) -> Result<Self, ProviderError> {
-        if perpetuals.universe.len() != contexts.len() {
-            tracing::error!("hyperliquid_contexts_mismatched");
-            return Err(ProviderError);
-        }
         let mut candidates: Vec<Candidate> = perpetuals
-            .universe
-            .iter()
-            .zip(&contexts)
+            .with_contexts(&contexts)?
             .filter_map(|(asset, context)| {
                 let mut found = candidate(
                     &asset.name,
                     &asset.name,
                     name_of(&asset.name, None),
-                    Contract::Perpetual {
-                        max_leverage: asset.max_leverage,
-                    },
+                    asset.contract(),
                     PERPETUAL_DECIMALS - i32::from(asset.sz_decimals),
                     context,
                 )?;
@@ -190,29 +205,16 @@ impl Snapshot {
 pub(super) fn perpetual_statistics(
     (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
 ) -> Result<HashMap<String, Statistics>, ProviderError> {
-    if perpetuals.universe.len() != contexts.len() {
-        tracing::error!("hyperliquid_contexts_mismatched");
-        return Err(ProviderError);
-    }
-    let mut found: HashMap<String, (bool, Statistics)> = HashMap::new();
-    for (asset, context) in perpetuals.universe.into_iter().zip(&contexts) {
-        let contract = Contract::Perpetual {
-            max_leverage: asset.max_leverage,
-        };
-        let Some(statistics) = Statistics::from_context(context, contract) else {
-            continue;
-        };
-        match found.get(&asset.name) {
-            Some((delisted, _)) if !*delisted || asset.is_delisted => {}
-            _ => {
-                found.insert(asset.name, (asset.is_delisted, statistics));
-            }
+    let mut pairs: Vec<_> = perpetuals.with_contexts(&contexts)?.collect();
+    // Live perpetuals first, so the first with a coin keeps it, as in `Snapshot::parse`.
+    pairs.sort_by_key(|(asset, _)| asset.is_delisted);
+    let mut found = HashMap::new();
+    for (asset, context) in pairs {
+        if let Some(statistics) = Statistics::from_context(context, asset.contract()) {
+            found.entry(asset.name.clone()).or_insert(statistics);
         }
     }
-    Ok(found
-        .into_iter()
-        .map(|(coin, (_, statistics))| (coin, statistics))
-        .collect())
+    Ok(found)
 }
 
 /// Each spot market's 24 hour statistics by coin (`@107`), from a `spotMetaAndAssetCtxs`
@@ -410,6 +412,16 @@ pub(super) struct Entry {
     pub listed: bool,
 }
 
+impl From<StoredInstrument> for Entry {
+    fn from(record: StoredInstrument) -> Self {
+        Self {
+            instrument: record.instrument,
+            coin: record.coin,
+            listed: record.listed,
+        }
+    }
+}
+
 /// The catalog the API serves: the stored catalog, or one derived from a snapshot before the
 /// ingester has stored any.
 #[derive(Debug, Default, Clone)]
@@ -426,14 +438,7 @@ impl Listing {
     ) -> Self {
         records.sort_by_key(|record| (!record.listed, record.position));
         Self {
-            entries: records
-                .into_iter()
-                .map(|record| Entry {
-                    instrument: record.instrument,
-                    coin: record.coin,
-                    listed: record.listed,
-                })
-                .collect(),
+            entries: records.into_iter().map(Entry::from).collect(),
             version,
         }
     }

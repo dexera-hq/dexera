@@ -67,14 +67,17 @@ runtime's own glue around `fetch` and D1. The runtime's start is not in a run's 
   prices, and `metaAndAssetCtxs` or `spotMetaAndAssetCtxs` only for markets asked for a ticker or a
   price with no mid. Failing statistics leave out only the tickers that need them, and a run that
   needed tickers and read none logs `alert_job_tickers_blind` (`Report::tickers_blind`); no mid
-  prices leave the run blind as before. The job's candle reads find their markets in the same rows.
+  prices leave the run blind as before. Candle reads find their market the same way
+  (`Inner::entry`), the job's and the API's alike.
 - Rows read one by one are kept for a minute, as the catalog is, and forgotten when this isolate
   sees the catalog change. Markets the store lacks are left out; the whole catalog is read only
   when the store has none yet (`MarketStore::has_instruments`, one row) or cannot be read.
 - Spot contexts read without `#[serde(flatten)]`. A spot context without its coin still fails the
   whole reply, so a reply this adapter does not understand never delists every spot market. Where
   a live and a delisted perpetual share a coin, the live one's statistics are used, as in the
-  catalog.
+  catalog. Both statistics readers and `Snapshot::parse` share the perpetual pairing
+  (`PerpetualMeta::with_contexts`), and stored rows become catalog entries through one
+  `From<StoredInstrument>`.
 - Tests: `market::hyperliquid::tests::quotes_*`, `a_price_with_no_mid_comes_from_its_statistics`,
   `rows_read_one_by_one_are_forgotten_when_the_catalog_changes`,
   `a_spot_context_without_its_coin_fails_the_whole_reply` and
