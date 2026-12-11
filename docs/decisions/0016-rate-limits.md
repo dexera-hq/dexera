@@ -1,6 +1,6 @@
 # ADR 0016: Rate limits by default
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Status: accepted on 2026-11-30 for what is built, by the owner's request: "start introducing rate
 limiting behavior in our app (but which feel very good to the user, to really prevent
@@ -108,14 +108,30 @@ million requests and 400,000 GB-s a month, then $0.15 a million and $12.50 a mil
 Workers spend limit covers them separately. The WAF row is the zone's plan, which Workers Paid
 does not change.
 
+Note 2, 2026-12-11: the free plan's custom rules have no regular expressions (`matches` needs
+Business), so the rule is `contains`, `starts_with` and `ends_with` on the lowercased path, about
+1,500 of the 4,096 characters an expression may have. It was added once 404s from scanners passed
+half of the web Worker's requests (the trigger in the tech debt list).
+
 ## The edge
 
 `scripts/firewall.mjs` holds the zone's one free rate limiting rule: 60 requests in 10 seconds from
 one address to `/api/auth/`, then a block of 10 seconds, before any Worker request is spent. It
 leaves out `/api/auth/session`: signing out shares that path, and the free plan cannot match by
-method. `pnpm firewall` reports drift and `pnpm firewall apply` repairs it; a person runs them, with
-a token of their own, so the deploy token does not gain control of the firewall. The web client
-reads the edge's 429, which is a page, as a limit with its wait.
+method.
+
+It also holds one of the free plan's five custom rules, which blocks paths only scanners ask for:
+dotfiles (except `/.well-known/`), PHP, WordPress, `cgi-bin`, and endings such as `.env`, `.sql`,
+`.bak`, `.yml` and archives (note 2). A blocked request is answered by Cloudflare and is not billed.
+The patterns come from the web Worker's 404s in production: 6,057 in the week to 2026-12-11, of
+which they match 79%. No Dexera path has any of them, which a test checks against every page,
+route handler and public file, with the API's ID shapes in dynamic segments. The rest (missing
+`favicon.ico` and `robots.txt`, single words such as `/info`, stale `/_next` chunks, `.json` names)
+are too close to real paths to block safely and stay ordinary 404s.
+
+`pnpm firewall show` prints both rules, `pnpm firewall` reports drift and `pnpm firewall apply`
+repairs it; a person runs them, with a token of their own, so the deploy token does not gain control
+of the firewall. The web client reads the edge's 429, which is a page, as a limit with its wait.
 
 ## Proposals, each needing the owner's decision
 
