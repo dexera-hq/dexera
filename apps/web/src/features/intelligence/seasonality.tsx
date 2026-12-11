@@ -1,6 +1,6 @@
 "use client";
 
-import type { InstrumentId, MarketSeasonality, MarketStats, PeriodStat } from "@dexera/api-client";
+import type { InstrumentId, MarketStats, PeriodStat } from "@dexera/api-client";
 import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
@@ -18,7 +18,6 @@ import {
   YearPath,
 } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
-import { REGIME_LABELS, REGIME_TONE } from "./context-labels";
 import { crowdedSide, hourExtremes, typicalAt, yearsUp } from "./context-model";
 import { MONTH_NAMES, utcShortDate, WEEKDAY_NAMES, weekName } from "./day";
 import { sideOf, symbolOf } from "./labels";
@@ -90,9 +89,9 @@ export function SeasonalityPanel({
   );
   return (
     <>
-      {stats.state.kind === "ready" && stats.state.data ? (
+      {stats.state.kind === "ready" && stats.state.data?.stale ? (
         <div className={styles.toolbar}>
-          <Badges read={stats.state.data} />
+          <Badge tone="danger">Out of date</Badge>
         </div>
       ) : null}
       <FetchedView state={stats.state} {...SEASONALITY_WAIT} onRetry={stats.reload}>
@@ -207,20 +206,6 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
         <RangeCard stats={stats} />
       </div>
     </div>
-  );
-}
-
-/** How restless the market is now, and whether its figures are behind. */
-function Badges({ read: { stats, stale } }: { read: MarketSeasonality }) {
-  return (
-    <span className={styles.badges}>
-      {stats.volatility ? (
-        <Badge tone={REGIME_TONE[stats.volatility.regime]}>
-          {REGIME_LABELS[stats.volatility.regime]} volatility
-        </Badge>
-      ) : null}
-      {stale ? <Badge tone="danger">Out of date</Badge> : null}
-    </span>
   );
 }
 

@@ -8,12 +8,6 @@
   gap: var(--space-3);
 }
 
-.badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .empty {
   display: grid;
   align-content: center;
