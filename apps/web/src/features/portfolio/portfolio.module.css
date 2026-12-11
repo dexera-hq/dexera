@@ -400,3 +400,13 @@
   line-height: var(--leading-body);
   list-style: none;
 }
+
+.replayLink {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  min-height: 40px;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-underline-offset: 4px;
+}

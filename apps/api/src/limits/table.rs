@@ -122,11 +122,26 @@ pub enum Action {
     Membership,
     Block,
     SyncWallets,
+    Replay,
+    ReplayWindow,
 }
 
 impl Action {
     pub const fn rule(self) -> Rule {
         match self {
+            // A cold window reads at most 300 candles and one short funding page. Repeated
+            // steps on that public window use the isolate cache.
+            Self::ReplayWindow => rule(
+                "replay_window",
+                const { &[quota(8, MINUTE), quota(80, HOUR)] },
+                "You opened several historical windows. Give it a moment.",
+            ),
+            // Two steps a second in a burst, with an hourly ceiling on private ledger reads.
+            Self::Replay => rule(
+                "replay",
+                const { &[quota(120, MINUTE), quota(900, HOUR)] },
+                "Replay is catching up. Give it a moment.",
+            ),
             // Only the first requests of each session in each isolate count, so an office arriving
             // at nine fits; made up session tokens run out before they cost many D1 reads.
             Self::Unverified => rule(

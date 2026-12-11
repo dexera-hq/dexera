@@ -51,6 +51,7 @@ import {
   type ChartTool,
   CURSOR,
   type Drawing,
+  type ExecutionMarker,
   PRICE_PANE,
 } from "./types";
 
@@ -70,6 +71,9 @@ export type ChartHandle = {
 };
 
 export interface ChartProps {
+  historical?: boolean;
+  executions?: readonly ExecutionMarker[];
+  onReplayAt?: (time: number) => void;
   /**
    * Oldest first. A new array that still holds the old newest bar continues the series and keeps
    * the view (older history prepended, bars corrected, or bars appended, which a view showing the
@@ -113,6 +117,9 @@ const INITIAL_VIEW: ViewState = {
  */
 export function Chart({
   bars,
+  historical,
+  executions,
+  onReplayAt,
   precision,
   label,
   onReachStart,
@@ -124,6 +131,7 @@ export function Chart({
   ref,
 }: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
+  const picked = useRef<number | undefined>(undefined);
   const engine = useRef<ChartEngine | null>(null);
   const [legend] = useState<LegendStore>(() => new ValueStore());
   const [ownSettings, setOwnSettings] = useState(() => defaultSettings(registry));
@@ -141,7 +149,7 @@ export function Chart({
   const [picking, setPicking] = useState(false);
 
   // What the engine's callbacks and the actions read at the time they run.
-  const current = { onReachStart, onSettingsChange, onDrawingsChange, settings };
+  const current = { onReplayAt, onReachStart, onSettingsChange, onDrawingsChange, settings };
   const latest = useRef(current);
   latest.current = current;
 
@@ -166,12 +174,15 @@ export function Chart({
     [focusPlot],
   );
 
+  const replayEnabled = !!onReplayAt;
   useEffect(() => {
     const element = host.current;
     if (!element) return;
     const resolved = chartTheme(element);
     setTheme(resolved);
     const instance = new ChartEngine(element, resolved, registry, {
+      ...(historical ? { historical } : {}),
+      ...(replayEnabled ? { onReplayAt: (time: number) => latest.current.onReplayAt?.(time) } : {}),
       onReachStart: () => latest.current.onReachStart?.(),
       onLegend: (value) => legend.set(value),
       onLayout: setLayout,
@@ -182,12 +193,22 @@ export function Chart({
       },
       onToolDone: () => setTool(CURSOR),
     });
+    const observer = new MutationObserver(() => {
+      const next = chartTheme(element);
+      instance.setTheme(next);
+      setTheme(next);
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-accent"],
+    });
     engine.current = instance;
     return () => {
+      observer.disconnect();
       instance.destroy();
       engine.current = null;
     };
-  }, [legend, registry]);
+  }, [legend, registry, historical, replayEnabled]);
 
   // Settings first, so the bars are measured against the right indicators. Every input is set
   // again when the engine is replaced (a new registry).
@@ -202,6 +223,7 @@ export function Chart({
   useEffect(() => engine.current?.setPrecision(precision), [precision, registry]);
   useEffect(() => engine.current?.setBars(bars), [bars, registry]);
   useEffect(() => engine.current?.setDrawings(drawings), [drawings, registry]);
+  useEffect(() => engine.current?.setExecutions(executions ?? []), [executions, registry]);
   useEffect(() => engine.current?.setTool(tool), [tool, registry]);
 
   const toolboxActions: ToolboxActions = {
@@ -292,7 +314,13 @@ export function Chart({
           actions={toolboxActions}
         />
         <div className={styles.stage} style={stageStyle}>
-          <div ref={host} className={styles.canvas} />
+          <div
+            ref={host}
+            className={styles.canvas}
+            onPointerDown={(event) => {
+              picked.current = engine.current?.barAtClientX(event.clientX);
+            }}
+          />
           <div className={styles.top}>
             <div className={styles.controls}>
               <FloatingButtonGroup
@@ -302,6 +330,24 @@ export function Chart({
                 iconOnly
                 tooltipSide="bottom"
               />
+              {onReplayAt && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!bars.length}
+                  onClick={() => {
+                    // Without a selection, leave room for decisions on a currently trading market.
+                    const latestStart = Date.now() / 1000 - 30 * 60;
+                    const time =
+                      bars.find((b) => b.time === picked.current)?.time ??
+                      bars.findLast((b) => b.time <= latestStart)?.time ??
+                      bars[0]?.time;
+                    if (time !== undefined) onReplayAt(time);
+                  }}
+                >
+                  Replay from here
+                </Button>
+              )}
               <Dialog open={picking} onOpenChange={setPicking}>
                 <Tooltip
                   content={full ? `Up to ${MAX_INDICATORS} indicators` : "Add an indicator"}

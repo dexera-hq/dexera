@@ -344,7 +344,7 @@ impl From<&Ledger> for WalletSync {
     }
 }
 
-fn venue_refusal(error: VenueError, now: Timestamp) -> ApiError {
+pub(crate) fn venue_refusal(error: VenueError, now: Timestamp) -> ApiError {
     match error {
         VenueError::Unavailable => ApiError::VenueUnavailable,
         VenueError::Busy { until } => Limit::from(Action::SyncWallets).refusal(now.until(until)),

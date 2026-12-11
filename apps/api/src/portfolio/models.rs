@@ -70,6 +70,7 @@ impl PortfolioQuery {
 /// A closed trade: a position from flat to flat.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PortfolioTrade {
+    pub replay_ref: ReplayTradeRef,
     #[schema(max_length = 64)]
     pub id: String,
     #[schema(max_length = 64)]
@@ -88,6 +89,13 @@ pub struct PortfolioTrade {
     pub funding: Option<Amount>,
     pub net_pnl: Option<Amount>,
     pub liquidated: bool,
+}
+
+/// Identifies a recorded trade within an owned wallet for historical replay.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ReplayTradeRef {
+    pub wallet: WalletId,
+    pub number: u32,
 }
 
 /// An open position, as the venue reports it.

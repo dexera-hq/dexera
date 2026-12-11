@@ -6,6 +6,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 - [Product context and Notion sources](product/context.md)
 - [Portfolio and calculation conventions](product/portfolio.md)
+- [Manual market replay](product/manual-market-replay.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
@@ -50,7 +51,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Execution plans
 
-- [Active: Manual market replay](plans/active/manual-market-replay.md)
+- [Completed: Manual market replay](plans/completed/manual-market-replay.md)
 
 - [Completed: Watchlist UI review](plans/completed/watchlist-ui-review.md)
 

@@ -285,6 +285,10 @@ expensive API route has a rate limit class (ADR 0016): streams, the assistant, w
 | R2 Class B      | $0.36 a million                      | Each read is a Worker request, so the spend limit stops them first                                                                                                             |
 | R2 storage      | $0.015 a GB-month                    | 64 KiB a picture: a million orphaned pictures would cost about $1 a month                                                                                                      |
 
+## Interactive replay reads
+
+A cold window reads at most 300 one-minute bars through the existing provider and one bounded funding page for a perpetual. The isolate caches 24 public windows for ten minutes. Each private frame also reads the owned wallet ledger. An older trade can require one wallet fills page for the final millisecond. Replay applies per-account quotas of 120 frames/minute and 900/hour, plus 8 cold windows/minute and 80/hour. It adds zero scheduled writes, streams or market backfills.
+
 ## Local equivalents
 
 `pnpm dev` runs the same Workers' code paths locally with a local D1 and R2 and email codes written to

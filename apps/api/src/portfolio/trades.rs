@@ -7,7 +7,7 @@ use super::{
     amount::{PortfolioAmount as Amount, cents, price, quantity},
     models::{
         PortfolioAssetSeries, PortfolioOutcome, PortfolioPoint, PortfolioQuery, PortfolioSide,
-        PortfolioTrade,
+        PortfolioTrade, ReplayTradeRef,
     },
     statistics::{Closed, statistics},
 };
@@ -25,6 +25,7 @@ pub(super) fn trade_id(wallet: WalletId, number: u32) -> String {
 /// A closed trade of the period.
 pub(super) struct Done<'a> {
     pub id: String,
+    wallet: WalletId,
     trip: &'a Trip,
     closed: Timestamp,
     net: Option<Amount>,
@@ -62,6 +63,10 @@ impl Done<'_> {
             None => None,
         };
         Ok(PortfolioTrade {
+            replay_ref: ReplayTradeRef {
+                wallet: self.wallet,
+                number: trip.number,
+            },
             id: self.id.clone(),
             asset: trip.market.asset().to_owned(),
             side: trip.side(),
@@ -105,6 +110,7 @@ impl<'a> Trades<'a> {
                 if let Some(closed) = trip.closed.filter(|at| *at > start && *at <= end) {
                     done.push(Done {
                         id: trade_id(wallet.id, trip.number),
+                        wallet: wallet.id,
                         trip,
                         closed,
                         net: trip.net()?.map(cents).transpose()?,

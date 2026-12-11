@@ -168,6 +168,10 @@ export type PulseBucket = Schemas["PulseBucket"];
 export type Reaction = Schemas["Reaction"];
 export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type ReplayFrame = Schemas["ReplayFrame"];
+export type ReplayPosition = Schemas["ReplayPosition"];
+export type ReplayRange = Schemas["ReplayRange"];
+export type ReplayTradeRef = Schemas["ReplayTradeRef"];
 export type Report = Schemas["Report"];
 export type ReportAction = Schemas["ReportAction"];
 export type ReportActionRequest = Schemas["ReportActionRequest"];
@@ -348,6 +352,8 @@ export const API_ENUMS = {
     "trade_signal"
   ],
   "ErrorCode": [
+    "replay_changed",
+    "unknown_replay_trade",
     "watchlist_conflict",
     "unknown_watchlist",
     "invalid_request",
@@ -1112,6 +1118,32 @@ export const API_RATE_LIMITS = {
       {
         "max": 3,
         "seconds": 60
+      }
+    ]
+  },
+  "replay": {
+    "message": "Replay is catching up. Give it a moment.",
+    "quotas": [
+      {
+        "max": 120,
+        "seconds": 60
+      },
+      {
+        "max": 900,
+        "seconds": 3600
+      }
+    ]
+  },
+  "replay_window": {
+    "message": "You opened several historical windows. Give it a moment.",
+    "quotas": [
+      {
+        "max": 8,
+        "seconds": 60
+      },
+      {
+        "max": 80,
+        "seconds": 3600
       }
     ]
   },

@@ -17,7 +17,7 @@ combine connected wallets/DEXs with CSV and manual entries. Required initial sta
 P&L, win rate, equity evolution and drawdown; defaults for including simulations remain open.
 
 Backtests use one-minute historical candles with fees, perpetual funding and estimated
-slippage. Manual replay and coded strategies are in scope; Python is only a candidate.
+slippage. [Manual market replay](manual-market-replay.md) is available from the terminal and closed portfolio trades. Coded strategies remain planned.
 Strategy/result publication is free and immediate, with author-selected visible/copiable or
 use-only code. Paid strategy sales and creator subscriptions are later.
 
@@ -34,7 +34,7 @@ keep these controls independent from model output and strategy code.
 The owner's request on 2026-10-01 selects **Rust** for backend work and **Next.js**, **Motion**
 and **beUI** for the frontend (Arc later replaced beUI; see below). It supersedes the older “stack open” wording in Notion for these
 choices. The repository establishes a runnable foundation and development feedback loops.
-No chart, wallet, market data, order, backtest or AI feature is implemented.
+The initial scaffold shipped without product features. The dated decisions below describe subsequent additions.
 
 The owner's request on 2026-10-09 adds the first dashboard item, the trading terminal: a chart
 (at first TradingView Lightweight Charts; since 2026-10-11 Dexera's own canvas chart with drawings and indicators, [ADR 0010](../decisions/0010-own-chart.md)) and a tabbed tool panel whose

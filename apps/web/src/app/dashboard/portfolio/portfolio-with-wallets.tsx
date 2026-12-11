@@ -2,6 +2,7 @@
 
 import type { WalletId } from "@dexera/api-client";
 import { type ReactNode, useEffect, useState } from "react";
+import type { Trade } from "@/features/portfolio/model";
 import { Portfolio } from "@/features/portfolio/portfolio";
 import { ConnectDialog, type Connecting } from "@/features/wallets/connect-dialog";
 import {
@@ -14,10 +15,10 @@ import { isUnread, useWallets } from "@/features/wallets/use-wallets";
 import { useOpened } from "@/lib/use-opened";
 
 /** The portfolio with the wallets it is read from, which another feature supplies. */
-export function PortfolioWithWallets() {
+export function PortfolioWithWallets({ initialTrade }: { initialTrade?: Trade["replay"] }) {
   const wallets = useWallets();
   const connecting = useOpened<Connecting>();
-  const [chosen, setChosen] = useState<WalletId | null>(null);
+  const [chosen, setChosen] = useState<WalletId | null>(initialTrade?.wallet ?? null);
   useRefresh(wallets);
   const list = wallets.list ?? [];
   // A wallet that is gone, here or in another tab, is no longer shown.
@@ -30,6 +31,7 @@ export function PortfolioWithWallets() {
     .join();
   const page = (
     <Portfolio
+      initialTrade={initialTrade}
       revision={revision}
       wallet={wallet}
       waiting={wallets.list === null && wallets.error === null}

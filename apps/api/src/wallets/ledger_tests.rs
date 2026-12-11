@@ -99,6 +99,24 @@ fn partial_closes_belong_to_one_trade_and_a_reversal_to_two() {
     assert_eq!((long.entered, long.exited), (usd("4"), usd("4")));
     assert_eq!(long.entry_value, usd("420"));
     assert_eq!(long.exit_value, usd("470"));
+    assert_eq!(
+        long.before_exit,
+        Some(ExitBasis {
+            quantity: usd("3"),
+            cost: usd("315"),
+            gross: usd("20"),
+            fees: usd("0.545")
+        })
+    );
+    assert_eq!(
+        short.before_exit,
+        Some(ExitBasis {
+            quantity: usd("2"),
+            cost: usd("230"),
+            gross: Fixed::ZERO,
+            fees: usd("0.2")
+        })
+    );
     assert_eq!(long.gross, usd("50"));
     // 0.2 + 0.22 + 0.125 and three fifths of the reversal's.
     assert_eq!(long.fees, usd("0.845"));
@@ -113,6 +131,40 @@ fn partial_closes_belong_to_one_trade_and_a_reversal_to_two() {
     assert_eq!(after.gains, usd("80"));
     assert_eq!(after.fees, usd("0.825"));
     assert_eq!(after.funding, usd("-1"));
+}
+
+#[test]
+fn reopening_after_a_trim_preserves_the_remaining_basis_before_the_final_exit() {
+    let mut ledger = ledger();
+    for (step, (size, price, start, gross)) in [
+        ("10", "100", "0", "0"),
+        ("-8", "90", "10", "-80"),
+        ("3", "200", "2", "0"),
+        ("-5", "175", "5", "75"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ledger
+            .fill(&fill(
+                NOW - DAY + step as i64,
+                size,
+                price,
+                start,
+                gross,
+                "1",
+            ))
+            .unwrap();
+    }
+    assert_eq!(
+        ledger.trips[0].before_exit,
+        Some(ExitBasis {
+            quantity: usd("5"),
+            cost: usd("800"),
+            gross: usd("-80"),
+            fees: usd("3")
+        })
+    );
 }
 
 #[test]

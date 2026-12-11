@@ -17,6 +17,7 @@ import { flexiblePane, Panes, usePane } from "@/components/panes/panes";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import type { PaneState } from "@/lib/panes";
+import { replayHref } from "@/lib/replay";
 import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
@@ -134,6 +135,12 @@ function Workspace({
     if (focusChart && focusFell()) chart.current?.focus();
   }, [focusChart]);
   const market = useMarket(instrument.id, interval, chart, !isDelisted(catalog, instrument.id));
+  const replayAt = useCallback(
+    (seconds: number) => {
+      window.location.assign(replayHref(instrument.id, seconds * 1000));
+    },
+    [instrument.id],
+  );
   const preferences = useChartPreferences(instrument.id);
   const watchlists = useWatchlists();
   const watchlistPanel = useRef<HTMLDivElement>(null);
@@ -224,6 +231,7 @@ function Workspace({
             <section className={styles.chartPane} aria-label={`${label} chart`}>
               <Chart
                 ref={chart}
+                onReplayAt={replayAt}
                 bars={market.bars}
                 precision={instrument.price_decimals}
                 label={`${label}, ${interval}`}

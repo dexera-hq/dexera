@@ -22,6 +22,7 @@ import {
  * browser. Errors use the Rust API's `ErrorResponse` shape so one guard reads both.
  */
 export const WEB_API = {
+  replay: "/api/replay",
   /** GET/PUT: the account's bounded `Watchlists` document. */
   watchlists: "/api/watchlists",
   /** GET `?list`: an event stream of `WatchlistEvent`, the saved list's prices. */

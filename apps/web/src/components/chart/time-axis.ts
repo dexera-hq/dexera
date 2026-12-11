@@ -40,15 +40,20 @@ const span = (step: Step) =>
 
 const WEIGHT = { time: 1, day: 2, month: 3, year: 4 } as const;
 
-const formats: Record<keyof typeof WEIGHT, Intl.DateTimeFormat> = {
-  time: new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  }),
-  day: new Intl.DateTimeFormat(undefined, { day: "numeric" }),
-  month: new Intl.DateTimeFormat(undefined, { month: "short" }),
-  year: new Intl.DateTimeFormat(undefined, { year: "numeric" }),
-};
+function tickFormats(timeZone?: string): Record<keyof typeof WEIGHT, Intl.DateTimeFormat> {
+  return {
+    time: new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    day: new Intl.DateTimeFormat(undefined, { day: "numeric", timeZone }),
+    month: new Intl.DateTimeFormat(undefined, { month: "short", timeZone }),
+    year: new Intl.DateTimeFormat(undefined, { year: "numeric", timeZone }),
+  };
+}
+const formats = tickFormats();
+const utcFormats = tickFormats("UTC");
 
 const crosshairDay = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
@@ -65,8 +70,18 @@ const crosshairTime = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
+const replayTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 /** The crosshair's time label: the date for daily candles and longer, the time as well below. */
-export function formatCrosshairTime(time: number, interval: number): string {
+export function formatCrosshairTime(time: number, interval: number, utc = false): string {
+  if (utc) return replayTime.format(time * 1000);
   return (interval >= DAY ? crosshairDay : crosshairTime).format(time * 1000);
 }
 
@@ -84,13 +99,13 @@ type Calendar = {
   dayNumber: number;
 };
 
-function calendar(time: number): Calendar {
+function calendar(time: number, utc: boolean): Calendar {
   const date = new Date(time * 1000);
-  const offset = date.getTimezoneOffset() * MINUTE;
+  const offset = utc ? 0 : date.getTimezoneOffset() * MINUTE;
   return {
-    year: date.getFullYear(),
-    month: date.getMonth(),
-    day: date.getDate(),
+    year: utc ? date.getUTCFullYear() : date.getFullYear(),
+    month: utc ? date.getUTCMonth() : date.getMonth(),
+    day: utc ? date.getUTCDate() : date.getDate(),
     seconds: time - offset,
     dayNumber: Math.floor((time - offset) / DAY),
   };
@@ -163,6 +178,7 @@ export class TickCache {
 export function timeTicks(options: {
   from: number;
   to: number;
+  utc?: boolean;
   timeAt: (index: number) => number;
   interval: number;
   barSpacing: number;
@@ -170,6 +186,8 @@ export function timeTicks(options: {
   cache?: { into: TickCache; version: number };
 }): TimeTick[] {
   const { from, to, timeAt, interval, barSpacing, minGap, cache } = options;
+  const utc = options.utc ?? false;
+  const labels = utc ? utcFormats : formats;
   const step = timeStep(interval, barSpacing, minGap);
   const known = cache?.into.for(`${cache.version}:${interval}:${JSON.stringify(step)}`);
   const candidates: TimeTick[] = [];
@@ -179,9 +197,9 @@ export function timeTicks(options: {
     let tick = known?.get(index);
     if (tick === undefined) {
       const time = timeAt(index);
-      const current = calendar(time);
-      const unit = boundary(step, previous ?? calendar(timeAt(index - 1)), current, interval);
-      tick = unit && { index, label: formats[unit].format(time * 1000), weight: WEIGHT[unit] };
+      const current = calendar(time, utc);
+      const unit = boundary(step, previous ?? calendar(timeAt(index - 1), utc), current, interval);
+      tick = unit && { index, label: labels[unit].format(time * 1000), weight: WEIGHT[unit] };
       known?.set(index, tick);
       previous = current;
     } else {

@@ -16,6 +16,8 @@ export type ChartBar = {
   volume: number;
 };
 
+export type ExecutionMarker = { time: number; price: number; label: "Entry" | "Exit" };
+
 /** One value per bar, NaN where there is none, such as an indicator's line. */
 export type Values = readonly number[];
 

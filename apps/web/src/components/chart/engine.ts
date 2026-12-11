@@ -44,6 +44,7 @@ import {
   type ChartTool,
   CURSOR,
   type Drawing,
+  type ExecutionMarker,
   type IndicatorConfig,
   type Point,
   PRICE_PANE,
@@ -178,6 +179,8 @@ export type ViewState = {
 };
 
 export type EngineCallbacks = {
+  historical?: boolean;
+  onReplayAt?: (time: number) => void;
   onReachStart: () => void;
   onLegend: (legend: LegendState | null) => void;
   onLayout: (layout: ChartLayout) => void;
@@ -253,7 +256,7 @@ export class ChartEngine {
   private readonly callbacks: EngineCallbacks;
   private readonly registry: ChartRegistry;
   private readonly cleanup: (() => void)[] = [];
-  private readonly theme: ChartTheme;
+  private theme: ChartTheme;
 
   private width = 0;
   private height = 0;
@@ -262,6 +265,7 @@ export class ChartEngine {
 
   /** The engine's own copy of the bars: live updates change it in place. */
   private bars: ChartBar[] = [];
+  private executions: readonly ExecutionMarker[] = [];
   /** The array the caller last passed, to skip setting the same one again. */
   private source: readonly ChartBar[] | null = null;
   private interval = DEFAULT_INTERVAL;
@@ -384,15 +388,29 @@ export class ChartEngine {
       this.listen(target, "dblclick", (event) => this.onDoubleClick(event));
       this.listen(target, "contextmenu", (event) => {
         if (this.tool !== CURSOR || this.draft) event.preventDefault();
+        else if (this.callbacks.onReplayAt) {
+          const time = this.barAtClientX(event.clientX);
+          if (time !== undefined) {
+            event.preventDefault();
+            this.callbacks.onReplayAt(time);
+          }
+        }
       });
     }
     this.listen(this.overlay, "keydown", (event) => this.onKey(event));
 
     // The countdown to the candle's close ticks once a second.
-    const clock = window.setInterval(() => this.invalidate(false), 1000);
-    this.cleanup.push(() => window.clearInterval(clock));
+    if (!callbacks.historical) {
+      const clock = window.setInterval(() => this.invalidate(false), 1000);
+      this.cleanup.push(() => window.clearInterval(clock));
+    }
 
     this.resize();
+  }
+
+  barAtClientX(x: number) {
+    const local = x - this.overlay.getBoundingClientRect().left;
+    return this.bars[Math.round(this.indexAt(local))]?.time;
   }
 
   destroy() {
@@ -498,6 +516,16 @@ export class ChartEngine {
     this.ripple = now;
     const from = Math.max(0, bars.length - 2);
     for (const instance of this.instances) instance.study.update(bars, from);
+    this.invalidate();
+  }
+
+  setExecutions(markers: readonly ExecutionMarker[]) {
+    this.executions = markers;
+    this.invalidate();
+  }
+
+  setTheme(theme: ChartTheme) {
+    this.theme = theme;
     this.invalidate();
   }
 
@@ -1064,6 +1092,31 @@ export class ChartEngine {
         this.seriesView()?.draw(frame);
         for (const overlay of this.placed("overlay")) this.drawStudy(overlay, frame, pane);
         this.drawDrawings(ctx);
+        for (const mark of this.executions) {
+          const { x, y } = this.pointOf(mark, pane);
+          if (x < 0 || x > plotWidth || !this.contains(pane, y)) continue;
+          const top = clamp(
+            y + (mark.label === "Entry" ? 14 : -32),
+            pane.top,
+            pane.top + pane.height - 18,
+          );
+          const width = ctx.measureText(mark.label).width + 10;
+          const left = clamp(x - width / 2, 0, plotWidth - width);
+          ctx.strokeStyle = theme.foreground;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, top + 9);
+          ctx.stroke();
+          ctx.fillStyle = theme.foreground;
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+          labelBox(ctx, left, top, width, 18, theme.foreground);
+          ctx.fillStyle = theme.background;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(mark.label, left + width / 2, top + 9);
+        }
       } else {
         this.drawStudy(pane.instance, frame, pane);
       }
@@ -1108,7 +1161,8 @@ export class ChartEngine {
     if (this.bars.length === 0) return [];
     return timeTicks({
       from,
-      to,
+      to: this.callbacks.historical ? Math.min(to, this.bars.length - 1) : to,
+      utc: this.callbacks.historical ?? false,
       timeAt: (index) => timeOfIndex(this.bars, index, this.interval),
       interval: this.interval,
       barSpacing: this.spacing,
@@ -1235,7 +1289,9 @@ export class ChartEngine {
           ctx,
           price,
           y,
-          [this.priceFormat(close), countdown(left)],
+          this.callbacks.historical
+            ? [this.priceFormat(close)]
+            : [this.priceFormat(close), countdown(left)],
           color,
           theme.background,
         );
@@ -1275,7 +1331,7 @@ export class ChartEngine {
         );
       }
       const time = timeOfIndex(this.bars, index, this.interval);
-      const text = formatCrosshairTime(time, this.interval);
+      const text = formatCrosshairTime(time, this.interval, this.callbacks.historical);
       const width = ctx.measureText(text).width + TIME_LABEL_MARGIN;
       const left = clamp(this.xOf(index) - width / 2, 0, plotWidth - width);
       const height = TIME_AXIS_HEIGHT - TIME_LABEL_INSET * 2;
@@ -1372,7 +1428,8 @@ export class ChartEngine {
     if (!pointer || !this.hasBars() || this.region(pointer) !== "plot" || this.isPanning()) {
       return null;
     }
-    return Math.round(this.indexAt(pointer.x));
+    const index = Math.round(this.indexAt(pointer.x));
+    return this.callbacks.historical && index >= this.bars.length ? null : index;
   }
 
   private isPanning() {

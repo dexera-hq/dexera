@@ -1175,6 +1175,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["replay_frame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/wallets": {
         parameters: {
             query?: never;
@@ -1735,7 +1751,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "wrong_current_password" | "email_code_required" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
+        ErrorCode: "replay_changed" | "unknown_replay_trade" | "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "wrong_current_password" | "email_code_required" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -2593,6 +2609,7 @@ export interface components {
             net_pnl?: components["schemas"]["PortfolioAmount"] | null;
             opened_at_ms?: components["schemas"]["Timestamp"] | null;
             quantity: components["schemas"]["PortfolioQuantity"];
+            replay_ref: components["schemas"]["ReplayTradeRef"];
             side: components["schemas"]["PortfolioSide"];
         };
         /**
@@ -2761,6 +2778,57 @@ export interface components {
             email: components["schemas"]["EmailAddress"];
             password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
+        };
+        ReplayFrame: {
+            candles: components["schemas"]["Candle"][];
+            /** Format: int64 */
+            cursor_ms: number;
+            /** Format: int64 */
+            end_ms: number;
+            /** Format: int32 */
+            max_step: number;
+            missing_basis: boolean;
+            position?: components["schemas"]["ReplayPosition"] | null;
+            ranges: components["schemas"]["ReplayRange"][];
+            source: components["schemas"]["DataSource"];
+            version: string;
+        };
+        ReplayPosition: {
+            /** Format: double */
+            actual_net?: number | null;
+            /**
+             * Format: double
+             * @description Average entry price of the remaining inventory.
+             */
+            basis: number;
+            /**
+             * Format: double
+             * @description Total acquisition cost (entry proceeds for a short) of that inventory.
+             */
+            cost_basis: number;
+            /** Format: double */
+            exit_price?: number | null;
+            /** Format: double */
+            fees: number;
+            /** Format: double */
+            funding: number;
+            /** Format: double */
+            net: number;
+            /** Format: double */
+            quantity: number;
+            short: boolean;
+        };
+        ReplayRange: {
+            /** Format: int64 */
+            from_ms: number;
+            /** Format: int64 */
+            to_ms: number;
+        };
+        /** @description Identifies a recorded trade within an owned wallet for historical replay. */
+        ReplayTradeRef: {
+            /** Format: int32 */
+            number: number;
+            wallet: components["schemas"]["WalletId"];
         };
         /** @description A report as those who handle it see it. */
         Report: {
@@ -8204,6 +8272,84 @@ export interface operations {
                 };
             };
             /** @description Portfolio is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_frame: {
+        parameters: {
+            query: {
+                instrument: components["schemas"]["InstrumentId"];
+                start_ms: number;
+                end_ms?: number;
+                version?: string;
+                step?: number;
+                entered?: number;
+                side?: components["schemas"]["PortfolioSide"];
+                exit?: number;
+                wallet?: components["schemas"]["WalletId"];
+                number?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayFrame"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

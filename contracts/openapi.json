@@ -6457,6 +6457,177 @@
         "x-dexera-limit": "expensive"
       }
     },
+    "/v1/replay": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "operationId": "replay_frame",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          },
+          {
+            "name": "start_ms",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "end_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "entered",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioSide"
+            }
+          },
+          {
+            "name": "exit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "wallet",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayFrame"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "expensive"
+      }
+    },
     "/v1/wallets": {
       "get": {
         "tags": [
@@ -8575,6 +8746,8 @@
       "ErrorCode": {
         "type": "string",
         "enum": [
+          "replay_changed",
+          "unknown_replay_trade",
           "watchlist_conflict",
           "unknown_watchlist",
           "invalid_request",
@@ -11187,6 +11360,7 @@
         "type": "object",
         "description": "A closed trade: a position from flat to flat.",
         "required": [
+          "replay_ref",
           "id",
           "asset",
           "side",
@@ -11277,6 +11451,9 @@
           },
           "quantity": {
             "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "replay_ref": {
+            "$ref": "#/components/schemas/ReplayTradeRef"
           },
           "side": {
             "$ref": "#/components/schemas/PortfolioSide"
@@ -11754,6 +11931,157 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReplayFrame": {
+        "type": "object",
+        "required": [
+          "cursor_ms",
+          "end_ms",
+          "version",
+          "ranges",
+          "candles",
+          "source",
+          "missing_basis",
+          "max_step"
+        ],
+        "properties": {
+          "candles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            }
+          },
+          "cursor_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "end_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max_step": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missing_basis": {
+            "type": "boolean"
+          },
+          "position": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReplayPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplayRange"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplayPosition": {
+        "type": "object",
+        "required": [
+          "short",
+          "quantity",
+          "basis",
+          "cost_basis",
+          "fees",
+          "funding",
+          "net"
+        ],
+        "properties": {
+          "actual_net": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "basis": {
+            "type": "number",
+            "format": "double",
+            "description": "Average entry price of the remaining inventory."
+          },
+          "cost_basis": {
+            "type": "number",
+            "format": "double",
+            "description": "Total acquisition cost (entry proceeds for a short) of that inventory."
+          },
+          "exit_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "fees": {
+            "type": "number",
+            "format": "double"
+          },
+          "funding": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "short": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplayRange": {
+        "type": "object",
+        "required": [
+          "from_ms",
+          "to_ms"
+        ],
+        "properties": {
+          "from_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReplayTradeRef": {
+        "type": "object",
+        "description": "Identifies a recorded trade within an owned wallet for historical replay.",
+        "required": [
+          "wallet",
+          "number"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/WalletId"
+          }
+        }
       },
       "Report": {
         "type": "object",
@@ -14227,6 +14555,32 @@
           {
             "max": 3,
             "seconds": 60
+          }
+        ]
+      },
+      "replay": {
+        "message": "Replay is catching up. Give it a moment.",
+        "quotas": [
+          {
+            "max": 120,
+            "seconds": 60
+          },
+          {
+            "max": 900,
+            "seconds": 3600
+          }
+        ]
+      },
+      "replay_window": {
+        "message": "You opened several historical windows. Give it a moment.",
+        "quotas": [
+          {
+            "max": 8,
+            "seconds": 60
+          },
+          {
+            "max": 80,
+            "seconds": 3600
           }
         ]
       },

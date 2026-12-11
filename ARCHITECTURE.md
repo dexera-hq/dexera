@@ -112,6 +112,10 @@ Hyperliquid behind a trait, `wallets::sync` takes one bounded step a request, an
 folds each page into one document per wallet; `wallets::market` names what it holds. `mock::venue`
 answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` and runs over the real migrations in `tests/harness/wallets.test.mjs`.
 
+## Manual market replay
+
+The Rust `replay` module serves cursor-bounded frames through authenticated `GET /v1/replay`. An isolate caches only public market windows. The owner-scoped wallet ledger supplies the original position and settled result. The standalone Next page renders revealed candles and can reopen the source Portfolio drawer. Replay has no persistence or signing permissions. See [execution and coverage](docs/product/manual-market-replay.md).
+
 ## Future domain map
 
 | Domain       | Owns                                                    | Boundary to preserve                            |
