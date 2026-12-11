@@ -93,6 +93,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Completed: Full available wallet history](plans/completed/complete-wallet-history.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
+- [Active: Alert job CPU with few alerts](plans/active/alert-job-cpu.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)
 - [Active: Intelligence market context](plans/active/intelligence-context.md)
 - [Active: Hyperliquid traffic that is reliable and bounded](plans/active/hyperliquid-egress.md)

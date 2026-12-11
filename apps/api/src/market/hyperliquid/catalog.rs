@@ -53,6 +53,29 @@ struct PerpetualAsset {
     is_delisted: bool,
 }
 
+impl PerpetualAsset {
+    fn contract(&self) -> Contract {
+        Contract::Perpetual {
+            max_leverage: self.max_leverage,
+        }
+    }
+}
+
+impl PerpetualMeta {
+    /// Each perpetual with its context: a `metaAndAssetCtxs` reply lists both in the same order,
+    /// so a reply whose lengths differ is one this adapter does not understand.
+    fn with_contexts<'a>(
+        &'a self,
+        contexts: &'a [AssetContext],
+    ) -> Result<impl Iterator<Item = (&'a PerpetualAsset, &'a AssetContext)>, ProviderError> {
+        if self.universe.len() != contexts.len() {
+            tracing::error!("hyperliquid_contexts_mismatched");
+            return Err(ProviderError);
+        }
+        Ok(self.universe.iter().zip(contexts))
+    }
+}
+
 #[derive(Deserialize)]
 pub(super) struct SpotMeta {
     universe: Vec<SpotPair>,
@@ -76,13 +99,6 @@ struct SpotToken {
     full_name: Option<String>,
 }
 
-#[derive(Deserialize)]
-pub(super) struct SpotContext {
-    coin: String,
-    #[serde(flatten)]
-    context: AssetContext,
-}
-
 /// One market as Hyperliquid describes it now.
 #[derive(Debug, Clone)]
 pub(super) struct Candidate {
@@ -104,24 +120,16 @@ pub(super) struct Snapshot {
 impl Snapshot {
     pub fn parse(
         (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
-        (spot, spot_contexts): (SpotMeta, Vec<SpotContext>),
+        (spot, spot_contexts): (SpotMeta, Vec<AssetContext>),
     ) -> Result<Self, ProviderError> {
-        if perpetuals.universe.len() != contexts.len() {
-            tracing::error!("hyperliquid_contexts_mismatched");
-            return Err(ProviderError);
-        }
         let mut candidates: Vec<Candidate> = perpetuals
-            .universe
-            .iter()
-            .zip(&contexts)
+            .with_contexts(&contexts)?
             .filter_map(|(asset, context)| {
                 let mut found = candidate(
                     &asset.name,
                     &asset.name,
                     name_of(&asset.name, None),
-                    Contract::Perpetual {
-                        max_leverage: asset.max_leverage,
-                    },
+                    asset.contract(),
                     PERPETUAL_DECIMALS - i32::from(asset.sz_decimals),
                     context,
                 )?;
@@ -135,10 +143,7 @@ impl Snapshot {
             .iter()
             .map(|token| (token.index, token))
             .collect();
-        let contexts: HashMap<&str, &AssetContext> = spot_contexts
-            .iter()
-            .map(|context| (context.coin.as_str(), &context.context))
-            .collect();
+        let contexts = spot_by_coin(&spot_contexts)?;
         let mut spot_candidates: Vec<Candidate> = spot
             .universe
             .iter()
@@ -192,6 +197,56 @@ impl Snapshot {
             .get(coin)
             .map(|index| &self.candidates[*index].statistics)
     }
+}
+
+/// Each perpetual's 24 hour statistics by coin, from a `metaAndAssetCtxs` reply alone, delisted
+/// ones included, as in a `Snapshot`: where a live and a delisted market share a coin, the live
+/// one's.
+pub(super) fn perpetual_statistics(
+    (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
+) -> Result<HashMap<String, Statistics>, ProviderError> {
+    let mut pairs: Vec<_> = perpetuals.with_contexts(&contexts)?.collect();
+    // Live perpetuals first, so the first with a coin keeps it, as in `Snapshot::parse`.
+    pairs.sort_by_key(|(asset, _)| asset.is_delisted);
+    let mut found = HashMap::new();
+    for (asset, context) in pairs {
+        if let Some(statistics) = Statistics::from_context(context, asset.contract()) {
+            found.entry(asset.name.clone()).or_insert(statistics);
+        }
+    }
+    Ok(found)
+}
+
+/// Each spot market's 24 hour statistics by coin (`@107`), from a `spotMetaAndAssetCtxs`
+/// reply's contexts alone. Fails, as a `Snapshot` does, when a context has no coin.
+pub(super) fn spot_statistics(
+    contexts: &[AssetContext],
+) -> Result<HashMap<String, Statistics>, ProviderError> {
+    Ok(spot_by_coin(contexts)?
+        .into_iter()
+        .filter_map(|(coin, context)| {
+            Some((
+                coin.to_owned(),
+                Statistics::from_context(context, Contract::Spot)?,
+            ))
+        })
+        .collect())
+}
+
+/// Spot contexts by coin. Every spot context names its coin, so one without is a reply this
+/// adapter does not understand, not a market to leave out: leaving every market out would
+/// delist them all.
+fn spot_by_coin(contexts: &[AssetContext]) -> Result<HashMap<&str, &AssetContext>, ProviderError> {
+    contexts
+        .iter()
+        .map(|context| match context.coin.as_deref() {
+            Some(coin) => Ok((coin, context)),
+            None => {
+                tracing::error!("hyperliquid_spot_context_without_coin");
+                Err(ProviderError)
+            }
+        })
+        .collect()
 }
 
 /// A catalog entry, or None when the symbol cannot be an `InstrumentId` (Hyperliquid writes
@@ -357,6 +412,16 @@ pub(super) struct Entry {
     pub listed: bool,
 }
 
+impl From<StoredInstrument> for Entry {
+    fn from(record: StoredInstrument) -> Self {
+        Self {
+            instrument: record.instrument,
+            coin: record.coin,
+            listed: record.listed,
+        }
+    }
+}
+
 /// The catalog the API serves: the stored catalog, or one derived from a snapshot before the
 /// ingester has stored any.
 #[derive(Debug, Default, Clone)]
@@ -373,14 +438,7 @@ impl Listing {
     ) -> Self {
         records.sort_by_key(|record| (!record.listed, record.position));
         Self {
-            entries: records
-                .into_iter()
-                .map(|record| Entry {
-                    instrument: record.instrument,
-                    coin: record.coin,
-                    listed: record.listed,
-                })
-                .collect(),
+            entries: records.into_iter().map(Entry::from).collect(),
             version,
         }
     }

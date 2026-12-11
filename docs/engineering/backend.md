@@ -193,8 +193,9 @@ It lists live perpetuals and USDC spot markets with at least $100,000 of daily v
 the catalog for a minute, mid prices for a second and day ranges for five minutes per isolate,
 and validates every reply. Live updates are sent once a second from the socket's `candle` and
 `activeAssetCtx` messages. A failed, refused or 60 second silent socket ends the stream with an
-error event. `MarketData::tickers` lets the alert job read many markets with one catalog and
-mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack offline with
+error event. `MarketData::quotes` lets the alert job read only what its alerts need: the watched markets'
+catalog rows, the mid prices, and the statistics of a kind of market only for its other metrics.
+Replies are parsed from text straight into their types. Errors are logged as `hyperliquid_*` events. Run the dev stack offline with
 `DEXERA_MARKET_DATA=mock pnpm dev`.
 
 `market::history` stores the catalog and candle history behind the `MarketStore` port, in the
@@ -399,7 +400,8 @@ read. Both are static paths, which the router matches before `/v1/alerts/{alert}
 The alert job (`alerts::job`, [ADR 0023](../decisions/0023-alerts-every-minute.md)) evaluates
 every armed alert of every account once a minute, in an invocation of its own
 (`budget::ALERTS_CRON`, `*/1 * * * *`). It reads the armed alerts grouped by market, metric and
-side from a covering index (`AlertStore::armed_groups`), the tickers of those markets in one read,
+side from a covering index (`AlertStore::armed_groups`), those markets in one read
+(`MarketData::quotes`: a price alone for price alerts, the ticker for the other metrics),
 and the last `RANGE_MINUTES` closed 1m candles of at most `MAX_RANGE_READS` markets, one request
 each, those whose nearest price level is closest to the price. It then reads only the alerts whose
 state may change (`AlertStore::due`): a level those minutes reached on the side the alert could
@@ -410,7 +412,8 @@ after it was last written (and after an every-time alert's cooldown), then the c
 spike that crosses and comes back fires at its extreme, and an alert a run could not write fires
 on the next from the minute it missed. Other markets' price alerts and the metrics with no high or
 low use the current value. A run writes at most `MAX_WRITES` alerts, the ones that fired first; the
-rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); a
+rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); with
+prices but no statistics it evaluates the price alerts and logs `alert_job_tickers_blind`; a
 ticker that cannot be read, or an instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
 which writes only the evaluation state) requires the revision it was computed from, and the
 notification is inserted in the same batch only if the alert carries that write's claim, so two

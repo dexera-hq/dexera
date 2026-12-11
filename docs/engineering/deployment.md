@@ -97,7 +97,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
   highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
   (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
-  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  be read, which still writes expiries, `alert_job_tickers_blind` when prices could be read but no
+  other metric, `alert_job_failed`, `alert_job_write_failed`, and
   `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
   an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
   the first run after it resumes if their level is still crossed.
@@ -191,11 +192,13 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
-accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
-30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
-ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
-entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Production cost
+about what local does on 2026-12-11 (44 ms a run at P50 with one alert, about 6% of the included
+CPU a cycle), so a run now reads only what its alerts need ([ADR 0023](../decisions/0023-alerts-every-minute.md),
+amended 2026-12-11). Measured locally after that: 17 ms a run with one alert (from 37 to 40), about
+2 to 3% a cycle expected in production; at 100 accounts of 100 alerts, 84 ms a quiet run (from
+100), about 3.7 million ms a 30 day cycle, 12% of what is included, reading about 10,000 index
+entries a run, 2% of D1's reads. Read the production figures after the deploy. A tab visible all day checks for alert changes four times a minute,
 about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
 watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
 public launch.

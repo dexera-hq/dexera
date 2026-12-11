@@ -157,6 +157,14 @@ pub trait MarketStore: Send + Sync {
     /// Every stored market, in no particular order.
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>>;
 
+    /// The stored markets among `ids`, listed or not, in no particular order: one row each, for
+    /// a reader that needs a few markets rather than the catalog (the alert job).
+    async fn instruments_of(&self, ids: &[InstrumentId]) -> StoreResult<Vec<StoredInstrument>>;
+
+    /// Whether any market is stored: false only before the ingester's first catalog. Reads one
+    /// row, so a reader whose markets are not stored can tell that from no catalog at all.
+    async fn has_instruments(&self) -> StoreResult<bool>;
+
     /// In one write: inserts or replaces each record, by instrument id, moves the catalog on and,
     /// when markets are newly `gained`, forgets that every pair has a sync record.
     async fn save_instruments(&self, records: &[StoredInstrument], gained: bool)
@@ -248,6 +256,8 @@ struct MemoryState {
     catalog: i64,
     complete: Option<HistoryMode>,
     full_reads: FullReads,
+    /// `instruments_of` calls.
+    targeted_reads: usize,
 }
 
 /// In-memory `MarketStore` for tests.
@@ -262,6 +272,11 @@ impl MemoryMarketStore {
     /// How often the whole catalog and every sync record were read.
     pub fn full_reads(&self) -> FullReads {
         self.lock().full_reads
+    }
+
+    /// How often some markets' rows were read (`instruments_of`).
+    pub fn targeted_reads(&self) -> usize {
+        self.lock().targeted_reads
     }
 
     /// Every stored candle of the pair, oldest first.
@@ -280,6 +295,21 @@ impl MarketStore for MemoryMarketStore {
         let mut state = self.lock();
         state.full_reads.catalog += 1;
         Ok(state.instruments.clone())
+    }
+
+    async fn instruments_of(&self, ids: &[InstrumentId]) -> StoreResult<Vec<StoredInstrument>> {
+        let mut state = self.lock();
+        state.targeted_reads += 1;
+        Ok(state
+            .instruments
+            .iter()
+            .filter(|record| ids.contains(&record.instrument.id))
+            .cloned()
+            .collect())
+    }
+
+    async fn has_instruments(&self) -> StoreResult<bool> {
+        Ok(!self.lock().instruments.is_empty())
     }
 
     async fn state(&self) -> StoreResult<MarketState> {
