@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -43,12 +43,14 @@ API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, 
 R2 Storage: Edit, Account › Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
 Zone: Read.
 
-The edge's rate limiting rule ([ADR 0016](../decisions/0016-rate-limits.md)) is applied by hand, once
-and after it changes, with a separate short-lived token for the `usedexera.com` zone: Zone WAF: Edit
-and Zone: Read.
+The edge's two rules ([ADR 0016](../decisions/0016-rate-limits.md)), the rate limiting rule on
+`/api/auth/` and the custom rule that blocks scanners, are applied by hand, once and after they
+change, with a separate short-lived token for the `usedexera.com` zone: Zone WAF: Edit and Zone:
+Read.
 
 ```sh
-CLOUDFLARE_API_TOKEN=... pnpm firewall        # says whether the zone has the rule
+pnpm firewall show                            # prints the rules as committed, no token
+CLOUDFLARE_API_TOKEN=... pnpm firewall        # says whether the zone has them
 CLOUDFLARE_API_TOKEN=... pnpm firewall apply  # makes it so
 ```
 
@@ -265,11 +267,12 @@ deploy token's permissions).
   Under Attack mode, so Cloudflare answers before a Worker runs.
 
 **What is billed.** Requests Cloudflare stops before a Worker runs are not billed: its DDoS
-protection, the edge rule on `/api/auth/` (`pnpm firewall`), WAF and IP rules, challenges, and
-static assets, which Workers Assets serves without the Worker. Every other request is billed and
-counts toward the spend limit, the API's own rate limit refusals and the web Worker's 404s for
-scanners included (76% of web requests on 2026-12-07). The web Worker's call to the API through
-the service binding is not billed as a second request, but both Workers' CPU counts. Every
+protection, the edge's rules (`pnpm firewall`: the limit on `/api/auth/` and the scanner block),
+other WAF and IP rules, challenges, and static assets, which Workers Assets serves without the
+Worker. Every other request is billed and counts toward the spend limit, including the API's own
+rate limit refusals and the scanners' 404s the edge rule does not match. Before the rule, 59% of
+web requests were 404s (2026-12-09 to 2026-12-11), and the rule matches 79% of a week's 404s.
+The web Worker's call to the API through the service binding is not billed as a second request, but both Workers' CPU counts. Every
 expensive API route has a rate limit class (ADR 0016): streams, the assistant, wallet syncs
 (per account and day), picture saves (per account, and the R2 ledger for everyone) and sign in.
 

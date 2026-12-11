@@ -33,7 +33,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; next: migration, backfill, budget for `full`  |
 | Password route CPU            | Backend owner | Measured locally only (ADR 0024); read their P99 after the deploy        |
-| Scanner requests on the web   | Maintainers   | 76% of web requests (12-07) are 404s; a WAF rule if requests near 50%    |
+| Scanner requests on the web   | Maintainers   | Edge rule blocks 79% (ADR 0016); widen it from 404s in Workers Logs      |
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
