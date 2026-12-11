@@ -164,6 +164,8 @@ test(
     } finally {
       await other.close();
     }
+    await page.getByRole("button", { name: "Playback speed, 1×" }).click();
+    await page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" }).click();
     await page.getByRole("button", { name: "Next candle" }).click();
     await page.getByRole("button", { name: "Exit position" }).click();
     await expect(page.getByText("Actual net P&L", { exact: true })).toBeVisible();
@@ -182,6 +184,22 @@ test(
       await page.getByRole("table", { name: "Closed trades" }).getByRole("row").count(),
     ).toBeGreaterThan(2);
     expect(await fitsViewport(page)).toBe(true);
+    await page
+      .getByRole("table", { name: "Closed trades" })
+      .getByRole("button", { name: /^View .* trade/ })
+      .nth(1)
+      .click();
+    await page.getByRole("link", { name: "Replay this trade" }).click();
+    const savedSpeed = page.getByRole("button", { name: "Playback speed, 4×" });
+    await expect(savedSpeed).toBeEnabled();
+    expect(new URL(page.url()).searchParams.get("number")).not.toBe(String(number));
+    await page.reload();
+    await savedSpeed.click();
+    await expect(page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" })).toBeChecked();
+    await page.getByRole("menuitemradio", { name: "2× · 1 s per candle" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Playback speed, 2×" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Play replay" })).toBeEnabled();
   },
 );
 
@@ -269,6 +287,9 @@ test(
     await signUp(page.request, baseURL, "replayspeed");
     const now = Date.now();
     const start = Math.floor(now / 60000) * 60000 - 3600000;
+    await page
+      .context()
+      .addCookies([{ name: "dexera_replay_speed", value: "unsupported", url: baseURL! }]);
     await page.clock.install({ time: now });
     const requested: number[] = [];
     let releaseFirst: (() => void) | undefined;

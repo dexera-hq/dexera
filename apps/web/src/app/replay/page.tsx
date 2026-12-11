@@ -6,6 +6,7 @@ import { findMarket } from "@/lib/market-format";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
 import { instrumentCatalog } from "@/lib/server/market";
+import { servedReplaySpeed } from "@/lib/server/preferences";
 
 export const metadata: Metadata = {
   title: "Market replay",
@@ -24,9 +25,17 @@ export default async function ReplayPage({ searchParams }: PageProps<"/replay">)
   )
     notFound();
   if (instrument.length > 64 || Number(start_ms) > Date.now() + 60000) notFound();
-  const catalog = await instrumentCatalog();
+  const [catalog, initialSpeed] = await Promise.all([instrumentCatalog(), servedReplaySpeed()]);
   const market =
     catalog && isInstrumentId(instrument) ? findMarket(catalog, instrument) : undefined;
   const ref = wallet && number ? { walletId: wallet, tradeNumber: Number(number) } : undefined;
-  return <Replay instrument={instrument} market={market} start={Number(start_ms)} trade={ref} />;
+  return (
+    <Replay
+      instrument={instrument}
+      market={market}
+      start={Number(start_ms)}
+      trade={ref}
+      initialSpeed={initialSpeed}
+    />
+  );
 }

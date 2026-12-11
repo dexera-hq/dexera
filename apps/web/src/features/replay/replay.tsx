@@ -35,7 +35,8 @@ import { MarketLogo } from "@/components/market-logo/market-logo";
 import { ReplayStart } from "@/components/replay-start/replay-start";
 import { leaveIfSignedOut } from "@/lib/login";
 import { formatPrice, marketName } from "@/lib/market-format";
-import { isoMinute, replayHref } from "@/lib/replay";
+import { writePreference } from "@/lib/preference-cookie";
+import { isoMinute, REPLAY_SPEEDS, type ReplaySpeed, replayHref } from "@/lib/replay";
 import { ROUTES } from "@/lib/routes";
 import { MINUTE_MS } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
@@ -44,13 +45,13 @@ import styles from "./replay.module.css";
 
 type Orders = { step: number; entered?: number; side?: PortfolioSide; exit?: number };
 type Props = {
+  initialSpeed: ReplaySpeed;
   instrument: string;
   market: Instrument | undefined;
   start: number;
   trade: { walletId: WalletId; tradeNumber: number } | undefined;
 };
 const BASE_STEP_MS = 2000;
-const playbackSpeeds = [1, 2, 4] as const;
 const initial: Orders = { step: 0 };
 
 const clockFormat: Intl.DateTimeFormatOptions = {
@@ -75,7 +76,7 @@ function money(value: number, signed = false) {
   return `${signed && value > 0 ? "+" : ""}${formatPrice(value, digits)}`;
 }
 
-export function Replay({ instrument, market, start, trade }: Props) {
+export function Replay({ instrument, market, start, trade, initialSpeed }: Props) {
   const [frame, setFrame] = useState<ReplayFrame | null>(null);
   const [orders, setOrders] = useState(initial);
   const [pending, setPending] = useState(true);
@@ -84,7 +85,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const request = useRef<AbortController | null>(null);
   const autoRequest = useRef<AbortController | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<(typeof playbackSpeeds)[number]>(1);
+  const [speed, setSpeed] = useState(initialSpeed);
   const pause = useCallback(() => {
     setPlaying(false);
     if (autoRequest.current && request.current === autoRequest.current) {
@@ -417,10 +418,13 @@ export function Replay({ instrument, market, start, trade }: Props) {
                       <Icon icon={ArrowDown01Icon} />
                     </Button>
                   }
-                  items={playbackSpeeds.map((rate) => ({
+                  items={REPLAY_SPEEDS.map((rate) => ({
                     label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per candle`,
                     value: String(rate),
-                    onSelect: () => setSpeed(rate),
+                    onSelect: () => {
+                      setSpeed(rate);
+                      writePreference("replaySpeed", String(rate));
+                    },
                   }))}
                 />
                 <Button
