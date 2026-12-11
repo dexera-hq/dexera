@@ -216,6 +216,22 @@ impl MarketStore for D1Store {
         .collect()
     }
 
+    async fn has_instruments(&self) -> StoreResult<bool> {
+        #[derive(Deserialize)]
+        struct Row {
+            stored: i64,
+        }
+        let row = self
+            .first::<Row>(
+                "market_has_instruments",
+                sql::MARKET_HAS_INSTRUMENTS,
+                Vec::new(),
+            )
+            .await?
+            .ok_or(StoreError)?;
+        Ok(row.stored != 0)
+    }
+
     async fn save_instruments(
         &self,
         records: &[StoredInstrument],

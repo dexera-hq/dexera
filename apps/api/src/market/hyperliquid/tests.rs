@@ -9,7 +9,9 @@ use crate::market::{
         self, Delisting, Expiry, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument,
     },
 };
-use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
+use catalog::{
+    KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, SpotMeta, price_decimals, reconcile,
+};
 
 /// 2026-11-28T12:00:30Z.
 const NOW: i64 = 1_795_867_230_000;
@@ -571,6 +573,85 @@ async fn quotes_leave_out_delisted_markets_and_fail_without_mid_prices() {
         .unwrap()
         .insert("allMids", json!(["not", "a", "reply"]));
     assert!(market.quotes(&ids, &ids).await.is_empty());
+}
+
+#[tokio::test]
+async fn quotes_keep_the_rows_they_read_for_a_minute_and_never_read_the_catalog_for_unknown_markets()
+ {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    let (catalog, targeted) = (store.full_reads().catalog, store.targeted_reads());
+    let ids = [id("BTC-PERP"), id("KPEPE-PERP")];
+    market.quotes(&ids, &[]).await;
+    assert_eq!(store.targeted_reads(), targeted + 1);
+    // Within the minute only the markets not read yet are read.
+    market.quotes(&ids, &[]).await;
+    assert_eq!(store.targeted_reads(), targeted + 1);
+    let quotes = market.quotes(&[id("BTC-PERP"), id("HYPE-USDC")], &[]).await;
+    assert_eq!(quotes.prices.len(), 2);
+    assert_eq!(store.targeted_reads(), targeted + 2);
+    // A market the stored catalog does not have is left out, without reading the catalog.
+    let quotes = market.quotes(&[id("ETH-PERP")], &[id("ETH-PERP")]).await;
+    assert!(quotes.is_empty());
+    assert_eq!(store.full_reads().catalog, catalog);
+
+    // Before the ingester's first catalog, the markets come from Hyperliquid's.
+    let fake = Arc::new(Fake::default());
+    let (_, steps, store) = stored_market(&fake);
+    let market =
+        HyperliquidMarket::new(fake.clone(), steps.clone(), steps).with_store(store.clone());
+    let quotes = market.quotes(&[id("BTC-PERP")], &[]).await;
+    assert_eq!(quotes.prices[&id("BTC-PERP")], 59_820.5);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+}
+
+#[tokio::test]
+async fn rows_read_one_by_one_are_forgotten_when_the_catalog_changes() {
+    let fake = Arc::new(Fake::default());
+    let (market, store) = job_market(&fake).await;
+    market.quotes(&[id("BTC-PERP")], &[]).await;
+    let mut btc = store
+        .instruments_of(&[id("BTC-PERP")])
+        .await
+        .unwrap()
+        .remove(0);
+    btc.listed = false;
+    store.save_instruments(&[btc], false).await.unwrap();
+    // Reading the catalog finds it changed, and with it the market read before.
+    assert_eq!(market.inner.cache().entries.len(), 1);
+    market.instruments().await.unwrap();
+    assert!(market.inner.cache().entries.is_empty());
+    assert!(market.quotes(&[id("BTC-PERP")], &[]).await.is_empty());
+}
+
+#[test]
+fn a_spot_context_without_its_coin_fails_the_whole_reply() {
+    let mut spot = spot();
+    spot[1][0].as_object_mut().unwrap().remove("coin");
+    let (meta, contexts): (SpotMeta, Vec<AssetContext>) = serde_json::from_value(spot).unwrap();
+    assert!(catalog::spot_statistics(&contexts).is_err());
+    let perpetuals = serde_json::from_value(perpetuals()).unwrap();
+    assert!(Snapshot::parse(perpetuals, (meta, contexts)).is_err());
+}
+
+#[test]
+fn a_live_perpetual_s_statistics_win_over_a_delisted_one_with_its_coin() {
+    let mut perpetuals = perpetuals();
+    let universe = perpetuals[0]["universe"].as_array_mut().unwrap();
+    // A delisted BTC after the live one, and a live MATIC after the delisted one.
+    universe.push(json!({ "szDecimals": 5, "name": "BTC", "maxLeverage": 3, "isDelisted": true }));
+    universe.push(json!({ "szDecimals": 1, "name": "MATIC", "maxLeverage": 5 }));
+    let contexts = perpetuals[1].as_array_mut().unwrap();
+    let mut stale = contexts[0].clone();
+    stale["markPx"] = json!("1.0");
+    contexts.push(stale);
+    let mut live = contexts[1].clone();
+    live["markPx"] = json!("0.5");
+    contexts.push(live);
+    let statistics =
+        catalog::perpetual_statistics(serde_json::from_value(perpetuals).unwrap()).unwrap();
+    assert_eq!(statistics["BTC"].mark, 59_816.0);
+    assert_eq!(statistics["MATIC"].mark, 0.5);
 }
 
 #[tokio::test]

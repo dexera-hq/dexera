@@ -128,10 +128,7 @@ impl Snapshot {
             .iter()
             .map(|token| (token.index, token))
             .collect();
-        let contexts: HashMap<&str, &AssetContext> = spot_contexts
-            .iter()
-            .filter_map(|context| Some((context.coin.as_deref()?, context)))
-            .collect();
+        let contexts = spot_by_coin(&spot_contexts)?;
         let mut spot_candidates: Vec<Candidate> = spot
             .universe
             .iter()
@@ -188,7 +185,8 @@ impl Snapshot {
 }
 
 /// Each perpetual's 24 hour statistics by coin, from a `metaAndAssetCtxs` reply alone, delisted
-/// ones included, as in a `Snapshot`.
+/// ones included, as in a `Snapshot`: where a live and a delisted market share a coin, the live
+/// one's.
 pub(super) fn perpetual_statistics(
     (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
 ) -> Result<HashMap<String, Statistics>, ProviderError> {
@@ -196,27 +194,55 @@ pub(super) fn perpetual_statistics(
         tracing::error!("hyperliquid_contexts_mismatched");
         return Err(ProviderError);
     }
-    Ok(perpetuals
-        .universe
+    let mut found: HashMap<String, (bool, Statistics)> = HashMap::new();
+    for (asset, context) in perpetuals.universe.into_iter().zip(&contexts) {
+        let contract = Contract::Perpetual {
+            max_leverage: asset.max_leverage,
+        };
+        let Some(statistics) = Statistics::from_context(context, contract) else {
+            continue;
+        };
+        match found.get(&asset.name) {
+            Some((delisted, _)) if !*delisted || asset.is_delisted => {}
+            _ => {
+                found.insert(asset.name, (asset.is_delisted, statistics));
+            }
+        }
+    }
+    Ok(found
         .into_iter()
-        .zip(&contexts)
-        .filter_map(|(asset, context)| {
-            let contract = Contract::Perpetual {
-                max_leverage: asset.max_leverage,
-            };
-            Some((asset.name, Statistics::from_context(context, contract)?))
-        })
+        .map(|(coin, (_, statistics))| (coin, statistics))
         .collect())
 }
 
 /// Each spot market's 24 hour statistics by coin (`@107`), from a `spotMetaAndAssetCtxs`
-/// reply's contexts alone.
-pub(super) fn spot_statistics(contexts: Vec<AssetContext>) -> HashMap<String, Statistics> {
-    contexts
+/// reply's contexts alone. Fails, as a `Snapshot` does, when a context has no coin.
+pub(super) fn spot_statistics(
+    contexts: &[AssetContext],
+) -> Result<HashMap<String, Statistics>, ProviderError> {
+    Ok(spot_by_coin(contexts)?
         .into_iter()
-        .filter_map(|context| {
-            let statistics = Statistics::from_context(&context, Contract::Spot)?;
-            Some((context.coin?, statistics))
+        .filter_map(|(coin, context)| {
+            Some((
+                coin.to_owned(),
+                Statistics::from_context(context, Contract::Spot)?,
+            ))
+        })
+        .collect())
+}
+
+/// Spot contexts by coin. Every spot context names its coin, so one without is a reply this
+/// adapter does not understand, not a market to leave out: leaving every market out would
+/// delist them all.
+fn spot_by_coin(contexts: &[AssetContext]) -> Result<HashMap<&str, &AssetContext>, ProviderError> {
+    contexts
+        .iter()
+        .map(|context| match context.coin.as_deref() {
+            Some(coin) => Ok((coin, context)),
+            None => {
+                tracing::error!("hyperliquid_spot_context_without_coin");
+                Err(ProviderError)
+            }
         })
         .collect()
 }

@@ -479,6 +479,9 @@ impl Inner {
                     {
                         return Ok(Listing::clone(&kept));
                     }
+                    // The catalog changed, or was never read here: entries read one by one may
+                    // be out of date too.
+                    self.cache().entries.clear();
                     stored = store.instruments().await.unwrap_or_default();
                 }
                 if stored.is_empty() {
@@ -500,39 +503,56 @@ impl Inner {
     }
 
     /// The catalog entries of `ids`, listed or delisted, by id: from the cached catalog while it
-    /// is fresh, otherwise only those rows of the stored one, which are then cached as the
-    /// catalog is. Reading the whole stored catalog costs a reader that watches a few markets
-    /// most of its CPU time. With no store, or none of them stored (before the ingester's first
-    /// catalog), they come from the whole catalog.
+    /// is fresh, otherwise from the entries read for at most as long, and only the rest from the
+    /// stored catalog's rows, which are then cached. Reading the whole stored catalog costs a
+    /// reader that watches a few markets most of its CPU time, so it is read only when the store
+    /// has no catalog yet, or cannot be read; markets that are simply not stored are left out.
     async fn entries(
         &self,
         ids: &[InstrumentId],
     ) -> Result<HashMap<InstrumentId, Entry>, ProviderError> {
         let now = self.clock.now();
-        let fresh = self
-            .cache()
-            .listing
-            .as_ref()
-            .and_then(|cached| cached.fresh(now, CATALOG_TTL));
-        if fresh.is_none()
-            && let Some(store) = &self.store
+        let (listing, mut found, missing) = {
+            let cache = self.cache();
+            let listing = cache
+                .listing
+                .as_ref()
+                .and_then(|cached| cached.fresh(now, CATALOG_TTL));
+            let mut found = HashMap::new();
+            let mut missing = Vec::new();
+            for id in ids {
+                match cache
+                    .entries
+                    .get(id)
+                    .and_then(|cached| cached.fresh(now, CATALOG_TTL))
+                {
+                    Some(entry) => {
+                        found.insert(id.clone(), Entry::clone(&entry));
+                    }
+                    None => missing.push(id.clone()),
+                }
+            }
+            (listing, found, missing)
+        };
+        if let Some(listing) = listing {
+            return Ok(Self::found_in(&listing, ids));
+        }
+        if missing.is_empty() {
+            return Ok(found);
+        }
+        if let Some(store) = &self.store
             // The adapter logs a failure; the whole catalog is read instead.
-            && let Ok(records) = store.instruments_of(ids).await
-            && !records.is_empty()
+            && let Ok(records) = store.instruments_of(&missing).await
+            && (!records.is_empty() || store.has_instruments().await == Ok(true))
         {
-            let entries: HashMap<InstrumentId, Entry> = records
-                .into_iter()
-                .map(|record| {
-                    let entry = Entry {
-                        instrument: record.instrument,
-                        coin: record.coin,
-                        listed: record.listed,
-                    };
-                    (entry.instrument.id.clone(), entry)
-                })
-                .collect();
             let mut cache = self.cache();
-            for (id, entry) in &entries {
+            for record in records {
+                let entry = Entry {
+                    instrument: record.instrument,
+                    coin: record.coin,
+                    listed: record.listed,
+                };
+                let id = entry.instrument.id.clone();
                 cache.entries.insert(
                     id.clone(),
                     Cached {
@@ -540,21 +560,23 @@ impl Inner {
                         value: Arc::new(entry.clone()),
                     },
                 );
+                found.insert(id, entry);
             }
-            return Ok(entries);
+            return Ok(found);
         }
-        let listing = match fresh {
-            Some(listing) => listing,
-            None => self.listing().await?,
-        };
-        Ok(ids
-            .iter()
-            .filter_map(|id| Some((id.clone(), listing.find(id)?.clone())))
-            .collect())
+        Ok(Self::found_in(&*self.listing().await?, ids))
     }
 
-    /// The catalog entry of `id`, listed or delisted: one `entries` read is still fresh,
-    /// otherwise the catalog's.
+    /// The entries of `ids` in `listing`, by id.
+    fn found_in(listing: &Listing, ids: &[InstrumentId]) -> HashMap<InstrumentId, Entry> {
+        ids.iter()
+            .filter_map(|id| Some((id.clone(), listing.find(id)?.clone())))
+            .collect()
+    }
+
+    /// The catalog entry of `id`, listed or delisted: one `entries` read while it is fresh,
+    /// otherwise the catalog's. Either is kept for `CATALOG_TTL` at most, and both are forgotten
+    /// when this isolate sees the catalog change.
     async fn entry(&self, id: &InstrumentId) -> Result<Option<Entry>, ProviderError> {
         let now = self.clock.now();
         if let Some(entry) = self
@@ -579,7 +601,7 @@ impl Inner {
     async fn spot_statistics(&self) -> Result<HashMap<String, Statistics>, ProviderError> {
         let (_, contexts): (IgnoredAny, Vec<AssetContext>) =
             self.info(json!({ "type": "spotMetaAndAssetCtxs" })).await?;
-        Ok(catalog::spot_statistics(contexts))
+        catalog::spot_statistics(&contexts)
     }
 
     /// Every market's mid price, by coin.

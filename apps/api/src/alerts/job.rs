@@ -67,8 +67,11 @@ pub struct Report {
     pub changed: u64,
     /// Changes left for the next run, past `MAX_WRITES`.
     pub deferred: usize,
-    /// No ticker could be read, so only expiries were evaluated.
+    /// No price or ticker could be read, so only expiries were evaluated.
     pub blind: bool,
+    /// Tickers were needed and none could be read, so only price alerts and expiries were
+    /// evaluated.
+    pub tickers_blind: bool,
 }
 
 impl Report {
@@ -116,13 +119,20 @@ pub async fn run(
             .into_iter()
             .collect()
     };
-    let quotes = market.quotes(&watched(true), &watched(false)).await;
+    let tickers = watched(false);
+    let quotes = market.quotes(&watched(true), &tickers).await;
     let ranges = if quotes.is_empty() {
         // Expiries need no value, so they are still written.
         report.blind = true;
         tracing::error!(armed = report.armed, "alert_job_blind");
         HashMap::new()
     } else {
+        if !tickers.is_empty() && quotes.tickers.is_empty() {
+            // The statistics could not be read while the prices could: every alert on another
+            // metric waits, which is no less of an outage for the price alerts still running.
+            report.tickers_blind = true;
+            tracing::error!(markets = tickers.len(), "alert_job_tickers_blind");
+        }
         ranges(market, &groups, &quotes, range_minute(scheduled)).await
     };
     report.ranges = ranges.len();

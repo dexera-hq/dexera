@@ -95,7 +95,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   market, the shared ticker read, the last five closed 1m candles of at most 20 markets for their
   highs and lows, then only the alerts a level was reached for, at most 250 writes, fires first
   (`alert_job_ran` with counts, `alert_triggered`; failures `alert_job_blind` when no ticker could
-  be read, which still writes expiries, `alert_job_failed`, `alert_job_write_failed`, and
+  be read, which still writes expiries, `alert_job_tickers_blind` when prices could be read but no
+  other metric, `alert_job_failed`, `alert_job_write_failed`, and
   `alert_job_due_full` when more than 1,000 alerts were due). Tabs only check for changes, and show
   an expiry from the alert's own time. `PAUSE_ALERTS` stops it; armed alerts then wait, and fire on
   the first run after it resumes if their level is still crossed.

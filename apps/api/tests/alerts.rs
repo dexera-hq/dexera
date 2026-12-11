@@ -1745,6 +1745,34 @@ async fn funding_rate_and_open_interest_alerts_fire_on_perpetuals_and_refuse_spo
 }
 
 #[tokio::test]
+async fn a_run_that_reads_prices_but_no_statistics_says_so() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    person
+        .created(json!({
+            "instrument": ScriptedMarket::INSTRUMENT,
+            "metric": "funding_rate",
+            "condition": "crossing_down",
+            "level": 0.0,
+            "frequency": "once",
+        }))
+        .await;
+    market.set(at(5), 110.0);
+    market.set_funding(at(5), -0.0002);
+    market.set_statistics_unavailable(true);
+    let report = app.minute().await;
+    // The price alert still fires; the funding alert waits, and the run says why.
+    assert!(!report.blind);
+    assert!(report.tickers_blind);
+    assert_eq!(report.triggered, 1);
+    market.set_statistics_unavailable(false);
+    let report = app.minute().await;
+    assert!(!report.tickers_blind);
+    assert_eq!(report.triggered, 1);
+}
+
+#[tokio::test]
 async fn a_spike_a_run_could_not_write_fires_on_the_next() {
     let (app, market) = TestApp::scripted(100.0);
     let people = [

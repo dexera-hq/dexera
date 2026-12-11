@@ -48,7 +48,8 @@ about 150, the shared ticker read 42, and a 1m `candleSnapshot` costs 20.
   interest, funding), are evaluated at their current value.
 - **Bounded writes.** A run writes at most 250 alerts, the ones that fired first; a side that moved
   or an expiry waits a minute. No ticker at all means the source is down: the run writes expiries
-  alone, which need no value, and logs `alert_job_blind`.
+  alone, which need no value, and logs `alert_job_blind`. Prices without the statistics the other
+  metrics need evaluate the price alerts and log `alert_job_tickers_blind`.
 - **Tabs only check.** The stream is gone. A tab asks `GET /v1/alerts/changes` with the version it
   last saw: every 15 s while visible, every 60 s while hidden, and at once when it regains focus or
   visibility. A quiet check reads the session and the account's version; a moved version returns the

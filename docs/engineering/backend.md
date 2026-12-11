@@ -412,7 +412,8 @@ after it was last written (and after an every-time alert's cooldown), then the c
 spike that crosses and comes back fires at its extreme, and an alert a run could not write fires
 on the next from the minute it missed. Other markets' price alerts and the metrics with no high or
 low use the current value. A run writes at most `MAX_WRITES` alerts, the ones that fired first; the
-rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); a
+rest wait a minute. With no ticker at all the run writes expiries alone (`alert_job_blind`); with
+prices but no statistics it evaluates the price alerts and logs `alert_job_tickers_blind`; a
 ticker that cannot be read, or an instrument no longer listed, holds back only its own alerts. A write (`AlertStore::update_alert`,
 which writes only the evaluation state) requires the revision it was computed from, and the
 notification is inserted in the same batch only if the alert carries that write's claim, so two

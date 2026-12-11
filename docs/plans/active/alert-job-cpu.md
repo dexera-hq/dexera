@@ -65,12 +65,23 @@ runtime's own glue around `fetch` and D1. The runtime's start is not in a run's 
 - `MarketData::quotes(prices, tickers)` replaces the job's `tickers`: the Hyperliquid adapter
   reads the watched markets' rows (`MarketStore::instruments_of`, `MARKET_INSTRUMENTS_OF`), the mid
   prices, and `metaAndAssetCtxs` or `spotMetaAndAssetCtxs` only for markets asked for a ticker or a
-  price with no mid. Failing statistics leave out only the tickers that need them; no mid prices
-  leave the run blind as before. The job's candle reads find their markets in the same rows.
-- Spot contexts read without `#[serde(flatten)]`.
-- Tests: `market::hyperliquid::tests::quotes_*` and `a_price_with_no_mid_comes_from_its_statistics`
-  (requests made, no whole catalog read, delisted markets left out, failures);
-  `tests/harness/stream-reads.test.mjs` bounds the rows of the new statement.
+  price with no mid. Failing statistics leave out only the tickers that need them, and a run that
+  needed tickers and read none logs `alert_job_tickers_blind` (`Report::tickers_blind`); no mid
+  prices leave the run blind as before. The job's candle reads find their markets in the same rows.
+- Rows read one by one are kept for a minute, as the catalog is, and forgotten when this isolate
+  sees the catalog change. Markets the store lacks are left out; the whole catalog is read only
+  when the store has none yet (`MarketStore::has_instruments`, one row) or cannot be read.
+- Spot contexts read without `#[serde(flatten)]`. A spot context without its coin still fails the
+  whole reply, so a reply this adapter does not understand never delists every spot market. Where
+  a live and a delisted perpetual share a coin, the live one's statistics are used, as in the
+  catalog.
+- Tests: `market::hyperliquid::tests::quotes_*`, `a_price_with_no_mid_comes_from_its_statistics`,
+  `rows_read_one_by_one_are_forgotten_when_the_catalog_changes`,
+  `a_spot_context_without_its_coin_fails_the_whole_reply` and
+  `a_live_perpetual_s_statistics_win_over_a_delisted_one_with_its_coin` (requests made, no whole
+  catalog read, delisted markets left out, failures); `tests/alerts.rs`
+  `a_run_that_reads_prices_but_no_statistics_says_so`; `tests/harness/stream-reads.test.mjs`
+  bounds the rows of the new statements.
 
 ## Measured (2026-12-11, local)
 
@@ -94,8 +105,9 @@ a run reads a few rows a watched market instead of 214 (the state row and the ca
 
 ## Validation
 
-- `cargo test -p dexera-api --lib market::hyperliquid`: 35 passed.
-- `node --test tests/harness/stream-reads.test.mjs`: 10 passed.
+- `cargo test -p dexera-api --lib hyperliquid`: 39 passed.
+- `cargo test -p dexera-api --test alerts`: 46 passed.
+- `node --test tests/harness/stream-reads.test.mjs`: 11 passed.
 - `pnpm check`: passed.
 
 ## Remaining
