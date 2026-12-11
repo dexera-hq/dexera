@@ -1,6 +1,6 @@
 # ADR 0011: Hyperliquid as the market data provider
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Status: accepted on 2026-11-28 by the owner's request to choose a market data provider,
 preferably free, and use it everywhere. Resolves the "Market data provider" row of
@@ -203,6 +203,7 @@ rolling forward.
   The symptom is 429 replies (`hyperliquid_rejected`). The catalog and stored history then still
   load, but tickers, alerts and live updates wait, and the ingester stops for the minute. The remedy is a Durable Object
   that fans out one socket per market, or a dedicated node or proxy. Each of those needs its own
-  decision.
+  decision. [Hyperliquid egress](../plans/active/hyperliquid-egress.md) plans the fix and
+  [ADR 0026](0026-hyperliquid-egress.md) proposes the endpoint (2026-12-11).
 - Hyperliquid's API terms apply. The data is used to display markets inside Dexera, not
   redistributed as a feed.

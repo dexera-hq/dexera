@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 ## Product and decisions
 
@@ -31,6 +31,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Alerts evaluated every minute, with or without a tab](decisions/0023-alerts-every-minute.md)
 - [Passwords back on, and setting one in settings](decisions/0024-passwords-back-on.md)
 - [Session redirects and stale cookies](decisions/0025-session-redirects.md)
+- [Hyperliquid egress Dexera owns (proposed)](decisions/0026-hyperliquid-egress.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -94,6 +95,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Active: Test stability](plans/active/test-stability.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)
 - [Active: Intelligence market context](plans/active/intelligence-context.md)
+- [Active: Hyperliquid traffic that is reliable and bounded](plans/active/hyperliquid-egress.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product
