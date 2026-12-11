@@ -32,6 +32,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Passwords back on, and setting one in settings](decisions/0024-passwords-back-on.md)
 - [Session redirects and stale cookies](decisions/0025-session-redirects.md)
 - [Hyperliquid egress Dexera owns (proposed)](decisions/0026-hyperliquid-egress.md)
+- [Economic calendar in Intelligence](decisions/0027-economic-calendar.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -95,6 +96,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Active: Test stability](plans/active/test-stability.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)
 - [Active: Intelligence market context](plans/active/intelligence-context.md)
+- [Completed: Economic calendar in Intelligence](plans/completed/economic-calendar.md)
 - [Active: Hyperliquid traffic that is reliable and bounded](plans/active/hyperliquid-egress.md)
 - [Technical debt](plans/tech-debt.md)
 

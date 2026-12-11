@@ -929,6 +929,17 @@ fills), and the window's edge is a slider for the keys (arrows by a day, page ke
 It replaced Arc's `segmented-control`, which could only offer the three spans and said nothing about
 the history around them. The calendar's `badge` says when some dates are missing.
 
+## Economic calendar (2026-12-11)
+
+Nothing was installed from npm. The calendar upgrades Intelligence's Calendar tab with Dexera's own
+CSS module (`features/intelligence/calendar.module.css`) composed with Arc's `segmented-control`,
+`popover`, `input`, `switch`, `badge`, `button`, `dialog`, `tooltip` and `empty-state`, plus free
+Hugeicons (`Coins01Icon` for crypto schedules). Country flags (`public/assets/flags/*.svg`, 75 4:3
+SVGs) are carried static files from `flag-icons` 7.8.0 (MIT License, copyright 2013 Panayiotis
+Lipiridis; license kept in `public/assets/flags-LICENSE.txt`), served directly by Cloudflare Static
+Assets (`public/_headers`) so flags render consistently across operating systems with no external
+browser requests.
+
 ## Market statistics (2026-12-07)
 
 The terminal header's statistics (`features/terminal/market-header.tsx`) are Dexera's own CSS on

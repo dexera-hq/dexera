@@ -130,7 +130,7 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   minutes. Check the remaining count with `SELECT COUNT(*) FROM wallet_history_backfills`.
   A provider failure leaves the job queued and logs `wallet_history_backfill_pending`.
 - **Scheduled jobs:** each run is one job in its own invocation (alerts, market sync, news,
-  positioning, statistics, funding, meetings, wallet history, cleanup). Each cron names its job (`budget::CRONS`, exported in
+  economic calendar, positioning, statistics, funding, meetings, wallet history, cleanup). Each cron names its job (`budget::CRONS`, exported in
   `contracts/settings.json` and held to `wrangler.jsonc` by the deploy tests). A cron the build does
   not know runs nothing and logs `scheduled_cron_unknown`. Each job runs only while its switches are off and its ledgers
   are within the day's budget (`apps/api/src/budget.rs`). Lines: `scheduled_job_paused`,
