@@ -157,6 +157,10 @@ pub trait MarketStore: Send + Sync {
     /// Every stored market, in no particular order.
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>>;
 
+    /// The stored markets among `ids`, listed or not, in no particular order: one row each, for
+    /// a reader that needs a few markets rather than the catalog (the alert job).
+    async fn instruments_of(&self, ids: &[InstrumentId]) -> StoreResult<Vec<StoredInstrument>>;
+
     /// In one write: inserts or replaces each record, by instrument id, moves the catalog on and,
     /// when markets are newly `gained`, forgets that every pair has a sync record.
     async fn save_instruments(&self, records: &[StoredInstrument], gained: bool)
@@ -280,6 +284,16 @@ impl MarketStore for MemoryMarketStore {
         let mut state = self.lock();
         state.full_reads.catalog += 1;
         Ok(state.instruments.clone())
+    }
+
+    async fn instruments_of(&self, ids: &[InstrumentId]) -> StoreResult<Vec<StoredInstrument>> {
+        Ok(self
+            .lock()
+            .instruments
+            .iter()
+            .filter(|record| ids.contains(&record.instrument.id))
+            .cloned()
+            .collect())
     }
 
     async fn state(&self) -> StoreResult<MarketState> {

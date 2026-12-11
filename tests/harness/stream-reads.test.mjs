@@ -302,3 +302,11 @@ test("an idle ingester run reads a few rows, however many markets are stored", a
   assert.ok(due.read <= 20, `${due.read} rows`);
   assert.equal((await rows(market, "market_instruments")).read, MARKETS);
 });
+
+test("the alert job reads one catalog row for each market it watches", async () => {
+  const ids = ["market-1", "market-30", "missing"];
+  const watched = await rows(market, "market_instruments_of", JSON.stringify(ids));
+  assert.deepEqual(watched.results.map(({ id }) => id).sort(), ["market-1", "market-30"]);
+  // Each id from the JSON array and its key lookup, never the catalog's.
+  assert.ok(watched.read <= 3 * ids.length, `${watched.read} rows of ${MARKETS}`);
+});

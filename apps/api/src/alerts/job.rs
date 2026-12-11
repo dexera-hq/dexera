@@ -2,8 +2,10 @@
 //! (`budget::ALERTS_CRON`), so its CPU time never cuts the market ingester's.
 //!
 //! A run first groups the armed alerts of every account by market, metric and side, from an index
-//! alone (`AlertStore::armed_groups`). It reads the tickers of those markets in one shared read
-//! (`MarketData::tickers`) and, for price alerts, the highs and lows of the last `RANGE_MINUTES`
+//! alone (`AlertStore::armed_groups`). It reads those markets in one shared read
+//! (`MarketData::quotes`): the price alone for price alerts, the whole ticker for the other
+//! metrics, so a run reads no more of the catalog and of the provider than its alerts need. For
+//! price alerts it also reads the highs and lows of the last `RANGE_MINUTES`
 //! closed minutes (`evaluate_minute`). Those come from 1m candles, one request a market
 //! (`candleSnapshot` on Hyperliquid, 20 of its 1,200 weight a minute an IP), so a run reads at
 //! most `MAX_RANGE_READS` of them: the markets whose nearest price level is closest to their
@@ -29,7 +31,7 @@ use super::{
 use crate::{
     budget::{ROWS_PER_CHANGE, ROWS_PER_TRIGGER},
     clock::Timestamp,
-    market::{InstrumentId, Interval, MarketData, Ticker},
+    market::{InstrumentId, Interval, MarketData, Quotes},
     store::StoreError,
 };
 
@@ -104,24 +106,28 @@ pub async fn run(
     if groups.len() >= MAX_GROUPS as usize {
         tracing::warn!(groups = groups.len(), "alert_job_groups_full");
     }
-    let instruments: Vec<InstrumentId> = groups
-        .iter()
-        .map(|group| group.market.instrument.clone())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let tickers = market.tickers(&instruments).await;
-    let ranges = if tickers.is_empty() {
+    // A price needs no more than the price; the other metrics read the market's ticker.
+    let watched = |price: bool| -> Vec<InstrumentId> {
+        groups
+            .iter()
+            .filter(|group| (group.market.metric == AlertMetric::Price) == price)
+            .map(|group| group.market.instrument.clone())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect()
+    };
+    let quotes = market.quotes(&watched(true), &watched(false)).await;
+    let ranges = if quotes.is_empty() {
         // Expiries need no value, so they are still written.
         report.blind = true;
         tracing::error!(armed = report.armed, "alert_job_blind");
         HashMap::new()
     } else {
-        ranges(market, &groups, &tickers, range_minute(scheduled)).await
+        ranges(market, &groups, &quotes, range_minute(scheduled)).await
     };
     report.ranges = ranges.len();
     let readings = Readings {
-        tickers: &tickers,
+        quotes: &quotes,
         ranges: &ranges,
     };
     let valued: Vec<MarketMetric> = groups
@@ -186,9 +192,9 @@ pub async fn run(
     Ok(report)
 }
 
-/// What a run read of the markets: their tickers and recent minutes.
+/// What a run read of the markets: their prices or tickers, and recent minutes.
 struct Readings<'a> {
-    tickers: &'a HashMap<InstrumentId, Ticker>,
+    quotes: &'a Quotes,
     ranges: &'a HashMap<InstrumentId, Vec<MinuteRange>>,
 }
 
@@ -196,10 +202,19 @@ impl<'a> Readings<'a> {
     /// The current value of `metric` on `instrument` and, for price, its recent minutes.
     fn of(&self, instrument: &InstrumentId, metric: AlertMetric) -> Reading<'a> {
         Reading {
-            value: self
-                .tickers
-                .get(instrument)
-                .and_then(|ticker| metric.value(ticker)),
+            value: match metric {
+                AlertMetric::Price => self
+                    .quotes
+                    .prices
+                    .get(instrument)
+                    .copied()
+                    .filter(|price| price.is_finite()),
+                _ => self
+                    .quotes
+                    .tickers
+                    .get(instrument)
+                    .and_then(|ticker| metric.value(ticker)),
+            },
             minutes: match (metric, self.ranges.get(instrument)) {
                 (AlertMetric::Price, Some(minutes)) => minutes,
                 _ => &[],
@@ -243,7 +258,7 @@ fn bounds(groups: &[ArmedGroup], readings: &Readings) -> Vec<LevelBounds> {
 async fn ranges(
     market: &dyn MarketData,
     groups: &[ArmedGroup],
-    tickers: &HashMap<InstrumentId, Ticker>,
+    quotes: &Quotes,
     minute: Timestamp,
 ) -> HashMap<InstrumentId, Vec<MinuteRange>> {
     // Each market's nearest price level, relative to its price.
@@ -253,7 +268,7 @@ async fn ranges(
         .filter(|group| group.market.metric == AlertMetric::Price)
     {
         let instrument = &group.market.instrument;
-        let Some(price) = tickers.get(instrument).map(|ticker| ticker.last) else {
+        let Some(price) = quotes.prices.get(instrument).copied() else {
             continue;
         };
         let distance = group.levels.distance(price) / price;

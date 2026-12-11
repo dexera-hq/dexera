@@ -76,13 +76,6 @@ struct SpotToken {
     full_name: Option<String>,
 }
 
-#[derive(Deserialize)]
-pub(super) struct SpotContext {
-    coin: String,
-    #[serde(flatten)]
-    context: AssetContext,
-}
-
 /// One market as Hyperliquid describes it now.
 #[derive(Debug, Clone)]
 pub(super) struct Candidate {
@@ -104,7 +97,7 @@ pub(super) struct Snapshot {
 impl Snapshot {
     pub fn parse(
         (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
-        (spot, spot_contexts): (SpotMeta, Vec<SpotContext>),
+        (spot, spot_contexts): (SpotMeta, Vec<AssetContext>),
     ) -> Result<Self, ProviderError> {
         if perpetuals.universe.len() != contexts.len() {
             tracing::error!("hyperliquid_contexts_mismatched");
@@ -137,7 +130,7 @@ impl Snapshot {
             .collect();
         let contexts: HashMap<&str, &AssetContext> = spot_contexts
             .iter()
-            .map(|context| (context.coin.as_str(), &context.context))
+            .filter_map(|context| Some((context.coin.as_deref()?, context)))
             .collect();
         let mut spot_candidates: Vec<Candidate> = spot
             .universe
@@ -192,6 +185,40 @@ impl Snapshot {
             .get(coin)
             .map(|index| &self.candidates[*index].statistics)
     }
+}
+
+/// Each perpetual's 24 hour statistics by coin, from a `metaAndAssetCtxs` reply alone, delisted
+/// ones included, as in a `Snapshot`.
+pub(super) fn perpetual_statistics(
+    (perpetuals, contexts): (PerpetualMeta, Vec<AssetContext>),
+) -> Result<HashMap<String, Statistics>, ProviderError> {
+    if perpetuals.universe.len() != contexts.len() {
+        tracing::error!("hyperliquid_contexts_mismatched");
+        return Err(ProviderError);
+    }
+    Ok(perpetuals
+        .universe
+        .into_iter()
+        .zip(&contexts)
+        .filter_map(|(asset, context)| {
+            let contract = Contract::Perpetual {
+                max_leverage: asset.max_leverage,
+            };
+            Some((asset.name, Statistics::from_context(context, contract)?))
+        })
+        .collect())
+}
+
+/// Each spot market's 24 hour statistics by coin (`@107`), from a `spotMetaAndAssetCtxs`
+/// reply's contexts alone.
+pub(super) fn spot_statistics(contexts: Vec<AssetContext>) -> HashMap<String, Statistics> {
+    contexts
+        .into_iter()
+        .filter_map(|context| {
+            let statistics = Statistics::from_context(&context, Contract::Spot)?;
+            Some((context.coin?, statistics))
+        })
+        .collect()
 }
 
 /// A catalog entry, or None when the symbol cannot be an `InstrumentId` (Hyperliquid writes

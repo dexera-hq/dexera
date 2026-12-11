@@ -16,7 +16,10 @@
 //! With a `MarketStore`, the catalog comes from storage (`catalog`, written by the ingester in
 //! `sync`) and candle history combines stored candles with Hyperliquid's: older than Hyperliquid
 //! keeps, or all of them when Hyperliquid cannot be read. Until the ingester has stored a
-//! catalog, it is derived from Hyperliquid's markets.
+//! catalog, it is derived from Hyperliquid's markets. The alert job's `quotes` reads only the
+//! stored rows of the markets it watches, the mid prices, and the statistics of the kinds of
+//! market whose tickers it needs: the whole catalog and both statistics replies cost a run with
+//! one alert most of its CPU time.
 
 use std::{
     collections::HashMap,
@@ -30,13 +33,16 @@ use futures_util::{
     future::{self, Either},
     stream::{self, BoxStream},
 };
-use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::{Value, json};
 
 use super::{
     Candle, DataSource, FUNDING_PAGE, FundingPage, FundingPoint, Instrument, InstrumentId,
     InstrumentKind, Interval, LastPrice, MarketData, MarketUpdate, PerpetualTicker, ProviderError,
-    Ticker, history::MarketStore, logo::LogoImage, next_funding,
+    Quotes, Ticker, history::MarketStore, logo::LogoImage, next_funding,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -80,10 +86,11 @@ pub const STREAM_SILENCE: Duration = Duration::from_secs(60);
 /// How the adapter reaches Hyperliquid.
 #[async_trait]
 pub trait Transport: Send + Sync {
-    /// Posts `request` to the info endpoint and returns the JSON reply. Failures (network,
-    /// timeout, a non-success status, a body that is not JSON) are logged and returned as
-    /// `ProviderError`.
-    async fn info(&self, request: Value) -> Result<Value, ProviderError>;
+    /// Posts `request` to the info endpoint and returns the reply's body, which the adapter
+    /// parses straight into the types it reads: building a generic JSON value first costs most
+    /// of a catalog read's CPU. Failures (network, timeout, a non-success status) are logged and
+    /// returned as `ProviderError`.
+    async fn info(&self, request: Value) -> Result<String, ProviderError>;
 
     /// The icon file `name` of Hyperliquid's app (`ICONS_URL`), or None when it has no such icon.
     /// Failures are logged and returned as `ProviderError`.
@@ -154,6 +161,9 @@ fn funding_page(coin: &str, rows: Vec<Value>) -> FundingPage {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AssetContext {
+    /// A spot context's coin (`@107`). Perpetual contexts follow the universe's order instead.
+    #[serde(default)]
+    coin: Option<String>,
     mark_px: Number,
     mid_px: Option<Number>,
     prev_day_px: Number,
@@ -340,6 +350,8 @@ impl<T> Cached<T> {
 struct Cache {
     snapshot: Option<Cached<Snapshot>>,
     listing: Option<Cached<Listing>>,
+    /// Catalog entries read one by one (`Inner::entries`), by id.
+    entries: HashMap<InstrumentId, Cached<Entry>>,
     mids: Option<Cached<HashMap<String, f64>>>,
     ranges: HashMap<String, Cached<Range>>,
     /// By icon name.
@@ -421,7 +433,7 @@ impl Inner {
 
     async fn info<T: DeserializeOwned>(&self, request: Value) -> Result<T, ProviderError> {
         let reply = self.transport.info(request).await?;
-        serde_json::from_value(reply).map_err(|error| {
+        serde_json::from_str(&reply).map_err(|error| {
             tracing::error!(%error, "hyperliquid_unexpected_reply");
             ProviderError
         })
@@ -482,7 +494,92 @@ impl Inner {
 
     /// Forgets the cached catalog, after the ingester changed it.
     fn forget_listing(&self) {
-        self.cache().listing = None;
+        let mut cache = self.cache();
+        cache.listing = None;
+        cache.entries.clear();
+    }
+
+    /// The catalog entries of `ids`, listed or delisted, by id: from the cached catalog while it
+    /// is fresh, otherwise only those rows of the stored one, which are then cached as the
+    /// catalog is. Reading the whole stored catalog costs a reader that watches a few markets
+    /// most of its CPU time. With no store, or none of them stored (before the ingester's first
+    /// catalog), they come from the whole catalog.
+    async fn entries(
+        &self,
+        ids: &[InstrumentId],
+    ) -> Result<HashMap<InstrumentId, Entry>, ProviderError> {
+        let now = self.clock.now();
+        let fresh = self
+            .cache()
+            .listing
+            .as_ref()
+            .and_then(|cached| cached.fresh(now, CATALOG_TTL));
+        if fresh.is_none()
+            && let Some(store) = &self.store
+            // The adapter logs a failure; the whole catalog is read instead.
+            && let Ok(records) = store.instruments_of(ids).await
+            && !records.is_empty()
+        {
+            let entries: HashMap<InstrumentId, Entry> = records
+                .into_iter()
+                .map(|record| {
+                    let entry = Entry {
+                        instrument: record.instrument,
+                        coin: record.coin,
+                        listed: record.listed,
+                    };
+                    (entry.instrument.id.clone(), entry)
+                })
+                .collect();
+            let mut cache = self.cache();
+            for (id, entry) in &entries {
+                cache.entries.insert(
+                    id.clone(),
+                    Cached {
+                        at: now,
+                        value: Arc::new(entry.clone()),
+                    },
+                );
+            }
+            return Ok(entries);
+        }
+        let listing = match fresh {
+            Some(listing) => listing,
+            None => self.listing().await?,
+        };
+        Ok(ids
+            .iter()
+            .filter_map(|id| Some((id.clone(), listing.find(id)?.clone())))
+            .collect())
+    }
+
+    /// The catalog entry of `id`, listed or delisted: one `entries` read is still fresh,
+    /// otherwise the catalog's.
+    async fn entry(&self, id: &InstrumentId) -> Result<Option<Entry>, ProviderError> {
+        let now = self.clock.now();
+        if let Some(entry) = self
+            .cache()
+            .entries
+            .get(id)
+            .and_then(|cached| cached.fresh(now, CATALOG_TTL))
+        {
+            return Ok(Some(Entry::clone(&entry)));
+        }
+        Ok(self.listing().await?.find(id).cloned())
+    }
+
+    /// Each perpetual's statistics by coin, from `metaAndAssetCtxs` alone (20 weight), not
+    /// cached: the alert job reads it once a run.
+    async fn perpetual_statistics(&self) -> Result<HashMap<String, Statistics>, ProviderError> {
+        catalog::perpetual_statistics(self.info(json!({ "type": "metaAndAssetCtxs" })).await?)
+    }
+
+    /// Each spot market's statistics by coin, from `spotMetaAndAssetCtxs` (20 weight), whose
+    /// metadata, most of the reply, is skipped rather than read.
+    async fn spot_statistics(&self) -> Result<HashMap<String, Statistics>, ProviderError> {
+        let (_, contexts): (IgnoredAny, Vec<AssetContext>) =
+            self.info(json!({ "type": "spotMetaAndAssetCtxs" })).await?;
+        Ok(catalog::spot_statistics(contexts))
     }
 
     /// Every market's mid price, by coin.
@@ -893,8 +990,7 @@ impl MarketData for HyperliquidMarket {
         before: Option<Timestamp>,
         limit: u32,
     ) -> Result<Option<Vec<Candle>>, ProviderError> {
-        let listing = self.inner.listing().await?;
-        let Some(entry) = listing.find(id) else {
+        let Some(entry) = self.inner.entry(id).await? else {
             return Ok(None);
         };
         let now = self.inner.clock.now().unix_ms();
@@ -903,7 +999,7 @@ impl MarketData for HyperliquidMarket {
         let start = interval.open_of(end) - (i64::from(limit) - 1) * interval.millis();
         Ok(Some(
             self.inner
-                .history(entry, interval, start, end, limit)
+                .history(&entry, interval, start, end, limit)
                 .await?,
         ))
     }
@@ -943,33 +1039,97 @@ impl MarketData for HyperliquidMarket {
         self.inner.ticker_of(&entry.coin, &snapshot, &mids).await
     }
 
-    /// Reads the catalog, statistics and mid prices once for every instrument, and no candles: a
-    /// day range not read already is the last price.
-    async fn tickers(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, Ticker> {
-        let Ok((listing, (snapshot, mids))) = future::try_join(
-            self.inner.listing(),
-            future::try_join(self.inner.snapshot(), self.inner.mids()),
+    /// Reads the stored catalog's rows of these markets and every mid price (2 weight), and the
+    /// statistics only of the kinds that need them (20 weight each): perpetuals or spot markets
+    /// asked for a ticker, or for a price with no mid. No candles: a day range not read already
+    /// is the last price. Without mid prices nothing is read.
+    async fn quotes(&self, prices: &[InstrumentId], tickers: &[InstrumentId]) -> Quotes {
+        let ids: Vec<InstrumentId> = prices
+            .iter()
+            .chain(tickers)
+            .cloned()
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect();
+        if ids.is_empty() {
+            return Quotes::default();
+        }
+        // The catalog first, and not beside the prices: see `last_prices`.
+        let Ok(entries) = self.inner.entries(&ids).await else {
+            return Quotes::default();
+        };
+        let Ok(mids) = self.inner.mids().await else {
+            return Quotes::default();
+        };
+        let listed = |id: &InstrumentId| entries.get(id).filter(|entry| entry.listed);
+        let without_mid = prices
+            .iter()
+            .filter_map(listed)
+            .filter(|entry| !mids.contains_key(&entry.coin));
+        let mut kinds = tickers
+            .iter()
+            .filter_map(listed)
+            .chain(without_mid)
+            .map(|entry| entry.instrument.kind);
+        let (perpetual, spot) = (
+            kinds.clone().any(|kind| kind == InstrumentKind::Perpetual),
+            kinds.any(|kind| kind == InstrumentKind::Spot),
+        );
+        // The adapter logs its own failures; those markets' values are left out.
+        let (perpetual, spot) = future::join(
+            async {
+                if perpetual {
+                    self.inner.perpetual_statistics().await.ok()
+                } else {
+                    None
+                }
+            },
+            async {
+                if spot {
+                    self.inner.spot_statistics().await.ok()
+                } else {
+                    None
+                }
+            },
         )
-        .await
-        else {
-            return HashMap::new();
+        .await;
+        let statistics = |entry: &Entry| match entry.instrument.kind {
+            InstrumentKind::Perpetual => perpetual.as_ref()?.get(&entry.coin),
+            InstrumentKind::Spot => spot.as_ref()?.get(&entry.coin),
         };
         let now = self.inner.clock.now();
-        ids.iter()
-            .filter_map(|id| {
-                let coin = &listing.listed(id)?.coin;
-                let statistics = snapshot.statistics(coin)?;
-                let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
-                let range = self
-                    .inner
-                    .cache()
-                    .ranges
-                    .get(coin)
-                    .and_then(|cached| cached.fresh(now, RANGE_TTL))
-                    .map(|range| *range);
-                Some((id.clone(), ticker(statistics, last, range, now)))
-            })
-            .collect()
+        Quotes {
+            prices: prices
+                .iter()
+                .filter_map(|id| {
+                    let entry = listed(id)?;
+                    let last = match mids.get(&entry.coin) {
+                        Some(mid) => *mid,
+                        None => statistics(entry)?.last(),
+                    };
+                    Some((id.clone(), last))
+                })
+                .collect(),
+            tickers: tickers
+                .iter()
+                .filter_map(|id| {
+                    let entry = listed(id)?;
+                    let statistics = statistics(entry)?;
+                    let last = mids
+                        .get(&entry.coin)
+                        .copied()
+                        .unwrap_or_else(|| statistics.last());
+                    let range = self
+                        .inner
+                        .cache()
+                        .ranges
+                        .get(&entry.coin)
+                        .and_then(|cached| cached.fresh(now, RANGE_TTL))
+                        .map(|range| *range);
+                    Some((id.clone(), ticker(statistics, last, range, now)))
+                })
+                .collect(),
+        }
     }
 
     /// The cached catalog and mid prices alone: no day range, so no candle request.

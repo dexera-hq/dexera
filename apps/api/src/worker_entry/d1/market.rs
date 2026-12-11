@@ -199,6 +199,23 @@ impl MarketStore for D1Store {
             .collect()
     }
 
+    async fn instruments_of(&self, ids: &[InstrumentId]) -> StoreResult<Vec<StoredInstrument>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = serde_json::to_string(&ids.iter().map(InstrumentId::as_str).collect::<Vec<_>>())
+            .map_err(|_| StoreError)?;
+        self.all::<MarketInstrumentRow>(
+            "market_instruments_of",
+            sql::MARKET_INSTRUMENTS_OF,
+            vec![text(&ids)],
+        )
+        .await?
+        .into_iter()
+        .map(MarketInstrumentRow::into_record)
+        .collect()
+    }
+
     async fn save_instruments(
         &self,
         records: &[StoredInstrument],

@@ -163,6 +163,14 @@ pub const MARKET_STATE: &str = "SELECT catalog, complete FROM market_state WHERE
 pub const MARKET_INSTRUMENTS: &str =
     concat!("SELECT ", instrument_columns!(), " FROM market_instruments");
 
+/// The stored markets whose ids are in the JSON array `?1`, by primary key: the alert job reads
+/// only the markets it watches.
+pub const MARKET_INSTRUMENTS_OF: &str = concat!(
+    "SELECT ",
+    instrument_columns!(),
+    " FROM market_instruments WHERE id IN (SELECT value FROM json_each(?1))"
+);
+
 /// Up to `?3` listed markets whose candles of interval `?1` were last copied at `?2` or before,
 /// oldest first.
 pub const DUE_SYNCS: &str = concat!(
@@ -175,7 +183,7 @@ pub const DUE_SYNCS: &str = concat!(
 );
 
 /// Every statement above, by the name it is exported under.
-pub const REPEATED: [(&str, &str); 13] = [
+pub const REPEATED: [(&str, &str); 14] = [
     ("session_active", SESSION_ACTIVE),
     ("alert_version", ALERT_VERSION),
     ("owner_alerts", OWNER_ALERTS),
@@ -188,5 +196,6 @@ pub const REPEATED: [(&str, &str); 13] = [
     ("changed_messages", CHANGED_MESSAGES),
     ("market_state", MARKET_STATE),
     ("market_instruments", MARKET_INSTRUMENTS),
+    ("market_instruments_of", MARKET_INSTRUMENTS_OF),
     ("due_syncs", DUE_SYNCS),
 ];

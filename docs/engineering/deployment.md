@@ -189,11 +189,13 @@ of people:
 | D1 storage      | both databases stayed under the free plan's 500 MB each | ≤ 1 GB    | ≤ 20%             |
 | R2              | a few saves, reads cached a year in the browser         | a handful | about 0%          |
 
-The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Measured locally at 100
-accounts of 100 alerts ([ADR 0023](../decisions/0023-alerts-every-minute.md)), it spends about
-30 ms a quiet run in production terms (118 ms counting the whole local runtime), about 1.3 million
-ms a 30 day cycle, 4% of what is included (17% at the local figure), and reads about 10,000 index
-entries a run, 2% of D1's reads. A tab visible all day checks for alert changes four times a minute,
+The alert job's own cron adds 1,440 requests a day, about 0.4% of those included. Production cost
+about what local does on 2026-12-11 (44 ms a run at P50 with one alert, about 6% of the included
+CPU a cycle), so a run now reads only what its alerts need ([ADR 0023](../decisions/0023-alerts-every-minute.md),
+amended 2026-12-11). Measured locally after that: 17 ms a run with one alert (from 37 to 40), about
+2 to 3% a cycle expected in production; at 100 accounts of 100 alerts, 84 ms a quiet run (from
+100), about 3.7 million ms a 30 day cycle, 12% of what is included, reading about 10,000 index
+entries a run, 2% of D1's reads. Read the production figures after the deploy. A tab visible all day checks for alert changes four times a minute,
 about 4,000 to 17,000 ms of CPU a day; it used to keep a stream open at about 233,000 ms. A visible
 watchlist adds at most 1,728 requests a day. Read the figures again each cycle, and before any
 public launch.

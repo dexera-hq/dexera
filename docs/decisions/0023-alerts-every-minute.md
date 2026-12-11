@@ -1,6 +1,6 @@
 # ADR 0023: Alerts evaluated every minute, with or without a tab
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Status: accepted on 2026-12-09 by the owner, who asked for alerts to be evaluated on the server
 every minute, with the app closed, in place of the per-tab alert stream. Resolves the alerts part
@@ -29,8 +29,8 @@ about 150, the shared ticker read 42, and a 1m `candleSnapshot` costs 20.
   jobs' rows, as the account jobs' `dexera` now has). The cron adds 1,440 requests a day, about
   0.4% of the 10 million a month Workers Paid includes.
 - **Two indexed reads a run, whatever the number of alerts.** The job groups the armed alerts by
-  market, metric and side from a covering index (`alerts_armed`), reads those markets' tickers in
-  the one shared read, then reads only the alerts whose state may change: a level the recent
+  market, metric and side from a covering index (`alerts_armed`), reads those markets in one
+  shared read (`MarketData::quotes`, amended below), then reads only the alerts whose state may change: a level the recent
   minutes reached on the side they could cross to, an expiry (`alerts_expiring`), or no side yet
   (`alerts_unsided`) on a market and metric that has a value. A quiet minute reads no alert row.
   Alerts with no side and no expiry are read after every other, so ones that cannot change (on a
@@ -85,6 +85,39 @@ A day past it stops the job until the next UTC day, as every ledger does: alerts
 nobody, and each skipped minute logs `scheduled_job_over_budget`. The warning at 75% is the signal
 to raise its share from a production reading. Read the figures again from production after a
 cycle.
+
+## Amendment (2026-12-11): read only what the armed alerts need
+
+Production read 44 ms of CPU a run at P50 with one alert armed, not the quarter of local assumed
+above: about 1.9 million ms a 30 day cycle, 6% of what is included, and each run read the whole
+stored catalog. The cost was fixed per run. Most of it was reading Hyperliquid's two statistics
+replies (about 470 KB) through a generic JSON value, then the 213-row catalog
+([plan](../plans/active/alert-job-cpu.md)). A run now reads, through `MarketData::quotes`:
+
+- the stored catalog's rows of the markets it watches alone (`MARKET_INSTRUMENTS_OF`), which still
+  decide what is listed;
+- the mid prices (2 weight, a second old at most), which are all a price alert needs;
+- `metaAndAssetCtxs` or `spotMetaAndAssetCtxs` (20 weight each) only for a kind of market with an
+  alert on another metric, or a price with no mid, skipping the spot reply's metadata.
+
+Replies are parsed from text straight into their types, for every Hyperliquid read. Failing
+statistics leave out only the values that need them; no mid prices still leave the run blind. The
+rules, the recent highs and lows, the writes and the ledger are unchanged.
+
+Measured locally on 2026-12-11 the same way as the table above (whole runtime, release Worker,
+real Hyperliquid, runs a few seconds apart):
+
+| Case                 | Before       | After    |
+| -------------------- | ------------ | -------- |
+| No armed alert       | 8.5 to 11 ms | the same |
+| One price alert      | 37 to 40 ms  | 17 ms    |
+| 10,000 alerts, quiet | 100 ms       | 84 ms    |
+
+The isolate's own share, from the profiler, fell from 7.3 to 1.9 ms with one alert and from 13.7
+to 9.7 ms at 10,000 alerts on 48 markets of both kinds. Expected in production: about 13 to 20 ms a
+run with one alert, 2 to 3% of the included CPU a cycle, and about 12% at 10,000 quiet alerts. One
+price alert spends 22 Hyperliquid weight a run instead of 62. Read the production figures after
+the deploy.
 
 The figures above were measured with the job in the ingester's invocation and one candle a market;
 its own invocation adds the runtime's start, and five candles a request add parsing only. Each

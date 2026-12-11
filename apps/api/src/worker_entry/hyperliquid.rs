@@ -30,7 +30,7 @@ pub(super) struct WorkerHyperliquid;
 
 #[async_trait]
 impl hyperliquid::Transport for WorkerHyperliquid {
-    async fn info(&self, request: serde_json::Value) -> Result<serde_json::Value, ProviderError> {
+    async fn info(&self, request: serde_json::Value) -> Result<String, ProviderError> {
         let read = async move {
             let headers = Headers::new();
             headers.set("Content-Type", "application/json")?;
@@ -45,7 +45,7 @@ impl hyperliquid::Transport for WorkerHyperliquid {
             if !(200..300).contains(&status) {
                 return Ok(Err(status));
             }
-            Ok::<_, worker::Error>(Ok(response.json::<serde_json::Value>().await?))
+            Ok::<_, worker::Error>(Ok(response.text().await?))
         };
         let outcome = async {
             let read = std::pin::pin!(read);

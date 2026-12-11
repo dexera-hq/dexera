@@ -28,7 +28,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | Writes outside the ledgers    | Backend owner | People's writes, `write_budget` upserts, local chat simulation; read D1  |
 | Ledgers held per isolate      | Backend owner | If D1 fails both add and mark, only that isolate stops for the day       |
-| Alert job CPU in production   | Backend owner | Measured locally (ADR 0023); read it from production after one cycle     |
+| Alert job CPU in production   | Backend owner | 17 ms local with one alert, 84 at 10,000 (ADR 0023); read after deploy   |
 | Usage readings by hand        | Maintainers   | No script reads the cycle's use; read the dashboards each cycle (12th)   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; next: migration, backfill, budget for `full`  |
