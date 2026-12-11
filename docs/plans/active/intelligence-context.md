@@ -63,8 +63,9 @@ Out of scope: paid sources, models, and any use of the outlook or its lean in tr
    breakdown, a Funding tab with its chart, funding in the market detail, the banks' decisions in
    the calendar and a badge when some dates are missing, browser tests. Done.
 8. Open: show that the first positioning fill is complete (both families to the latest week; an
-   analytics token cannot read the rows), and read a funding run's CPU from `funding_ingested` in
-   production, then move this plan to `completed/`. Bringing a statistics run under 10 ms is no
+   analytics token cannot read the rows), then move this plan to `completed/`. A funding run's CPU
+   was read on 2026-12-11 ([figures](../completed/stream-reads.md#production-reading-2026-12-11)):
+   190 runs after #240, P50 28.3 ms, P99 99.8 ms, at most 103 ms, none cut or failed. Bringing a statistics run under 10 ms is no
    longer needed: Workers Paid does not cut it there
    ([ADR 0022](../../decisions/0022-workers-paid.md)), and #240 raised the caps sized for that limit.
 

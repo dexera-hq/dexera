@@ -58,7 +58,9 @@ the assistant citing stored news, and any use of impact in trading.
    ([figures](stream-reads.md#production-reading-2026-12-09)): 289 runs since the deployment,
    P50 13.8 ms, P90 23.9 ms, maximum 93 ms, 72% over the free plan's 10 ms and none cut or failed.
    Runs answered 304 used 2 to 32 ms and runs that stored stories 28 to 31 ms, so most of a run is the
-   invocation, not the feed. News wrote about 1,100 to 1,500 rows a day (1.1 to 1.5%), its source row included. Cutting the per-run cost is
+   invocation, not the feed. After #240 relaxed its caps (read 2026-12-11,
+   [figures](stream-reads.md#production-reading-2026-12-11)): 380 runs, P50 18.0 ms, P99 54.8 ms,
+   at most 70 ms, none cut or failed. News wrote about 1,100 to 1,500 rows a day (1.1 to 1.5%), its source row included. Cutting the per-run cost is
    tracked in [technical debt](../tech-debt.md).
 
 ## Decisions

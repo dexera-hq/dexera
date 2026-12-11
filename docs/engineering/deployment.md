@@ -117,6 +117,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Read again on 2026-12-09** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-09)):
   five idle days read 1.7 to 1.8% and wrote 14.4 to 15.0%, and Intelligence adds about 1.5% of
   writes. Requests stayed under 8% a day, mostly scanners on the web Worker.
+- **Read on Workers Paid, 2026-12-11** ([figures](../plans/completed/stream-reads.md#production-reading-2026-12-11)):
+  the cycle so far used under 6% of every budget. 2026-12-10 used 22% of the day's CPU and under 2%
+  of everything else. No run or request was cut and no ledger line was logged. The costliest
+  scheduled run used 183 ms.
 - **CPU before the paid plan:** the free plan allowed 10 ms a request. 58 `dexera-api` invocations
   were cut (`exceededCpu`) on 2026-11-29, 114 on 2026-12-01 and 33 on 2026-12-09, each time the
   alert stream after a tab kept it open back to back (110 to 270 ms a stream). Scheduled runs were

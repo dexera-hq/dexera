@@ -288,6 +288,68 @@ app. A cold email code request used 15 ms (one sample, not cut).
 **Limits.** Traffic is still a handful of people. Workers Logs are sampled, so the per-route and
 per-job failure counts are estimates; scheduled CPU and D1 rows are not.
 
+## Production reading (2026-12-11)
+
+Read at about 13:30 UTC with a read-only token, after the Workers Paid changes: CPU caps and ledgers
+(#239, 16:18 on 2026-12-09), the alert job (#241, 16:25), passwords (#244, 05:03 on 2026-12-10),
+ledger metering (#243, 05:34), relaxed Intelligence caps (#240, 05:40) and the sign in redesign
+(#248, 12:24 on 2026-12-11). GraphQL Analytics for Workers, D1 and R2, and Workers Logs (about one
+invocation in ten) for job lines and routes. Aggregate figures only.
+
+**Against [the budgets](../../engineering/deployment.md#plan-and-budgets)**: the cycle so far (from
+2026-11-12), and 2026-12-10, the first full day on Workers Paid:
+
+| Resource         | Cycle so far | Of the cycle's budget | 2026-12-10 | Of the day's budget |
+| ---------------- | ------------ | --------------------- | ---------- | ------------------- |
+| Workers requests | 51,290       | 0.6%                  | 5,170      | 1.9%                |
+| Workers CPU      | 1,474,737 ms | 5.8%                  | 179,323 ms | 21.8%               |
+| D1 rows read     | 4.71 M       | 0.02%                 | 576,760    | 0.08%               |
+| D1 rows written  | 283,780      | 0.6%                  | 16,060     | 1.1%                |
+| R2 Class A       | 5            | 0.0%                  |            |                     |
+| R2 Class B       | 197          | 0.0%                  |            |                     |
+
+`dexera-market` read 4.65 M rows and wrote 281,040 in the cycle, `dexera` 60,750 and 2,740. On
+2026-12-10 `dexera-market` wrote 14,850 rows, 1.6% of its ledger's day. KV had no operation. No
+`write_budget_*`, `scheduled_job_*` or `cleanup_over_budget` line was logged.
+
+**Scheduled runs** in ms (every run, unsampled; from #240's deployment unless stated):
+
+| Job                                 | Runs  | P50  | P90  | P99   | Max   |
+| ----------------------------------- | ----- | ---- | ---- | ----- | ----- |
+| Alerts, one alert armed (from #241) | 1,808 | 44.4 | 71.8 | 129.5 | 182.0 |
+| Alerts, none armed                  | 879   | 2.6  | 10.4 | 21.0  | 31.5  |
+| Market ingester, catalog minute     | 381   | 41.6 | 91.6 | 148.9 | 163.3 |
+| Market ingester, other minutes      | 1,081 | 11.0 | 31.0 | 65.6  | 138.8 |
+| Statistics                          | 127   | 45.0 | 84.8 | 138.1 | 141.6 |
+| Funding                             | 190   | 28.3 | 52.9 | 99.8  | 102.7 |
+| News (`*/5`)                        | 380   | 18.0 | 32.2 | 54.8  | 70.2  |
+| Wallet history (`*/10`)             | 190   | 9.8  | 16.5 | 22.2  | 35.0  |
+| Positioning                         | 63    | 3.2  | 15.9 | 28.1  | 32.7  |
+| Meetings                            | 63    | 2.8  | 15.6 | 38.8  | 53.3  |
+
+- **No run was cut or failed.** The costliest used 183 ms, a quarter of the API's 750 ms cap. Since
+  #239 no fetch was cut either, and neither Worker threw.
+- **The alert job costs what it cost locally.** One armed alert used 44 ms at P50, where
+  [ADR 0023](../../decisions/0023-alerts-every-minute.md) expected about 10 ms in production (a
+  quarter of the local 42 ms). At that rate one alert spends about 1.9 M ms a 30 day cycle, 6% of the
+  CPU included. While it was armed each run also read the whole catalog (213 rows, about 300,000 rows
+  a day, 0.04% of the day's reads); the reads stopped with it.
+- **#240's relaxed caps** raised statistics' maximum from 71 to 142 ms and news' P99 from 46 to
+  55 ms. Funding, not read before, uses 28 ms at P50.
+- **Cleanup** ran both nights at 03:17:01 (13.1 and 40.2 ms) and logged all seven steps. It found nothing old enough
+  to delete, so it wrote no row to `dexera-cleanup`.
+- **Hyperliquid 429s** (`hyperliquid_rejected`) continue as before, 15 to 78 sampled lines a day,
+  with the failed candle and catalog syncs they cause, the most on 2026-12-10 after funding started.
+- **Passwords:** no `POST /v1/auth/password-session` or `PUT /v1/account/password` request is in the
+  sampled logs, so their production CPU is still unread.
+- **Web:** 59% of web requests since #239 were 404s.
+- **Ledger upserts:** about 1,250 on 2026-12-10, one or two a minute, but 13 in the cleanup's
+  minute on 2026-12-11, more than the four a minute [the guards](../../engineering/deployment.md#plan-and-budgets)
+  assume. Which ledgers they were, only the `write_budget` rows show.
+
+**Not read:** the subscription, the spend limit and the `write_budget` rows. The token had Account
+Analytics and Workers Logs, but not Billing or D1 read access.
+
 ## Remaining risks
 
 - CPU: 10 ms per invocation is not measurable locally. Process time per read fell from 5.8 ms to
