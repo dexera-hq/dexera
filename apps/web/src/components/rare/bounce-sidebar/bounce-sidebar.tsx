@@ -8,6 +8,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import {
   type ComponentProps,
+  type MouseEvent,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -27,18 +28,25 @@ export type BounceSidebarItem = {
   icon?: ReactNode;
 };
 
-export type BounceSidebarProps = Omit<ComponentProps<"nav">, "children"> & {
-  items: readonly BounceSidebarItem[];
+/** Dexera: generic over the item, so the callbacks get the caller's own items back. */
+export type BounceSidebarProps<Item extends BounceSidebarItem = BounceSidebarItem> = Omit<
+  ComponentProps<"nav">,
+  "children"
+> & {
+  items: readonly Item[];
   /** Accessible name of the navigation. */
   label: string;
   /** Index of the current item, or -1 for none; the dot hides with none. */
   activeIndex: number;
-  /** Dexera: called after a link is clicked, for example to close a phone drawer. */
-  onNavigate?: () => void;
+  /** Dexera: called as a link is clicked, for example to close a phone drawer, or to prevent the
+   *  event's default and move within the page itself. */
+  onNavigate?: (event: MouseEvent<HTMLAnchorElement>, item: Item) => void;
   /** Dexera: icons only, with the labels kept for assistive technology, for a collapsed rail. */
   iconOnly?: boolean;
+  /** Dexera: false for links the caller handles in the page, which have nothing to prefetch. */
+  prefetch?: boolean;
   /** Dexera: wraps each link, for example in a tooltip that names it when only its icon shows. */
-  wrapLink?: (link: ReactElement, item: BounceSidebarItem) => ReactNode;
+  wrapLink?: (link: ReactElement, item: Item) => ReactNode;
   /** Color of the dot, as a CSS value; a semantic token. */
   dotColor?: string;
 };
@@ -49,17 +57,18 @@ const crisp = (value: number) => {
   return Math.round(value * dpr) / dpr;
 };
 
-export function BounceSidebar({
+export function BounceSidebar<Item extends BounceSidebarItem>({
   items,
   label,
   activeIndex,
   onNavigate,
   iconOnly = false,
+  prefetch,
   wrapLink = (link) => link,
   dotColor = "var(--foreground)",
   className,
   ...props
-}: BounceSidebarProps) {
+}: BounceSidebarProps<Item>) {
   const reduced = useReducedMotion() ?? false;
   const [dot, animate] = useAnimate<HTMLSpanElement>();
   const listRef = useRef<HTMLDivElement>(null);
@@ -151,10 +160,11 @@ export function BounceSidebar({
             const link = (
               <Link
                 href={item.href}
+                prefetch={prefetch}
                 data-slot="bounce-sidebar-item"
                 data-active={isActive}
                 aria-current={isActive ? "page" : undefined}
-                onClick={() => onNavigate?.()}
+                onClick={(event) => onNavigate?.(event, item)}
                 className={styles.item}
               >
                 {item.icon && (

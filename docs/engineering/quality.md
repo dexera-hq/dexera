@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -65,6 +65,17 @@ requests, credentials, a session or a dashboard redirect. All five states passed
 cases across five widths and both themes, including a 254-character email; reduced-motion
 keyboard completion also passed. `pnpm check`, `pnpm build` and the 12 targeted desktop/mobile
 authentication regression tests passed. This is local UI evidence, not WebAuthn integration.
+
+Intelligence's overview layout ([ADR 0027](../decisions/0027-intelligence-layout.md), 2026-12-11)
+has unit tests for the reducer (moves, steps past hidden modules, sizes, hiding, adding back,
+reset), serialization, repair of corrupt or partial layouts and migration through injected
+versions, and browser tests for moving by keyboard and pointer, resizing by corner (free under the
+pointer, snapped on release) and arrow keys, a mouse's card menu, hiding and adding back, reset, persistence across reloads, corrupt stored layouts, the
+section and market in the address (reload, back and a shared link) and a phone moving and
+resizing through menus. Remaining gaps:
+the layout is per browser; dragging was tried in Chromium only, and with no screen reader beyond
+the live region's text; the topic map does not follow the market, as the API has no topics per
+market; the light theme is not shipped, so light was seen only by forcing it.
 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according

@@ -22,7 +22,30 @@ import {
   YESTERDAY,
 } from "../src/features/intelligence/day";
 import { bucketRates, fundingStreakText } from "../src/features/intelligence/funding-model";
+import { across, cellsIn } from "../src/features/intelligence/grid";
 import { sideOf, sideOfDirection, storyCount } from "../src/features/intelligence/labels";
+import {
+  DEFAULT_LAYOUT,
+  hiddenModules,
+  type IntelligenceLayout,
+  isDefaultLayout,
+  isModuleId,
+  isTall,
+  isWide,
+  LAYOUT_VERSION,
+  layoutOf,
+  layoutReducer,
+  MODULE_IDS,
+  MODULE_SIZES,
+  moved,
+  parseLayout,
+  resized,
+  SIZE_SPAN,
+  serializeLayout,
+  shownModules,
+  sizeOf,
+  toggled,
+} from "../src/features/intelligence/layout-model";
 import {
   convictionOf,
   LEAN_SCORE,
@@ -33,9 +56,13 @@ import {
 } from "../src/features/intelligence/lean-model";
 import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
+import { placeHref, placeOf, placeQuery, SECTIONS } from "../src/features/intelligence/sections";
 import {
   DEFAULT_INTELLIGENCE_VIEW,
+  DEFAULT_MARKET,
   type IntelligenceView,
+  marketOrDefault,
+  NEWS_MARKETS,
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
@@ -43,17 +70,13 @@ import { newsQuery, positioningQuery, spanQuery } from "../src/lib/server/intell
 import { intelligenceRoute } from "../src/lib/server/intelligence-route";
 import { addMonths, HOUR_MS, startOfWeek } from "../src/lib/time";
 
-test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
+test("the Intelligence view's cookie keeps the filters, rows, news view and futures", () => {
   const view: IntelligenceView = {
-    tab: "funding",
     categories: ["central_banks", "macro"],
-    markets: ["PAXG-PERP", "BTC-PERP"],
     rows: "read",
-    cards: ["SOL-PERP"],
+    news: "topics",
     hideQuiet: true,
     futures: "gold",
-    seasonal: "ETH-PERP",
-    funded: "SOL-PERP",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -64,20 +87,204 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "7~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
+  for (const value of [undefined, "", "8~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("8~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~PURR-PERP"),
+    parseIntelligenceView("9~gossip~tiny~maps~show~cocoa"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
-  // Markets the API does not read news for, and repeats, are dropped one by one.
+  // Topics the API does not know, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("8~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
-    ["ETH-PERP"],
+    parseIntelligenceView("9~macro,gossip,macro~scan~stories~show~gold").categories,
+    ["macro"],
   );
-  assert.deepEqual(parseIntelligenceView("8~feed~macro,gossip,macro~_~scan~_~show").categories, [
-    "macro",
+});
+
+test("the address names the section and the market every module follows", () => {
+  const params = (query: string) => new URLSearchParams(query);
+  assert.deepEqual(placeOf(params("")), { section: "overview", market: null });
+  assert.deepEqual(placeOf(params("view=funding&market=ETH-PERP")), {
+    section: "funding",
+    market: "ETH-PERP",
+  });
+  // Anything unknown is the overview of every market.
+  assert.deepEqual(placeOf(params("view=feed&market=PURR%2FUSDC")), {
+    section: "overview",
+    market: null,
+  });
+  assert.equal(placeHref({ section: "overview", market: null }), "/dashboard/intelligence");
+  assert.equal(
+    placeHref({ section: "calendar", market: "BTC-PERP" }),
+    "/dashboard/intelligence?view=calendar&market=BTC-PERP",
+  );
+  for (const section of SECTIONS)
+    assert.deepEqual(placeOf(params(placeQuery({ section, market: "SOL-PERP" }).toString())), {
+      section,
+      market: "SOL-PERP",
+    });
+});
+
+const order = (layout: IntelligenceLayout) => layout.modules.map((slot) => slot.id);
+
+test("the layout moves, steps, resizes, hides, shows and resets its modules", () => {
+  let layout = DEFAULT_LAYOUT;
+  assert.equal(new Set(order(layout)).size, MODULE_IDS.length);
+
+  // A drag puts the module where the one it is over was.
+  layout = layoutReducer(layout, { type: "move", id: "calendar", over: "news" });
+  assert.deepEqual(order(layout).slice(0, 2), ["calendar", "news"]);
+  layout = layoutReducer(layout, { type: "move", id: "calendar", over: "seasonality" });
+  assert.equal(order(layout).at(-1), "calendar");
+
+  // A step skips hidden modules, and a step past either end changes nothing.
+  layout = layoutReducer(DEFAULT_LAYOUT, { type: "hide", id: "outlook" });
+  assert.deepEqual(
+    shownModules(layout)
+      .map((slot) => slot.id)
+      .slice(0, 2),
+    ["news", "positioning"],
+  );
+  const stepped = layoutReducer(layout, { type: "step", id: "positioning", by: -1 });
+  assert.deepEqual(
+    shownModules(stepped)
+      .map((slot) => slot.id)
+      .slice(0, 2),
+    ["positioning", "news"],
+  );
+  assert.equal(layoutReducer(stepped, { type: "step", id: "positioning", by: -1 }), stepped);
+  assert.equal(layoutReducer(layout, { type: "hide", id: "outlook" }), layout);
+
+  // Sizes snap to the four spans.
+  layout = layoutReducer(layout, { type: "resize", id: "funding", size: "large" });
+  assert.equal(layout.modules.find((slot) => slot.id === "funding")?.size, "large");
+  assert.equal(sizeOf(2, 2), "large");
+  assert.equal(sizeOf(1, 2), "tall");
+  assert.equal(sizeOf(3, 1), "wide");
+  assert.equal(sizeOf(0, 0), "small");
+  for (const size of MODULE_SIZES) {
+    assert.equal(sizeOf(SIZE_SPAN[size].columns, SIZE_SPAN[size].rows), size);
+    // Turning either way twice comes back to the same size.
+    assert.equal(toggled(toggled(size, "columns"), "columns"), size);
+    assert.equal(toggled(toggled(size, "rows"), "rows"), size);
+    assert.equal(isWide(size), SIZE_SPAN[size].columns === 2);
+    assert.equal(isTall(size), SIZE_SPAN[size].rows === 2);
+  }
+  assert.equal(resized("small", { columns: 2 }), "wide");
+  assert.equal(resized("large", { rows: 1 }), "wide");
+  assert.equal(resized("tall", {}), "tall");
+  assert.equal(toggled("wide", "rows"), "large");
+  assert.equal(toggled("wide", "columns"), "small");
+
+  // Adding a hidden module back puts it last, and adding one shown changes nothing.
+  layout = layoutReducer(layout, { type: "add", id: "outlook" });
+  assert.deepEqual(layout.modules.at(-1), { id: "outlook", size: "wide", hidden: false });
+  assert.equal(layoutReducer(layout, { type: "add", id: "outlook" }), layout);
+  assert.equal(isDefaultLayout(layout), false);
+  assert.equal(layoutReducer(layout, { type: "reset" }), DEFAULT_LAYOUT);
+  assert.equal(isDefaultLayout(DEFAULT_LAYOUT), true);
+});
+
+test("layout helpers reorder, list the hidden and know a module id", () => {
+  assert.deepEqual(moved(["a", "b", "c", "d"], 0, 2), ["b", "c", "a", "d"]);
+  assert.deepEqual(moved(["a", "b", "c"], 2, 0), ["c", "a", "b"]);
+  assert.deepEqual(moved(["a", "b"], 5, 0), ["a", "b"]);
+  const hidden = layoutReducer(layoutReducer(DEFAULT_LAYOUT, { type: "hide", id: "funding" }), {
+    type: "hide",
+    id: "news",
+  });
+  assert.deepEqual(hiddenModules(hidden), ["news", "funding"]);
+  assert.deepEqual(hiddenModules(DEFAULT_LAYOUT), []);
+  for (const id of MODULE_IDS) assert.equal(isModuleId(id), true);
+  assert.equal(isModuleId("overview"), false);
+  assert.equal(isModuleId(3), false);
+});
+
+test("grid lengths round to whole cells, between one and the most", () => {
+  assert.equal(across(1, 300, 16), 300);
+  assert.equal(across(2, 300, 16), 616);
+  assert.equal(cellsIn(616, 300, 16, 2), 2);
+  assert.equal(cellsIn(450, 300, 16, 2), 1);
+  assert.equal(cellsIn(470, 300, 16, 2), 2);
+  assert.equal(cellsIn(2000, 300, 16, 2), 2);
+  assert.equal(cellsIn(10, 300, 16, 2), 1);
+  // A grid of one column never offers two.
+  assert.equal(cellsIn(616, 300, 16, 1), 1);
+});
+
+test("modules showing one market show the first tracked one when none is followed", () => {
+  assert.equal(DEFAULT_MARKET, NEWS_MARKETS[0]);
+  assert.equal(marketOrDefault(null), DEFAULT_MARKET);
+  const other = NEWS_MARKETS[1]!;
+  assert.equal(marketOrDefault(other), other);
+});
+
+test("a saved layout reads back, and a corrupt one is repaired or replaced by the default", () => {
+  const custom = layoutReducer(
+    layoutReducer(DEFAULT_LAYOUT, { type: "move", id: "funding", over: "news" }),
+    { type: "hide", id: "calendar" },
+  );
+  assert.deepEqual(parseLayout(serializeLayout(custom)), custom);
+
+  // Nothing stored, text that is not JSON, the wrong shape, a later version or no module at all.
+  for (const stored of [
+    null,
+    "",
+    "{",
+    "[]",
+    '"news"',
+    '{"modules":[]}',
+    '{"version":"1","modules":[{"id":"news"}]}',
+    '{"version":2,"modules":[{"id":"news","size":"small","hidden":false}]}',
+    '{"version":1,"modules":{}}',
+    '{"version":1,"modules":[{"id":"gossip","size":"small","hidden":false}]}',
+  ])
+    assert.deepEqual(parseLayout(stored), DEFAULT_LAYOUT, String(stored));
+
+  // Unknown and repeated modules are dropped, a bad size takes its default, a missing module joins
+  // at the end at its default size and a hidden flag is only ever true.
+  const repaired = parseLayout(
+    JSON.stringify({
+      version: 1,
+      modules: [
+        { id: "calendar", size: "huge", hidden: "yes" },
+        { id: "gossip", size: "small", hidden: false },
+        { id: "funding", size: "tall", hidden: true },
+        { id: "funding", size: "small", hidden: false },
+        "news",
+      ],
+    }),
+  );
+  assert.deepEqual(repaired.modules.slice(0, 2), [
+    { id: "calendar", size: "wide", hidden: false },
+    { id: "funding", size: "tall", hidden: true },
   ]);
+  assert.deepEqual(new Set(order(repaired)), new Set(MODULE_IDS));
+  assert.deepEqual(
+    repaired.modules.slice(2).map((slot) => slot.id),
+    order(DEFAULT_LAYOUT).filter((id) => id !== "calendar" && id !== "funding"),
+  );
+});
+
+test("an older saved layout is migrated, and one without a migration starts over", () => {
+  const older = { version: 0, order: ["funding", "news"], small: ["news"] };
+  const migrations = {
+    0: (document: Record<string, unknown>) => ({
+      version: 1,
+      modules: (document.order as string[]).map((id) => ({
+        id,
+        size: (document.small as string[]).includes(id) ? "small" : "wide",
+        hidden: false,
+      })),
+    }),
+  };
+  const migrated = layoutOf(older, migrations);
+  assert.deepEqual(migrated?.modules.slice(0, 2), [
+    { id: "funding", size: "wide", hidden: false },
+    { id: "news", size: "small", hidden: false },
+  ]);
+  assert.equal(migrated?.version, LAYOUT_VERSION);
+  assert.equal(layoutOf(older), null);
+  assert.deepEqual(parseLayout(JSON.stringify(older)), DEFAULT_LAYOUT);
 });
 
 test("span queries are checked for shape before they reach the API", () => {

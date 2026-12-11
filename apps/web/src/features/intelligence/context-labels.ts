@@ -84,14 +84,6 @@ export const REGIME_LABELS = {
   extreme: "Extreme",
 } satisfies Record<VolRegime, string>;
 
-/** A volatility regime's badge: a warning off the normal. */
-export const REGIME_TONE = {
-  compressed: "warning",
-  normal: "neutral",
-  elevated: "warning",
-  extreme: "warning",
-} satisfies Record<VolRegime, BadgeTone>;
-
 const EVENT_LABELS = {
   rate_decision: "Rate decision",
   inflation: "US inflation",
