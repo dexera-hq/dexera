@@ -81,16 +81,14 @@ export function Portfolio({
   empty,
 }: PortfolioProps) {
   const [period, setPeriod] = useState<Period>(initialTrade ? "all" : "30d");
-  // The short display ID narrows the history search. The drawer matches the full wallet and trade number.
-  const [query, setQuery] = useState(
-    initialTrade ? `${initialTrade.wallet.slice(0, 8)}-${initialTrade.number}` : "",
-  );
+  const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
   const [outcome, setOutcome] = useState<Outcome>("all");
   const source = usePortfolio(
     { period, search: query, side, outcome },
     wallet,
     waiting ? null : revision,
+    initialTrade,
   );
   const { retry } = source;
   return (

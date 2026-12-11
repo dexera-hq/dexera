@@ -365,3 +365,17 @@
   --radius-panel: 10px;
   --radius-control: 10px;
 }
+
+.playback {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .transportRow {
+    flex-wrap: wrap;
+  }
+  .playback {
+    margin-left: auto;
+  }
+}

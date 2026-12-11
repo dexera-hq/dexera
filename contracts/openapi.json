@@ -6378,6 +6378,17 @@
             }
           },
           {
+            "name": "at_trade",
+            "in": "query",
+            "description": "Open the page containing this exact closed trade in the selected wallet.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
             "name": "wallet",
             "in": "query",
             "description": "One linked wallet; all of them without it.",

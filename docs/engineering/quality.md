@@ -394,4 +394,4 @@ expiry and deletion of wallet parts and queued jobs.
 
 ## Manual market replay (2026-12-11)
 
-Rust covers the full fixture catalog, opening executions, subsequent scale-ins and partial exits, hourly settlement timing, costs, owner isolation, gaps and changed underlying data. Built-browser coverage includes chart selection without a wallet, comparison after exit, returning to the exact trade, unavailable history and retry after an outage. See the [interaction plan and responsive screenshots](../plans/completed/replay-interaction.md).
+Rust covers the full fixture catalog, opening executions, subsequent scale-ins and partial exits, hourly settlement timing, costs, owner isolation, gaps and changed underlying data. Built-browser coverage includes chart selection without a wallet, comparison after exit, returning to the exact trade, unavailable history and retry after an outage. See the [initial interaction evidence](../plans/completed/replay-interaction.md) and the [playback, calendar and portfolio return checks](../plans/completed/replay-playback.md).

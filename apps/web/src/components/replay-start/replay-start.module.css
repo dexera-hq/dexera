@@ -1,0 +1,22 @@
+.start {
+  display: grid;
+  gap: 10px;
+}
+.fields {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(130px, 1fr) repeat(2, minmax(60px, 0.45fr));
+  gap: 6px;
+}
+.presets {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 370px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}

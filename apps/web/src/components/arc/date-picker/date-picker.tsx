@@ -27,6 +27,7 @@ export interface DatePickerProps
   format?: Intl.DateTimeFormatOptions;
   /** Adds a Today button to the calendar header. */
   showToday?: boolean;
+  today?: Date;
 }
 
 const { spring, duration, ease, blur } = motionTokens;
@@ -86,6 +87,7 @@ export function DatePicker({
   locale = "en-US",
   format = { month: "short", day: "numeric", year: "numeric" },
   showToday,
+  today,
   id,
   className,
   disabled,
@@ -95,7 +97,7 @@ export function DatePicker({
   const controlId = id ?? generatedId;
   const hintId = description ? `${controlId}-description` : undefined;
   const [open, setOpen] = useState(false);
-  const [month, setMonth] = useState(monthStart(value ?? new Date()));
+  const [month, setMonth] = useState(monthStart(value ?? today ?? new Date()));
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -131,7 +133,7 @@ export function DatePicker({
   /** The calendar always opens on the month of the current value, or today's month. */
   const show = () => {
     window.clearTimeout(closeTimer.current);
-    setMonth(monthStart(value ?? new Date()));
+    setMonth(monthStart(value ?? today ?? new Date()));
     setOpen(true);
   };
   /** A picked day lets the highlight glide onto it and the footer confirm it, then the calendar returns to the field. */
@@ -284,6 +286,7 @@ export function DatePicker({
                       maxDate={maxDate}
                       disabledDates={disabledDates}
                       locale={locale}
+                      today={today}
                       showToday={showToday}
                     />
                     <div className={styles.footer}>

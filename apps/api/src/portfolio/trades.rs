@@ -140,8 +140,16 @@ impl<'a> Trades<'a> {
         let matching = || self.0.iter().filter(|trade| trade.matches(query));
         let newest: Vec<&Done> = self.0.iter().take(MAX_LISTED).collect();
         let matching_count = matching().count();
-        let offset =
-            (query.offset as usize).min(matching_count.saturating_sub(1) / MAX_LISTED * MAX_LISTED);
+        let offset = query
+            .at_trade
+            .and_then(|number| {
+                matching().position(|t| Some(t.wallet) == query.wallet && t.trip.number == number)
+            })
+            .map(|i| i / MAX_LISTED * MAX_LISTED)
+            .unwrap_or_else(|| {
+                (query.offset as usize)
+                    .min(matching_count.saturating_sub(1) / MAX_LISTED * MAX_LISTED)
+            });
         let found: Vec<&Done> = matching().skip(offset).take(MAX_LISTED).collect();
         let listed: BTreeMap<&str, &Done> = newest
             .iter()

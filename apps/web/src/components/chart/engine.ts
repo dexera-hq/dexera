@@ -115,6 +115,7 @@ const PATH_DRAFT_FACTOR = 4;
 /** How far, in pixels, a finished stroke may stray from the points it drops. */
 const PATH_TOLERANCE = 0.75;
 const CLOSE_TWEEN_MS = 220;
+const CANDLE_REVEAL_MS = 430;
 const VIEW_TWEEN_MS = 360;
 const RIPPLE_MS = 900;
 /** The dot at the end of a line view, and how far and how strongly its ripple spreads. */
@@ -313,6 +314,7 @@ export class ChartEngine {
   /** The drawing last changed from its toolbar or settings, and when. */
   private lastEdit: { id: string; at: number } | null = null;
 
+  private candleRevealedAt: number | null = null;
   private closeTween = { from: 0, to: 0, start: 0 };
   private ripple = 0;
 
@@ -371,6 +373,8 @@ export class ChartEngine {
     this.cleanup.push(
       watchMedia(REDUCED_MOTION, (reduced) => {
         this.reducedMotion = reduced;
+        if (reduced) this.candleRevealedAt = null;
+        this.invalidate();
       }),
     );
 
@@ -465,7 +469,14 @@ export class ChartEngine {
         scale.target = null;
       }
     }
-    this.settleClose(bars.at(-1)?.close ?? 0);
+    const newest = bars.at(-1);
+    const revealed =
+      this.callbacks.historical &&
+      continues &&
+      last !== undefined &&
+      newest?.time === last + this.interval;
+    this.candleRevealedAt = revealed && !this.reducedMotion ? performance.now() : null;
+    this.settleClose(newest?.close ?? 0);
     for (const instance of this.instances) instance.study.update(this.bars, 0);
     let right = this.latestRight;
     if (edge !== null && last !== undefined) {
@@ -474,12 +485,7 @@ export class ChartEngine {
       if (following) right += this.bars.length - 1 - indexOfTime(this.bars, last, this.interval);
       this.shiftIndices(right - this.right);
     }
-    if (
-      this.callbacks.historical &&
-      following &&
-      (bars.at(-1)?.time ?? 0) === (last ?? 0) + this.interval
-    )
-      this.animateView(right, this.spacing);
+    if (revealed && following) this.animateView(right, this.spacing);
     else this.setView(right);
   }
 
@@ -974,6 +980,11 @@ export class ChartEngine {
       baseMoving = this.velocity !== 0;
       this.checkReachStart();
     }
+    if (this.candleRevealedAt !== null) {
+      this.dirtyBase = true;
+      if (time - this.candleRevealedAt >= CANDLE_REVEAL_MS) this.candleRevealedAt = null;
+      else baseMoving = true;
+    }
     if (this.closeTween.start && time - this.closeTween.start < CLOSE_TWEEN_MS + FRAME_MS) {
       this.dirtyBase = true;
       baseMoving = true;
@@ -1043,6 +1054,10 @@ export class ChartEngine {
       width: this.plotWidth,
       y: (value) => this.yOf(pane, value),
       lastClose: this.shownClose(now),
+      candleReveal:
+        this.candleRevealedAt === null
+          ? 1
+          : easeOut(Math.max(0, Math.min(1, (now - this.candleRevealedAt) / CANDLE_REVEAL_MS))),
     };
   }
 

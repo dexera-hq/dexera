@@ -23,10 +23,11 @@ import {
   FloatingButtonGroup,
   type FloatingButtonGroupItem,
 } from "@/components/arc/floating-button-group/floating-button-group";
-import { Input } from "@/components/arc/input/input";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { ReplayStart } from "@/components/replay-start/replay-start";
 import { isoMinute } from "@/lib/replay";
+import { HOUR_MS } from "@/lib/time";
 import { ValueStore } from "@/lib/value-store";
 import styles from "./chart.module.css";
 import { type ChartColors, ChartColorsProvider } from "./chart-colors";
@@ -371,7 +372,17 @@ export function Chart({
                   ref={trigger}
                   aria-expanded={selecting}
                   onClick={() =>
-                    selecting ? closePicker() : setReplayPick({ chart: label, minute: "" })
+                    selecting
+                      ? closePicker()
+                      : setReplayPick({
+                          chart: label,
+                          minute: isoMinute(
+                            Math.min(
+                              Date.now() - HOUR_MS,
+                              (bars.at(-1)?.time ?? Date.now() / 1000) * 1000,
+                            ),
+                          ),
+                        })
                   }
                 >
                   <Icon icon={TimeQuarterPassIcon} /> Replay
@@ -415,7 +426,12 @@ export function Chart({
             <form
               className={styles.replayPicker}
               onKeyDown={(event) => {
-                if (event.key === "Escape") closePicker();
+                if (
+                  event.key === "Escape" &&
+                  event.currentTarget.contains(event.target as Node) &&
+                  !event.defaultPrevented
+                )
+                  closePicker();
               }}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -437,17 +453,12 @@ export function Chart({
                   <Icon icon={Cancel01Icon} />
                 </Button>
               </div>
-              <p>Tap a candle or enter a time in UTC.</p>
+              <p>Tap a candle or choose a start time.</p>
+              <ReplayStart
+                minute={minute}
+                onChange={(minute) => setReplayPick({ chart: label, minute })}
+              />
               <div className={styles.pickerFields}>
-                <Input
-                  type="datetime-local"
-                  label="Starting minute (UTC)"
-                  hideLabel
-                  required
-                  max={isoMinute(Date.now())}
-                  value={minute}
-                  onChange={(event) => setReplayPick({ chart: label, minute: event.target.value })}
-                />
                 <Button
                   size="sm"
                   type="submit"

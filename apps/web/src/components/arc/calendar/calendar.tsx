@@ -34,6 +34,8 @@ export interface CalendarProps {
   className?: string;
   /** Adds a Today button that slides back to the current month and selects today when it is available. */
   showToday?: boolean;
+  /** Civil day used for a calendar expressed in another time zone. */
+  today?: Date;
 }
 
 const sameMonth = (a?: Date, b?: Date) =>
@@ -184,9 +186,11 @@ export function Calendar({
   locale = "en-US",
   className,
   showToday = false,
+  today: referenceDay,
 }: CalendarProps) {
   const titleId = useId();
-  const today = useToday();
+  const localToday = useToday();
+  const today = referenceDay ?? localToday;
   // Motion preference only counts after hydration, so server and client markup agree.
   const hydrated = useSyncExternalStore(subscribeNothing, clientSnapshot, serverSnapshot);
   const reducedMotion = (useReducedMotion() ?? false) && hydrated;

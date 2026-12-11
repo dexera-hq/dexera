@@ -287,7 +287,7 @@ expensive API route has a rate limit class (ADR 0016): streams, the assistant, w
 
 ## Interactive replay reads
 
-A cold window reads at most 300 one-minute bars through the existing provider and one bounded funding page for a perpetual. The isolate caches 24 public windows for ten minutes. Each private frame reads one owner-scoped wallet ledger and at most one fills page (up to 2,000 fills) from the opening millisecond through the earlier of the recorded close and the replay window end. Private executions stay request-local. Local demo wallets generate their minute path from the same fixture marks used for the fills. Replay applies per-account quotas of 120 frames/minute and 900/hour, plus 8 cold windows/minute and 80/hour. It adds zero scheduled writes, streams or market backfills.
+A cold window reads at most 300 one-minute bars through the existing provider and one bounded funding page for a perpetual. The isolate caches 24 public windows for ten minutes. Each private frame reads one owner-scoped wallet ledger and at most one fills page (up to 2,000 fills) from the opening millisecond through the earlier of the recorded close and the replay window end. Private executions stay request-local. Local demo wallets generate their minute path from the same fixture marks used for the fills. Replay applies per-account quotas of 120 frames/minute and 900/hour, plus 8 cold windows/minute and 80/hour. Interactive playback waits two seconds after each response and keeps one frame request in flight. A continuously playing tab requests at most 30 automatic frames per minute and shares the same hourly quota. Returning to a trade finds its page in the existing portfolio read. It adds zero scheduled writes, streams or market backfills.
 
 ## Local equivalents
 

@@ -8221,6 +8221,8 @@ export interface operations {
                 outcome?: components["schemas"]["PortfolioOutcome"];
                 /** @description Offset into the filtered closed trades, newest first. */
                 offset?: number;
+                /** @description Open the page containing this exact closed trade in the selected wallet. */
+                at_trade?: number;
                 /** @description One linked wallet; all of them without it. */
                 wallet?: components["schemas"]["WalletId"];
             };

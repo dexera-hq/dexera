@@ -1,5 +1,14 @@
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, fitsViewport, hydrated, openTerminal, PHONE, signUp, test } from "./fixtures";
+import {
+  expect,
+  expectRequestAbort,
+  fitsViewport,
+  hydrated,
+  openTerminal,
+  PHONE,
+  signUp,
+  test,
+} from "./fixtures";
 import { connect, installWallet } from "./wallet";
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -42,33 +51,46 @@ test(
     await signUp(page.request, baseURL, "replayspot");
     await openTerminal(page, "?instrument=SOL-USDC&interval=1m");
     await page.getByRole("button", { name: "Replay", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Start replay" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Start replay" })).toBeEnabled();
     const plot = await page.getByRole("figure").getByRole("application").boundingBox();
     if (!plot) throw new Error("The terminal chart has no plot.");
     const x = plot.x + plot.width * 0.4;
     const y = plot.y + plot.height * 0.4;
     if (isMobile) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
-    const picked = page.getByLabel("Starting minute (UTC)");
-    await expect(picked).not.toHaveValue("");
-    const minute = await picked.inputValue();
+    const hour = page.getByRole("combobox", { name: "Hour" });
+    const pickedHour = await hour.locator("span").first().innerText();
     if (!isMobile) {
       await page.getByRole("button", { name: "Cancel selection" }).click();
       await page.mouse.click(x, y, { button: "right" });
-      await expect(picked).toHaveValue(minute);
+      await expect(hour.locator("span").first()).toHaveText(pickedHour);
     }
     await capture(page, info, "picker");
     await page.getByRole("button", { name: "Start replay" }).click();
     await expect(page.getByRole("heading", { name: "SOL/USDC" })).toBeVisible();
-    await expect(page.locator("time")).toHaveAttribute(
-      "datetime",
-      new Date(`${minute}:00Z`).toISOString(),
-    );
+    const at = Number(new URL(page.url()).searchParams.get("start_ms"));
+    expect(pickedHour).toContain(new Date(at).toISOString().slice(11, 13));
+    await expect(page.locator("time")).toHaveAttribute("datetime", new Date(at).toISOString());
     await page.getByRole("button", { name: "Change start" }).click();
-    await expect(page.getByRole("heading", { name: "Available in this window" })).toBeVisible();
-    const at = Math.floor(Date.now() / 3600000) * 3600000 - 3600000;
-    await page.getByLabel("Starting minute (UTC)").fill(new Date(at).toISOString().slice(0, 16));
-    await page.getByRole("button", { name: "Start replay" }).click();
+    const chooser = page.getByRole("dialog", { name: "Choose a start time" });
+    await expect(chooser.getByRole("heading", { name: "Available in this window" })).toBeVisible();
+    await chooser.getByRole("button", { name: "Today", exact: true }).click();
+    await chooser.getByRole("button", { name: "Yesterday", exact: true }).click();
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    await chooser.getByRole("button", { name: "Date (UTC)" }).click();
+    const calendar = page.getByRole("dialog", { name: "Date (UTC) calendar" });
+    await expect(calendar.locator(`[data-present] [data-date="${yesterday}"]`)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await capture(page, info, "calendar");
+    await calendar.locator(`[data-present] [data-date="${yesterday}"]`).click();
+    await chooser.getByRole("combobox", { name: "Hour" }).click();
+    await page.getByRole("option", { name: "12", exact: true }).click();
+    await chooser.getByRole("combobox", { name: "Minute" }).click();
+    await page.getByRole("option", { name: "17", exact: true }).click();
+    await chooser.getByRole("button", { name: "Start replay" }).click();
+    await expect(page.locator("time")).toHaveAttribute("datetime", `${yesterday}T12:17:00.000Z`);
     const endpoint = (url: string) => new URL(url).pathname === "/api/replay";
     await expect(page.getByRole("button", { name: "Buy spot" })).toBeEnabled();
     await expect(page.getByText("Live prices", { exact: true })).toHaveCount(0);
@@ -153,6 +175,12 @@ test(
       .getByRole("link", { name: "Replay this trade" })
       .getAttribute("href");
     expect(reopened?.split("?")[1]).toEqual(path);
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveCount(0);
+    await expect(page.getByLabel("Search trades")).toHaveValue("");
+    expect(
+      await page.getByRole("table", { name: "Closed trades" }).getByRole("row").count(),
+    ).toBeGreaterThan(2);
     expect(await fitsViewport(page)).toBe(true);
   },
 );
@@ -190,4 +218,79 @@ test("replay retains the decision on outage and exposes gaps without revealing a
   await expect(page.getByRole("button", { name: "Next candle" })).toBeDisabled();
   await page.getByRole("button", { name: "Check recent history" }).click();
   await expect(page.getByRole("button", { name: "Enter short" })).toBeEnabled();
+});
+
+test(
+  "automatic playback pauses on an in-flight minute and reserves the last candle for exit",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "replayauto");
+    const start = Math.floor(Date.now() / 60000) * 60000 - 3 * 60000;
+    let release: (() => void) | undefined;
+    await page.route("**/api/replay?**", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("step") === "1" && !release) {
+        expectRequestAbort(route.request());
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      await route.continue().catch(() => {});
+    });
+    await page.goto(`/replay?instrument=SOL-USDC&start_ms=${start}`);
+    await page.getByRole("button", { name: "Play replay" }).click();
+    await expect.poll(() => !!release).toBe(true);
+    const cancelled = page.waitForEvent(
+      "requestfailed",
+      (r) =>
+        new URL(r.url()).searchParams.get("step") === "1" &&
+        r.failure()?.errorText === "net::ERR_ABORTED",
+    );
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    release?.();
+    await cancelled;
+    await expect(page.locator("time")).toHaveAttribute("datetime", new Date(start).toISOString());
+    await page.getByRole("button", { name: "Buy spot" }).click();
+    await expect(page.getByRole("button", { name: "Exit position" })).toBeEnabled();
+    await page.getByRole("button", { name: "Play replay" }).click();
+    await expect(page.getByText("One candle remains for your exit.")).toBeVisible({
+      timeout: 8000,
+    });
+    await expect(page.getByRole("button", { name: "Play replay" })).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Replay result" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Exit position" }).click();
+    await expect(page.getByRole("heading", { name: "Replay result" })).toBeVisible();
+  },
+);
+
+test("a playback outage leaves the decision paused until the trader retries", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "autofailure");
+  const start = Math.floor(Date.now() / 60000) * 60000 - 3600000;
+  let attempts = 0;
+  await page.route("**/api/replay?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("step") !== "1" || ++attempts > 1) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 503,
+      json: { error: { code: "unavailable", message: "Historical data is unavailable." } },
+    });
+  });
+  await page.goto(`/replay?instrument=SOL-PERP&start_ms=${start}`);
+  await page.getByRole("button", { name: "Play replay" }).click();
+  await expect(
+    page.getByRole("complementary", { name: "Replay controls" }).getByRole("alert"),
+  ).toContainText("Historical data is unavailable.");
+  await expect(page.locator("time")).toHaveAttribute("datetime", new Date(start).toISOString());
+  await expect(page.getByRole("button", { name: "Play replay" })).toBeDisabled();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("time")).toHaveAttribute(
+    "datetime",
+    new Date(start + 60000).toISOString(),
+  );
+  await expect(page.getByRole("button", { name: "Play replay" })).toBeEnabled();
+  expect(attempts).toBe(2);
 });

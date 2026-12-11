@@ -18,7 +18,7 @@ The first owned frame uses the venue opening time and execution price. In the lo
 
 The regression suite checks equity and inventory across opening, scaling in, reducing and reversing, the share of each fee, missing fills, timestamp cutoffs, funding, repeatability and ownership. The browser walks through touch selection, explicit UTC confirmation, changing the start, viewing costs, stepping with the keyboard, exiting and returning to the original trade. An outage retains the previous decision for retry. An early browser run exposed an empty date parsing as a valid timestamp. The selection now requires a nonempty minute before enabling **Start replay**.
 
-[Watch four candle advances and the simulated exit in the local SOL replay](../evidence/manual-market-replay/desktop-playback.webp).
+[Watch automatic playback, pause, a manual advance and the simulated exit](../evidence/manual-market-replay/desktop-playback.webp).
 
 | Browser                  | Choose a candle                                                      | Spot position                                                      | Owned result                                                               |
 | ------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |

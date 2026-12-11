@@ -20,6 +20,10 @@ export { expect };
  */
 export const PHONE = { tag: ["@phone"] };
 
+// Only the specific in-flight request deliberately cancelled by a test is exempt.
+const expectedAborts = new WeakSet<Request>();
+export const expectRequestAbort = (request: Request) => expectedAborts.add(request);
+
 export const test = base.extend<{ browserDiagnostics: undefined }>({
   browserDiagnostics: [
     async ({ page }, use, testInfo) => {
@@ -46,7 +50,8 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
         const url = new URL(request.url());
         const cancelled =
           failure.includes("ERR_ABORTED") &&
-          (request.resourceType() === "media" ||
+          (expectedAborts.has(request) ||
+            request.resourceType() === "media" ||
             url.searchParams.has("_rsc") ||
             url.pathname.startsWith("/api/market/") ||
             url.pathname === "/api/assistant" ||

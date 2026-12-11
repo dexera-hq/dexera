@@ -315,7 +315,7 @@
 .replayPicker {
   position: absolute;
   inset: auto auto calc(var(--chart-time-axis) + var(--space-3)) var(--chart-inset);
-  width: min(350px, calc(100% - 2 * var(--chart-inset)));
+  width: min(376px, calc(100% - 2 * var(--chart-inset)));
   z-index: 2;
   padding: 12px 14px 14px;
   border: 1px solid var(--border);
@@ -345,11 +345,8 @@
   margin: 0 0 12px;
 }
 .pickerFields {
-  flex-wrap: wrap;
-}
-.pickerFields > :first-child {
-  min-width: 0;
-  flex: 1 1 160px;
+  margin-top: 10px;
+  justify-content: flex-end;
 }
 @keyframes replayPickerIn {
   from {

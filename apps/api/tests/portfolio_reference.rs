@@ -111,6 +111,7 @@ fn every_period_agrees_with_the_reference() {
 fn filters_compose_without_changing_totals_or_assets() {
     let query = PortfolioQuery {
         offset: 0,
+        at_trade: None,
         period: PortfolioPeriod::All,
         search: " btc ".into(),
         side: Some(PortfolioSide::Short),

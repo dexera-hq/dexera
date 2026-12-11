@@ -10,6 +10,7 @@ import {
   type PortfolioView,
   portfolioView,
   type Side,
+  type Trade,
   type TradeHistory,
   tradeHistory,
 } from "./model";
@@ -40,6 +41,7 @@ export function usePortfolio(
   wallet: WalletId | null,
   /** Null while it is not known what to ask for. */
   revision: string | null,
+  initialTrade?: Trade["replay"],
 ) {
   const { period, search, side, outcome } = query;
   const [debounced, setDebounced] = useState(search);
@@ -48,8 +50,17 @@ export function usePortfolio(
     return () => clearTimeout(timer);
   }, [search]);
   const key = JSON.stringify([wallet, period, debounced, side, outcome]);
-  const [page, setPage] = useState({ key, offset: 0 });
+  const [page, setPage] = useState({ key: "", offset: 0 });
   const offset = page.key === key ? page.offset : 0;
+  const anchor =
+    page.key !== key &&
+    period === "all" &&
+    !debounced &&
+    side === "all" &&
+    outcome === "all" &&
+    initialTrade?.wallet === wallet
+      ? initialTrade?.number
+      : undefined;
   const setOffset = (offset: number) => setPage({ key, offset });
   const [state, setState] = useState<State>(NOTHING);
   const [attempt, setAttempt] = useState(0);
@@ -59,6 +70,7 @@ export function usePortfolio(
     const { signal, abort } = withAbort();
     const asked = {
       period,
+      at_trade: anchor,
       search: debounced,
       offset,
       side: side === "all" ? undefined : side,
@@ -89,7 +101,7 @@ export function usePortfolio(
           }));
       });
     return abort;
-  }, [period, debounced, side, outcome, wallet, revision, attempt, offset]);
+  }, [period, debounced, side, outcome, wallet, revision, attempt, offset, anchor]);
   const retry = useCallback(() => setAttempt((old) => old + 1), []);
   // One wallet's figures never stand under another's name.
   const shown: State = state.wallet === wallet || !state.loaded ? state : NOTHING;

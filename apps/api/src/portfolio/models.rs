@@ -55,6 +55,8 @@ pub struct PortfolioQuery {
     pub outcome: PortfolioOutcome,
     /// Offset into the filtered closed trades, newest first.
     pub offset: u32,
+    /// Open the page containing this exact closed trade in the selected wallet.
+    pub at_trade: Option<u32>,
     /// One linked wallet; all of them without it.
     #[param(value_type = Option<WalletId>)]
     pub wallet: Option<WalletId>,
@@ -62,7 +64,8 @@ pub struct PortfolioQuery {
 
 impl PortfolioQuery {
     pub(super) fn valid(&self) -> bool {
-        self.search.chars().count() <= MAX_SEARCH_CHARS
+        (self.at_trade.is_none() || (self.wallet.is_some() && self.offset == 0))
+            && self.search.chars().count() <= MAX_SEARCH_CHARS
             && !self.search.chars().any(char::is_control)
     }
 }

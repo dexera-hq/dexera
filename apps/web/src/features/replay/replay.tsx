@@ -14,6 +14,8 @@ import {
   Clock01Icon,
   Invoice01Icon,
   NextIcon,
+  PauseIcon,
+  PlayIcon,
   TradeUpIcon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +23,6 @@ import { AnimatedCounter } from "@/components/arc/animated-counter/animated-coun
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { Input } from "@/components/arc/input/input";
 import { Chart } from "@/components/chart/chart";
 import type { ExecutionMarker } from "@/components/chart/types";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
@@ -29,6 +30,7 @@ import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
+import { ReplayStart } from "@/components/replay-start/replay-start";
 import { leaveIfSignedOut } from "@/lib/login";
 import { formatPrice, marketName } from "@/lib/market-format";
 import { isoMinute, replayHref } from "@/lib/replay";
@@ -45,6 +47,7 @@ type Props = {
   start: number;
   trade: { walletId: WalletId; tradeNumber: number } | undefined;
 };
+const AUTO_STEP_MS = 2000;
 const initial: Orders = { step: 0 };
 
 const clockFormat: Intl.DateTimeFormatOptions = {
@@ -76,6 +79,17 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const [error, setError] = useState("");
 
   const request = useRef<AbortController | null>(null);
+  const autoRequest = useRef<AbortController | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const pause = useCallback(() => {
+    setPlaying(false);
+    if (autoRequest.current && request.current === autoRequest.current) {
+      autoRequest.current.abort();
+      request.current = null;
+      autoRequest.current = null;
+      setPending(false);
+    }
+  }, []);
   const pinned = useRef<{ version: string; end_ms: number } | undefined>(undefined);
   const [changed, setChanged] = useState(false);
   const limit = useCooldown();
@@ -87,10 +101,11 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const wallet = trade?.walletId,
     number = trade?.tradeNumber;
   const load = useCallback(
-    async (next: Orders) => {
+    async (next: Orders, automatic = false) => {
       if (request.current) return;
       const controller = new AbortController();
       request.current = controller;
+      if (automatic) autoRequest.current = controller;
       retry.current = next;
       setPending(true);
       setError("");
@@ -124,6 +139,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
       } finally {
         if (!controller.signal.aborted) {
           request.current = null;
+          autoRequest.current = null;
           setPending(false);
         }
       }
@@ -177,7 +193,9 @@ export function Replay({ instrument, market, start, trade }: Props) {
   );
   const finalCandle = !!span && nextAt + MINUTE_MS > span.to_ms;
   const next = (extra: Partial<Orders> = {}) => {
-    if (canAdvance && !pending) void load({ ...orders, step: orders.step + 1, ...extra });
+    if (!canAdvance || (pending && !autoRequest.current)) return;
+    pause();
+    void load({ ...orders, step: orders.step + 1, ...extra });
   };
   const enter = (side: PortfolioSide) => next({ side, entered: orders.step + 1 });
   const quote = market?.quote ?? (trade ? "USD" : instrument.split("-")[1]);
@@ -188,7 +206,32 @@ export function Replay({ instrument, market, start, trade }: Props) {
   const perp = instrument.endsWith("-PERP");
   const available = span && frame ? Math.min(frame.end_ms, span.to_ms) : start;
   const steps = Math.max(0, (available - start) / MINUTE_MS);
-  const canStep = canAdvance && !pending && !(position && finalCandle);
+  const canStep = canAdvance && !(position && finalCandle);
+  const busy = pending && !playing;
+  const canPlay = canStep && !error && !busy;
+  useEffect(() => {
+    if (!playing) return;
+    if (!canStep || error || document.hidden) {
+      pause();
+      return;
+    }
+    const stopIfHidden = () => {
+      if (document.hidden) pause();
+    };
+    document.addEventListener("visibilitychange", stopIfHidden);
+    window.addEventListener("pagehide", pause);
+    const timer = pending
+      ? undefined
+      : window.setTimeout(() => {
+          if (document.hidden) pause();
+          else void load({ ...orders, step: orders.step + 1 }, true);
+        }, AUTO_STEP_MS);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", stopIfHidden);
+      window.removeEventListener("pagehide", pause);
+    };
+  }, [playing, canStep, error, pending, load, orders, pause]);
   const advance = useRef<() => void>(() => {});
   advance.current = () => {
     if (canStep) next();
@@ -238,8 +281,14 @@ export function Replay({ instrument, market, start, trade }: Props) {
           </div>
         </div>
         <div className={styles.utilities}>
-          {!trade && <StartDialog instrument={instrument} start={start} frame={frame} />}
-          <Dialog>
+          {!trade && (
+            <StartDialog instrument={instrument} start={start} frame={frame} onOpen={pause} />
+          )}
+          <Dialog
+            onOpenChange={(open) => {
+              if (open) pause();
+            }}
+          >
             <DialogTrigger asChild>
               <Button variant="ghost" size="sm">
                 <Icon icon={Invoice01Icon} />
@@ -340,10 +389,25 @@ export function Replay({ instrument, market, start, trade }: Props) {
                   </time>
                 </div>
               </div>
-              <Button disabled={!canStep} onClick={() => next()} aria-keyshortcuts="N">
-                <Icon icon={NextIcon} />
-                Next candle
-              </Button>
+              <div className={styles.playback}>
+                <Button
+                  disabled={!playing && !canPlay}
+                  onClick={() => (playing ? pause() : setPlaying(true))}
+                  aria-label={playing ? "Pause playback" : "Play replay"}
+                >
+                  <Icon icon={playing ? PauseIcon : PlayIcon} />
+                  {playing ? "Pause" : "Play"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!canStep || busy}
+                  onClick={() => next()}
+                  aria-keyshortcuts="N"
+                >
+                  <Icon icon={NextIcon} />
+                  Next candle
+                </Button>
+              </div>
             </div>
             {steps > 0 && (
               <div className={styles.timeline}>
@@ -434,7 +498,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
               {position ? (
                 <Button
                   variant="secondary"
-                  disabled={!canAdvance || pending}
+                  disabled={!canAdvance || busy}
                   onClick={() => next({ exit: 1 })}
                 >
                   Exit position
@@ -444,7 +508,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
                   <>
                     <Button
                       variant="secondary"
-                      disabled={!canAdvance || pending || finalCandle}
+                      disabled={!canAdvance || busy || finalCandle}
                       onClick={() => enter("long")}
                     >
                       {perp ? "Enter long" : "Buy spot"}
@@ -452,7 +516,7 @@ export function Replay({ instrument, market, start, trade }: Props) {
                     {perp && (
                       <Button
                         variant="secondary"
-                        disabled={!canAdvance || pending || finalCandle}
+                        disabled={!canAdvance || busy || finalCandle}
                         onClick={() => enter("short")}
                       >
                         Enter short
@@ -512,7 +576,9 @@ function StartDialog({
   instrument,
   start,
   frame,
+  onOpen,
 }: {
+  onOpen: () => void;
   instrument: string;
   start: number;
   frame: ReplayFrame | null;
@@ -520,7 +586,11 @@ function StartDialog({
   const [date, setDate] = useState(isoMinute(start));
   const ranges = frame?.ranges.filter((r) => r.to_ms - r.from_ms >= 2 * MINUTE_MS) ?? [];
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(open) => {
+        if (open) onOpen();
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="secondary" size="sm">
           <Icon icon={Calendar03Icon} />
@@ -536,18 +606,11 @@ function StartDialog({
           onSubmit={(e) => {
             e.preventDefault();
             const at = Date.parse(`${date}:00Z`);
-            if (Number.isFinite(at) && at <= Date.now())
+            if (date && Number.isFinite(at) && at <= Date.now())
               window.location.assign(replayHref(instrument, at));
           }}
         >
-          <Input
-            label="Starting minute (UTC)"
-            type="datetime-local"
-            required
-            max={isoMinute(Date.now())}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <ReplayStart minute={date} onChange={setDate} />
           <div className={styles.history}>
             <h3>Available in this window</h3>
             {ranges.length ? (
@@ -571,7 +634,9 @@ function StartDialog({
               <p>No continuous history found.</p>
             )}
           </div>
-          <Button type="submit">Start replay</Button>
+          <Button type="submit" disabled={!date}>
+            Start replay
+          </Button>
         </form>
       </DialogContent>
     </Dialog>
