@@ -88,13 +88,15 @@ function scannerExpression() {
   const { contains, endsWith, dotExcept } = SCANNER_PATHS;
   const [dot, ...others] = contains;
   return [
-    `(contains(${PATH}, ${quote(dot)}) and not starts_with(${PATH}, ${quote(dotExcept)}))`,
-    ...others.map((part) => `contains(${PATH}, ${quote(part)})`),
+    `(${PATH} contains ${quote(dot)} and not starts_with(${PATH}, ${quote(dotExcept)}))`,
+    ...others.map((part) => `${PATH} contains ${quote(part)}`),
     ...endsWith.map((end) => `ends_with(${PATH}, ${quote(end)})`),
   ].join(" or ");
 }
 
-/** A free custom rule (five allowed, no regular expressions): a block, which is not billed. */
+/** A free custom rule (five allowed, no regular expressions): a block, which is not billed.
+ *  `contains` is an operator in Cloudflare's rules language, `starts_with` and `ends_with` are
+ *  functions: the API refuses `contains(...)`. */
 export const SCANNER_RULE = {
   ref: "dexera_scanners",
   description: "Dexera: paths only scanners ask for (scripts/firewall.mjs)",

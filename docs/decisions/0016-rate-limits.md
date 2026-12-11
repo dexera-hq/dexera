@@ -109,7 +109,7 @@ Workers spend limit covers them separately. The WAF row is the zone's plan, whic
 does not change.
 
 Note 2, 2026-12-11: the free plan's custom rules have no regular expressions (`matches` needs
-Business), so the rule is `contains`, `starts_with` and `ends_with` on the lowercased path, about
+Business), so the rule is the `contains` operator and the `starts_with` and `ends_with` functions on the lowercased path, about
 1,500 of the 4,096 characters an expression may have. It was added once 404s from scanners passed
 half of the web Worker's requests (the trigger in the tech debt list).
 
@@ -127,7 +127,10 @@ The patterns come from the web Worker's 404s in production: 6,057 in the week to
 which they match 79%. No Dexera path has any of them, which a test checks against every page,
 route handler and public file, with the API's ID shapes in dynamic segments. The rest (missing
 `favicon.ico` and `robots.txt`, single words such as `/info`, stale `/_next` chunks, `.json` names)
-are too close to real paths to block safely and stay ordinary 404s.
+are too close to real paths to block safely and stay ordinary 404s. It was applied to `usedexera.com` on 2026-12-11
+with `pnpm firewall apply` and read back. Pages, `/api/health`, `/_next` and public assets still
+answered 200 and `/.well-known/security.txt` the Worker's 404, while `/.env`, `/.git/config`,
+`/wp-login.php` and `/backup.sql` got Cloudflare's block page (403).
 
 `pnpm firewall show` prints both rules, `pnpm firewall` reports drift and `pnpm firewall apply`
 repairs it; a person runs them, with a token of their own, so the deploy token does not gain control

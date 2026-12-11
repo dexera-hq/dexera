@@ -138,8 +138,9 @@ test("the scanner rule's expression says what scanner() does, within the free pl
   assert.doesNotMatch(expression, /matches|~/, "regular expressions need a Business plan");
   assert.match(
     expression,
-    /^\(contains\(lower\(http\.request\.uri\.path\), "\/\."\) and not starts_with\(lower\(http\.request\.uri\.path\), "\/\.well-known\/"\)\) or /,
+    /^\(lower\(http\.request\.uri\.path\) contains "\/\." and not starts_with\(lower\(http\.request\.uri\.path\), "\/\.well-known\/"\)\) or /,
   );
+  assert.doesNotMatch(expression, /contains\(/, "contains is an operator, not a function");
   assert.match(expression, /ends_with\(lower\(http\.request\.uri\.path\), "\.env"\)/);
   assert.equal(SCANNER_RULE.action, "block");
 });
