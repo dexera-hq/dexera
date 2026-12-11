@@ -324,7 +324,6 @@ test(
     await page.getByRole("button", { name: "Change password" }).click();
     const current = page.getByLabel("Current password", { exact: true });
     const next = page.getByLabel("New password", { exact: true });
-    await expect(row.getByText("Set", { exact: true })).toBeVisible();
     // What the browser can check shows on its field before anything is sent, and the checks
     // tick off while typing.
     await current.fill(account.password);
@@ -344,18 +343,16 @@ test(
       page.getByText("That isn't your current password. Try again, or use an email code.").first(),
     ).toBeVisible();
     await expect(next).toHaveValue("a brand new password");
-    // An outage says so and keeps the form.
+    // An outage says so once, in a toast that can retry, and keeps the form.
     await page.route("**/api/account/password", (route) =>
       route.fulfill({ status: 503, body: "" }),
     );
     await current.fill(account.password);
     await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText("Password not changed", { exact: true })).toBeVisible();
     await expect(
-      page
-        .locator("main")
-        .getByRole("alert")
-        .filter({ hasText: "We couldn't reach Dexera. Check your connection and try again." }),
-    ).toBeVisible();
+      page.getByText("We couldn't reach Dexera. Check your connection and try again."),
+    ).toHaveCount(1);
     await expect(page.getByText("That isn't your current password.")).toHaveCount(0);
     await expect(current).toHaveValue(account.password);
     await page.unroute("**/api/account/password");
@@ -449,7 +446,6 @@ test(
     await page.goto("/dashboard/settings");
     await hydrated(page);
     const row = page.getByRole("group", { name: "Password" });
-    await expect(row).toContainText("Not set");
     await expect(row).toContainText("You sign in with email codes.");
     await page.getByRole("button", { name: "Set password" }).click();
     // A first password needs a fresh code: there is no current password to choose.
@@ -485,7 +481,6 @@ test(
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(page.getByText("Password set", { exact: true })).toBeVisible();
     await expect(row).toContainText("Saved. Your other devices are signed out.");
-    await expect(row.getByText("Set", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
     const signedIn = await page.request.post("/api/auth/password", {
       data: { login: account.username, password: "Granite peaks 42!" },

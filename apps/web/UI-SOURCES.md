@@ -126,10 +126,10 @@ rebuilt. Its states (asking, cancelled, locked, not installed, signing as its ow
 RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
-`otp-input`, `password-field`, `password-strength`, `badge`, `switch`, `tooltip`
-and Rare UI's `toast`. The password row says with a `badge` whether there is one and opens a
+`otp-input`, `password-field`, `password-strength`, `switch`, `tooltip`
+and Rare UI's `toast`. The password row says in its hint how the person signs in and opens a
 `SettingsFold` with the form: the current password, or in its place an emailed code behind a text
-button, and the one filled button saves. Blocked people show only once someone is blocked. The pen on the
+button that settles in place without moving the new password, and the one filled button saves. Blocked people show only once someone is blocked. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
 blocks were not used or rebuilt.

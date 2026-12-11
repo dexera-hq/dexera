@@ -1,20 +1,12 @@
 "use client";
 
-import {
-  Cancel01Icon,
-  CheckmarkCircle02Icon,
-  PencilEdit02Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+import { Cancel01Icon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/arc/alert/alert";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { PasswordField } from "@/components/arc/password-field/password-field";
 import { CodeEntry, isWholeCode } from "@/components/code-entry/code-entry";
-import { failureReason } from "@/components/cooldown/failure-reason";
-import { Icon } from "@/components/icon/icon";
 import { NewPassword } from "@/components/new-password/new-password";
 import {
   IconAction,
@@ -32,7 +24,7 @@ import styles from "./password-settings.module.css";
 
 type Proof = PasswordProof["method"];
 type Field = "current" | "code" | "next" | "form";
-type Problem = { field: Field; text: ReactNode } | null;
+type Problem = { field: Exclude<Field, "form">; text: string } | null;
 
 /** Where each refusal belongs, so what is wrong stays on its field. */
 const FIELD_OF: Partial<Record<string, Field>> = {
@@ -81,26 +73,11 @@ export function PasswordSettings({
         </SettingsBlock>
       </SettingsGroup>
     );
-  const hint = (
-    <span className={styles.status}>
-      {isSet ? (
-        <Badge tone="success" size="sm" icon={<Icon icon={CheckmarkCircle02Icon} size={12} />}>
-          Set
-        </Badge>
-      ) : (
-        <Badge tone="neutral" size="sm">
-          Not set
-        </Badge>
-      )}
-      <span>
-        {saved
-          ? "Saved. Your other devices are signed out."
-          : isSet
-            ? "Sign in with it or with an email code."
-            : "You sign in with email codes. Add a password to sign in without your inbox."}
-      </span>
-    </span>
-  );
+  const hint = saved
+    ? "Saved. Your other devices are signed out."
+    : isSet
+      ? "Sign in with it or with an email code."
+      : "You sign in with email codes. Add a password to sign in without your inbox.";
   return (
     <SettingsGroup title="Sign in">
       <SettingsRow label="Password" hint={hint}>
@@ -162,7 +139,9 @@ function PasswordForm({
   const [next, setNext] = useState("");
   const [problem, setProblem] = useState<Problem>(null);
   const byCode = proof === "email_code";
-  const ready = !byCode || sent !== null;
+  // A change keeps the new password in place while the proof above it swaps, a code refused or
+  // not. A first password asks for it once a code is on its way.
+  const ready = !byCode || sent !== null || isSet;
 
   // Focus moves once React has drawn the change that asked for it, so a field that was disabled
   // while saving is enabled again first. A new object each time, so asking twice works.
@@ -177,12 +156,11 @@ function PasswordForm({
       ?.focus();
   }, [focusTarget]);
   const focus = (name: Field) => setFocusTarget({ name });
-  const fail = (field: Field, text: ReactNode) => {
+  const fail = (field: Exclude<Field, "form">, text: string) => {
     setProblem({ field, text });
-    if (field !== "form") focus(field);
+    focus(field);
   };
-  const errorOf = (field: Field) =>
-    problem?.field === field && typeof problem.text === "string" ? { error: problem.text } : {};
+  const errorOf = (field: Field) => (problem?.field === field ? { error: problem.text } : {});
   const clear = (field: Field) => {
     if (problem?.field === field) setProblem(null);
   };
@@ -215,7 +193,7 @@ function PasswordForm({
       focus("code");
     } catch (error) {
       if (leaveIfSignedOut(error)) return;
-      fail("form", failureReason(error));
+      // The toast alone says why and when to try again. The button stays to try with.
       showToast({ type: "error", title: "No code sent", description: failureMessage(error) });
     } finally {
       setSending(false);
@@ -225,6 +203,8 @@ function PasswordForm({
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (saving || !ready) return;
+    // No code yet: the save is the person asking for one.
+    if (byCode && !sent) return void sendCode();
     setProblem(null);
     if (!byCode && !current) return fail("current", "Enter your current password.");
     if (byCode && !isWholeCode(code)) return fail("code", "Enter the 6 digit code.");
@@ -242,9 +222,8 @@ function PasswordForm({
       const field = FIELD_OF[errorCode(error) ?? ""] ?? "form";
       // A refused code is typed again, as at sign in; the new password stays.
       if (field === "code") setCode("");
-      // A field's own words stay on it. A limit or an outage also gets a toast, which can retry.
+      // A field's own words stay on it. A limit or an outage gets a toast alone, which can retry.
       if (field !== "form") return fail(field, failureMessage(error));
-      fail("form", failureReason(error));
       showToast({
         type: "error",
         title: isSet ? "Password not changed" : "Password not set",
@@ -270,15 +249,19 @@ function PasswordForm({
         aria-hidden="true"
       />
       {byCode ? (
-        <div className={styles.proof}>
+        <div key="code" className={styles.proof}>
           <p className={styles.prose}>
-            {sent ? "Enter the code we sent to " : "We'll email a code to "}
+            {sent
+              ? "Enter the code we sent to "
+              : sending
+                ? "Sending a code to "
+                : "We'll email a code to "}
             <span className={styles.address} data-sensitive="">
               {email}
             </span>
-            {sent ? "." : " to confirm it's you."}
+            {sent || sending ? "." : " to confirm it's you."}
           </p>
-          {sent ? (
+          {sent || sending ? (
             <CodeEntry
               label="Code"
               value={code}
@@ -288,15 +271,14 @@ function PasswordForm({
               }}
               onComplete={() => focus("next")}
               {...errorOf("code")}
-              disabled={saving}
-              resendAt={sent.resendAt}
-              resendWaitSeconds={sent.wait}
+              disabled={saving || !sent}
+              resendAt={sent?.resendAt ?? null}
+              resendWaitSeconds={sent?.wait ?? 0}
               resending={sending}
               onResend={sendCode}
-              expiresInSeconds={sent.expiresIn}
+              expiresInSeconds={sent?.expiresIn}
             />
-          ) : null}
-          {!sent && (
+          ) : (
             <Button
               type="button"
               variant="secondary"
@@ -315,7 +297,7 @@ function PasswordForm({
           )}
         </div>
       ) : (
-        <div className={styles.proof}>
+        <div key="current" className={styles.proof}>
           <PasswordField
             name="current"
             label="Current password"
@@ -345,11 +327,6 @@ function PasswordForm({
             clear("next");
           }}
         />
-      )}
-      {problem && (problem.field === "form" || typeof problem.text !== "string") && (
-        <p className={styles.error} role="alert">
-          {problem.text}
-        </p>
       )}
       {ready && (
         <div className={styles.actions}>

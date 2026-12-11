@@ -190,16 +190,18 @@ it fails. `picture.ts` crops it to its centered square and re-encodes it within 
 change's state and `api.ts` the requests; the component only draws them.
 The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
 behind Try again.
-The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose badge says
-whether there is one (Set, or Not set with how the person signs in instead), and whose pen opens
+The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose hint says
+how the person signs in, with no badge, and whose pen opens
 its form in place. A first one needs an emailed code; a change asks for the current password,
 and "Forgot it? Use an email code" puts a code in its place, sent at once, with a way back, as the
-API requires (ADR 0024). The code uses `components/code-entry` and moves on to the new password once
+API requires (ADR 0024). Only that block swaps, fading in place, and the new password and Save stay
+where they are. The code uses `components/code-entry` and moves on to the new password once
 whole; the new password is `components/new-password`, its
 checks ticking off while typing, with a reveal toggle on every field. A refused code clears for
 typing again and keeps the new password. A save says so in the row, turns the pen into a check,
 shows a success toast and replaces the cookie, as every other session ends. A field's refusal stays
-on the field; an outage or a limit shows under the form and in an error toast with Try again.
+on the field; an outage, a limit or an unsent code shows once, in an error toast (Try again on a
+save), never also as text under the form.
 
 A save is told where it happened: the pen, or the name's, turns into a check, with the same words
 for assistive technology. A toast in the dashboard's one stack (`showToast` from `components/toast`, its
