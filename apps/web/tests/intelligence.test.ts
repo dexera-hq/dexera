@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { test } from "node:test";
-import { API_ERRORS, type NewsArticle, type NewsCursor } from "@dexera/api-client";
+import {
+  API_ERRORS,
+  API_LIMITS,
+  type CalendarEvent,
+  type InstrumentId,
+  type NewsArticle,
+  type NewsCursor,
+} from "@dexera/api-client";
+import { buildEraPrompt, explainEvent } from "../src/features/intelligence/calendar-guide";
+import {
+  COUNTRY_NAMES,
+  flagSrc,
+  formatSurprise,
+} from "../src/features/intelligence/calendar-model";
 import {
   crowdedSide,
   historyText,
@@ -33,17 +48,24 @@ import {
 } from "../src/features/intelligence/lean-model";
 import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
+import { terminalAskHref } from "../src/lib/assistant-handoff";
 import {
   DEFAULT_INTELLIGENCE_VIEW,
   type IntelligenceView,
   parseIntelligenceView,
   serializeIntelligenceView,
 } from "../src/lib/intelligence-view";
-import { newsQuery, positioningQuery, spanQuery } from "../src/lib/server/intelligence";
+import {
+  calendarQuery,
+  isEconomicEventId,
+  newsQuery,
+  positioningQuery,
+  spanQuery,
+} from "../src/lib/server/intelligence";
 import { intelligenceRoute } from "../src/lib/server/intelligence-route";
 import { addMonths, HOUR_MS, startOfWeek } from "../src/lib/time";
 
-test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
+test("the Intelligence view's cookie keeps the tab, filters, rows, calendar prefs and chosen markets", () => {
   const view: IntelligenceView = {
     tab: "funding",
     categories: ["central_banks", "macro"],
@@ -54,6 +76,12 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
     futures: "gold",
     seasonal: "ETH-PERP",
     funded: "SOL-PERP",
+    calendarView: "month",
+    calendarRange: "next_week",
+    calendarCountries: ["US", "GB"],
+    calendarImportance: ["high"],
+    calendarSectors: ["prices", "jobs"],
+    calendarCrypto: false,
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -64,20 +92,62 @@ test("the Intelligence view's cookie keeps the tab, filters, rows and chosen mar
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "7~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP", "garbage"])
+  for (const value of [
+    undefined,
+    "",
+    "8~feed~macro~BTC-PERP~read~_~show~gold~ETH-PERP~BTC-PERP",
+    "garbage",
+  ])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("8~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~PURR-PERP"),
-    DEFAULT_INTELLIGENCE_VIEW,
+    parseIntelligenceView(
+      "9~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~PURR-PERP~grid~decade~_~_~_~yes",
+    ),
+    {
+      ...DEFAULT_INTELLIGENCE_VIEW,
+      calendarCountries: [],
+      calendarImportance: [],
+    },
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("8~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("9~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("8~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("9~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
+});
+
+test("calendar queries and economic event ids are checked before they reach the API", () => {
+  const url = (query: string) => new URL(`http://dexera.test/api/intelligence/calendar?${query}`);
+  assert.deepEqual(
+    calendarQuery(
+      url(
+        "start_ms=1000&end_ms=2000&countries=us,gb&importance=high,medium&sectors=prices&include_crypto=false",
+      ),
+    ),
+    {
+      start_ms: 1000,
+      end_ms: 2000,
+      countries: "US,GB",
+      importance: "high,medium",
+      sectors: "prices",
+      include_crypto: false,
+    },
+  );
+  for (const query of [
+    "start_ms=1000&end_ms=2000&countries=USA",
+    "start_ms=1000&end_ms=2000&importance=extreme",
+    "start_ms=1000&end_ms=2000&sectors=unknown",
+    "start_ms=1000&end_ms=2000&include_crypto=maybe",
+  ]) {
+    assert.equal(calendarQuery(url(query)), undefined, query);
+  }
+  assert.equal(isEconomicEventId("a:840030001"), true);
+  assert.equal(isEconomicEventId("b:gb:monthly-gdp-mom"), true);
+  assert.equal(isEconomicEventId("../bad"), false);
+  assert.equal(isEconomicEventId(""), false);
 });
 
 test("span queries are checked for shape before they reach the API", () => {
@@ -331,4 +401,87 @@ test("funding's chart averages whole buckets back from the latest hour, skipping
   assert.deepEqual(bucketRates({ ...history, apr_pct: [null, null, 3] }, 1, 2), [
     { at: HOUR_MS, value: 3 },
   ]);
+});
+
+test("every named economic calendar country has a carried SVG flag on disk", () => {
+  const publicDir = resolve(import.meta.dirname, "../public");
+  for (const code of Object.keys(COUNTRY_NAMES)) {
+    const src = flagSrc(code);
+    assert.equal(src, `/assets/flags/${code.toLowerCase()}.svg`);
+    assert.equal(existsSync(resolve(publicDir, src.slice(1))), true, `Missing flag for ${code}`);
+  }
+  assert.equal(flagSrc("CRYPTO"), null);
+  assert.equal(flagSrc("ZZ"), null);
+});
+
+test("beginner calendar guides, context-aware surprises and Era prompts read clearly", () => {
+  const cpiEvent: CalendarEvent = {
+    id: "econ-us-cpi",
+    kind: "economic_release",
+    importance: "high",
+    at_ms: Date.UTC(2026, 11, 11, 13, 30),
+    markets: ["BTC-PERP" as InstrumentId, "ETH-PERP" as InstrumentId],
+    tentative: false,
+    approximate_time: false,
+    economic: {
+      event_id: "b:us:cpi-mom",
+      title: "CPI m/m",
+      country: "US",
+      currency: "USD",
+      sector: "prices",
+      event_type: "indicator",
+      period_ms: Date.UTC(2026, 10, 1),
+      unit: "percent",
+      multiplier: "none",
+      digits: 1,
+      actual: 0.4,
+      forecast: 0.2,
+      previous: 0.2,
+      surprise: "above",
+      revision: 0,
+    },
+  };
+  const cpiGuide = explainEvent(cpiEvent);
+  assert.match(cpiGuide.measures, /inflation/i);
+  assert.match(cpiGuide.reaction, /crypto|risk assets/i);
+
+  assert.match(
+    formatSurprise(0.4, 0.2, "percent", "none", 1, "above", {
+      sector: "prices",
+      title: "CPI m/m",
+    }) ?? "",
+    /^Hotter than forecast \(\+0[.,]2%\)$/,
+  );
+  assert.match(
+    formatSurprise(0.1, 0.2, "percent", "none", 1, "below", {
+      sector: "prices",
+      title: "CPI m/m",
+    }) ?? "",
+    /^Cooler than forecast \(-0[.,]1%\)$/,
+  );
+  assert.match(
+    formatSurprise(4.3, 4.1, "percent", "none", 1, "above", {
+      sector: "jobs",
+      title: "Unemployment Rate",
+    }) ?? "",
+    /^Above forecast \(\+0[.,]2%\) · softer jobs$/,
+  );
+  assert.match(
+    formatSurprise(0.5, 0.3, "percent", "none", 1, "above", { sector: "gdp", title: "GDP MoM" }) ??
+      "",
+    /^Stronger than forecast \(\+0[.,]2%\)$/,
+  );
+
+  const prompt = buildEraPrompt(cpiEvent);
+  assert.match(prompt, /CPI m\/m/);
+  assert.match(prompt, /Hotter than forecast/);
+  assert.match(prompt, /BTC/);
+  assert.ok(prompt.length <= API_LIMITS.assistant_message_chars);
+  assert.doesNotMatch(prompt, /\b(buy|sell|signal|long|short)\b/i);
+
+  assert.equal(
+    terminalAskHref("ETH-PERP" as InstrumentId),
+    "/dashboard/terminal?instrument=ETH-PERP",
+  );
+  assert.equal(terminalAskHref(undefined), "/dashboard/terminal?instrument=BTC-PERP");
 });

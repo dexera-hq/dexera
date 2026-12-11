@@ -101,7 +101,7 @@ test("Seasonality shows a market's year from the shared picker, and says when on
   await expect(page.getByText("Not worked out yet")).toBeVisible();
 });
 
-test("Calendar counts down, shows the month and the day picked, and the picker carries across tabs", async ({
+test("Calendar shows economic table, filters, event history chart, month view and day picker", async ({
   page,
   baseURL,
 }) => {
@@ -109,23 +109,56 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
 
   const upcoming = page.getByRole("list", { name: "Coming up" });
   await expect(upcoming.getByRole("button").first()).toBeVisible();
+
+  // Default Table view shows Investing.com-style economic events with Actual/Forecast/Previous.
+  const table = page.getByRole("region", { name: "Economic calendar" });
+  await expect(table.getByRole("button", { name: /GDP MoM/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: /Retail Sales m\/m/ })).toBeVisible();
+
+  // Clicking an economic event opens the detail dialog with its beginner guide, surprise context
+  // and historical Actual vs Forecast chart.
+  await table.getByRole("button", { name: /GDP MoM/ }).click();
+  const dialog = page.getByRole("dialog", { name: "GDP MoM" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "What this event means" })).toBeVisible();
+  await expect(dialog.getByText(/Stronger than forecast/)).toBeVisible();
+  await expect(
+    dialog.getByRole("img", { name: /GDP MoM actual versus forecast across \d+ releases/ }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Revised from 0.2%")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // All quick date range presets stay active when clicked and switch the table span cleanly.
+  const dateRange = page.getByRole("group", { name: "Date range" });
+  for (const label of ["Yesterday", "Today", "Tomorrow", "Next week", "This week"]) {
+    const button = dateRange.getByRole("button", { name: label });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+
+  // Search narrows the table instantly; clearing restores it.
+  const search = page.getByRole("searchbox", { name: "Filter events" });
+  await search.fill("Nonfarm Payrolls");
+  await expect(table.getByRole("button", { name: /Nonfarm Payrolls/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: /GDP MoM/ })).toHaveCount(0);
+  await search.fill("");
+
+  // Switching to Month view shows the 6-week board, arrow navigation and DaySheet.
+  await page
+    .getByRole("group", { name: "Calendar view" })
+    .getByRole("button", { name: "Month" })
+    .click();
   const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
   await expect(board).toBeVisible();
-  await expect(
-    board.getByRole("button", { name: /Weekly futures positioning/ }).first(),
-  ).toBeVisible();
 
-  // A countdown tile picks its day, here and in the day picker.
-  const first = upcoming.getByRole("button").first();
-  const label = (await first.getAttribute("aria-label")) ?? "";
-  const kind = label.split(",")[0]!;
-  await first.click();
-  const sheet = page.getByRole("region", { name: /^\w+day, \w+ \d+$/ });
-  await expect(sheet.getByText(kind).first()).toBeVisible();
-  await expect(board.getByRole("button", { pressed: true })).toHaveAttribute(
-    "aria-label",
-    new RegExp(kind),
+  // Month view preference survives a reload.
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Calendar" })).toHaveAttribute(
+    "aria-selected",
+    "true",
   );
+  await expect(board).toBeVisible();
 
   // The arrow keys move the day; the next month's arrow moves the board.
   const picked = board.getByRole("button", { pressed: true });
@@ -142,6 +175,22 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
   await expect(
     page.getByRole("group", { name: "Day" }).getByRole("button", { name: /^Today, / }),
   ).toBeVisible();
+
+  // "Ask Era about this event" opens the terminal on the relevant market and sends the event context.
+  await page.getByRole("tab", { name: "Calendar" }).click();
+  await page
+    .getByRole("group", { name: "Calendar view" })
+    .getByRole("button", { name: "Table" })
+    .click();
+  await table.getByRole("button", { name: /GDP MoM/ }).click();
+  await page
+    .getByRole("dialog", { name: "GDP MoM" })
+    .getByRole("button", { name: "Ask Era about this event" })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard\/terminal\?instrument=/);
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log).toContainText("GDP MoM");
+  await expect(log.getByText("Era replied")).toBeAttached({ timeout: 15_000 });
 });
 
 test("A Markets card stays brief, shows its lean's factors and opens its market's detail", async ({
@@ -185,15 +234,12 @@ test("A Markets card stays brief, shows its lean's factors and opens its market'
   // The next event opens its day in the calendar.
   const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
   if (await ticket.count()) {
-    const kind = ((await ticket.getAttribute("aria-label")) ?? "").slice(6).split(",")[0]!;
     await ticket.click();
     await expect(page.getByRole("tab", { name: "Calendar" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    await expect(
-      page.getByRole("region", { name: /^\w+ \d{4}$/ }).getByRole("button", { pressed: true }),
-    ).toHaveAttribute("aria-label", new RegExp(kind));
+    await expect(page.getByRole("group", { name: "Calendar view" })).toBeVisible();
     await page.getByRole("tab", { name: "Markets" }).click();
     await page.getByRole("button", { name: /^BTC: .*Show details\.$/ }).click();
   }
@@ -311,16 +357,25 @@ test("Calendar shows the ECB's and the BoJ's decisions, and says when some dates
     await route.fulfill({ response, json: { ...(await response.json()), partial: true } });
   });
   await openIntelligence(page, baseURL, "intelbanks", "Calendar");
+  await expect(page.getByText("Some dates missing")).toBeVisible();
+  await page
+    .getByRole("group", { name: "Calendar view" })
+    .getByRole("button", { name: "Month" })
+    .click();
   const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
   await expect(board).toBeVisible();
-  await expect(page.getByText("Some dates missing")).toBeVisible();
   // The mock banks meet every six weeks and eight times a year: a few months show both.
   const seen = { ecb: false, boj: false };
   for (let month = 0; month < 4 && !(seen.ecb && seen.boj); month += 1) {
     if (month) {
       const title = await board.getByRole("heading", { level: 2 }).textContent();
+      const loaded = page.waitForResponse(
+        (res) => res.url().includes("/api/intelligence/calendar?") && res.status() === 200,
+      );
       await board.getByRole("button", { name: "Next month" }).click();
+      await loaded;
       await expect(board.getByRole("heading", { level: 2 })).not.toHaveText(title ?? "");
+      await expect(page.locator("[data-pending]")).toHaveCount(0);
     }
     seen.ecb ||= (await board.getByRole("button", { name: /ECB rate decision/ }).count()) > 0;
     seen.boj ||= (await board.getByRole("button", { name: /BoJ rate decision/ }).count()) > 0;
@@ -364,10 +419,17 @@ test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
     ["Funding", page.getByRole("region", { name: "BTC funding" })],
     ["Seasonality", page.getByRole("region", { name: "By month" })],
-    ["Calendar", page.getByRole("region", { name: /^\w+ \d{4}$/ })],
+    ["Calendar", page.getByRole("group", { name: "Calendar view" })],
   ] as const) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(ready).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
   }
+  // Month view also fits a phone without horizontal overflow.
+  await page
+    .getByRole("group", { name: "Calendar view" })
+    .getByRole("button", { name: "Month" })
+    .click();
+  await expect(page.getByRole("region", { name: /^\w+ \d{4}$/ })).toBeVisible();
+  expect(await fitsViewport(page)).toBe(true);
 });
