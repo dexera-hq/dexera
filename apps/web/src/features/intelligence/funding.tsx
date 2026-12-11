@@ -27,7 +27,6 @@ import {
 import { CHART_SAMPLE_TEXT, NetLine, Track, TrackSample } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import { CROWDING_LABELS, CROWDING_SIDE, CROWDING_TONE } from "./context-labels";
-import { MarketPicker } from "./filters";
 import {
   aprText,
   bucketRates,
@@ -36,7 +35,10 @@ import {
   FUNDING_WINDOWS,
   fundingPercentileText,
   fundingStreakText,
+  LONGS_PAY,
   MONTH_DAYS,
+  payingMost,
+  SHORTS_PAY,
   STREAK_SIDE,
   WEEK_DAYS,
   windowOf,
@@ -48,9 +50,7 @@ import { Stat, Stats } from "./stat";
 /** How many markets each end of the list shows. */
 const LIST_EACH = 6;
 
-/** The two ends of the list, and the scale's ends. */
-const LONGS_PAY = "Longs pay most";
-const SHORTS_PAY = "Shorts pay most";
+/** The scale's ends. */
 const SCALE_ENDS = [SHORTS_PAY, LONGS_PAY] as const;
 
 /** Spans one click away on the chart's strip, longest first. */
@@ -100,14 +100,9 @@ export function FundingPanel({
     "funding",
   );
   return (
-    <>
-      <div className={styles.toolbar}>
-        <MarketPicker value={market} onChange={onMarket} />
-      </div>
-      <FetchedView state={overview.state} {...FUNDING_WAIT} onRetry={overview.reload}>
-        {(data) => <FundingBoard overview={data} market={market} onMarket={onMarket} />}
-      </FetchedView>
-    </>
+    <FetchedView state={overview.state} {...FUNDING_WAIT} onRetry={overview.reload}>
+      {(data) => <FundingBoard overview={data} market={market} onMarket={onMarket} />}
+    </FetchedView>
   );
 }
 
@@ -127,14 +122,7 @@ function FundingBoard({
         description="What longs and shorts pay shows up here once the first rates are in."
       />
     );
-  const byApr = [...overview.markets].sort(
-    (a, b) => b.summary.latest_apr_pct - a.summary.latest_apr_pct,
-  );
-  const longs = byApr.filter((each) => each.summary.latest_apr_pct > 0).slice(0, LIST_EACH);
-  const shorts = byApr
-    .filter((each) => each.summary.latest_apr_pct < 0)
-    .reverse()
-    .slice(0, LIST_EACH);
+  const { longs, shorts } = payingMost(overview.markets, LIST_EACH);
   const chosen = overview.markets.find((each) => each.summary.instrument === market);
   const row = (funding: MarketFunding) => ({
     key: funding.summary.instrument,

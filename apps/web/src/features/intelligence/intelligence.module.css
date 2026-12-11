@@ -1,7 +1,7 @@
 /* Sized by its own width, since the dashboard's sidebar collapses beside it. */
 .frame {
   composes: palette from "./palette.module.css";
-  container-type: inline-size;
+  container: intel / inline-size;
   --radius-control: 10px;
   --radius-surface: 12px;
   --radius-small: 6px;
@@ -200,57 +200,46 @@
   }
 }
 
-.tabs {
+/* The market followed and the day, beside the title, or under it on a narrow page. */
+.headerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* With the sections' rail beside it, the content keeps the width it had without. */
+@container intel (min-width: 84rem) {
+  .page {
+    max-width: calc(1280px + 13rem);
+  }
+}
+
+@container intel (max-width: 640px) {
+  .headerTools {
+    justify-content: start;
+  }
+}
+
+/* The outlook of the market followed: its detail on the page rather than in a dialog. */
+.focusedMarket {
   display: grid;
-  gap: var(--space-5);
-  min-width: 0;
-}
-
-/* The tab list keeps its own width and scrolls sideways when the page is narrower. The padding
-   leaves room for the keyboard focus ring inside the scroller. */
-.viewNav {
-  justify-self: start;
-  max-width: 100%;
-  min-width: 0;
-  margin: calc(var(--space-1) * -1);
-  padding: var(--space-1);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.viewNav::-webkit-scrollbar {
-  display: none;
-}
-
-.viewNav > [data-slot="gooey-nav"] {
-  max-width: none;
-}
-
-.viewNav[data-left] {
-  mask-image: linear-gradient(to right, transparent, black 32px);
-}
-
-.viewNav[data-right] {
-  mask-image: linear-gradient(to left, transparent, black 32px);
-}
-
-.viewNav[data-left][data-right] {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black 32px,
-    black calc(100% - 32px),
-    transparent
-  );
-}
-
-/* While a tab's height eases from the last one's, its rows keep their size at the top. */
-.panel {
-  display: grid;
-  align-content: start;
   gap: var(--space-4);
-  min-width: 0;
+  max-width: 40rem;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.focusedTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 500;
 }
 
 /* Feed: one card holding the day's heading, its filters and its stories; the chosen story

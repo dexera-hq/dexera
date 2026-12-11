@@ -721,3 +721,10 @@ section.detail > :is(.detailHead, .detailStats) {
     animation: none;
   }
 }
+
+/* A line above a board saying why it is not on the market followed. */
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

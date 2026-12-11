@@ -1,54 +1,69 @@
 "use client";
 
-import { API_LIMITS, isOneOf, type NewsOverview, type OutlookOverview } from "@dexera/api-client";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  API_LIMITS,
+  type ArticleId,
+  type InstrumentId,
+  isOneOf,
+  type NewsOverview,
+  type OutlookOverview,
+  type PositioningSummary,
+} from "@dexera/api-client";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
-import { Tabs, TabsContent, useTabsSelect } from "@/components/arc/tabs/tabs";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { LoadingSample } from "@/components/loading/loading";
-import { GooeyNav, gooeyPanelId, gooeyTabId } from "@/components/rare/gooey-nav/gooey-nav";
+import { MarketLogo } from "@/components/market-logo/market-logo";
 import {
-  INTELLIGENCE_TABS,
-  type IntelligenceTab,
   type IntelligenceView,
+  NEWS_MARKETS,
+  NEWS_VIEWS,
+  type NewsView,
   saveIntelligenceView,
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
 import { type Fetched, useFetched } from "@/lib/use-fetched";
-import { matchesMedia, PHONE_LAYOUT, REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import { fetchOutlook, fetchOverview } from "./api";
 import { CALENDAR_WAIT, CalendarPanel } from "./calendar";
 import { outlookByMarket } from "./context-model";
 import { dayHeading, firstDay, lastDay, spanOf, TODAY } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
-import { MarketFilter, TopicFilter } from "./filters";
+import { MarketFocus, TopicFilter } from "./filters";
 import { FUNDING_WAIT, FundingPanel } from "./funding";
 import styles from "./intelligence.module.css";
+import { symbolOf } from "./labels";
+import layout from "./layout.module.css";
+import type { ModuleId } from "./layout-model";
+import { MarketDetail, type MarketLinks } from "./market-detail";
+import { ModuleBody } from "./modules";
+import { Overview } from "./overview";
 import { POSITIONING_WAIT, PositioningPanel } from "./positioning";
 import { MarketPulses, MarketSample } from "./pulse";
 import { SEASONALITY_WAIT, SeasonalityPanel } from "./seasonality";
+import { SectionNav } from "./section-nav";
+import { type Place, placeHref, placeOf, SECTION_LABELS, type Section } from "./sections";
 import { TopicMap, TopicMapSample } from "./topics";
+import { useLayout } from "./use-layout";
 import { type NewsState, useNews } from "./use-news";
-
-const TABS = {
-  feed: "Feed",
-  markets: "Markets",
-  topics: "Topics",
-  positioning: "Positioning",
-  funding: "Funding",
-  seasonality: "Seasonality",
-  calendar: "Calendar",
-} satisfies Record<IntelligenceTab, string>;
-
-const NAV_ITEMS = INTELLIGENCE_TABS.map((id) => ({ id, label: TABS[id] }));
 
 /** How often today's stories and counts are read again. */
 const REFRESH_MS = 5 * 60_000;
 
-/** Intelligence: the day's market news by story, market and topic, with where speculators stand,
- *  how markets behave by season and what is scheduled. */
+const NEWS_VIEW_LABELS = { stories: "Stories", topics: "Topics" } satisfies Record<
+  NewsView,
+  string
+>;
+
+/** Moves to a place: a section is a step back can return from, a market replaces the address. */
+export type Go = (place: Partial<Place>) => void;
+
+/** Intelligence: the day's market news, the outlook, where speculators stand, funding, how
+ *  markets behave by season and what is scheduled. An overview of cards, each leading to its full
+ *  view, all following one market and one day. */
 export function IntelligencePage({ initialView }: { initialView: IntelligenceView }) {
   const [view, setView] = useState(initialView);
   const change = useCallback((patch: Partial<IntelligenceView>) => {
@@ -58,13 +73,33 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
       return next;
     });
   }, []);
+  const params = useSearchParams();
+  const place = useMemo(() => placeOf(params), [params]);
+  const go = useCallback<Go>((next) => {
+    const current = placeOf(new URLSearchParams(window.location.search));
+    const href = placeHref({ ...current, ...next });
+    if (href === `${window.location.pathname}${window.location.search}`) return;
+    // A new section is a step Back returns from; the market followed changes in place.
+    const step = next.section !== undefined && next.section !== current.section;
+    window.history[step ? "pushState" : "replaceState"](null, "", href);
+  }, []);
+
+  // A new section starts at the top of the page.
+  const top = useRef<HTMLDivElement>(null);
+  const opened = useRef(place.section);
+  useEffect(() => {
+    if (opened.current === place.section) return;
+    opened.current = place.section;
+    const node = top.current;
+    if (node && node.getBoundingClientRect().top < 0) node.scrollIntoView({ block: "start" });
+  }, [place.section]);
+
   // The server does not know the reader's time zone, so the day is chosen once the page runs.
-  // One day serves every tab. Only the calendar looks ahead: elsewhere a later day reads today.
+  // One day serves every module. Only the calendar looks ahead: elsewhere a later day reads today.
   const today = useToday();
   const [picked, setPicked] = useState<Date | null>(null);
-  const ahead = view.tab === "calendar";
+  const ahead = place.section === "calendar";
   const chosen = picked ?? today;
-  // The news and context tabs show today at the latest.
   const shown = chosen && today && chosen > today ? today : chosen;
   const first = today && firstDay(today);
   const last = today && lastDay(today);
@@ -75,7 +110,7 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
 
   return (
     <main className={styles.frame}>
-      <div className={styles.page}>
+      <div className={styles.page} ref={top}>
         <header className={styles.header}>
           <div className={styles.heading}>
             <h1 className={styles.title}>Intelligence</h1>
@@ -83,39 +118,49 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
               The news, positioning, funding and seasons behind the markets you trade.
             </p>
           </div>
-          {today && chosen && shown && first && last ? (
-            <DayPicker
-              day={ahead ? chosen : shown}
-              today={today}
-              first={first}
-              last={ahead ? last : today}
-              onChange={pick}
-            />
-          ) : null}
+          <div className={styles.headerTools}>
+            <MarketFocus value={place.market} onChange={(market) => go({ market })} />
+            {today && chosen && shown && first && last ? (
+              <DayPicker
+                day={ahead ? chosen : shown}
+                today={today}
+                first={first}
+                last={ahead ? last : today}
+                onChange={pick}
+              />
+            ) : null}
+          </div>
         </header>
-        {today && chosen && shown && first && last ? (
-          // A new day starts the news views over; the calendar may look past today.
-          <DayView
-            key={shown.getTime()}
-            day={shown}
-            calendarDay={chosen}
-            today={today}
-            first={first}
-            last={last}
-            view={view}
-            change={change}
-            onDay={pick}
-          />
-        ) : (
-          // The tabs and their tools are there at once; only what they show waits for the day.
-          <Panels view={view} change={change} data={WAITING} />
-        )}
+        <div className={layout.body}>
+          <SectionNav place={place} onSection={(section) => go({ section })} />
+          <div className={layout.content}>
+            {today && chosen && shown && first && last ? (
+              // A new day starts the news over; the calendar may look past today.
+              <DayView
+                key={shown.getTime()}
+                day={shown}
+                calendarDay={chosen}
+                today={today}
+                first={first}
+                last={last}
+                view={view}
+                change={change}
+                place={place}
+                go={go}
+                onDay={pick}
+              />
+            ) : (
+              // The sections and their tools are there at once; only what they show waits.
+              <Sections view={view} change={change} place={place} go={go} data={WAITING} />
+            )}
+          </div>
+        </div>
       </div>
     </main>
   );
 }
 
-/** The tabs for one day. */
+/** Everything for one day. */
 function DayView({
   day,
   calendarDay,
@@ -124,9 +169,11 @@ function DayView({
   last,
   view,
   change,
+  place,
+  go,
   onDay,
 }: {
-  /** The day the news and context tabs show, today at the latest. */
+  /** The day the news and context show, today at the latest. */
   day: Date;
   /** The day the calendar shows, which may be ahead. */
   calendarDay: Date;
@@ -136,21 +183,27 @@ function DayView({
   last: Date;
   view: IntelligenceView;
   change: (patch: Partial<IntelligenceView>) => void;
+  place: Place;
+  go: Go;
   onDay: (day: Date) => void;
 }) {
   const isToday = sameDay(day, today);
   const span = useMemo(() => spanOf(day), [day]);
   const [now, setNow] = useState(() => Date.now());
 
-  const news = useNews({ span, categories: view.categories, markets: view.markets });
+  const news = useNews({
+    span,
+    categories: view.categories,
+    markets: place.market ? [place.market] : [],
+  });
   const overview = useFetched(
     (signal) => fetchOverview({ start_ms: span.start, end_ms: span.end }, signal),
     "We couldn't load the day's markets. Try again.",
   );
-  // The outlook is about now, so only today's cards carry it.
+  // The outlook is about now, so only today carries it.
   const outlook = useFetched(
     (signal) => (isToday ? fetchOutlook(signal) : Promise.resolve(null)),
-    "Positioning and seasonality are unavailable right now.",
+    "The outlook is unavailable right now.",
   );
   const { reload: reloadOverview } = overview;
   const { reload: reloadOutlook } = outlook;
@@ -168,9 +221,11 @@ function DayView({
   }, [isToday, reloadOverview, reloadOutlook, refreshNews]);
 
   return (
-    <Panels
+    <Sections
       view={view}
       change={change}
+      place={place}
+      go={go}
       data={{
         news: news.state,
         overview: overview.state,
@@ -190,13 +245,14 @@ function DayView({
         onLoadMore: news.loadMore,
         onRetryNews: news.reload,
         onRetryOverview: overview.reload,
+        onRetryOutlook: outlook.reload,
       }}
     />
   );
 }
 
-/** What the tabs show, loaded or still on its way. */
-type PanelData = {
+/** What the sections show, loaded or still on its way. */
+type SectionData = {
   news: NewsState;
   overview: Fetched<NewsOverview>;
   /** Today's outlook; null on another day. */
@@ -205,7 +261,7 @@ type PanelData = {
   isToday: boolean;
   /** The day shown, as the feed's heading says it. */
   heading: string;
-  /** The days the context tabs show, unknown until the page runs. */
+  /** The days the context shows, unknown until the page runs. */
   days: {
     day: Date;
     calendarDay: Date;
@@ -219,12 +275,13 @@ type PanelData = {
   onLoadMore: () => void;
   onRetryNews: () => void;
   onRetryOverview: () => void;
+  onRetryOutlook: () => void;
 };
 
 const nothing = () => {};
 
 /** Before the reader's day is known, which is today: everything loading. */
-const WAITING: PanelData = {
+const WAITING: SectionData = {
   news: { kind: "loading" },
   overview: { kind: "loading" },
   outlook: { kind: "loading" },
@@ -235,256 +292,257 @@ const WAITING: PanelData = {
   onLoadMore: nothing,
   onRetryNews: nothing,
   onRetryOverview: nothing,
+  onRetryOutlook: nothing,
 };
 
-/** The views of a day, with their tools. */
-function Panels({
+/** The overview, or one module's full view. */
+function Sections({
   view,
   change,
+  place,
+  go,
   data,
 }: {
   view: IntelligenceView;
   change: (patch: Partial<IntelligenceView>) => void;
-  data: PanelData;
+  place: Place;
+  go: Go;
+  data: SectionData;
 }) {
   const { news, overview, now, isToday, heading, days } = data;
-  const filtered = view.categories.length > 0 || view.markets.length > 0;
-  const clearFilters = () => change({ categories: [], markets: [] });
+  const { layout: saved, dispatch } = useLayout();
+  // The story a card opened the news on.
+  const [story, setStory] = useState<ArticleId | null>(null);
   const counts = overview.kind === "ready" ? overview.data : null;
   const outlook = data.outlook.kind === "ready" ? data.outlook.data : null;
-  const prefix = useId();
-  const panel = (tab: IntelligenceTab) => ({
-    value: tab,
-    id: gooeyPanelId(prefix, tab),
-    "aria-labelledby": gooeyTabId(prefix, tab),
-    className: styles.panel,
-  });
+  const { market } = place;
+
+  /** Positioning opens on the futures picked: a tracked market's are followed by every module,
+   *  others leave the market followed for these futures alone. */
+  const pickFutures = (summary: PositioningSummary) => {
+    change({ futures: summary.market });
+    const instrument = isOneOf(NEWS_MARKETS, summary.instrument) ? summary.instrument : null;
+    go({ market: instrument });
+  };
+  const open = (section: ModuleId, next?: InstrumentId | null) =>
+    go(next === undefined ? { section } : { section, market: next });
+
+  const links: MarketLinks = {
+    stories: (instrument) => {
+      change({ categories: [] });
+      open("news", instrument);
+    },
+    positioning: (futures) => {
+      change({ futures });
+      open("positioning");
+    },
+    seasonality: (instrument) => open("seasonality", instrument),
+    funding: (instrument) => open("funding", instrument),
+    calendar: (at) => {
+      days?.onDay(at);
+      open("calendar");
+    },
+  };
+
+  const section: Section = place.section;
+  if (section === "overview")
+    return (
+      <Overview
+        layout={saved}
+        dispatch={dispatch}
+        place={place}
+        onOpen={(id) => open(id)}
+        renderModule={(id, size) => (
+          <ModuleBody
+            id={id}
+            size={size}
+            market={market}
+            news={news}
+            outlook={data.outlook}
+            isToday={isToday}
+            days={days}
+            onRetryNews={data.onRetryNews}
+            onRetryOutlook={data.onRetryOutlook}
+            open={open}
+            onStory={(id) => {
+              setStory(id);
+              open("news");
+            }}
+            onFutures={pickFutures}
+            onEvent={(at) => {
+              days?.onDay(at);
+              open("calendar");
+            }}
+          />
+        )}
+      />
+    );
 
   return (
-    <Tabs
-      value={view.tab}
-      onValueChange={(tab) => {
-        if (isOneOf(INTELLIGENCE_TABS, tab)) change({ tab });
-      }}
-      className={styles.tabs}
-    >
-      <ViewNav value={view.tab} prefix={prefix} />
-
-      <TabsContent {...panel("feed")}>
-        <Feed
-          state={news}
-          heading={heading}
-          isToday={isToday}
-          rows={view.rows}
-          onRowsChange={(rows) => change({ rows })}
-          filtered={filtered}
-          filters={
-            <>
-              <TopicFilter
-                overview={counts}
-                value={view.categories}
-                onChange={(categories) => change({ categories })}
-              />
-              <MarketFilter
-                overview={counts}
-                value={view.markets}
-                onChange={(markets) => change({ markets })}
-              />
-            </>
-          }
-          onLoadMore={data.onLoadMore}
-          onRetry={data.onRetryNews}
-          onClearFilters={clearFilters}
-        />
-      </TabsContent>
-
-      <TabsContent {...panel("markets")}>
-        <div className={styles.panelBar}>
-          <div className={styles.feedTools}>
-            <MarketFilter
-              name="Markets"
-              everyMarket
-              overview={counts}
-              value={view.cards}
-              onChange={(cards) => change({ cards })}
-            />
-            <Switch
-              label="Hide quiet markets"
-              checked={view.hideQuiet}
-              onCheckedChange={(hideQuiet) => change({ hideQuiet })}
-            />
-          </div>
-        </div>
-        {isToday && data.outlook.kind === "error" ? (
-          <p className={styles.panelNote}>{data.outlook.message}</p>
-        ) : null}
-        <FetchedView
-          state={overview}
-          label="Loading markets"
-          sample={<MarketSample />}
-          onRetry={data.onRetryOverview}
-        >
-          {(day) => (
-            <MarketPulses
-              overview={day}
-              now={now}
-              isToday={isToday}
-              outlooks={outlookByMarket(outlook)}
-              maxConfidence={outlook?.max_confidence ?? API_LIMITS.outlook_max_confidence}
-              shown={view.cards}
-              hideQuiet={view.hideQuiet}
-              onShowAll={() => change({ cards: [], hideQuiet: false })}
-              links={{
-                stories: (market) => change({ tab: "feed", markets: [market], categories: [] }),
-                positioning: (futures) => change({ tab: "positioning", futures }),
-                seasonality: (seasonal) => change({ tab: "seasonality", seasonal }),
-                funding: (funded) => change({ tab: "funding", funded }),
-                calendar: (at) => {
-                  change({ tab: "calendar" });
-                  days?.onDay(at);
-                },
+    <section key={section} className={layout.section} aria-label={SECTION_LABELS[section]}>
+      {section === "news" ? (
+        <>
+          <div className={styles.panelBar}>
+            <SegmentedControl
+              label="News view"
+              options={NEWS_VIEWS.map((value) => ({ value, label: NEWS_VIEW_LABELS[value] }))}
+              value={view.news}
+              onValueChange={(value) => {
+                if (isOneOf(NEWS_VIEWS, value)) change({ news: value });
               }}
             />
-          )}
-        </FetchedView>
-      </TabsContent>
-
-      <TabsContent {...panel("topics")}>
-        <p className={styles.panelLede}>What the news was about, and when.</p>
-        <FetchedView
-          state={overview}
-          label="Loading topics"
-          sample={<TopicMapSample />}
-          onRetry={data.onRetryOverview}
-        >
-          {(day) => (
-            <TopicMap
-              overview={day}
-              now={now}
+          </div>
+          {view.news === "stories" ? (
+            <Feed
+              state={news}
+              heading={heading}
               isToday={isToday}
-              onPick={(category) => change({ tab: "feed", categories: [category], markets: [] })}
+              rows={view.rows}
+              onRowsChange={(rows) => change({ rows })}
+              story={story}
+              filtered={view.categories.length > 0 || market !== null}
+              filters={
+                <TopicFilter
+                  overview={counts}
+                  value={view.categories}
+                  onChange={(categories) => change({ categories })}
+                />
+              }
+              onLoadMore={data.onLoadMore}
+              onRetry={data.onRetryNews}
+              onClearFilters={() => {
+                change({ categories: [] });
+                go({ market: null });
+              }}
             />
+          ) : (
+            <FetchedView
+              state={overview}
+              label="Loading topics"
+              sample={<TopicMapSample />}
+              onRetry={data.onRetryOverview}
+            >
+              {(day) => (
+                <TopicMap
+                  overview={day}
+                  now={now}
+                  isToday={isToday}
+                  onPick={(category) => change({ news: "stories", categories: [category] })}
+                />
+              )}
+            </FetchedView>
           )}
-        </FetchedView>
-      </TabsContent>
+        </>
+      ) : null}
 
-      <TabsContent {...panel("positioning")}>
-        {days ? (
+      {section === "outlook" ? (
+        <>
+          {market ? null : (
+            <div className={styles.panelBar}>
+              <Switch
+                label="Hide quiet markets"
+                checked={view.hideQuiet}
+                onCheckedChange={(hideQuiet) => change({ hideQuiet })}
+              />
+            </div>
+          )}
+          {isToday && data.outlook.kind === "error" ? (
+            <p className={styles.panelNote}>{data.outlook.message}</p>
+          ) : null}
+          <FetchedView
+            state={overview}
+            label="Loading markets"
+            sample={<MarketSample />}
+            onRetry={data.onRetryOverview}
+          >
+            {(day) => {
+              const outlooks = outlookByMarket(outlook);
+              const maxConfidence = outlook?.max_confidence ?? API_LIMITS.outlook_max_confidence;
+              const busiest = Math.max(
+                1,
+                ...day.markets.flatMap((pulse) => pulse.buckets.map((cell) => cell.articles)),
+              );
+              const focused = market && day.markets.find((pulse) => pulse.instrument === market);
+              return focused ? (
+                <div className={styles.focusedMarket}>
+                  <h2 className={styles.focusedTitle}>
+                    <MarketLogo market={focused.instrument} size={28} />
+                    {symbolOf(focused.instrument)}
+                  </h2>
+                  <MarketDetail
+                    market={focused}
+                    overview={day}
+                    busiest={busiest}
+                    now={now}
+                    outlook={outlooks.get(focused.instrument)}
+                    maxConfidence={maxConfidence}
+                    links={links}
+                  />
+                </div>
+              ) : (
+                <MarketPulses
+                  overview={day}
+                  now={now}
+                  isToday={isToday}
+                  outlooks={outlooks}
+                  maxConfidence={maxConfidence}
+                  shown={[]}
+                  hideQuiet={view.hideQuiet}
+                  onShowAll={() => change({ hideQuiet: false })}
+                  links={links}
+                />
+              );
+            }}
+          </FetchedView>
+        </>
+      ) : null}
+
+      {section === "positioning" ? (
+        days ? (
           <PositioningPanel
             asOf={days.asOf}
-            market={view.futures}
-            onMarket={(futures) => change({ futures })}
+            focus={market}
+            picked={view.futures}
+            onPick={pickFutures}
           />
         ) : (
           <LoadingSample {...POSITIONING_WAIT} />
-        )}
-      </TabsContent>
+        )
+      ) : null}
 
-      <TabsContent {...panel("funding")}>
-        {days ? (
-          <FundingPanel market={view.funded} onMarket={(funded) => change({ funded })} />
-        ) : (
-          <LoadingSample {...FUNDING_WAIT} />
-        )}
-      </TabsContent>
-
-      <TabsContent {...panel("seasonality")}>
-        {days ? (
-          <SeasonalityPanel
-            day={days.day}
-            isToday={isToday}
-            market={view.seasonal}
-            onMarket={(seasonal) => change({ seasonal })}
+      {section === "funding" ? (
+        days ? (
+          <FundingPanel
+            market={market ?? NEWS_MARKETS[0]!}
+            onMarket={(next) => go({ market: next })}
           />
         ) : (
-          <LoadingSample {...SEASONALITY_WAIT} />
-        )}
-      </TabsContent>
+          <LoadingSample {...FUNDING_WAIT} />
+        )
+      ) : null}
 
-      <TabsContent {...panel("calendar")}>
-        {days ? (
+      {section === "seasonality" ? (
+        days ? (
+          <SeasonalityPanel day={days.day} isToday={isToday} market={market ?? NEWS_MARKETS[0]!} />
+        ) : (
+          <LoadingSample {...SEASONALITY_WAIT} />
+        )
+      ) : null}
+
+      {section === "calendar" ? (
+        days ? (
           <CalendarPanel
             day={days.calendarDay}
             today={days.today}
             first={days.first}
             last={days.last}
+            market={market}
             onDay={days.onDay}
           />
         ) : (
           <LoadingSample {...CALENDAR_WAIT} />
-        )}
-      </TabsContent>
-    </Tabs>
-  );
-}
-
-/** The tab list: Gooey on Arc's panels. On a phone it scrolls sideways, fading at the edges it
- *  can scroll toward, and keeps the chosen tab in view. */
-function ViewNav({ value, prefix }: { value: IntelligenceTab; prefix: string }) {
-  const select = useTabsSelect();
-  const phone = useMedia(PHONE_LAYOUT, false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-
-  useLayoutEffect(() => {
-    const node = scroller.current;
-    if (!node) return;
-    const update = () => {
-      const max = node.scrollWidth - node.clientWidth;
-      const left = node.scrollLeft > 1;
-      const right = node.scrollLeft < max - 1;
-      setEdges((was) => (was.left === left && was.right === right ? was : { left, right }));
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    node.addEventListener("scroll", update, { passive: true });
-    update();
-    return () => {
-      observer.disconnect();
-      node.removeEventListener("scroll", update);
-    };
-  }, []);
-
-  // The chosen tab scrolls into view, past the fade, once its gaps have opened.
-  useEffect(() => {
-    const node = scroller.current;
-    const tab = node?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (!node || !tab) return;
-    const timer = window.setTimeout(() => {
-      const frame = node.getBoundingClientRect();
-      const item = tab.getBoundingClientRect();
-      const fade = 32;
-      const delta =
-        item.left < frame.left + fade
-          ? item.left - frame.left - fade
-          : item.right > frame.right - fade
-            ? item.right - frame.right + fade
-            : 0;
-      if (delta)
-        node.scrollBy({
-          left: delta,
-          behavior: matchesMedia(REDUCED_MOTION) ? "instant" : "smooth",
-        });
-    }, 160);
-    return () => window.clearTimeout(timer);
-  }, [value]);
-
-  return (
-    <div
-      ref={scroller}
-      className={styles.viewNav}
-      data-left={edges.left || undefined}
-      data-right={edges.right || undefined}
-    >
-      <GooeyNav
-        label="Intelligence views"
-        idPrefix={prefix}
-        items={NAV_ITEMS}
-        value={value}
-        onValueChange={select}
-        size={phone ? "sm" : "md"}
-      />
-    </div>
+        )
+      ) : null}
+    </section>
   );
 }

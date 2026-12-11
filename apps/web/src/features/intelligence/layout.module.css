@@ -1,0 +1,478 @@
+/* Intelligence's frame: the sections beside or above the content, and the overview's grid of
+   module cards with the card that adds hidden ones back. Breakpoints follow the page's own width, not the window's, so the
+   dashboard sidebar's width counts. */
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5) var(--space-8);
+}
+
+.content {
+  container: intel-content / inline-size;
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* A section eases in as it opens. */
+.section {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  animation: section-in var(--duration-standard) var(--ease-enter);
+}
+
+@keyframes section-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* The rail: the sections beside the content on a wide page, staying in view while it scrolls. */
+.rail {
+  display: none;
+}
+
+.stripNav {
+  min-width: 0;
+}
+
+/* The rail shows where the page has room for it beside a full width feed: below that, the strip
+   leaves the content the whole width. */
+@container intel (min-width: 84rem) {
+  .body {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+
+  .rail {
+    position: sticky;
+    top: var(--space-6);
+    display: block;
+  }
+
+  .stripNav {
+    display: none;
+  }
+}
+
+/* The strip: the sections above the content on a narrower page, scrolling sideways and fading at
+   the edges it can scroll toward. The padding leaves room for the focus ring. */
+.strip {
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.strip[data-left] {
+  mask-image: linear-gradient(to right, transparent, black 32px);
+}
+
+.strip[data-right] {
+  mask-image: linear-gradient(to left, transparent, black 32px);
+}
+
+.strip[data-left][data-right] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 32px,
+    black calc(100% - 32px),
+    transparent
+  );
+}
+
+.stripList {
+  display: flex;
+  gap: var(--space-1);
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stripItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.stripItem[aria-current="page"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stripItem:hover {
+    color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .stripItem {
+    min-height: 44px;
+  }
+}
+
+/* The overview. */
+.overview {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.live {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
+/* Four columns on a wide page, two on a medium one, one on a narrow one. Rows have one height, so
+   a card's size is a number of cells, and dense packing fills the gaps a large card leaves. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 15rem;
+  grid-auto-flow: row dense;
+  gap: var(--space-4);
+  transition: opacity var(--duration-standard) var(--ease-standard);
+}
+
+/* Until this browser's layout is read, the default one waits out of sight, so nothing jumps. */
+.grid[data-pending] {
+  opacity: 0;
+}
+
+@container intel-content (max-width: 56rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container intel-content (max-width: 34rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.card[data-columns="2"] {
+  grid-column: span 2;
+}
+
+.card[data-rows="2"] {
+  grid-row: span 2;
+}
+
+@container intel-content (max-width: 34rem) {
+  .card[data-columns="2"] {
+    grid-column: auto;
+  }
+}
+
+/* Where the dragged card would land. */
+.card[data-dragging] {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+}
+
+.card[data-dragging] > * {
+  opacity: 0;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+}
+
+/* With a mouse, the header picks the card up. */
+.cardHead[data-grab] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.cardHeading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.cardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.cardTitle > svg:first-child {
+  color: var(--text-secondary);
+}
+
+.cardGo {
+  color: var(--text-muted);
+  transition: translate var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cardTitle:hover .cardGo {
+    translate: 2px 0;
+    color: var(--foreground);
+  }
+}
+
+.cardTools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The handle and the menu show on hover or focus with a mouse, and always on a touch screen. */
+.handle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.handle[aria-roledescription] {
+  cursor: grab;
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card .handle,
+  .card .grip {
+    opacity: 0;
+  }
+
+  .card:hover .handle,
+  .card:focus-within .handle,
+  .card:hover .grip,
+  .card:focus-within .grip,
+  .handle[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  .handle:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .handle {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.cardBody {
+  container: module / inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The corner that resizes a card. */
+.grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: nwse-resize;
+  touch-action: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.grip:hover {
+  color: var(--foreground);
+}
+
+/* The card under the pointer while it is dragged. */
+.lifted {
+  display: flex;
+  align-items: start;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-floating);
+  cursor: grabbing;
+}
+
+/* The last card: hidden modules to add back, on a dashed outline that reads as an empty cell. */
+.addCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-surface);
+}
+
+.addCard[data-columns="2"] {
+  grid-column: span 2;
+}
+
+/* In one column the card is as tall as what it holds, not a whole cell. */
+@container intel-content (max-width: 34rem) {
+  .addCard {
+    align-self: start;
+  }
+
+  .addCard[data-columns="2"] {
+    grid-column: auto;
+  }
+}
+
+.addTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.addMark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-pill);
+}
+
+.addList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.addOption {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.addOption > svg {
+  color: var(--text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .addOption:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-muted);
+  }
+}
+
+@media (pointer: coarse) {
+  .addOption {
+    min-height: 44px;
+  }
+}
+
+.reset {
+  align-self: start;
+  margin-top: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section {
+    animation: none;
+  }
+
+  .grid,
+  .card,
+  .handle,
+  .grip,
+  .addOption,
+  .cardGo,
+  .stripItem {
+    transition: none;
+  }
+}

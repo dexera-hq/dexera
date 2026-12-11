@@ -2,6 +2,7 @@
 
 import type {
   CotMarket,
+  InstrumentId,
   PositioningHistory,
   PositioningOverview,
   PositioningSummary,
@@ -32,9 +33,15 @@ import {
   FUTURES_LABELS,
   GROUP_LABELS,
 } from "./context-labels";
-import { crowdedSide, historyText, percentileText, weekStreakText } from "./context-model";
+import {
+  crowdedSide,
+  historyText,
+  percentileText,
+  positioningOf,
+  weekStreakText,
+} from "./context-model";
 import { utcFullDate, utcShortDate } from "./day";
-import { sideOf } from "./labels";
+import { sideOf, symbolOf } from "./labels";
 import { Stat, Stats } from "./stat";
 
 /** The scale's ends. */
@@ -61,13 +68,17 @@ export const POSITIONING_WAIT = { label: "Loading positioning", sample: <Positio
  *  their history, as of the day shown, with one market's weeks beside the list. */
 export function PositioningPanel({
   asOf,
-  market,
-  onMarket,
+  focus,
+  picked,
+  onPick,
 }: {
   /** The end of the day shown, or undefined for now. */
   asOf: number | undefined;
-  market: CotMarket;
-  onMarket: (market: CotMarket) => void;
+  /** The market the page follows: its futures open when it has them. */
+  focus: InstrumentId | null;
+  /** The futures open otherwise. */
+  picked: CotMarket;
+  onPick: (summary: PositioningSummary) => void;
 }) {
   const overview = useFetched(
     (signal) => fetchPositioning({ as_of_ms: asOf }, signal),
@@ -77,7 +88,13 @@ export function PositioningPanel({
   return (
     <FetchedView state={overview.state} {...POSITIONING_WAIT} onRetry={overview.reload}>
       {(data) => (
-        <PositioningBoard overview={data} asOf={asOf} market={market} onMarket={onMarket} />
+        <PositioningBoard
+          overview={data}
+          asOf={asOf}
+          focus={focus}
+          picked={picked}
+          onPick={onPick}
+        />
       )}
     </FetchedView>
   );
@@ -86,13 +103,15 @@ export function PositioningPanel({
 function PositioningBoard({
   overview,
   asOf,
-  market,
-  onMarket,
+  focus,
+  picked,
+  onPick,
 }: {
   overview: PositioningOverview;
   asOf: number | undefined;
-  market: CotMarket;
-  onMarket: (market: CotMarket) => void;
+  focus: InstrumentId | null;
+  picked: CotMarket;
+  onPick: (summary: PositioningSummary) => void;
 }) {
   const byMarket = new Map(overview.markets.map((summary) => [summary.market, summary]));
   if (byMarket.size === 0)
@@ -102,35 +121,41 @@ function PositioningBoard({
         description="Where large speculators stand shows up here once the first report is in."
       />
     );
-  const chosen = byMarket.get(market) ?? overview.markets[0]!;
+  const focused = positioningOf(overview, focus);
+  const chosen = focused ?? byMarket.get(picked) ?? overview.markets[0]!;
   return (
-    <BoardSplit
-      list={
-        <BoardList
-          groups={FUTURES_GROUPS.map((group) => ({
-            title: group.title,
-            rows: group.markets.flatMap((key) => {
-              const summary = byMarket.get(key);
-              return summary
-                ? [
-                    {
-                      key,
-                      row: (
-                        <PositioningRow
-                          summary={summary}
-                          chosen={key === chosen.market}
-                          onPick={() => onMarket(key)}
-                        />
-                      ),
-                    },
-                  ]
-                : [];
-            }),
-          }))}
-        />
-      }
-      detail={<PositioningDetail summary={chosen} asOf={asOf} />}
-    />
+    <>
+      {focus && !focused ? (
+        <p className={styles.note}>No futures positioning for {symbolOf(focus)}.</p>
+      ) : null}
+      <BoardSplit
+        list={
+          <BoardList
+            groups={FUTURES_GROUPS.map((group) => ({
+              title: group.title,
+              rows: group.markets.flatMap((key) => {
+                const summary = byMarket.get(key);
+                return summary
+                  ? [
+                      {
+                        key,
+                        row: (
+                          <PositioningRow
+                            summary={summary}
+                            chosen={key === chosen.market}
+                            onPick={() => onPick(summary)}
+                          />
+                        ),
+                      },
+                    ]
+                  : [];
+              }),
+            }))}
+          />
+        }
+        detail={<PositioningDetail summary={chosen} asOf={asOf} />}
+      />
+    </>
   );
 }
 

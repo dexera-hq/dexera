@@ -48,11 +48,12 @@ const STACKED = 3;
 /** A filter that picks any number of values, none meaning all: a button naming the choice, a list
  *  of the day's values busiest first with their share, and a cross that clears it. Picking a value
  *  keeps the list open for the next; "All" clears and closes it. With `search`, a field above the
- *  list narrows it as the person types, and Enter picks the first match. Without `every`, it picks
- *  exactly one value and closes on it. */
+ *  list narrows it as the person types, and Enter picks the first match. With `one`, it picks one
+ *  value or "All" and closes on it. */
 function FilterMenu<Value extends string>({
   name,
   every,
+  one = false,
   search,
   options,
   value,
@@ -60,8 +61,10 @@ function FilterMenu<Value extends string>({
 }: {
   /** "Topic" or "Market". */
   name: string;
-  /** "All topics": the choice that clears the filter. None picks exactly one value. */
-  every?: string;
+  /** "All topics": the choice that clears the filter. */
+  every: string;
+  /** Picks one value at most. */
+  one?: boolean;
   /** "Find a market": the search field's label, for a list too long to scan. */
   search?: string;
   options: Option<Value>[];
@@ -78,9 +81,8 @@ function FilterMenu<Value extends string>({
   const labels = chosen.map((option) => option.label);
   const icons = chosen.flatMap((option) => (option.icon ? [option.icon] : [])).slice(0, STACKED);
 
-  const single = every === undefined;
   const toggle = (next: Value) => {
-    if (single) {
+    if (one) {
       onChange([next]);
       setOpen(false);
       setQuery("");
@@ -119,9 +121,7 @@ function FilterMenu<Value extends string>({
     const first = shown[0];
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      list.current
-        ?.querySelector<HTMLButtonElement>(first && !single ? "li + li button" : "button")
-        ?.focus();
+      list.current?.querySelector<HTMLButtonElement>(first ? "li + li button" : "button")?.focus();
     } else if (event.key === "Enter" && query.trim() && first) {
       event.preventDefault();
       toggle(first.value);
@@ -130,7 +130,7 @@ function FilterMenu<Value extends string>({
   };
 
   return (
-    <div className={styles.filter} data-active={chosen.length && !single ? "" : undefined}>
+    <div className={styles.filter} data-active={chosen.length ? "" : undefined}>
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -142,14 +142,14 @@ function FilterMenu<Value extends string>({
           <button
             type="button"
             className={styles.filterButton}
-            aria-label={`${name}: ${chosen.length ? labels.join(", ") : (every ?? name).toLowerCase()}`}
+            aria-label={`${name}: ${chosen.length ? labels.join(", ") : every.toLowerCase()}`}
           >
             {icons.length ? (
               <span className={styles.filterIcons} aria-hidden="true">
                 {icons}
               </span>
             ) : null}
-            <span>{chosen.length ? labels.slice(0, NAMED).join(", ") : name}</span>
+            <span>{chosen.length ? labels.slice(0, NAMED).join(", ") : one ? every : name}</span>
             {chosen.length > NAMED ? (
               <span className={styles.filterMore} aria-hidden="true">
                 +{chosen.length - NAMED}
@@ -186,23 +186,21 @@ function FilterMenu<Value extends string>({
             </div>
           ) : null}
           <ul ref={list} className={styles.filterOptions} onKeyDown={onKeyDown}>
-            {single ? null : (
-              <li>
-                <button
-                  type="button"
-                  className={styles.filterOption}
-                  data-every=""
-                  aria-pressed={value.length === 0}
-                  onClick={() => {
-                    onChange([]);
-                    setOpen(false);
-                  }}
-                >
-                  <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
-                  <span className={styles.filterOptionLabel}>{every}</span>
-                </button>
-              </li>
-            )}
+            <li>
+              <button
+                type="button"
+                className={styles.filterOption}
+                data-every=""
+                aria-pressed={value.length === 0}
+                onClick={() => {
+                  onChange([]);
+                  setOpen(false);
+                }}
+              >
+                <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
+                <span className={styles.filterOptionLabel}>{every}</span>
+              </button>
+            </li>
             {shown.map((option) => (
               <li key={option.value}>
                 <button
@@ -248,7 +246,7 @@ function FilterMenu<Value extends string>({
           </ul>
         </PopoverContent>
       </Popover>
-      {chosen.length && every ? (
+      {chosen.length ? (
         <button
           type="button"
           className={styles.filterClear}
@@ -291,46 +289,23 @@ export function TopicFilter({
   );
 }
 
-/** Markets the day's stories may move, busiest first, with the way most of them lean. With
- *  `everyMarket`, the quiet ones follow. */
-export function MarketFilter({
-  overview,
+/** The market every module follows, or all of them: any tracked market, found by typing. */
+export function MarketFocus({
   value,
   onChange,
-  name = "Market",
-  everyMarket = false,
 }: {
-  overview: NewsOverview | null;
-  value: InstrumentId[];
-  onChange: (value: InstrumentId[]) => void;
-  name?: string;
-  everyMarket?: boolean;
+  value: InstrumentId | null;
+  onChange: (value: InstrumentId | null) => void;
 }) {
-  const pulses = new Map(overview?.markets.map((market) => [market.instrument, market.tally]));
-  const shown = [...NEWS_MARKETS]
-    .filter(
-      (market) =>
-        everyMarket ||
-        !overview ||
-        (pulses.get(market)?.articles ?? 0) > 0 ||
-        value.includes(market),
-    )
-    .sort((a, b) => (pulses.get(b)?.articles ?? 0) - (pulses.get(a)?.articles ?? 0));
   return (
     <FilterMenu
-      name={name}
+      name="Market"
       every="All markets"
+      one
       search="Find a market"
-      value={value}
-      onChange={onChange}
-      options={shown.map((market) => {
-        const pulse = pulses.get(market);
-        return {
-          ...marketOption(market),
-          count: overview ? (pulse?.articles ?? 0) : undefined,
-          lean: pulse ? sideOf(pulse.net) : undefined,
-        };
-      })}
+      value={value ? [value] : []}
+      onChange={([next]) => onChange(next ?? null)}
+      options={NEWS_MARKETS.map(marketOption)}
     />
   );
 }
@@ -372,27 +347,5 @@ export function RowStyleToggle({
         </Tooltip>
       ))}
     </div>
-  );
-}
-
-/** One market of those Intelligence follows, picked from the same searchable list as the
- *  filters. */
-export function MarketPicker({
-  value,
-  onChange,
-}: {
-  value: InstrumentId;
-  onChange: (value: InstrumentId) => void;
-}) {
-  return (
-    <FilterMenu
-      name="Market"
-      search="Find a market"
-      value={[value]}
-      onChange={([next]) => {
-        if (next) onChange(next);
-      }}
-      options={NEWS_MARKETS.map(marketOption)}
-    />
   );
 }

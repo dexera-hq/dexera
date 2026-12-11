@@ -32,6 +32,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Passwords back on, and setting one in settings](decisions/0024-passwords-back-on.md)
 - [Session redirects and stale cookies](decisions/0025-session-redirects.md)
 - [Hyperliquid egress Dexera owns (proposed)](decisions/0026-hyperliquid-egress.md)
+- [Intelligence's overview layout, per browser for now](decisions/0027-intelligence-layout.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering

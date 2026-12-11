@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalendarEvent } from "@dexera/api-client";
+import type { CalendarEvent, InstrumentId } from "@dexera/api-client";
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 import { Badge } from "@/components/arc/badge/badge";
@@ -56,9 +56,12 @@ export function CalendarPanel({
   today,
   first,
   last,
+  market,
   onDay,
 }: {
   day: Date;
+  /** The market followed: only the events that usually move it. */
+  market: InstrumentId | null;
   today: Date;
   /** The earliest and latest days that can be picked. */
   first: Date;
@@ -75,7 +78,7 @@ export function CalendarPanel({
   );
   return (
     <div className={styles.calendar}>
-      <Countdown today={today} onDay={onDay} />
+      <Countdown today={today} market={market} onDay={onDay} />
       <FetchedView state={board.state} {...CALENDAR_WAIT} onRetry={board.reload}>
         {(page) => (
           <>
@@ -91,7 +94,7 @@ export function CalendarPanel({
                 today={today}
                 first={first}
                 last={last}
-                events={page.events}
+                events={moving(page.events, market)}
                 onDay={onDay}
               />
               <DaySheet
@@ -100,7 +103,7 @@ export function CalendarPanel({
                 // A day in another month waits for that month's events.
                 events={
                   day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
-                    ? page.events
+                    ? moving(page.events, market)
                     : null
                 }
                 onDay={onDay}
@@ -114,7 +117,15 @@ export function CalendarPanel({
 }
 
 /** The next few high importance events, each counting down to the minute. */
-function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }) {
+function Countdown({
+  today,
+  market,
+  onDay,
+}: {
+  today: Date;
+  market: InstrumentId | null;
+  onDay: (day: Date) => void;
+}) {
   const now = useNow();
   const upcoming = useFetched(
     (signal) =>
@@ -127,7 +138,7 @@ function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }
   if (upcoming.state.kind === "error") return null;
   const next =
     upcoming.state.kind === "ready"
-      ? upcoming.state.data.events
+      ? moving(upcoming.state.data.events, market)
           .filter((event) => event.importance === "high" && event.at_ms >= now)
           .slice(0, COUNTDOWN)
       : null;
@@ -167,6 +178,10 @@ function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }
     </ol>
   );
 }
+
+/** The events that usually move `market`, or every event. */
+export const moving = (events: readonly CalendarEvent[], market: InstrumentId | null) =>
+  market ? events.filter((event) => event.markets.includes(market)) : events;
 
 /** Events by the viewer's day. */
 function byDay(events: readonly CalendarEvent[]) {
