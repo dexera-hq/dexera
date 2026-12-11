@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -22,7 +22,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Assistant tooltip test        | Feature owner | Failed once, not reproduced; read its trace for a scroll when it recurs  |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
 | Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject` |
-| Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay  |
+| Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; [plan](active/hyperliquid-egress.md)   |
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |

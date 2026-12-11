@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 | Decision                       | Evidence required before choosing                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -10,7 +10,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-09
 | Historical data and artifacts  | Licenses, history depth beyond `lean` (ADR 0011, now unblocked), freshness, volume and replay access patterns            |
 | Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                                 |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010)    |
-| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within the D1 budget             |
+| More market data venues        | Coverage beyond Hyperliquid and deeper history, within the D1 budget; shared IPs are ADR 0026 (proposed)                 |
 | DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0018                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                      |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
