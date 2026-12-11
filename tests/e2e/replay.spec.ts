@@ -11,6 +11,22 @@ async function capture(page: Page, info: TestInfo, name: string) {
     }, theme);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+    const ticket = page.getByRole("complementary", { name: "Replay controls" });
+    if (await ticket.count()) {
+      // The digit wheels can still be settling when the result first becomes readable.
+      let previous: Buffer | undefined;
+      await expect
+        .poll(
+          async () => {
+            const shot = await ticket.screenshot({ animations: "disabled" });
+            const settled = previous?.equals(shot) ?? false;
+            previous = shot;
+            return settled;
+          },
+          { intervals: [120] },
+        )
+        .toBe(true);
+    }
     await info.attach(`${name}-${theme}`, {
       body: await page.screenshot({ animations: "disabled", fullPage: true }),
       contentType: "image/png",
@@ -36,6 +52,11 @@ test(
     const picked = page.getByLabel("Starting minute (UTC)");
     await expect(picked).not.toHaveValue("");
     const minute = await picked.inputValue();
+    if (!isMobile) {
+      await page.getByRole("button", { name: "Cancel selection" }).click();
+      await page.mouse.click(x, y, { button: "right" });
+      await expect(picked).toHaveValue(minute);
+    }
     await capture(page, info, "picker");
     await page.getByRole("button", { name: "Start replay" }).click();
     await expect(page.getByRole("heading", { name: "SOL/USDC" })).toBeVisible();

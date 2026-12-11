@@ -416,6 +416,7 @@ export class ChartEngine {
 
   barAtClientX(x: number) {
     const local = x - this.overlay.getBoundingClientRect().left;
+    if (local < 0 || local >= this.plotWidth) return undefined;
     return this.bars[Math.round(this.indexAt(local))]?.time;
   }
 
