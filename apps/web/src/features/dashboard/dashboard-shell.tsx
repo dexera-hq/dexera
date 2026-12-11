@@ -2,7 +2,7 @@
 
 import type { Account as AccountRecord } from "@dexera/api-client";
 import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
 import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
@@ -15,6 +15,7 @@ import {
   BounceSidebar,
   type BounceSidebarItem,
 } from "@/components/rare/bounce-sidebar/bounce-sidebar";
+import { showToast } from "@/components/toast/toast";
 import { Wordmark } from "@/components/wordmark/wordmark";
 import { accountPortrait } from "@/lib/account";
 import type { PaneState } from "@/lib/panes";
@@ -171,7 +172,16 @@ function Account({
   collapsed: boolean;
   items: UserMenuItem[] | undefined;
 }) {
-  const router = useRouter();
+  // A full navigation, so nothing the signed-in pages held stays in memory or in the router.
+  const leave = async () => {
+    if (await signOut()) return window.location.replace(ROUTES.login);
+    showToast({
+      type: "error",
+      title: "We couldn't sign you out",
+      description: "You're still signed in on this device. Try again.",
+      action: { label: "Try again", onClick: () => void leave() },
+    });
+  };
   return (
     <UserMenu
       user={{ ...accountPortrait(account), email: account.email }}
@@ -179,9 +189,7 @@ function Account({
       showTheme={false}
       align="start"
       {...(items ? { items } : {})}
-      onSignOut={async () => {
-        if (await signOut()) router.replace(ROUTES.login);
-      }}
+      onSignOut={leave}
     />
   );
 }

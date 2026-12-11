@@ -1,14 +1,22 @@
 "use client";
 
-import { API_LIMITS } from "@dexera/api-client";
-import { Cancel01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  PencilEdit02Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/arc/alert/alert";
+import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
-import { OtpInput } from "@/components/arc/otp-input/otp-input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { CodeEntry, isWholeCode } from "@/components/code-entry/code-entry";
 import { failureReason } from "@/components/cooldown/failure-reason";
+import { Icon } from "@/components/icon/icon";
+import { NewPassword } from "@/components/new-password/new-password";
 import {
   IconAction,
   SettingsBlock,
@@ -16,12 +24,14 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/settings-list/settings-list";
+import { showToast } from "@/components/toast/toast";
 import { passwordProblem } from "@/lib/credentials";
 import { leaveIfSignedOut } from "@/lib/login";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { type PasswordProof, requestPasswordCode, savePassword } from "./api";
 import styles from "./password-settings.module.css";
 
+type Proof = PasswordProof["method"];
 type Field = "current" | "code" | "next" | "form";
 type Problem = { field: Field; text: ReactNode } | null;
 
@@ -34,9 +44,15 @@ const FIELD_OF: Partial<Record<string, Field>> = {
   password_unchanged: "next",
 };
 
+const PROOFS = [
+  { value: "current_password", label: "Current password" },
+  { value: "email_code", label: "Email code" },
+] satisfies { value: Proof; label: string }[];
+
 /**
- * The account's password: set a first one, or change it. `isSet` is null when the API could not
- * say. A first password always takes an emailed code (ADR 0024).
+ * The account's password: whether there is one, and a form in place to set a first one or change
+ * it. `isSet` is null when the API could not say. A first password always takes an emailed code;
+ * a change takes the current password or a code (ADR 0024).
  */
 export function PasswordSettings({
   email,
@@ -70,16 +86,32 @@ export function PasswordSettings({
         </SettingsBlock>
       </SettingsGroup>
     );
-  const hint = saved
-    ? "Saved. Your other devices are signed out."
-    : isSet
-      ? "Sign in with it or with an email code"
-      : "Not set. You sign in with email codes.";
+  const hint = (
+    <span className={styles.status}>
+      {isSet ? (
+        <Badge tone="success" size="sm" icon={<Icon icon={CheckmarkCircle02Icon} size={12} />}>
+          Set
+        </Badge>
+      ) : (
+        <Badge tone="neutral" size="sm">
+          Not set
+        </Badge>
+      )}
+      <span>
+        {saved
+          ? "Saved. Your other devices are signed out."
+          : isSet
+            ? "Sign in with it or with an email code."
+            : "You sign in with email codes. Add a password to sign in without your inbox."}
+      </span>
+    </span>
+  );
   return (
     <SettingsGroup title="Sign in">
       <SettingsRow label="Password" hint={hint}>
         <IconAction
-          icon={open ? Cancel01Icon : PencilEdit02Icon}
+          icon={open ? Cancel01Icon : saved ? Tick02Icon : PencilEdit02Icon}
+          // The pen turns into a check after a save; the hint says so in words.
           label={open ? "Cancel" : isSet ? "Change password" : "Set password"}
           aria-expanded={open}
           onClick={() => {
@@ -97,6 +129,11 @@ export function PasswordSettings({
             onSaved={() => {
               setOpen(false);
               setSaved(true);
+              showToast({
+                type: "success",
+                title: isSet ? "Password changed" : "Password set",
+                description: "Your other devices are signed out.",
+              });
               router.refresh();
             }}
           />
@@ -119,29 +156,24 @@ function PasswordForm({
   onSaved: () => void;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [byCode, setByCode] = useState(!isSet);
-  const [sent, setSent] = useState(false);
+  const [proof, setProof] = useState<Proof>(isSet ? "current_password" : "email_code");
+  const [sent, setSent] = useState<{ resendAt: number; wait: number; expiresIn: number } | null>(
+    null,
+  );
   const [sending, setSending] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [wait, setWait] = useState(0);
   const [current, setCurrent] = useState("");
   const [code, setCode] = useState("");
   const [next, setNext] = useState("");
   const [problem, setProblem] = useState<Problem>(null);
-  const ready = !byCode || sent;
-
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [wait]);
+  const byCode = proof === "email_code";
+  const ready = !byCode || sent !== null;
 
   const focus = (name: Field) =>
     requestAnimationFrame(() =>
       form.current
         ?.querySelector<HTMLInputElement>(
-          // The code's first slot, where a new code is typed again from the start.
-          name === "code" ? `input[aria-label^="Code, digit 1 "]` : `input[name="${name}"]`,
+          name === "code" ? 'input[autocomplete="one-time-code"]' : `input[name="${name}"]`,
         )
         ?.focus(),
     );
@@ -151,6 +183,9 @@ function PasswordForm({
   };
   const errorOf = (field: Field) =>
     problem?.field === field && typeof problem.text === "string" ? { error: problem.text } : {};
+  const clear = (field: Field) => {
+    if (problem?.field === field) setProblem(null);
+  };
 
   const sendCode = async () => {
     if (sending) return;
@@ -159,37 +194,50 @@ function PasswordForm({
     try {
       const accepted = await requestPasswordCode();
       setCode("");
-      setSent(true);
-      setWait(accepted.resend_after_seconds);
+      setSent({
+        resendAt: Date.now() + accepted.resend_after_seconds * 1000,
+        wait: accepted.resend_after_seconds,
+        expiresIn: accepted.expires_in_seconds,
+      });
+      focus("code");
     } catch (error) {
-      if (!leaveIfSignedOut(error)) fail("form", failureReason(error));
+      if (leaveIfSignedOut(error)) return;
+      fail("form", failureReason(error));
+      showToast({ type: "error", title: "No code sent", description: failureMessage(error) });
     } finally {
       setSending(false);
     }
   };
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const save = async (event?: FormEvent) => {
+    event?.preventDefault();
     if (saving || !ready) return;
     setProblem(null);
     if (!byCode && !current) return fail("current", "Enter your current password.");
-    if (byCode && !/^\d{6}$/.test(code)) return fail("code", "Enter the 6 digit code.");
+    if (byCode && !isWholeCode(code)) return fail("code", "Enter the 6 digit code.");
     const nextProblem = passwordProblem(next);
     if (nextProblem) return fail("next", nextProblem);
-    const proof: PasswordProof = byCode
+    const sentProof: PasswordProof = byCode
       ? { method: "email_code", code }
       : { method: "current_password", password: current };
     setSaving(true);
     try {
-      await savePassword(proof, next);
+      await savePassword(sentProof, next);
       onSaved();
     } catch (error) {
       if (leaveIfSignedOut(error)) return;
       const field = FIELD_OF[errorCode(error) ?? ""] ?? "form";
       // A refused code is typed again, as at sign in; the new password stays.
       if (field === "code") setCode("");
-      // A field's own words stay on it; a limit or an outage counts down or says so below.
-      fail(field, field === "form" ? failureReason(error) : failureMessage(error));
+      // A field's own words stay on it. A limit or an outage also gets a toast, which can retry.
+      if (field !== "form") return fail(field, failureMessage(error));
+      fail("form", failureReason(error));
+      showToast({
+        type: "error",
+        title: isSet ? "Password not changed" : "Password not set",
+        description: failureMessage(error),
+        action: { label: "Try again", onClick: () => form.current?.requestSubmit() },
+      });
     } finally {
       setSaving(false);
     }
@@ -208,28 +256,58 @@ function PasswordForm({
         tabIndex={-1}
         aria-hidden="true"
       />
+      {isSet && (
+        <SegmentedControl
+          label="Confirm it's you with"
+          options={PROOFS}
+          value={proof}
+          onValueChange={(value) => {
+            setProblem(null);
+            setProof(value as Proof);
+            if (value === "current_password") focus("current");
+          }}
+          className={styles.proofs}
+        />
+      )}
       {byCode ? (
-        <>
-          <p className={styles.prose} role="status">
-            {sent ? "Enter the code we sent to " : "Confirm it's you with a code sent to "}
+        <div className={styles.codeStep}>
+          <p className={styles.prose}>
+            {sent ? "Enter the code we sent to " : "We'll send a code to "}
             <span className={styles.address} data-sensitive="">
               {email}
             </span>
+            {sent ? "." : " to confirm it's you."}
           </p>
-          {sent && (
-            <OtpInput
+          {sent ? (
+            <CodeEntry
               label="Code"
               value={code}
               onChange={(value) => {
                 setCode(value);
-                if (problem?.field === "code") setProblem(null);
+                clear("code");
               }}
-              autoFocus
-              disabled={saving}
+              onComplete={() => focus("next")}
               {...errorOf("code")}
+              disabled={saving}
+              resendAt={sent.resendAt}
+              resendWaitSeconds={sent.wait}
+              resending={sending}
+              onResend={sendCode}
+              expiresInSeconds={sent.expiresIn}
             />
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={sending}
+              onClick={sendCode}
+              className={styles.send}
+            >
+              Email me a code
+            </Button>
           )}
-        </>
+        </div>
       ) : (
         <PasswordField
           name="current"
@@ -240,22 +318,20 @@ function PasswordForm({
           {...errorOf("current")}
           onChange={(event) => {
             setCurrent(event.target.value);
-            if (problem?.field === "current") setProblem(null);
+            clear("current");
           }}
         />
       )}
       {ready && (
-        <PasswordField
+        <NewPassword
           name="next"
-          label="New password"
-          description={`At least ${API_LIMITS.password_min_chars} characters`}
-          autoComplete="new-password"
+          label={isSet ? "New password" : "Password"}
           value={next}
           readOnly={saving}
           {...errorOf("next")}
-          onChange={(event) => {
-            setNext(event.target.value);
-            if (problem?.field === "next") setProblem(null);
+          onValueChange={(value) => {
+            setNext(value);
+            clear("next");
           }}
         />
       )}
@@ -264,43 +340,13 @@ function PasswordForm({
           {problem.text}
         </p>
       )}
-      <div className={styles.actions}>
-        {byCode && !sent && (
-          <Button type="button" variant="secondary" size="sm" loading={sending} onClick={sendCode}>
-            Email me a code
-          </Button>
-        )}
-        {byCode && sent && (
-          <button
-            type="button"
-            className={styles.textAction}
-            disabled={sending || saving || wait > 0}
-            aria-busy={sending || undefined}
-            onClick={sendCode}
-          >
-            {wait > 0 ? `Resend code in ${wait} s` : "Resend code"}
-          </button>
-        )}
-        {isSet && !sent && (
-          <button
-            type="button"
-            className={styles.textAction}
-            disabled={sending || saving}
-            onClick={() => {
-              setProblem(null);
-              setByCode(!byCode);
-              if (byCode) focus("current");
-            }}
-          >
-            {byCode ? "Use my current password" : "Use an email code instead"}
-          </button>
-        )}
-        {ready && (
-          <Button type="submit" size="sm" loading={saving} className={styles.save}>
+      {ready && (
+        <div className={styles.actions}>
+          <Button type="submit" size="sm" loading={saving}>
             Save password
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-12-07
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -29,8 +29,7 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `button`                | `a87bfc7182d4372c` | `button/`                          |
 | `input`                 | `6cf1b1f78bbfb29f` | `input/`                           |
 | `otp-input`             | `607095b85bc09b4d` | `otp-input/`                       |
-| `login-centered`        | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
-| `signup-form`           | `d28a9b36b04716ec` | `blocks/signup-form/`              |
+| `password-strength`     | `9921c50e8cd18778` | `password-strength/`               |
 | `password-field`        | `5990c94b69cc09c4` | `password-field/`                  |
 | `arc-skill`             | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
 | `tabs`                  | `76407a8e59ff51cb` | `tabs/`                            |
@@ -102,9 +101,18 @@ rather than a mode, the Notifications detail chooses kinds (alerts, chat mention
 channels, the third tile is Streaming, the volume icon deafens, and the details have no
 notes or people footers.
 
-`signup-form` and `password-field` were installed on 2026-10-11 with
-`pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
-files were preserved. The CLI-added `lucide-react` dependency was removed.
+`password-field` was installed on 2026-10-11 (with `login-centered` and `signup-form`, removed on
+2026-12-11). The CLI-added `lucide-react` dependency was removed.
+
+The sign-in pages were redesigned on 2026-12-11 ([ADR 0025](../../docs/decisions/0025-session-redirects.md)).
+The `login-centered` and `signup-form` blocks were deleted: their passkey, single sign-on and
+signed-in states are gone, and the flow (`features/auth`) composes Arc's `input`, `button`,
+`password-field`, `segmented-control`, `alert`, `otp-input` and `text-shimmer` directly, with
+Dexera's `components/code-entry` (the code and its draining resend ring, shared with settings) and
+`components/new-password`. Arc's free `password-strength` was installed for it with
+`pnpm exec shadcn add @uiarc/password-strength`; the CLI asked to overwrite the shared motion
+tokens and was told no, and it added no dependency. Arc's free `sign-in` block was read and not
+used: it simulates codes and centers on passkeys and single sign-on. No other registry was needed.
 
 `resizable-panels` was added on 2026-11-30 for the sidebar and the terminal (changes below). The CLI
 stopped to ask about overwriting the shared motion tokens, so its two files were written from the
@@ -118,8 +126,9 @@ rebuilt. Its states (asking, cancelled, locked, not installed, signing as its ow
 RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
-`otp-input`, `password-field`, `switch`, `tooltip` and Rare UI's `toast`. The password row opens a
-`SettingsFold` with the form; its secondary choices are underlined text so the one filled button
+`otp-input`, `password-field`, `password-strength`, `segmented-control`, `badge`, `switch`, `tooltip`
+and Rare UI's `toast`. The password row says with a `badge` whether there is one and opens a
+`SettingsFold` with the form; `segmented-control` chooses the proof, and the one filled button
 saves. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
@@ -202,41 +211,15 @@ entry or in the component's own (`switch`, `select`, `mention-input`,
   no longer cast to `CSSProperties`; `src/types/css-custom-properties.d.ts` types `--*` keys for
   the whole app. Upstream's casts compiled the same, so a fresh install may bring them back
   harmlessly. This covers `calendar`, `color-picker`, `dropdown-menu`, `notification-center`,
-  `skeleton`, `user-menu`, the `login-centered` block and rare's `delete-button`.
+  `skeleton`, `user-menu` and rare's `delete-button`.
 
-- `blocks/signup-form`: its form content is controlled by `login-centered`, which owns
-  pending requests, field validation, email confirmation and success. The full-name field
-  becomes Username. Unsupported SSO, product updates, placeholder legal links and simulated
-  completion are removed. The password strength meter is advisory; acceptance rules still
-  come from the Rust contract and shared credential validation. There is one shared card.
+- `password-strength`: free Hugeicons (`ViewIcon`, `ViewOffSlashIcon`) replace the drawn eye whose
+  slash animated; they swap with a short blur and scale instead, instantly with reduced motion.
+- `otp-input`: the first slot accepts a whole code (`maxLength` is the code's length there), so
+  one-time-code autofill and a typed burst spread across the slots instead of being cut to a digit.
 - `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
   with the input. The reveal button is a 44px target, respects disabled state, and uses the
   shared focus rules. The password reveal animation changes opacity only.
-- `signup-form`: `askPassword` hides the password field and meter; `login-centered` passes it from
-  `passwordSignUp`, off while the contract's `PASSWORDS_ENABLED` is false.
-- `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
-  translucent surface when backdrop filtering is supported and a solid fallback. It uses
-  `signup-form` for registration and `password-field` for password sign-in. The active view
-  is the page's `h1` inside `main`; actions have 44px targets, and password state is cleared
-  on success. Rejected registration fields regain focus after the restored form commits.
-  Auth pages locally use Arc's original corner tokens (34/26/18px).
-- `blocks/login-centered`: both modes open on the passkey-first method chooser, with email
-  fallback and Google/Apple/GitHub. Provider marks now use free Hugeicons. Password sign-in
-  is an optional state of the same card. In the live app, passkey sign-in and SSO clicks show an
-  inline unavailable message, never the source block's simulated success. The header mode
-  switch underlines on hover; the footer keeps only its screen-reader status announcement.
-  Sign-out failures stay visible inside the card. See the
-  [method chooser plan](../../docs/plans/completed/auth-method-chooser.md).
-- `blocks/login-centered`: `passkeySignupPreview` explicitly enables an isolated UI-only
-  sign-up journey using the installed free `Input`, `OtpInput` and `Button`. Username,
-  email, verification code, passkey creation and preview completion remain inside the
-  existing card. `login-motion.ts` shares the original panel transitions. Back navigation,
-  field/code errors, resend cooldown and cancellation retain the relevant draft values.
-  The wait between codes defaults to the API's (`API_RATE_LIMITS`), and a limit's message leaves
-  through `useDeadline`. The preview discloses code `482913` and cannot call live auth callbacks, WebAuthn or
-  persistence. It never renders authenticated completion or the dashboard action. Leaving
-  the flow discards its local state and timers. See the
-  [passkey sign-up preview plan](../../docs/plans/completed/passkey-signup-preview.md).
 
 The auth page's composition references the public
 [immersive preview](https://uiarc.dev/components/blocks/login?variant=login-immersive):
@@ -346,26 +329,8 @@ Shared/Independent, Growth sorting, flat dimming and Home crosshair synchronizat
 screenshots. DOM screenshot/CDP calls timed out; the native wrapper recovered the observed state.
 Motion was additionally checked on the local implementation through frame samples.
 
-- `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
-  code steps to the real API (the upstream simulation remains when they are omitted);
-  `passkey` and `providers` control method visibility; `productName`,
-  `brand` and `initialAccount` brand the card and open it signed in; legal links render only when
-  set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
-  validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
-  `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
-- `blocks/login-centered`: `onPasswordSignIn` adds an optional password state
-  (Username or email, Password, and Email me a code instead; the email step links back with Use
-  your password instead). `onRegister` makes sign up ask for a username and password beside the
-  email, checked with `usernameProblem` and `passwordProblem` from `src/lib/credentials.ts`;
-  `onRequestCode` then receives the username, and the code step creates the account. Failures may
-  name a `field`, shown under that input; a username or password refused at the code step returns
-  to the form. Verify results carry `account`, the name to show, and the method list gains
-  Password.
 - `input`: `hideLabel` keeps the label for assistive technology but hides it
   visually.
-- `blocks/login-centered`: `continueAction` renders the next step (the terminal link) above
-  Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
-  without repeating the address.
 - `command-palette` (the market search, `components/market-search`): `filters` renders controls under the search
   row, `rank` orders a search's results best first within and between groups (`rank.ts`),
   `CommandItem.trailing` adds content at the row's end, `CommandItem.keywords` is read only
@@ -409,8 +374,6 @@ Motion was additionally checked on the local implementation through frame sample
   dots, spinners) and thin handles keep `--radius-pill`.
 - `chat-thread`: `ChatComposer`'s `held` turns sending off for now while the text stays editable.
 - `inline-edit`: `failureReason` may return nodes, for a countdown.
-- `blocks/login-centered`: a result's `retryAfterSeconds` keeps the code, counts down the resend
-  button, and clears the message when the limit ends. Nothing is turned off: another way in may work.
 - `chat-thread`: `ChatComposer` adds a `stacked` layout (the text on its own row above a toolbar
   at the end of the box: a plus to attach, then send with an up-right arrow) with a `tools` slot
   for more toolbar controls, `tokens` with `onTokensChange` and the handle's `toggleToken` for

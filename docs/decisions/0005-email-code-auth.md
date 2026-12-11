@@ -6,6 +6,9 @@ Status: accepted on 2026-10-08 for the first sign in and sign up page. Amended o
 [ADR 0008](0008-usernames-and-passwords.md): sign up now also asks for a username and a password,
 and a code signs in only to an existing account. Passwords were off from 2026-11-29 to 2026-12-09
 ([ADR 0012](0012-passwords-off-on-free-plan.md), [ADR 0024](0024-passwords-back-on.md)).
+Amended on 2026-12-11 by [ADR 0025](0025-session-redirects.md): the redesigned sign-in pages
+offer the email code and the password only. The passkey and single sign-on choices and the
+passkey sign-up preview below were removed, and signing in goes straight to the dashboard.
 
 ## Decision
 
@@ -21,7 +24,7 @@ D1; Next route handlers only validate shape, check the request origin and set th
   The browser holds the token only in an `__Host-` cookie that is HttpOnly, Secure and SameSite=Lax.
 - Passkeys and single sign-on are hidden in the login block until WebAuthn and OAuth exist.
 
-UI amendment on 2026-10-11: the owner requested a passkey-first method chooser and explicitly
+Superseded UI amendment on 2026-10-11 (removed by ADR 0025): the owner requested a passkey-first method chooser and explicitly
 deferred WebAuthn/OAuth integration. These choices are now visible but report that they are
 unavailable when selected; they never authenticate or create a session. Email and password
 remain the working methods. See the [interface plan](../plans/completed/auth-method-chooser.md).

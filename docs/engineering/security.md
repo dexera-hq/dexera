@@ -10,14 +10,11 @@ It has no transaction, signing or strategy execution capability, and accounts ca
 entitlements. Wallets can be linked to be read, by proving an address with a signed message
 ([ADR 0018](../decisions/0018-read-only-wallets.md)).
 
-The login card now presents passkey and Google/Apple/GitHub choices for the approved interface
-preview. Passkey sign-in and provider sign-in show an unavailable message. Passkey sign-up
-has a separate, explicitly labelled UI preview with username, email, demonstration code
-and simulated creation states. This component cannot call auth callbacks, WebAuthn or
-persistence, and completion never issues a session or follows a dashboard return path.
-The email-code state still uses the existing API. See the
-[method chooser plan](../plans/completed/auth-method-chooser.md) and the
-[passkey preview plan](../plans/completed/passkey-signup-preview.md).
+Sign in offers an emailed code or a password; there are no passkey or single sign-on buttons.
+Signed-in visitors are redirected on the server, and the only return path followed after sign in
+is a dashboard path on this site (`safeNext`). A session cookie the API refuses is cleared by
+`GET /api/auth/expired`, which removes nothing the API still accepts, so a cross-site link cannot
+sign anyone out ([ADR 0025](../decisions/0025-session-redirects.md)).
 
 ## Implemented controls
 

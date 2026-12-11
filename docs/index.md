@@ -30,6 +30,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Workers Paid, within what it includes](decisions/0022-workers-paid.md)
 - [Alerts evaluated every minute, with or without a tab](decisions/0023-alerts-every-minute.md)
 - [Passwords back on, and setting one in settings](decisions/0024-passwords-back-on.md)
+- [Session redirects and stale cookies](decisions/0025-session-redirects.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering

@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { type FullConfig, request } from "@playwright/test";
-import { adminState, signUp } from "./fixtures";
+import { adminState, passwordlessFile, signUp } from "./fixtures";
 
 /**
  * Builds the portfolio calculator once, before the workers start, and tells them where it is. A
@@ -22,7 +23,48 @@ export default async function globalSetup(config: FullConfig) {
     .find((message) => message.executable && message.target?.name === "portfolio_fixture");
   if (!built) throw new Error("Cargo did not report where it built portfolio_fixture.");
   process.env.DEXERA_PORTFOLIO_FIXTURE = built.executable;
-  await makeAdmin(config.projects[0]?.use.baseURL);
+  const baseURL = config.projects[0]?.use.baseURL;
+  await makeAdmin(baseURL);
+  for (const project of config.projects) await makePasswordless(baseURL, project.name);
+}
+
+/** Runs one constant statement on the database the Worker uses, as the operator's scripts do. */
+async function execute(statement: string) {
+  await promisify(execFile)(
+    "pnpm",
+    [
+      "exec",
+      "wrangler",
+      "d1",
+      "execute",
+      "DB",
+      "--local",
+      "--persist-to",
+      d1State(),
+      "--command",
+      statement,
+    ],
+    { cwd: `${import.meta.dirname}/../../apps/api` },
+  );
+}
+
+const d1State = () => resolve(process.env.DEXERA_ARTIFACT_DIR ?? "", "d1");
+
+/**
+ * An account without a password, as those made while passwords were off are (ADR 0024): sign up
+ * can no longer make one, so its hash is removed directly. One per project, as setting the first
+ * password uses it up. Made before the workers start, so nothing else holds the database.
+ */
+async function makePasswordless(baseURL: string | undefined, project: string) {
+  const context = await request.newContext({ baseURL: baseURL ?? "" });
+  const account = await signUp(context, baseURL, "nopass");
+  // The username comes from `newAccount`: letters, digits and underscores only.
+  if (!/^\w{3,20}$/.test(account.username)) throw new Error("Unexpected username");
+  await execute(
+    `UPDATE accounts SET password_hash = NULL WHERE username_key = '${account.username.toLowerCase()}'`,
+  );
+  writeFileSync(passwordlessFile(project), JSON.stringify(account));
+  await context.dispose();
 }
 
 /**
@@ -34,7 +76,7 @@ async function makeAdmin(baseURL: string | undefined) {
   const { username } = await signUp(context, baseURL, "admin");
   await promisify(execFile)("node", ["scripts/admin.mjs", username], {
     cwd: `${import.meta.dirname}/../..`,
-    env: { ...process.env, DEXERA_D1_STATE: resolve(process.env.DEXERA_ARTIFACT_DIR ?? "", "d1") },
+    env: { ...process.env, DEXERA_D1_STATE: d1State() },
   });
   await context.storageState({ path: adminState() });
   await context.dispose();

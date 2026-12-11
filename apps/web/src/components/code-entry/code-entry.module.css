@@ -1,0 +1,117 @@
+/* An emailed code and its resend, shared by sign in and the password settings. */
+.entry {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.resend {
+  display: inline-flex;
+  min-height: var(--control-height-sm);
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.resend[aria-disabled="true"] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.resend[aria-busy="true"] {
+  cursor: progress;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .resend:not([aria-disabled="true"]):hover {
+    background: var(--surface-muted);
+  }
+}
+
+@media (pointer: coarse) {
+  .resend {
+    min-height: 44px;
+  }
+}
+
+/* The ring empties as the wait runs out; when it is gone, the button works. */
+.ring {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  transform: rotate(-90deg);
+}
+
+.track,
+.drain {
+  fill: none;
+  stroke-width: 2;
+}
+
+.track {
+  stroke: var(--border);
+}
+
+.drain {
+  stroke: var(--foreground);
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 250ms linear;
+}
+
+/* While a code is on its way, a short arc turns. */
+.drain[data-busy] {
+  transform-origin: 10px 10px;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.resendLabel {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  white-space: nowrap;
+}
+
+.time {
+  display: inline-flex;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeColumn {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.timeColumn > span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resend,
+  .drain {
+    transition: none;
+  }
+
+  .drain[data-busy] {
+    animation: none;
+  }
+}

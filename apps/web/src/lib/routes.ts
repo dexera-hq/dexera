@@ -4,6 +4,7 @@ import type { Route } from "next";
 export const ROUTES = {
   home: "/",
   login: "/login",
+  signup: "/signup",
   status: "/status",
   dashboard: "/dashboard",
   terminal: "/dashboard/terminal",

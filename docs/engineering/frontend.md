@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-12-08
+Owner: Dexera maintainers | Reviewed: 2026-12-11
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -22,14 +22,16 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 
 | Route                                                                        | Purpose                                                                                                                                              |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.                                                                                    |
-| `/login`                                                                     | Sign in (`login-centered`) and sign up (`signup-form`) over a shared photographic page. `?next=`                                                     |
+| `/`                                                                          | Waitlist landing page, or the dashboard when a session cookie is present                                                                             |
+| `/login`                                                                     | Sign in with an emailed code or a password. `?next=` returns to a dashboard page; `?reason=expired`                                                  |
+| `/signup`                                                                    | Sign up: username, email and password, then a code. Both redirect a signed-in visitor (ADR 0025)                                                     |
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                                       |
 | `/status`                                                                    | API readiness check through the web proxy                                                                                                            |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                                                                               |
 | `POST /api/auth/registration`                                                | Signs up with the code, a username and a password. Sets the cookie                                                                                   |
 | `POST /api/auth/password`                                                    | Signs in with a username or address and the password. Sets the cookie                                                                                |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                                                                       |
+| `GET /api/auth/expired`                                                      | Clears a session cookie the API refuses, then opens sign in saying why                                                                               |
 | `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                                                                          |
 | `PUT /api/account/username`                                                  | Changes the account's username                                                                                                                       |
 | `PUT /api/account/password`                                                  | Sets or changes the password with a proof. Replaces the cookie, as every other session ends                                                          |
@@ -187,16 +189,21 @@ it fails. `picture.ts` crops it to its centered square and re-encodes it within 
 change's state and `api.ts` the requests; the component only draws them.
 The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
 behind Try again.
-The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose pen opens
-its form in place. A first one asks for an emailed code (Arc's `otp-input`); a change takes the
-current password or a code. A refused code clears for typing again and keeps the new password. A
-save says so in the row and replaces the cookie, as every other session ends
-([ADR 0024](../decisions/0024-passwords-back-on.md)).
+The password (`password-settings.tsx`, shown while `PASSWORDS_ENABLED`) is a row whose badge says
+whether there is one (Set, or Not set with how the person signs in instead), and whose pen opens
+its form in place. A first one needs an emailed code; a change chooses the current password or a
+code with `segmented-control`, as the API requires (ADR 0024). The code uses `components/code-entry`
+and moves on to the new password once whole; the new password is `components/new-password`, its
+checks ticking off while typing, with a reveal toggle on every field. A refused code clears for
+typing again and keeps the new password. A save says so in the row, turns the pen into a check,
+shows a success toast and replaces the cookie, as every other session ends. A field's refusal stays
+on the field; an outage or a limit shows under the form and in an error toast with Try again.
 
 A save is told where it happened: the pen, or the name's, turns into a check, with the same words
 for assistive technology. A toast in the dashboard's one stack (`showToast` from `components/toast`, its
 `Toaster` rendered by `AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
-failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
+failure. The password is the exception the owner asked for: its save also confirms in a success
+toast, beside the check in the row. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
 goes to sign in and back: every feature passes a failed request to `leaveIfSignedOut`
 (`lib/login.ts`). Text for assistive technology only composes `components/visually-hidden`, and an
 icon or word that swaps uses `components/swap`, which also honors reduced motion. The page waits for nothing but the account, which the dashboard
@@ -212,41 +219,38 @@ scroll that wrapper as a second scrollport and move sticky page controls above t
 The inner viewport owns desktop scrolling; the mobile document remains the scrollport.
 The dashboard is signed-in only. Each page calls `requireAccount(<its path and query>)`, which
 redirects a signed-out request to `/login?next=...` on the server. The layout cannot read the
-URL, so for a request without a session it renders no page and `LoginRedirect` sends the
-browser to sign in with the current URL. `/login` returns to `next` after a successful sign in
-(immediately when already signed in); `safeNext` in `src/lib/login.ts` accepts only dashboard
-paths on this site. If a session ends while a page is open, the next market or assistant
-request answers 401 and the page goes to sign in, returning afterwards; an open chat stream
-ends within 15 seconds and its reconnect does the same. Signing up with an address that already
-has an account signs in to that account with the same code (`register` in
-`features/auth/api.ts`), since a refused sign up leaves the code unspent.
+URL, so for a request without a session it renders no page and `LoginRedirect` sends the browser
+to sign in with the current URL. If a session ends while a page is open, the next request answers
+401 and the page goes to sign in (`leaveIfSignedOut`), returning afterwards; an open chat stream
+ends within 15 seconds and its reconnect does the same.
 
-The authentication page opens both modes on Arc's free `login-centered` method chooser:
-passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
-of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
-([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md); on since
-[ADR 0024](../decisions/0024-passwords-back-on.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
-show an inline unavailable message and never invoke the block's simulated success. The owner chose the
-interface first, with these integrations deferred. The header mode switch underlines on
-hover; footer status is only announced to assistive technology.
+Redirects around the session follow [ADR 0025](../decisions/0025-session-redirects.md), with no
+proxy or middleware: server components decide, from the pure rules in `lib/login.ts`. `/` checks
+only that a session cookie is present and sends it to the dashboard, so the public page makes no
+API request. `/login` and `/signup` check the session (`features/auth/auth-route.tsx`) and send a
+valid one to `next` or the dashboard. A cookie the API refuses, found by those pages or the
+dashboard, goes once through `GET /api/auth/expired`, which clears it and opens sign in with
+`reason=expired`, shown as "Your session ended". An API that cannot answer never redirects, so
+nothing loops. `safeNext` accepts only dashboard paths on this site; every redirect passes through
+it. Signing out of the dashboard is a full navigation to `/login`; a failed sign out keeps the
+session and says so in a toast with Try again.
 
-Passkey sign-up opens an explicitly labelled interactive preview: username, email, a code,
-then passkey creation. All are states inside the same card. Code `482913` is disclosed in
-the verification state; incorrect codes, resend cooldown, back navigation and cancellation
-are supported. The preview has its own in-memory values and timers, has no network or
-credential calls, and never invokes authentication callbacks or the dashboard return path.
-Completion says no account or passkey was created. Switching modes discards the preview.
-See the [preview plan](../plans/completed/passkey-signup-preview.md).
-
-Email registration still uses `signup-form` with the existing backend; its `password-field` shows
-only while passwords are on.
-Registration details remain in the shared auth flow so editing an email
-or correcting a field refused during verification preserves the form. Password strength is
-advisory, and both password fields have a reveal control. The original monochrome mountain
-photo is a preloaded local WebP. The card uses semantic surface tokens with backdrop blur
-and a solid fallback. Page-local corner tokens match the Arc references; the dashboard's
-compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
-The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
+Sign in and sign up (`features/auth`) are one client flow behind both pages, so switching keeps
+what was typed and only rewrites the address. Wide screens put the photograph (a preloaded local
+WebP behind a neutral veil) beside a single column; phones put a band of it above, with the
+wordmark in a chip on it. Sign in chooses the email code or the password with Arc's
+`segmented-control` (the password only while `PASSWORDS_ENABLED`); the address carries over
+between them. Sign up asks for a username, an address and a password (`components/new-password`,
+Arc's `password-strength` with the API's length and advisory checks), then a code. The code step
+(`components/code-entry`, shared with settings) takes typing, paste and one-time-code autofill,
+submits on the sixth digit, says how long the code lasts from the API's answer, and counts the
+resend down on a ring that drains. A refused code clears for typing again; a limit holds only what
+was refused, counts down, and keeps what was typed. A sign up refused at the code for its
+username, address or password goes back to the details with the field focused. Success starts the
+navigation at once and shows a short welcome (a drawn tick and Arc's `text-shimmer`) while the
+dashboard loads, with nothing to press. Signing up with an address that already has an account
+signs in to it with the same code (`register` in `features/auth/api.ts`), since a refused sign up
+leaves the code unspent. Steps move with `step-motion.ts`; reduced motion fades only.
 
 ## Wallets
 

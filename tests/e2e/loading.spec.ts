@@ -327,13 +327,13 @@ test("nothing an account saw is remembered, through sign-out and another account
   await page.waitForTimeout(600);
   await nothingStored();
   await page.keyboard.press("Escape");
-  // Signing out leaves without a reload, so what is in memory stays in memory.
+  // Signing out loads sign in afresh, so nothing the signed-in pages held stays in memory.
   await account().click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.waitForTimeout(600);
   await nothingStored();
-  // Another account in the same tab, still without a reload, with its lists held back.
+  // Another account in the same tab, opened by the router, with its lists held back.
   await signUp(page.request, baseURL, "loadother");
   const held = gate();
   await page.route(ALERTS, async (route) => {
