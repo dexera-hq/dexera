@@ -3,7 +3,7 @@ mod support;
 use std::time::Duration;
 
 use axum::{body::Body, http::Request};
-use dexera_api::{AppState, auth::CLIENT_HEADER, limits::Exact, router};
+use dexera_api::{AppState, auth::CLIENT_HEADER, clock::Clock, limits::Exact, router};
 use serde_json::{Value, json};
 use support::TestApp;
 use tower::ServiceExt;
@@ -72,7 +72,7 @@ async fn malformed_requests_store_nothing() {
 }
 
 #[tokio::test]
-async fn a_network_lists_so_many_new_addresses_a_day() {
+async fn a_network_asks_so_many_times_a_day() {
     let app = TestApp::new();
     let limit = Exact::JoinWaitlist.quota();
     const STEP: Duration = Duration::from_secs(600);
@@ -103,13 +103,53 @@ async fn a_network_lists_so_many_new_addresses_a_day() {
     assert_eq!(join(&app, "one_more@example.com").await.0, 204);
 }
 
-#[tokio::test]
-async fn repeats_of_a_listed_address_use_none_of_the_allowance() {
-    let app = TestApp::new();
-    for _ in 0..=Exact::JoinWaitlist.quota().max {
-        assert_eq!(join(&app, "ada@example.com").await.0, 204);
+/// What is left of a network's allowance after asking for `target`, read as an attacker would:
+/// fill all but one place, ask for the target, then ask for one more new address.
+async fn answer_after(app: &TestApp, target: &str) -> u16 {
+    for index in 0..Exact::JoinWaitlist.quota().max - 1 {
+        assert_eq!(
+            join(app, &format!("filler_{index}@example.com")).await.0,
+            204
+        );
     }
-    assert_eq!(join(&app, "grace@example.com").await.0, 204);
+    assert_eq!(join(app, target).await.0, 204);
+    join(app, "probe@example.com").await.0
+}
+
+#[tokio::test]
+async fn the_allowance_left_says_nothing_about_the_list() {
+    // Listed already, from another network.
+    let listed_app = TestApp::new();
+    assert_eq!(
+        join_from(&listed_app, Some("198.51.100.7"), "ada@example.com")
+            .await
+            .0,
+        204
+    );
+    let unlisted_app = TestApp::new();
+    // A listed address costs a request like a new one, so both networks end up full.
+    assert_eq!(answer_after(&listed_app, "ada@example.com").await, 429);
+    assert_eq!(answer_after(&unlisted_app, "ada@example.com").await, 429);
+}
+
+#[tokio::test]
+async fn the_cleanup_drops_counted_requests_and_keeps_the_list() {
+    let app = TestApp::new();
+    let limit = Exact::JoinWaitlist.quota();
+    assert_eq!(join(&app, "ada@example.com").await.0, 204);
+    app.clock.advance(limit.per + Duration::from_secs(1));
+    dexera_api::waitlist::delete_stale(&*app.waitlist, app.clock.now())
+        .await
+        .unwrap();
+    assert_eq!(listed(&app), ["ada@example.com"]);
+    // The network's allowance is whole again.
+    for index in 0..limit.max {
+        assert_eq!(
+            join(&app, &format!("person_{index}@example.com")).await.0,
+            204
+        );
+    }
+    assert_eq!(join(&app, "one_more@example.com").await.0, 429);
 }
 
 #[tokio::test]

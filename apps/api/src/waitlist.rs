@@ -1,8 +1,9 @@
 //! The landing page's waitlist: addresses of people who asked to hear when Dexera opens.
 //!
-//! Joining needs no session, so it is limited per network, by the statement that stores the
-//! address. An address is listed once, and joining again answers as the first time did, so nothing
-//! here says who is on the list. No route reads it.
+//! Joining needs no session, so it is limited per network. The limit counts requests, not new
+//! addresses: an address is listed once, joining again answers as the first time did and costs the
+//! same, so neither an answer nor what is left of the limit says who is on the list. No route
+//! reads it.
 
 use std::{collections::HashMap, sync::Mutex};
 
@@ -45,15 +46,27 @@ pub struct NewEntry {
 
 #[async_trait]
 pub trait WaitlistStore: Send + Sync {
-    /// Lists the address unless it is listed already, which is admitted too and stores nothing.
-    /// Refused while the network's `window` is full, whether or not the address is listed, so a
-    /// refusal says nothing about the list either. A request without a network is not counted.
+    /// Lists the address unless it is listed already, which is admitted too. Either way the
+    /// request counts in the network's `window`, and it is refused while that is full, so the
+    /// limit says nothing about the list. A request without a network is not counted.
     async fn join(&self, entry: &NewEntry, window: Window) -> StoreResult<Admission>;
+
+    /// Deletes the counted requests made before `created_before`. The list itself is kept.
+    async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()>;
+}
+
+/// The daily cleanup: requests no window counts any more.
+pub async fn delete_stale(store: &dyn WaitlistStore, now: Timestamp) -> StoreResult<()> {
+    store
+        .delete_stale(now - Exact::JoinWaitlist.quota().per)
+        .await
 }
 
 #[derive(Default)]
 struct MemoryState {
     entries: HashMap<EmailAddress, NewEntry>,
+    /// The counted requests: the network and when it asked.
+    attempts: Vec<(ClientDigest, Timestamp)>,
     unavailable: bool,
 }
 
@@ -81,19 +94,29 @@ impl WaitlistStore for MemoryWaitlistStore {
         }
         if let Some(client) = &entry.client {
             let theirs = state
-                .entries
-                .values()
-                .filter(|listed| listed.client.as_ref() == Some(client))
-                .map(|listed| listed.created_at);
+                .attempts
+                .iter()
+                .filter(|(network, _)| network == client)
+                .map(|(_, asked)| *asked);
             if let Some(full) = window.of(theirs) {
                 return Ok(Admission::Refused(full));
             }
+            state.attempts.push((client.clone(), entry.created_at));
         }
         state
             .entries
             .entry(entry.email.clone())
             .or_insert_with(|| entry.clone());
         Ok(Admission::Admitted(()))
+    }
+
+    async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()> {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if state.unavailable {
+            return Err(StoreError);
+        }
+        state.attempts.retain(|(_, asked)| *asked >= created_before);
+        Ok(())
     }
 }
 

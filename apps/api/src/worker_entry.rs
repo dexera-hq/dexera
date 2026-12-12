@@ -348,7 +348,7 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
         return;
     }
     let now = SystemClock.now();
-    let steps: [CleanupStep<'_>; 7] = [
+    let steps: [CleanupStep<'_>; 8] = [
         (
             "expired_news_deleted",
             "news_cleanup_failed",
@@ -402,6 +402,15 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
             async move {
                 let wallets = wallet_services(env, databases)?;
                 Some(wallets::delete_stale(&*wallets.store, now).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "stale_waitlist_attempts_deleted",
+            "stale_waitlist_cleanup_failed",
+            async move {
+                let store = databases.account(env)?;
+                Some(crate::waitlist::delete_stale(&store, now).await)
             }
             .boxed_local(),
         ),

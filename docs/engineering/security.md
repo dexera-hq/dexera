@@ -136,7 +136,9 @@ sign anyone out ([ADR 0025](../decisions/0025-session-redirects.md)).
   to an account, no route reads the list, and no log line or event carries an address.
 - An address that is already listed gets the same answer as a new one, and a network at its limit
   is refused whether or not the address is listed, so no answer says who is on the list.
-- New sign-ups are limited to 30 a network a day, counted by the statement that inserts.
+- A network may ask 30 times a day. The limit counts requests, not new addresses
+  (`waitlist_attempts`, counted by the statement that inserts), so what is left of it says nothing
+  about the list either. The daily cleanup deletes requests older than a day.
 - The consent line under the form is the only notice until the legal pages exist
   ([technical debt](../plans/tech-debt.md)).
 

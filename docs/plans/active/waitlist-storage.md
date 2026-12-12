@@ -50,8 +50,8 @@ owner decides.
 
 ## Steps
 
-1. Migration `apps/api/migrations/0013_waitlist.sql`: one table, the address as primary key, the
-   created time, and the keyed client digest the exact limit counts.
+1. Migration `apps/api/migrations/0013_waitlist.sql`: the list (the address as primary key and
+   the created time) and the counted requests (the keyed client digest and the time).
 2. Rust module `waitlist`: request and response types, a `WaitlistStore` port with memory and D1
    adapters, the handler, its row in `limits/table.rs` and its entry in `api!`.
 3. Rust integration tests in `apps/api/tests/`.
@@ -65,9 +65,12 @@ owner decides.
 
 - The address is stored in clear, unlike codes and tokens, because it must be read again to
   invite the person.
-- No new D1 database and no ledger: the writer is a person, not a job. A sign-up writes one row
-  and one index entry, and a network is held to 30 a day, against a budget of 45 million rows a
-  cycle ([budgets](../../engineering/deployment.md#plan-and-budgets)).
+- No new D1 database and no ledger: the writer is a person, not a job. A request writes at most
+  two rows and one index entry, and a network is held to 30 a day, against a budget of 45 million
+  rows a cycle ([budgets](../../engineering/deployment.md#plan-and-budgets)).
+- The limit counts requests in `waitlist_attempts`, not rows of the list. Counting only new
+  addresses let a caller read from the allowance left whether an address was listed (review of
+  PR #261). The list keeps no network digest, and the daily cleanup deletes old requests.
 - The migration is `0013_waitlist.sql`: `main` reached `0012` while this was in progress.
 
 ## Validation
