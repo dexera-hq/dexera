@@ -20,7 +20,7 @@ The first browser run reported the intentionally cancelled GET when Pause aborte
 
 The speed menu offers 1×, 2× and 4×. A browser-clock test on desktop and Pixel 7 emulation selects 2× during playback and 4× during a held request. It checks the one-second and half-second delays, confirms that the pending minute completes once, and pauses before stepping manually. The ten focused replay cases passed locally.
 
-[Watch the local SOL replay advance automatically, pause, step and exit](../evidence/manual-market-replay/desktop-playback.webp).
+[Watch the local SOL replay advance at 4×, pause, step, exit and continue to ETH](../evidence/manual-market-replay/desktop-playback.webp).
 
 | Start selection and speed | Terminal                                                             | Replay calendar                                                          | Playback speed                                                     |
 | ------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |

@@ -15,7 +15,6 @@
 .scale,
 .figures > div,
 .costs > div,
-.comparison > div,
 .history button {
   display: flex;
   align-items: center;
@@ -42,7 +41,6 @@
 .help,
 .figures dt,
 .costs dt,
-.comparison dt,
 .history p {
   color: var(--text-muted);
 }
@@ -117,7 +115,6 @@
 .scale,
 .figures > div,
 .costs > div,
-.comparison > div,
 .history button {
   justify-content: space-between;
   gap: 12px;
@@ -188,12 +185,45 @@
   display: grid;
   gap: 18px;
   padding: 18px;
+  scroll-margin-block: 12px;
 }
 .ticketTitle {
   gap: 8px;
+  flex-wrap: wrap;
 }
 .ticketTitle svg {
   color: var(--text-secondary);
+}
+.closedSide {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.breakdown {
+  margin-block: -10px;
+}
+.breakdown summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.breakdown summary::-webkit-details-marker {
+  display: none;
+}
+.breakdown summary:hover {
+  color: var(--foreground);
+}
+.breakdown[open] svg {
+  transform: rotate(180deg);
+}
+.breakdown dl {
+  padding: 6px 0 10px;
 }
 .position {
   padding: 17px 16px;
@@ -222,25 +252,183 @@
   font-weight: 550;
 }
 .figures,
-.costs,
-.comparison {
+.costs {
   display: grid;
   gap: 9px;
   margin: 0;
   font-size: var(--text-sm);
 }
 .figures dd,
-.costs dd,
-.comparison dd {
+.costs dd {
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
   font-weight: 500;
 }
-.comparison {
-  padding-top: 16px;
+.execution {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(60px, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 16px;
+  background: var(--surface-raised);
   border-top: 1px solid var(--border);
-  animation: arrive 240ms ease-out;
+  padding: 18px 20px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.execution > div:last-child {
+  text-align: right;
+}
+.execution strong {
+  display: block;
+  font-size: var(--text-lg);
+  color: var(--foreground);
+  font-weight: 500;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.execution time {
+  text-wrap: balance;
+}
+.elapsed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.elapsed::before,
+.elapsed::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}
+.elapsed span {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  color: var(--foreground);
+}
+.comparison {
+  display: grid;
+  gap: 16px;
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.comparison [data-tone="1"] {
+  --amount-color: var(--market-up, var(--success));
+}
+.comparison [data-tone="-1"] {
+  --amount-color: var(--market-down, var(--danger));
+}
+.resultRow > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.resultRow strong {
+  color: var(--amount-color, var(--foreground));
+  font-size: var(--text-base);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.meter {
+  margin-top: 8px;
+  border-radius: var(--radius-pill);
+  height: 6px;
+  position: relative;
+  background: var(--surface-muted);
+}
+.meter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  height: 12px;
+  border-left: 1px solid var(--text-muted);
+}
+.meter span {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  background: var(--amount-color, var(--foreground));
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  transform-origin: left;
+  animation: grow var(--duration-considered) var(--ease-standard);
+}
+.resultRow[data-tone="-1"] .meter span {
+  left: auto;
+  right: 50%;
+  transform-origin: right;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.delta {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.delta strong {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 500;
+  --counter-color: var(--amount-color, var(--foreground));
+  --counter-text-size: clamp(24px, 2vw, 32px);
+}
+.nextTrade {
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.preview strong {
+  color: var(--foreground);
+  font-weight: 500;
+  font-size: var(--text-sm);
+  margin-right: 6px;
+}
+.preview > div > div {
+  margin-top: 2px;
+}
+.nextTrade button {
+  min-height: 44px;
+}
+.nextTrade svg {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.nextTrade button:is(:hover, :focus-visible) svg {
+  transform: translateX(3px);
+}
+.end {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 .actions {
   display: flex;
@@ -254,20 +442,23 @@
   gap: 8px;
   font-size: var(--text-sm);
 }
-.notice a,
-.returnTrade {
+.notice a {
   color: var(--foreground);
   text-underline-offset: 3px;
 }
 .returnTrade {
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-control);
-  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -12px 0 -10px;
+  color: var(--text-secondary);
   font-size: var(--text-sm);
-  font-weight: 550;
-  background: var(--surface-muted);
   text-decoration: none;
+}
+.returnTrade:hover {
+  color: var(--foreground);
 }
 .help {
   font-size: var(--text-sm);
@@ -334,6 +525,17 @@
   .timeline {
     padding-top: 9px;
   }
+  .execution {
+    gap: 6px;
+    padding: 12px;
+  }
+  .execution time {
+    display: block;
+    max-width: 15ch;
+  }
+  .execution > div:last-child time {
+    margin-left: auto;
+  }
   .ticket {
     gap: 12px;
     padding: 14px;
@@ -346,10 +548,14 @@
 @media (prefers-reduced-motion: reduce) {
   .clock time,
   .side,
-  .comparison {
+  .comparison,
+  .meter span,
+  .execution,
+  .nextTrade {
     animation: none;
   }
-  .played {
+  .played,
+  .nextTrade svg {
     transition: none;
   }
 }

@@ -11,6 +11,7 @@ import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  ArrowRight02Icon,
   Calendar03Icon,
   Clock01Icon,
   Invoice01Icon,
@@ -184,6 +185,12 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
     return marks;
   }, [position, orders.step, start, trade]);
   const done = position?.exit_price != null;
+  const ticket = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!done) return;
+    ticket.current?.querySelector("h2")?.focus({ preventScroll: true });
+    ticket.current?.scrollIntoView({ block: "nearest" });
+  }, [done]);
   const span = frame?.ranges.find((r) => r.from_ms <= start && start <= r.to_ms);
   const nextAt = start + (orders.step + 1) * MINUTE_MS;
   const canAdvance = !!(
@@ -203,15 +210,16 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
     void load({ ...orders, step: orders.step + 1, ...extra });
   };
   const enter = (side: PortfolioSide) => next({ side, entered: orders.step + 1 });
-  const quote = market?.quote ?? (trade ? "USD" : instrument.split("-")[1]);
+  const perp = instrument.endsWith("-PERP");
+  const quote = market?.quote ?? (perp ? "USD" : (instrument.split("-")[1] ?? "USD"));
   const empty =
     !pending && (!isInstrumentId(instrument) || frame?.missing_basis || (frame && !bars.length));
   const title = frame?.missing_basis ? "Position history unavailable" : "No playable history here";
   const base = market?.base ?? instrument.split("-")[0];
-  const perp = instrument.endsWith("-PERP");
   const available = span && frame ? Math.min(frame.end_ms, span.to_ms) : start;
   const steps = Math.max(0, (available - start) / MINUTE_MS);
   const canStep = canAdvance && !(position && finalCandle);
+  const showNext = trade && frame && (done || (!orders.step && (empty || steps === 0) && !error));
   const busy = pending && !playing;
   const canPlay = canStep && !error && !busy;
   useEffect(() => {
@@ -264,6 +272,21 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const figures = position && (
+    <dl className={styles.figures}>
+      {!done && (
+        <Metric name="Opening fill" value={formatPrice(position.opening_price, precision)} />
+      )}
+      {trade && (
+        <>
+          <Metric name="Average entry" value={formatPrice(position.basis, precision)} />
+          <Metric name="Cost basis" value={money(position.cost_basis)} />
+        </>
+      )}
+      <Metric name="Fees paid" value={money(position.fees)} />
+      {perp && <Metric name="Funding" value={money(position.funding, true)} />}
+    </dl>
+  );
   return (
     <main className={styles.page}>
       <nav className={styles.nav} aria-label="Replay navigation">
@@ -375,154 +398,169 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
               sample={<div className={styles.sample}>Historical candles</div>}
             />
           </div>
-          <div className={styles.transport}>
-            <div className={styles.transportRow}>
-              <div className={styles.clock}>
-                <Icon icon={Clock01Icon} />
-                <div>
-                  <span className={styles.caption}>
-                    {trade && !orders.step ? "Trade opened" : "Replay time"}
-                  </span>
-                  <time
-                    key={frame?.cursor_ms}
-                    dateTime={frame ? new Date(frame.cursor_ms).toISOString() : undefined}
-                  >
-                    {frame
-                      ? (trade && orders.step === 0 ? fillTime : dayTime).format(frame.cursor_ms) +
-                        " UTC"
-                      : "—"}
-                  </time>
-                </div>
-              </div>
-              <div className={styles.playback}>
-                <Button
-                  disabled={!playing && !canPlay}
-                  onClick={() => (playing ? pause() : setPlaying(true))}
-                  aria-label={playing ? "Pause playback" : "Play replay"}
-                >
-                  <Icon icon={playing ? PauseIcon : PlayIcon} />
-                  {playing ? "Pause" : "Play"}
-                </Button>
-                <DropdownMenu
-                  label="Playback speed"
-                  side="top"
-                  disabled={!canStep}
-                  value={String(speed)}
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      aria-label={`Playback speed, ${speed}×`}
-                      title="Playback speed"
+          {frame && position?.exit_price != null ? (
+            <ExecutionPath
+              opening={position.opening_at_ms}
+              exit={frame.cursor_ms}
+              openingPrice={formatPrice(position.opening_price, precision)}
+              exitPrice={formatPrice(position.exit_price, precision)}
+            />
+          ) : showNext ? null : (
+            <div className={styles.transport}>
+              <div className={styles.transportRow}>
+                <div className={styles.clock}>
+                  <Icon icon={Clock01Icon} />
+                  <div>
+                    <span className={styles.caption}>
+                      {trade && !orders.step ? "Trade opened" : "Replay time"}
+                    </span>
+                    <time
+                      key={frame?.cursor_ms}
+                      dateTime={frame ? new Date(frame.cursor_ms).toISOString() : undefined}
                     >
-                      {speed}×
-                      <Icon icon={ArrowDown01Icon} />
-                    </Button>
-                  }
-                  items={REPLAY_SPEEDS.map((rate) => ({
-                    label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per candle`,
-                    value: String(rate),
-                    onSelect: () => {
-                      setSpeed(rate);
-                      writePreference("replaySpeed", String(rate));
-                    },
-                  }))}
-                />
-                <Button
-                  variant="secondary"
-                  disabled={!canStep || busy}
-                  onClick={() => next()}
-                  aria-keyshortcuts="N"
-                >
-                  <Icon icon={NextIcon} />
-                  Next candle
-                </Button>
-              </div>
-            </div>
-            {steps > 0 && (
-              <div className={styles.timeline}>
-                <div
-                  className={styles.track}
-                  role="progressbar"
-                  aria-label="Minutes replayed"
-                  aria-valuemin={0}
-                  aria-valuemax={steps}
-                  aria-valuenow={orders.step}
-                >
-                  <div
-                    className={styles.played}
-                    style={{ width: `${(100 * orders.step) / steps}%` }}
+                      {frame
+                        ? (trade && orders.step === 0 ? fillTime : dayTime).format(
+                            frame.cursor_ms,
+                          ) + " UTC"
+                        : "—"}
+                    </time>
+                  </div>
+                </div>
+                <div className={styles.playback}>
+                  <Button
+                    disabled={!playing && !canPlay}
+                    onClick={() => (playing ? pause() : setPlaying(true))}
+                    aria-label={playing ? "Pause playback" : "Play replay"}
+                  >
+                    <Icon icon={playing ? PauseIcon : PlayIcon} />
+                    {playing ? "Pause" : "Play"}
+                  </Button>
+                  <DropdownMenu
+                    label="Playback speed"
+                    side="top"
+                    disabled={!canStep}
+                    value={String(speed)}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        aria-label={`Playback speed, ${speed}×`}
+                        title="Playback speed"
+                      >
+                        {speed}×
+                        <Icon icon={ArrowDown01Icon} />
+                      </Button>
+                    }
+                    items={REPLAY_SPEEDS.map((rate) => ({
+                      label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per candle`,
+                      value: String(rate),
+                      onSelect: () => {
+                        setSpeed(rate);
+                        writePreference("replaySpeed", String(rate));
+                      },
+                    }))}
                   />
-                </div>
-                <div className={styles.scale}>
-                  <span>{clockTime(start)}</span>
-                  <span>
-                    {orders.step} / {steps} min
-                  </span>
-                  <span>{clockTime(available)} UTC</span>
+                  <Button
+                    variant="secondary"
+                    disabled={!canStep || busy}
+                    onClick={() => next()}
+                    aria-keyshortcuts="N"
+                  >
+                    <Icon icon={NextIcon} />
+                    Next candle
+                  </Button>
                 </div>
               </div>
-            )}
-          </div>
+              {steps > 0 && (
+                <div className={styles.timeline}>
+                  <div
+                    className={styles.track}
+                    role="progressbar"
+                    aria-label="Minutes replayed"
+                    aria-valuemin={0}
+                    aria-valuemax={steps}
+                    aria-valuenow={orders.step}
+                  >
+                    <div
+                      className={styles.played}
+                      style={{ width: `${(100 * orders.step) / steps}%` }}
+                    />
+                  </div>
+                  <div className={styles.scale}>
+                    <span>{clockTime(start)}</span>
+                    <span>
+                      {orders.step} / {steps} min
+                    </span>
+                    <span>{clockTime(available)} UTC</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
-        <aside className={styles.ticket} aria-label="Replay controls" aria-busy={pending}>
+        <aside
+          ref={ticket}
+          className={styles.ticket}
+          aria-label="Replay controls"
+          aria-busy={pending}
+        >
           <div className={styles.ticketTitle}>
             <Icon icon={TradeUpIcon} />
-            <h2>{done ? "Replay result" : "Simulated position"}</h2>
+            <h2 tabIndex={done ? -1 : undefined}>
+              {done ? "Replay result" : "Simulated position"}
+            </h2>
+            {done && position && (
+              <span className={styles.closedSide}>
+                {position.short ? "Short" : "Long"} · {amounts.format(position.quantity)} {base}
+              </span>
+            )}
           </div>
-          <div className={styles.position} data-state={position ? "held" : "flat"}>
-            <span className={styles.caption}>
-              {done ? "Simulated net P&L" : "Net P&L"} · {quote}
-            </span>
-            <strong data-tone={position ? Math.sign(position.net) : 0}>
-              {position ? (
-                <AnimatedCounter
-                  value={position.net}
-                  prefix={position.net > 0 ? "+" : ""}
-                  decimals={money(position.net).split(".")[1]?.length ?? 2}
-                />
-              ) : (
-                "—"
-              )}
-            </strong>
-            <span className={styles.side} key={done ? "closed" : position ? "open" : "flat"}>
-              {position
-                ? `${done ? "Closed" : position.short ? "Short" : "Long"} · ${amounts.format(position.quantity)} ${base}`
-                : pending && !frame
-                  ? "Loading position"
-                  : empty || (error && !frame)
-                    ? "Unavailable"
-                    : "No open position"}
-            </span>
-          </div>
-          {position ? (
-            <dl className={styles.figures}>
-              <Metric name="Opening fill" value={formatPrice(position.opening_price, precision)} />
-              {trade && (
-                <>
-                  <Metric name="Average entry" value={formatPrice(position.basis, precision)} />
-                  <Metric name="Cost basis" value={money(position.cost_basis)} />
-                </>
-              )}
-              <Metric name="Fees paid" value={money(position.fees)} />
-              {perp && <Metric name="Funding" value={money(position.funding, true)} />}
-              {position.exit_price != null && (
-                <Metric name="Exit price" value={formatPrice(position.exit_price, precision)} />
-              )}
-            </dl>
+          {position?.actual_net != null ? (
+            <Outcome net={position.net} actual={position.actual_net} quote={quote} />
           ) : (
-            !!bars.length && (
-              <dl className={styles.figures}>
-                <Metric name="Order size" value={`1 ${base}`} />
-              </dl>
-            )
+            <div className={styles.position} data-state={position ? "held" : "flat"}>
+              <span className={styles.caption}>
+                {done ? "Simulated net P&L" : "Net P&L"} · {quote}
+              </span>
+              <strong data-tone={position ? Math.sign(position.net) : 0}>
+                {position ? (
+                  <AnimatedCounter
+                    value={position.net}
+                    prefix={position.net > 0 ? "+" : ""}
+                    decimals={money(position.net).split(".")[1]?.length ?? 2}
+                  />
+                ) : (
+                  "—"
+                )}
+              </strong>
+              {!done && (
+                <span className={styles.side} key={position ? "open" : "flat"}>
+                  {position
+                    ? `${position.short ? "Short" : "Long"} · ${amounts.format(position.quantity)} ${base}`
+                    : pending && !frame
+                      ? "Loading position"
+                      : empty || (error && !frame)
+                        ? "Unavailable"
+                        : "No open position"}
+                </span>
+              )}
+            </div>
           )}
-          {position?.actual_net != null && (
-            <dl className={styles.comparison}>
-              <Metric name="Actual net P&L" value={money(position.actual_net, true)} />
-              <Metric name="Difference" value={money(position.net - position.actual_net, true)} />
+          {done && trade ? (
+            <details className={styles.breakdown}>
+              <summary>
+                Execution details <Icon icon={ArrowDown01Icon} size={16} />
+              </summary>
+              {figures}
+            </details>
+          ) : (
+            figures
+          )}
+          {!trade && !position && !!bars.length && (
+            <dl className={styles.figures}>
+              <Metric name="Order size" value={`1 ${base}`} />
             </dl>
           )}
-          {!done && (
+          {!done && !showNext && (
             <div className={styles.actions}>
               {position ? (
                 <Button
@@ -582,6 +620,7 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
               End of the playable period.
             </p>
           )}
+          {showNext && <NextTrade wallet={trade.walletId} next={frame.next_trade} />}
           {done && trade && (
             <a
               className={styles.returnTrade}
@@ -591,6 +630,7 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
               })}
             >
               View original trade
+              <Icon icon={ArrowRight01Icon} />
             </a>
           )}
         </aside>
@@ -600,6 +640,116 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
 }
 
 const clockTime = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+
+function ExecutionPath({
+  opening,
+  exit,
+  openingPrice,
+  exitPrice,
+}: {
+  opening: number;
+  exit: number;
+  openingPrice: string;
+  exitPrice: string;
+}) {
+  const seconds = Math.floor((exit - opening) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return (
+    <div className={styles.execution}>
+      <div>
+        <span>Opening fill</span>
+        <strong>{openingPrice}</strong>
+        <time dateTime={new Date(opening).toISOString()}>{fillTime.format(opening)} UTC</time>
+      </div>
+      <div className={styles.elapsed}>
+        <span>
+          {minutes > 0 && `${minutes}m`}
+          {remainder > 0 && ` ${remainder}s`}
+          {seconds === 0 && "<1s"}
+        </span>
+      </div>
+      <div>
+        <span>Exit price</span>
+        <strong>{exitPrice}</strong>
+        <time dateTime={new Date(exit).toISOString()}>{fillTime.format(exit)} UTC</time>
+      </div>
+    </div>
+  );
+}
+
+function Outcome({ net, actual, quote }: { net: number; actual: number; quote: string }) {
+  const extent = Math.max(Math.abs(net), Math.abs(actual)) || 1;
+  const difference = net - actual;
+  return (
+    <div className={styles.comparison} role="status">
+      {[
+        { label: "Simulated net P&L", value: net },
+        { label: "Actual net P&L", value: actual },
+      ].map(({ label, value }) => (
+        <div key={label} className={styles.resultRow} data-tone={Math.sign(value)}>
+          <div>
+            <span>{label}</span>
+            <strong>{money(value, true)}</strong>
+          </div>
+          <div className={styles.meter} aria-hidden="true">
+            <span style={{ width: `${(50 * Math.abs(value)) / extent}%` }} />
+          </div>
+        </div>
+      ))}
+      <div className={styles.delta} data-tone={Math.sign(difference)}>
+        <span>Difference</span>
+        <strong>
+          <AnimatedCounter
+            value={difference}
+            prefix={difference > 0 ? "+" : ""}
+            decimals={money(difference).split(".")[1]?.length ?? 2}
+          />
+          <span>{quote}</span>
+        </strong>
+      </div>
+    </div>
+  );
+}
+
+function NextTrade({ wallet, next }: { wallet: WalletId; next: ReplayFrame["next_trade"] }) {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const restored = () => setLeaving(false);
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
+  if (!next)
+    return (
+      <p className={styles.end} role="status">
+        End of this wallet’s trade history
+      </p>
+    );
+  const href = replayHref(next.instrument, next.opened_at_ms, wallet, next.number);
+  return (
+    <div className={styles.nextTrade}>
+      <div className={styles.preview} id="next-trade-preview">
+        <MarketLogo market={next.instrument} size={28} />
+        <div>
+          <strong>{next.instrument.split("-")[0]} perpetual</strong>
+          <span>{next.short ? "Short" : "Long"}</span>
+          <div>{dayTime.format(next.opened_at_ms)} UTC</div>
+        </div>
+      </div>
+      <Button
+        loading={leaving}
+        aria-describedby="next-trade-preview"
+        onClick={() => {
+          setLeaving(true);
+          window.location.assign(href);
+        }}
+      >
+        Next trade
+        <Icon icon={ArrowRight02Icon} />
+      </Button>
+    </div>
+  );
+}
 
 function StartDialog({
   instrument,

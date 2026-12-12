@@ -1,14 +1,14 @@
 //! Historical inventory reconstructed from one bounded page of the owner's recorded executions.
-use super::ReplayQuery;
+use super::{ReplayNextTrade, ReplayQuery};
 use crate::{
     AppState,
     clock::Timestamp,
     error::ApiError,
-    market::DataSource,
+    market::{DataSource, InstrumentId, InstrumentKind},
     portfolio::PortfolioError,
     store::{AccountId, WalletId},
     wallets::{
-        ledger::{Fill, Product, Stream, Trip},
+        ledger::{Fill, Ledger, Product, Stream, Trip},
         units::{Fixed, Unreadable},
         venue_refusal,
     },
@@ -60,7 +60,7 @@ pub(super) async fn owned(
     query: &ReplayQuery,
     end: i64,
     now: Timestamp,
-) -> Result<Option<Seed>, ApiError> {
+) -> Result<(Option<Seed>, Option<ReplayNextTrade>), ApiError> {
     let services = state.wallets()?;
     let stored = services
         .store
@@ -75,19 +75,20 @@ pub(super) async fn owned(
         .find(|t| t.number == number)
         .ok_or(ApiError::UnknownReplayTrade)?;
     let closed = trip.closed.ok_or(ApiError::UnknownReplayTrade)?;
-    let Some(opened) = trip.opened else {
-        return Ok(None);
-    };
-    if super::floor(opened.unix_ms()) != query.start_ms
-        || trip.market.to_string() != query.instrument.as_str()
+    if trip.market.to_string() != query.instrument.as_str()
+        || trip
+            .opened
+            .is_some_and(|opened| super::floor(opened.unix_ms()) != query.start_ms)
     {
         return Err(ApiError::InvalidRequest);
     }
-    let Some(actual) = trip.net().map_err(PortfolioError::from)? else {
-        return Ok(None);
+    let next = || next_trade(read.ledger, trip);
+    let (Some(opened), Some(actual)) = (trip.opened, trip.net().map_err(PortfolioError::from)?)
+    else {
+        return Ok((None, next()));
     };
     if read.ledger.funding.next <= closed || read.ledger.fills.next <= closed {
-        return Ok(None);
+        return Ok((None, next()));
     }
     let venue = services.venue.as_ref().ok_or(ApiError::VenueUnavailable)?;
     let until =
@@ -105,15 +106,54 @@ pub(super) async fn owned(
         .await
         .map_err(|e| venue_refusal(e, now))?;
     if page.next < until {
-        return Ok(None);
+        return Ok((None, next()));
     }
     let lots = inventory(trip, &page.events, until > closed).map_err(PortfolioError::from)?;
-    Ok(lots.map(|lots| Seed {
+    let seed = lots.map(|lots| Seed {
         lots,
         short: trip.short,
         actual,
         source: venue.source(&stored.wallet.address),
-    }))
+    });
+    let successor = if query.step == 0 || query.exit == 1 || seed.is_none() {
+        next()
+    } else {
+        None
+    };
+    Ok((seed, successor))
+}
+
+/// Portfolio orders by descending close, then by the text of the trade ID. Within
+/// one wallet the prefix is constant. Keep one candidate across all history pages.
+fn next_trade(ledger: &Ledger, current: &Trip) -> Option<ReplayNextTrade> {
+    let settled_until = ledger.funding.next.min(ledger.fills.next);
+    let precedes = |a: &Trip, b: &Trip| {
+        a.closed > b.closed || (a.closed == b.closed && a.number.to_string() < b.number.to_string())
+    };
+    let mut best: Option<(&Trip, InstrumentId)> = None;
+    for trip in &ledger.trips {
+        if !trip.whole()
+            || trip.closed.is_none_or(|at| at >= settled_until)
+            || !precedes(current, trip)
+            || best
+                .as_ref()
+                .is_some_and(|(candidate, _)| !precedes(trip, candidate))
+        {
+            continue;
+        }
+        if let Some(instrument) = InstrumentId::parse(&trip.market.to_string())
+            && instrument.kind() == InstrumentKind::Perpetual
+        {
+            best = Some((trip, instrument));
+        }
+    }
+    let (trip, instrument) = best?;
+    Some(ReplayNextTrade {
+        number: trip.number,
+        instrument,
+        opened_at_ms: trip.opened?.unix_ms(),
+        short: trip.short,
+    })
 }
 
 fn inventory(
@@ -194,10 +234,63 @@ fn inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wallets::{
-        ledger::{Holdings, Ledger},
-        market::Market,
-    };
+    use crate::wallets::{ledger::Holdings, market::Market};
+
+    #[test]
+    fn same_close_uses_portfolio_id_order_and_skips_incomplete_trades() {
+        let at = Timestamp::from_unix_ms;
+        let mut ledger = Ledger::open(
+            &[],
+            Holdings {
+                at: at(900),
+                positions: vec![],
+                balances: vec![],
+                vaults: None,
+                sub_accounts: None,
+            },
+        );
+        ledger.funding.next = at(800);
+        ledger.fills.next = at(800);
+        let trade = |number, closed| Trip {
+            number,
+            market: Market::named("SOL-PERP"),
+            short: false,
+            opened: Some(at(1)),
+            closed: Some(at(closed)),
+            entered: Fixed::ZERO,
+            entry_value: Fixed::ZERO,
+            exited: Fixed::ZERO,
+            exit_value: Fixed::ZERO,
+            fees: Fixed::ZERO,
+            gross: Fixed::ZERO,
+            funding: Fixed::ZERO,
+            liquidated: false,
+            unknown: false,
+        };
+        ledger.trips = vec![
+            trade(2, 400),
+            trade(1, 400),
+            trade(10, 400),
+            Trip {
+                opened: None,
+                ..trade(3, 399)
+            },
+            Trip {
+                unknown: true,
+                ..trade(4, 390)
+            },
+            Trip {
+                market: Market::named("xyz:TSLA-PERP"),
+                ..trade(5, 380)
+            },
+            trade(6, 370),
+        ];
+        let after = |index: usize| next_trade(&ledger, &ledger.trips[index]).map(|t| t.number);
+        assert_eq!(after(1), Some(10));
+        assert_eq!(after(2), Some(2));
+        assert_eq!(after(0), Some(6));
+        assert_eq!(after(6), None);
+    }
 
     #[test]
     fn opens_at_first_fill_and_applies_partial_fills_only_at_their_timestamp() {

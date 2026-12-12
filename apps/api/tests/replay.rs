@@ -24,6 +24,7 @@ async fn every_catalog_market_can_replay_without_a_wallet_and_returns_only_revea
                     .all(|b| b["time_ms"].as_i64().unwrap() + 60_000 <= start)
         );
         assert!(begin["position"].is_null());
+        assert!(begin["next_trade"].is_null());
         let next = format!(
             "{path}&step=1&side=long&entered=1&end_ms={}&version={}",
             begin["end_ms"],
@@ -34,6 +35,7 @@ async fn every_catalog_market_can_replay_without_a_wallet_and_returns_only_revea
         assert_eq!(held["candles"].as_array().unwrap().len(), bars.len() + 1);
         assert_eq!(held["position"]["quantity"], 1.);
         assert!(held["position"]["actual_net"].is_null());
+        assert!(held["next_trade"].is_null());
         assert_eq!(
             app.authorized_json("GET", &next, &token, None).await.1,
             held
@@ -92,6 +94,7 @@ async fn invalid_actions_changed_history_and_a_foreign_wallet_are_refused() {
     let (status, before) = app.authorized_json("GET", &path, &token, None).await;
     assert_eq!(status, 200, "{before}");
     assert!(before["position"]["actual_net"].is_null());
+    assert!(before["next_trade"].is_null());
     let (status, after) = app
         .authorized_json("GET", &format!("{path}&step=1&exit=1"), &token, None)
         .await;
@@ -102,6 +105,70 @@ async fn invalid_actions_changed_history_and_a_foreign_wallet_are_refused() {
         .authorized_json("GET", "/v1/portfolio?period=all", &token, None)
         .await;
     assert_eq!(unchanged["trades"], portfolio["trades"]);
+}
+
+#[tokio::test]
+async fn only_a_completed_replay_can_continue_to_the_following_wallet_trade() {
+    let app = TestApp::simulated_wallets();
+    let token = app.session_token().await;
+    app.link(&token, "sequence").await;
+    let (_, portfolio) = app
+        .authorized_json("GET", "/v1/portfolio?period=all", &token, None)
+        .await;
+    let trades = portfolio["trades"].as_array().unwrap();
+    let ordered: Vec<_> = portfolio["closed_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| trades.iter().find(|t| t["id"] == *id).unwrap())
+        .filter(|t| t["net_pnl"].is_string() && t["opened_at_ms"].is_number())
+        .collect();
+    assert!(ordered.len() > 2);
+    let path = |trade: &serde_json::Value| {
+        let start = trade["opened_at_ms"].as_i64().unwrap() / 60_000 * 60_000;
+        format!(
+            "/v1/replay?instrument={}-PERP&start_ms={start}&wallet={}&number={}",
+            trade["asset"].as_str().unwrap(),
+            trade["replay_ref"]["wallet"].as_str().unwrap(),
+            trade["replay_ref"]["number"]
+        )
+    };
+    let finished = |trade| format!("{}&step=1&exit=1", path(trade));
+    let other = app.sign_up("second@example.com").await;
+    assert_eq!(
+        app.authorized_json("GET", &finished(ordered[0]), &other, None)
+            .await
+            .0,
+        404
+    );
+    let (_, frame) = app
+        .authorized_json("GET", &finished(ordered[0]), &token, None)
+        .await;
+    let next = ordered[1];
+    assert_eq!(
+        frame["next_trade"],
+        serde_json::json!({
+            "instrument": format!("{}-PERP", next["asset"].as_str().unwrap()),
+            "short": next["side"] == "short",
+            "number": next["replay_ref"]["number"],
+            "opened_at_ms": next["opened_at_ms"],
+        })
+    );
+    let (_, opening) = app.authorized_json("GET", &path(next), &token, None).await;
+    assert_eq!(opening["cursor_ms"], next["opened_at_ms"]);
+    assert!(opening["next_trade"].is_null());
+    assert!(opening["position"]["actual_net"].is_null());
+    let (_, last) = app
+        .authorized_json("GET", &finished(ordered.last().unwrap()), &token, None)
+        .await;
+    assert!(last["position"]["actual_net"].is_number());
+    assert!(last["next_trade"].is_null());
+    app.venue.empty.store(true, Ordering::Relaxed);
+    let (_, missing) = app
+        .authorized_json("GET", &path(ordered[0]), &token, None)
+        .await;
+    assert_eq!(missing["missing_basis"], true);
+    assert_eq!(missing["next_trade"], frame["next_trade"]);
 }
 
 #[tokio::test]

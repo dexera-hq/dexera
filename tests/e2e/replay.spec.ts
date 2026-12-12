@@ -116,6 +116,7 @@ test(
     await page.getByRole("button", { name: "Exit position" }).click();
     await expect(page.getByRole("heading", { name: "Replay result" })).toBeVisible();
     await expect(page.getByText("Actual net P&L", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Next trade" })).toHaveCount(0);
     expect(await fitsViewport(page)).toBe(true);
   },
 );
@@ -123,7 +124,7 @@ test(
 test(
   "replay from an owned opening fill, compare the net result and reopen the original trade",
   PHONE,
-  async ({ page, baseURL, browser }, info) => {
+  async ({ page, baseURL, browser, isMobile }, info) => {
     await installWallet(page);
     await signUp(page.request, baseURL, "replayperp");
     await page.goto("/dashboard/portfolio");
@@ -137,6 +138,9 @@ test(
     const first = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/replay");
     await page.getByRole("link", { name: "Replay this trade" }).click();
     const opening = await (await first).json();
+    expect(opening.next_trade).toBeNull();
+    const nextTrade = page.getByRole("button", { name: "Next trade" });
+    await expect(nextTrade).toHaveCount(0);
     const portfolio = await (await page.request.get("/api/portfolio?period=all")).json();
     const wallet = new URL(page.url()).searchParams.get("wallet");
     const number = Number(new URL(page.url()).searchParams.get("number"));
@@ -169,14 +173,47 @@ test(
     await page.getByRole("button", { name: "Next candle" }).click();
     await page.getByRole("button", { name: "Exit position" }).click();
     await expect(page.getByText("Actual net P&L", { exact: true })).toBeVisible();
+    await expect(nextTrade).toBeEnabled();
+    await expect(nextTrade).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Next candle" })).toHaveCount(0);
     await capture(page, info, "trade-result");
+    const details = page.getByText("Execution details", { exact: true });
+    await details.click();
+    await expect(page.getByText("Fees paid", { exact: true })).toBeVisible();
+    await details.click();
+    const following = portfolio.trades.find(
+      (t: { id: string }) => t.id === portfolio.closed_ids[1],
+    );
+    await expect(nextTrade).toHaveAccessibleDescription(new RegExp(following.asset));
+    const subsequent = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/replay");
+    if (isMobile) await nextTrade.tap();
+    else await nextTrade.press("Enter");
+    const fresh = await (await subsequent).json();
+    expect(fresh.cursor_ms).toBe(following.opened_at_ms);
+    expect(fresh.position.actual_net).toBeNull();
+    expect(fresh.next_trade).toBeNull();
+    const savedSpeed = page.getByRole("button", { name: "Playback speed, 4×" });
+    await expect(savedSpeed).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Play replay" })).toBeEnabled();
+    await expect(nextTrade).toHaveCount(0);
+    await expect(page.getByText("Actual net P&L", { exact: true })).toHaveCount(0);
+    const nextUrl = new URL(page.url());
+    expect(nextUrl.searchParams.get("number")).toBe(String(following.replay_ref.number));
+    expect(nextUrl.searchParams.get("wallet")).toBe(wallet);
+    await page.reload();
+    await savedSpeed.click();
+    await expect(page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" })).toBeChecked();
+    await page.getByRole("menuitemradio", { name: "2× · 1 s per candle" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Playback speed, 2×" })).toBeEnabled();
+    await page.getByRole("button", { name: "Exit position" }).click();
     await page.getByRole("link", { name: "View original trade" }).click();
     const detail = page.getByRole("dialog");
     await expect(detail).toBeVisible();
     const reopened = await detail
       .getByRole("link", { name: "Replay this trade" })
       .getAttribute("href");
-    expect(reopened?.split("?")[1]).toEqual(path);
+    expect(reopened?.split("?")[1]).toEqual(nextUrl.search.slice(1));
     await page.keyboard.press("Escape");
     await expect(detail).toHaveCount(0);
     await expect(page.getByLabel("Search trades")).toHaveValue("");
@@ -184,24 +221,58 @@ test(
       await page.getByRole("table", { name: "Closed trades" }).getByRole("row").count(),
     ).toBeGreaterThan(2);
     expect(await fitsViewport(page)).toBe(true);
-    await page
-      .getByRole("table", { name: "Closed trades" })
-      .getByRole("button", { name: /^View .* trade/ })
-      .nth(1)
-      .click();
-    await page.getByRole("link", { name: "Replay this trade" }).click();
-    const savedSpeed = page.getByRole("button", { name: "Playback speed, 4×" });
-    await expect(savedSpeed).toBeEnabled();
-    expect(new URL(page.url()).searchParams.get("number")).not.toBe(String(number));
-    await page.reload();
-    await savedSpeed.click();
-    await expect(page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" })).toBeChecked();
-    await page.getByRole("menuitemradio", { name: "2× · 1 s per candle" }).click();
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Playback speed, 2×" })).toBeEnabled();
-    await expect(page.getByRole("button", { name: "Play replay" })).toBeEnabled();
   },
 );
+
+test("a missing opening can be skipped and the last trade ends the sequence", async ({
+  page,
+  baseURL,
+}) => {
+  await installWallet(page);
+  await signUp(page.request, baseURL, "replayend");
+  await page.goto("/dashboard/portfolio");
+  await hydrated(page);
+  await connect(page);
+  const portfolio = await (await page.request.get("/api/portfolio?period=all")).json();
+  const byId = (id: string) => portfolio.trades.find((t: { id: string }) => t.id === id);
+  const previous = byId(portfolio.closed_ids.at(-2));
+  const last = byId(portfolio.closed_ids.at(-1));
+  const query = new URLSearchParams({
+    instrument: `${previous.asset}-PERP`,
+    wallet: previous.replay_ref.wallet,
+    number: String(previous.replay_ref.number),
+    start_ms: String(Math.floor(previous.opened_at_ms / 60000) * 60000),
+  });
+  // Keep the real continuation but simulate the previous trade lacking minute coverage.
+  const completed = await (await page.request.get(`/api/replay?${query}&step=1&exit=1`)).json();
+  expect(completed.next_trade.number).toBe(last.replay_ref.number);
+  await page.route(
+    "**/api/replay?**",
+    (route) =>
+      route.fulfill({
+        json: {
+          ...completed,
+          cursor_ms: previous.opened_at_ms,
+          candles: [],
+          ranges: [],
+          position: null,
+        },
+      }),
+    { times: 1 },
+  );
+  await page.goto(`/replay?${query}`);
+  await expect(page.getByText("No playable history here")).toBeVisible();
+  const next = page.getByRole("button", { name: "Next trade" });
+  await next.click();
+  await expect(page.locator("time")).toHaveAttribute(
+    "datetime",
+    new Date(last.opened_at_ms).toISOString(),
+  );
+  await page.getByRole("button", { name: "Exit position" }).click();
+  await expect(page.getByText("End of this wallet’s trade history")).toBeVisible();
+  await expect(next).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View original trade" })).toBeVisible();
+});
 
 test("replay retains the decision on outage and exposes gaps without revealing a later bar", async ({
   page,

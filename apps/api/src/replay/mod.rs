@@ -103,6 +103,13 @@ pub struct ReplayPosition {
     pub actual_net: Option<f64>,
 }
 #[derive(Serialize, ToSchema)]
+pub struct ReplayNextTrade {
+    pub number: u32,
+    pub instrument: InstrumentId,
+    pub opened_at_ms: i64,
+    pub short: bool,
+}
+#[derive(Serialize, ToSchema)]
 pub struct ReplayFrame {
     pub cursor_ms: i64,
     pub end_ms: i64,
@@ -110,6 +117,8 @@ pub struct ReplayFrame {
     pub ranges: Vec<ReplayRange>,
     pub candles: Vec<Candle>,
     pub position: Option<ReplayPosition>,
+    /// The following opening in this wallet, only after exit or when the start is unavailable.
+    pub next_trade: Option<ReplayNextTrade>,
     pub source: DataSource,
     pub missing_basis: bool,
     pub max_step: u16,
@@ -134,24 +143,28 @@ pub async fn replay_frame(
     let end = q
         .end_ms
         .unwrap_or_else(|| (q.start_ms + i64::from(STEPS) * MIN).min(floor(now.unix_ms())));
-    let seed = match q.wallet.zip(q.number) {
+    let (seed, next_trade) = match q.wallet.zip(q.number) {
         Some((wallet, number)) => {
             position::owned(&state, owner, wallet, number, &q, end, now).await?
         }
-        None => None,
+        None => (None, None),
     };
-    if q.wallet.is_some() && seed.is_none() {
-        return Ok(Json(ReplayFrame {
+    let unavailable_start = |missing_basis, next_trade| -> Result<_, ApiError> {
+        Ok(Json(ReplayFrame {
             cursor_ms: q.start_ms,
             end_ms: end,
             version: String::new(),
             ranges: vec![],
             candles: vec![],
             position: None,
+            next_trade,
             source: state.market()?.source(),
-            missing_basis: true,
+            missing_basis,
             max_step: STEPS,
-        }));
+        }))
+    };
+    if q.wallet.is_some() && seed.is_none() {
+        return unavailable_start(true, next_trade);
     }
     if seed
         .as_ref()
@@ -163,10 +176,17 @@ pub async fn replay_frame(
     let demo = seed
         .as_ref()
         .is_some_and(|s| s.source == DataSource::Simulated);
-    let history = state
+    let history = match state
         .replay
         .read(&state, owner, &q, end, now.unix_ms(), demo)
-        .await?;
+        .await
+    {
+        // A wallet can retain a trade long after the market leaves the catalog.
+        Err(ApiError::UnknownInstrument) if seed.is_some() && q.step == 0 => {
+            return unavailable_start(false, next_trade);
+        }
+        result => result?,
+    };
     let version = seed
         .as_ref()
         .map_or_else(|| history.version.clone(), |s| s.version(&history.version));
@@ -189,6 +209,8 @@ pub async fn replay_frame(
         })
         .collect::<Vec<_>>();
     let position = value(&q, seed.as_ref(), &bars, &history.rates).map_err(PortfolioError::from)?;
+    let completed = position.as_ref().is_some_and(|p| p.exit_price.is_some());
+    let unavailable = q.step == 0 && span.is_none_or(|s| s.to_ms <= q.start_ms);
     Ok(Json(ReplayFrame {
         version,
         end_ms: end,
@@ -197,10 +219,11 @@ pub async fn replay_frame(
         } else {
             cursor
         },
-        missing_basis: q.wallet.is_some() && seed.is_none(),
+        missing_basis: false,
         ranges: history.ranges.clone(),
         candles: bars,
         position,
+        next_trade: next_trade.filter(|_| completed || unavailable),
         source: if demo {
             DataSource::Simulated
         } else {

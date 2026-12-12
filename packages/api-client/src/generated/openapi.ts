@@ -2917,10 +2917,19 @@ export interface components {
             /** Format: int32 */
             max_step: number;
             missing_basis: boolean;
+            next_trade?: components["schemas"]["ReplayNextTrade"] | null;
             position?: components["schemas"]["ReplayPosition"] | null;
             ranges: components["schemas"]["ReplayRange"][];
             source: components["schemas"]["DataSource"];
             version: string;
+        };
+        ReplayNextTrade: {
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: int32 */
+            number: number;
+            /** Format: int64 */
+            opened_at_ms: number;
+            short: boolean;
         };
         ReplayPosition: {
             /** Format: double */

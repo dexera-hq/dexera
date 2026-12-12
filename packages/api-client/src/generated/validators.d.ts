@@ -178,6 +178,7 @@ export declare const validateReaction: ValidateFunction<components["schemas"]["R
 export declare const validateReason: ValidateFunction<components["schemas"]["Reason"]>;
 export declare const validateRegistrationRequest: ValidateFunction<components["schemas"]["RegistrationRequest"]>;
 export declare const validateReplayFrame: ValidateFunction<components["schemas"]["ReplayFrame"]>;
+export declare const validateReplayNextTrade: ValidateFunction<components["schemas"]["ReplayNextTrade"]>;
 export declare const validateReplayPosition: ValidateFunction<components["schemas"]["ReplayPosition"]>;
 export declare const validateReplayRange: ValidateFunction<components["schemas"]["ReplayRange"]>;
 export declare const validateReplayTradeRef: ValidateFunction<components["schemas"]["ReplayTradeRef"]>;

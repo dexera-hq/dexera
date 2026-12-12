@@ -179,6 +179,7 @@ export type Reaction = Schemas["Reaction"];
 export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type ReplayFrame = Schemas["ReplayFrame"];
+export type ReplayNextTrade = Schemas["ReplayNextTrade"];
 export type ReplayPosition = Schemas["ReplayPosition"];
 export type ReplayRange = Schemas["ReplayRange"];
 export type ReplayTradeRef = Schemas["ReplayTradeRef"];

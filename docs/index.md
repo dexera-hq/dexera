@@ -55,7 +55,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 ## Execution plans
 
-- [Active: Continue a replay from the result](plans/active/replay-next-trade.md)
+- [Completed: Continue a replay from the result](plans/completed/replay-next-trade.md)
 
 - [Completed: Replay playback](plans/completed/replay-playback.md)
 
