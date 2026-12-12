@@ -63,6 +63,20 @@ impl Allowance {
         taken
     }
 
+    /// Returns a call taken for a request that was never sent (`ModelError::Refused`), so the
+    /// ledger counts only requests sent.
+    pub fn give_back(&self) {
+        let returned = self
+            .used
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                used.checked_sub(1)
+            })
+            .is_ok();
+        if returned {
+            self.left.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     /// Calls taken so far.
     pub fn used(&self) -> u32 {
         self.used.load(Ordering::Relaxed)
@@ -131,6 +145,20 @@ mod tests {
             .checked_add((hour * 60 + minute) * 60_000)
             .map(Timestamp::from_unix_ms)
             .unwrap()
+    }
+
+    #[test]
+    fn a_call_never_sent_is_given_back() {
+        let allowance = Allowance::new(1);
+        assert!(allowance.take());
+        allowance.give_back();
+        assert_eq!((allowance.used(), allowance.left()), (0, 1));
+        allowance.give_back();
+        assert_eq!(
+            (allowance.used(), allowance.left()),
+            (0, 1),
+            "never more than taken"
+        );
     }
 
     #[test]

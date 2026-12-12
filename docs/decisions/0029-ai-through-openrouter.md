@@ -90,9 +90,11 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
   `noul` question per category (nine) and one per tracked market the story names (at most six):
   "is this market a subject of the story, rather than a word used in another sense?". A category
   holds at 0.5, the most probable three are kept, best first. A named market the model rejects
-  loses its `mention` impact. A market it refuses to answer keeps the lexicon's reading. An
+  is treated as unnamed by the impact stage: no `mention` impact, but the policy and risk rules
+  still reach it (only markets the model was asked about can be rejected). A market it refuses to answer keeps the lexicon's reading. An
   unanswered category makes the answer invalid and the Flash model is asked; no category at 0.5
-  leaves the dictionary to decide. The dictionary's terms stay as evidence where they belong to a
+  leaves the dictionary to decide. An item the deterministic rewriter cannot present is dropped
+  before any model reads it, so it never spends calls run after run. The dictionary's terms stay as evidence where they belong to a
   chosen category.
 - **Tagger: the same decision models**, to come: one `noul` question per candidate tag from a
   fixed vocabulary Dexera owns, as the classifier asks per category. `Role::Tagger` reserves its
@@ -172,7 +174,10 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
   `write_budget`) counts every request sent, per UTC day. `AI_DAILY_CALLS` sets Dexera's share: 45
   by default (under the 50 a key gets before buying credits), at most 950 (under the 1,000 after).
   A run opens an allowance of what is left of the day's share paced so far (an even pace plus four),
-  at most eight calls, and settles what it used. A count that cannot be read gives no calls.
+  at most eight calls, and settles what it used against the day the run started. A request
+  refused before sending gives its call back. A count that cannot be read gives no calls.
+  `pnpm usage` measures the ledger's day against `AI_DAILY_CALLS` from `wrangler.jsonc` (45
+  unset), exported as `daily_ledgers` in `contracts/reads.json`.
 - **Cost against [the budgets](../engineering/deployment.md#plan-and-budgets).** Money: none, by the
   zero price cap and free ids. Workers: model calls are subrequests of the news run, which is
   already a request; their wait is wall time, not CPU, and building and reading a body of at most

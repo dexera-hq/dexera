@@ -11,6 +11,12 @@
     "rows_per_trigger": 11
   },
   "budgets": {
+    "daily_ledgers": {
+      "openrouter-calls": {
+        "default": 45,
+        "setting": "AI_DAILY_CALLS"
+      }
+    },
     "ledgers": {
       "dexera": 1687500,
       "dexera-alerts": 1687500,

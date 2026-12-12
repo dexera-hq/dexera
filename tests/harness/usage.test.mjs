@@ -3,7 +3,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { CRONS } from "../../scripts/cloudflare.mjs";
-import { cycleOf, jobs, measure, quantile, r2Class, report } from "../../scripts/usage.mjs";
+import {
+  cycleOf,
+  dailyLedgers,
+  jobs,
+  measure,
+  quantile,
+  r2Class,
+  report,
+} from "../../scripts/usage.mjs";
 
 const READS = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../contracts/reads.json"), "utf8"),
@@ -98,6 +106,18 @@ test("a quiet cycle raises nothing, and names each database", () => {
   assert.equal(result.budgets.find((row) => row.name === "R2 Class A").used, 2);
   assert.deepEqual(result.perDatabase, [{ name: "dexera-market", read: 10, written: 5 }]);
   assert.deepEqual(result.limit, { cents: 1, email: true });
+});
+
+test("model calls are measured against the configured day, not the cycle", () => {
+  const daily = dailyLedgers({});
+  assert.equal(daily["openrouter-calls"], READS.budgets.daily_ledgers["openrouter-calls"].default);
+  assert.equal(dailyLedgers({ AI_DAILY_CALLS: "950" })["openrouter-calls"], 950);
+  const spent = daily["openrouter-calls"];
+  const result = report(
+    { ...quiet, ledgers: [{ database: "openrouter-calls", rows: spent, today: spent }] },
+    now,
+  );
+  assert.deepEqual(result.alarms, ["ledger openrouter-calls at 100.0% of today"]);
 });
 
 test("a ledger near its day, a missing plan or no spend limit is raised", () => {

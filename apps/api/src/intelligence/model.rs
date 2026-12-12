@@ -7,8 +7,9 @@
 //! What a model reads is bounded by the source (`FeedSource::model_input`, `rewriting`): a source
 //! that has not consented gives a model only what Dexera already shows, its headline and section,
 //! which go to free endpoints like any public page. Its text goes to a model only when its licence
-//! allows it, and then only to endpoints that do not collect data. Each output is stored with
-//! its prompt's version and the model that answered (`ai::version`).
+//! allows it, and then to free endpoints too, which may log or train on it: the owner accepts
+//! that for licensed text (ADR 0029, `ai::openrouter`). Each output is stored with its prompt's
+//! version and the model that answered (`ai::version`).
 
 use std::sync::Arc;
 
@@ -131,9 +132,9 @@ pub struct Classified {
     pub classification: Classification,
     /// Stored as the article's classifier.
     pub version: String,
-    /// The named markets the story concerns, where a model checked them: a named market missing
-    /// here was a word used in another sense. None when no model did.
-    pub markets: Option<Vec<InstrumentId>>,
+    /// Named markets a model found to be words used in another sense, which the impact stage
+    /// treats as unnamed. Empty when no model checked them, or none was rejected.
+    pub rejected: Vec<InstrumentId>,
 }
 
 /// A brief and who wrote it.
@@ -199,12 +200,12 @@ impl ModelStages {
             };
             match self.provider.decide(&request).await {
                 Ok(reply) => match read_classification(&reply, candidates, &keyword) {
-                    Ok(Some((classification, markets))) => {
+                    Ok(Some((classification, rejected))) => {
                         log_answer(Role::Classifier, model);
                         return Classified {
                             classification,
                             version: ai::version(CLASSIFY_PROMPT, &reply.model, model),
-                            markets: Some(markets),
+                            rejected,
                         };
                     }
                     // A clear answer that no category holds: the dictionary decides.
@@ -215,6 +216,8 @@ impl ModelStages {
                     Err(()) => log_invalid(Role::Classifier, model),
                 },
                 Err(ModelError::Refused) => {
+                    // Never sent, so it does not count.
+                    self.allowance.give_back();
                     log_failure(Role::Classifier, model, ModelError::Refused);
                     break;
                 }
@@ -224,7 +227,7 @@ impl ModelStages {
         Classified {
             classification: keyword,
             version: keyword_version.to_owned(),
-            markets: None,
+            rejected: Vec::new(),
         }
     }
 
@@ -286,20 +289,26 @@ impl ModelStages {
         };
         let primary = Role::Rewriter.models()[0];
         match self.provider.complete(&request).await {
-            Ok(reply) => match read_brief(&reply.content, feed.source.name) {
-                Some(brief) => {
-                    log_answer(Role::Rewriter, primary);
-                    Written {
-                        brief,
-                        version: ai::version(REWRITE_PROMPT, &reply.model, primary),
+            Ok(reply) => {
+                // OpenRouter may have fallen back along the route: name the model that answered.
+                let version = ai::version(REWRITE_PROMPT, &reply.model, primary);
+                let answered = version.split_once('@').map_or(primary, |(_, model)| model);
+                match read_brief(&reply.content, feed.source.name) {
+                    Some(brief) => {
+                        log_answer(Role::Rewriter, answered);
+                        Written { brief, version }
+                    }
+                    None => {
+                        log_invalid(Role::Rewriter, answered);
+                        deterministic
                     }
                 }
-                None => {
-                    log_invalid(Role::Rewriter, primary);
-                    deterministic
-                }
-            },
+            }
             Err(error) => {
+                if error == ModelError::Refused {
+                    // Never sent, so it does not count.
+                    self.allowance.give_back();
+                }
                 log_failure(Role::Rewriter, primary, error);
                 deterministic
             }
@@ -324,9 +333,9 @@ fn log_failure(role: Role, model: &str, error: ModelError) {
     );
 }
 
-/// Reads a decision into a classification and the confirmed markets. `Err` when a category went
-/// unanswered, so the next model is asked; `Ok(None)` when no category holds. A named market
-/// the model did not answer for is kept, as the dictionary found it.
+/// Reads a decision into a classification and the named markets it rejected. `Err` when a
+/// category went unanswered, so the next model is asked; `Ok(None)` when no category holds. A
+/// named market the model did not answer for is not rejected: the dictionary's reading stands.
 fn read_classification(
     reply: &DecisionReply,
     candidates: &[InstrumentId],
@@ -348,12 +357,12 @@ fn read_classification(
     if categories.is_empty() {
         return Ok(None);
     }
-    let markets = candidates
+    let rejected = candidates
         .iter()
         .filter(|market| {
             reply
                 .probability(&market_key(market))
-                .is_none_or(|probability| probability >= HOLDS)
+                .is_some_and(|probability| probability < HOLDS)
         })
         .cloned()
         .collect();
@@ -368,7 +377,7 @@ fn read_classification(
                 .any(|(category, words)| categories.contains(category) && words.contains(term))
         })
         .collect();
-    Ok(Some((Classification { categories, terms }, markets)))
+    Ok(Some((Classification { categories, terms }, rejected)))
 }
 
 /// The rewriter's instructions. The story arrives as JSON in the user message.
@@ -390,7 +399,10 @@ fn plain(text: &str) -> String {
     joined
         .replace(" — ", ", ")
         .replace(" – ", ", ")
+        .replace(" - ", ", ")
         .replace('—', ", ")
+        // A bare en dash is a range ("2–3%"): a hyphen reads the same.
+        .replace('–', "-")
         .replace(';', ",")
 }
 
@@ -482,8 +494,8 @@ mod tests {
             model: String::new(),
             answers,
         };
-        let (classification, markets) =
-            read_classification(&reply, &[btc.clone(), eth, sol.clone()], &keyword())
+        let (classification, rejected) =
+            read_classification(&reply, &[btc, eth.clone(), sol], &keyword())
                 .unwrap()
                 .unwrap();
         assert_eq!(
@@ -491,7 +503,11 @@ mod tests {
             [NewsCategory::Crypto, NewsCategory::CentralBanks]
         );
         assert_eq!(classification.terms, ["bitcoin", "powell"]);
-        assert_eq!(markets, [btc, sol], "ether was a word; SOL went unanswered");
+        assert_eq!(
+            rejected,
+            [eth],
+            "ether was a word, SOL went unanswered, BTC holds"
+        );
     }
 
     #[test]
@@ -528,6 +544,11 @@ mod tests {
         assert!(!brief.summary.contains('—'));
         assert!(!brief.summary.contains(';'));
         assert!(brief.summary.contains("cooling, markets"));
+        let spaced = r#"{"headline":"Inflation cooled – markets rallied - again","summary":"Prices rose 2–3% in the month - less than expected – and traders added bets on a cut."}"#;
+        let brief = read_brief(spaced, "investingLive").unwrap();
+        assert_eq!(brief.headline, "Inflation cooled, markets rallied, again");
+        assert!(!brief.summary.contains(" - ") && !brief.summary.contains('–'));
+        assert!(brief.summary.contains("2-3%"));
         for bad in [
             r#"{"headline":"Short","summary":"Too short."}"#,
             r#"{"headline":"Fed officials signal patience on rate cuts","summary":"Read more at https://example.com about what the Fed said today in detail."}"#,

@@ -11,7 +11,7 @@
 //! Nothing from the document reaches the log.
 
 use super::{
-    ImpactChannel, NewsArticle, Pipeline, Provenance, SourceStatus,
+    NewsArticle, Pipeline, Provenance, SourceStatus,
     classify::MAX_CATEGORIES,
     fetch::{ACCEPT_FEED, FetchRequest, Fetched, SourceTransport, Validators},
     impact::{MAX_IMPACTS, named_markets},
@@ -203,6 +203,12 @@ async fn read(
             report.deferred = new_count - index;
             break;
         }
+        // An item the rewriter cannot present is dropped before any model reads it, so it never
+        // spends the day's model calls, run after run.
+        if !pipeline.rewriter.presents(&item.title) {
+            report.invalid += 1;
+            continue;
+        }
         // The story's text, for this run only. Article text fetched from the page would replace
         // it here, for a source whose licence allows it, before every stage reads it.
         let text = plain_text(&item.body, DESCRIPTION_BYTES);
@@ -228,18 +234,15 @@ async fn read(
             None => Classified {
                 classification: keyword,
                 version: pipeline.classifier.version().to_owned(),
-                markets: None,
+                rejected: Vec::new(),
             },
         };
         let classification = classified.classification;
-        let mut impacts = pipeline.impact.assess(&words, &classification);
         // A named market the classifier model found to be a word used in another sense is not
-        // one the story concerns.
-        if let Some(markets) = &classified.markets {
-            impacts.retain(|impact| {
-                impact.channel != ImpactChannel::Mention || markets.contains(&impact.instrument)
-            });
-        }
+        // one the story names.
+        let impacts = pipeline
+            .impact
+            .assess(&words, &classification, &classified.rejected);
         let Some(brief) = pipeline
             .rewriter
             .rewrite(&item.title, &classification, &impacts)

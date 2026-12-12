@@ -202,17 +202,20 @@ async fn run_job(
             let Some(news) = news_source(env, databases) else {
                 return;
             };
-            let models = model_stages(env, budget).await;
+            // One instant for the run: the allowance is paced and settled on the same day, even
+            // when the run ends after midnight.
+            let now = SystemClock.now();
+            let models = model_stages(env, budget, now).await;
             intelligence::ingest::run(
                 news.descriptor,
                 &*news.transport,
                 &*news.store,
                 &Pipeline::deterministic().with_models(models.clone()),
-                SystemClock.now(),
+                now,
             )
             .await;
             if let Some(models) = models {
-                ai::allowance::settle(budget, SystemClock.now(), models.allowance()).await;
+                ai::allowance::settle(budget, now, models.allowance()).await;
             }
         }
         Job::Positioning => {
@@ -617,7 +620,11 @@ fn news_source(env: &Env, databases: &Databases) -> Option<NewsSource> {
 /// The model-backed stages of one run (ADR 0029), with what is left of the day's model calls.
 /// None, so every stage is deterministic, while `AI_MODELS` is unset or invalid, or the kill
 /// switch is on.
-async fn model_stages(env: &Env, budget: &dyn WriteBudgetStore) -> Option<Arc<ModelStages>> {
+async fn model_stages(
+    env: &Env,
+    budget: &dyn WriteBudgetStore,
+    now: Timestamp,
+) -> Option<Arc<ModelStages>> {
     let config = match config::ai_models(|setting| setting_value(env, setting)) {
         Ok(config) => config?,
         Err(error) => {
@@ -637,7 +644,7 @@ async fn model_stages(env: &Env, budget: &dyn WriteBudgetStore) -> Option<Arc<Mo
         config::AiProvider::OpenRouter { api_key } => Arc::new(WorkerOpenRouter { api_key }),
         config::AiProvider::Mock => Arc::new(MockModels),
     };
-    let allowance = ai::allowance::open(budget, SystemClock.now(), config.daily_calls).await;
+    let allowance = ai::allowance::open(budget, now, config.daily_calls).await;
     Some(Arc::new(ModelStages::new(provider, Arc::new(allowance))))
 }
 

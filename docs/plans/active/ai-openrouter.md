@@ -135,8 +135,11 @@ Run on 2026-12-12 in this worktree:
 
 - `cargo fmt`, `cargo clippy --all-targets` and `cargo clippy --target wasm32-unknown-unknown` in
   `apps/api`: clean.
-- `cargo test` in `apps/api`: every suite passes, including 13 `ai::` and 7 `intelligence::model`
-  unit tests and the 6 tests of `tests/models.rs`.
+- `cargo test` in `apps/api`: every suite passes, including 14 `ai::` and 7 `intelligence::model`
+  unit tests and the 7 tests of `tests/models.rs`, after a code review's fixes (items the
+  rewriter drops spend no call, rejected markets keep the macro rules, refused calls are given
+  back, one instant per run, the usage report's daily model budget, dashes in briefs, the logged
+  model).
 - `pnpm contracts:generate`: `contracts/settings.json` gains `AI_MODELS`, `AI_DAILY_CALLS` and
   `optional_secrets`; `contracts/reads.json` gains the `openrouter-calls` ledger.
 - `node --test tests/harness/deploy.test.mjs`: passes with the new checks.

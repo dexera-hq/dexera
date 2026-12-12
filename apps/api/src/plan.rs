@@ -153,6 +153,14 @@ pub fn manifest() -> Value {
                 .iter()
                 .map(|ledger| (ledger.name().to_owned(), json!(ledger.cycle_budget())))
                 .collect::<serde_json::Map<_, _>>(),
+            // A ledger whose day is a setting rather than its cycle over the cycle's days:
+            // `scripts/usage.mjs` reads the setting from `wrangler.jsonc`, else the default.
+            "daily_ledgers": {
+                budget::Ledger::ModelCalls.name(): {
+                    "setting": crate::config::Setting::AiDailyCalls.name(),
+                    "default": crate::ai::allowance::DEFAULT_CALLS_PER_DAY,
+                },
+            },
         },
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {

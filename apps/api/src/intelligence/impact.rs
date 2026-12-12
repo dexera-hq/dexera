@@ -33,7 +33,14 @@ const MAX_MACRO_CONFIDENCE: u8 = 40;
 pub trait ImpactModel: Send + Sync {
     /// Stored with every item it assessed, such as `lexicon-1`.
     fn version(&self) -> &'static str;
-    fn assess(&self, words: &Words, classification: &Classification) -> Vec<MarketImpact>;
+    /// `rejected` are named markets a classifier model found to be words used in another sense:
+    /// they get no `mention` impact, and the macro rules treat them as unnamed.
+    fn assess(
+        &self,
+        words: &Words,
+        classification: &Classification,
+        rejected: &[InstrumentId],
+    ) -> Vec<MarketImpact>;
 }
 
 pub struct LexiconImpact;
@@ -151,7 +158,12 @@ impl ImpactModel for LexiconImpact {
         Self::VERSION
     }
 
-    fn assess(&self, words: &Words, classification: &Classification) -> Vec<MarketImpact> {
+    fn assess(
+        &self,
+        words: &Words,
+        classification: &Classification,
+        rejected: &[InstrumentId],
+    ) -> Vec<MarketImpact> {
         let named = markets().scan_all(words);
         let tone = tones().scan_all(words);
         let horizon = horizon(classification.primary());
@@ -165,7 +177,7 @@ impl ImpactModel for LexiconImpact {
         // Markets the item names.
         for (index, market) in TRACKED.iter().enumerate() {
             let hits: Vec<&Hit<usize>> = named.iter().filter(|hit| hit.meaning == index).collect();
-            if hits.is_empty() {
+            if hits.is_empty() || rejected.contains(&market.id()) {
                 continue;
             }
             let in_headline = hits.iter().any(|hit| hit.place == Place::Headline);
@@ -279,7 +291,7 @@ mod tests {
     fn assess(headline: &str, body: &str) -> Vec<MarketImpact> {
         let words = Words::new(headline, "", body);
         let classification = KeywordClassifier.classify(&words, None);
-        LexiconImpact.assess(&words, &classification)
+        LexiconImpact.assess(&words, &classification, &[])
     }
 
     fn find<'a>(impacts: &'a [MarketImpact], id: &str) -> Option<&'a MarketImpact> {
@@ -358,6 +370,26 @@ mod tests {
             ImpactDirection::Up
         );
         assert!(find(&impacts, "SOL-PERP").is_none());
+    }
+
+    #[test]
+    fn a_rejected_name_is_not_a_mention_and_the_macro_rules_still_reach_it() {
+        let words = Words::new(
+            "Fed signals a rate cut in March",
+            "",
+            "Powell said easing is near, and ether in the lab was unrelated.",
+        );
+        let classification = KeywordClassifier.classify(&words, None);
+        let eth = InstrumentId::parse("ETH-PERP").unwrap();
+        let named = LexiconImpact.assess(&words, &classification, &[]);
+        assert_eq!(
+            find(&named, "ETH-PERP").unwrap().channel,
+            ImpactChannel::Mention
+        );
+        let rejected = LexiconImpact.assess(&words, &classification, &[eth]);
+        let eth = find(&rejected, "ETH-PERP").unwrap();
+        assert_eq!(eth.channel, ImpactChannel::MonetaryPolicy);
+        assert_eq!(eth.direction, ImpactDirection::Up);
     }
 
     #[test]

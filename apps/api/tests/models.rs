@@ -159,6 +159,49 @@ async fn a_market_the_decider_rejects_loses_its_mention() {
             .any(|impact| impact["instrument"] == "ETH-PERP" && impact["channel"] == "mention"),
         "{impacts:?}"
     );
+    // Unnamed, ETH is moved by policy as BTC is, rather than dropped.
+    let channel = |id: &str| {
+        impacts
+            .iter()
+            .find(|impact| impact["instrument"] == id)
+            .map(|impact| impact["channel"].clone())
+    };
+    assert_eq!(
+        channel("ETH-PERP"),
+        Some(Value::from("monetary_policy")),
+        "{impacts:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_item_the_rewriter_cannot_present_spends_no_model_call() {
+    let app = TestApp::new();
+    let provider = Arc::new(ScriptedModels::default());
+    let allowance = Arc::new(Allowance::new(4));
+    let stages = Arc::new(ModelStages::new(provider.clone(), allowance.clone()));
+    let now = app.clock.now();
+    let body = news::feed([FeedItem {
+        link: story_link("noise"),
+        title: "-- $$$",
+        section: "Cryptocurrency",
+        body: BODY,
+        published: now - Duration::from_secs(10 * 60),
+    }])
+    .into_bytes();
+    let report = ingest::run(
+        &NO_CONSENT,
+        &ScriptedFeed::with([Fetched::Document {
+            body,
+            validators: Validators::default(),
+        }]),
+        &*app.news,
+        &Pipeline::deterministic().with_models(Some(stages)),
+        now,
+    )
+    .await;
+    assert_eq!((report.stored, report.invalid), (0, 1));
+    assert!(provider.decided().is_empty());
+    assert_eq!(allowance.used(), 0);
 }
 
 #[tokio::test]
