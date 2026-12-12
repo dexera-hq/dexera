@@ -87,6 +87,7 @@ import type {
   Staff,
   Username,
   UsernameChange,
+  WaitlistRequest,
   Wallet,
   WalletChallenge,
   WalletChallengeRequest,
@@ -182,6 +183,7 @@ import {
   validateStaff,
   validateUsername,
   validateUsernameChange,
+  validateWaitlistRequest,
   validateWallet,
   validateWalletChallenge,
   validateWalletChallengeRequest,
@@ -303,6 +305,7 @@ type Guard<T> = (value: unknown) => value is T;
 
 // Contract guards for values that cross a trust boundary outside this client.
 export const isEmailCodeRequest: Guard<EmailCodeRequest> = validateEmailCodeRequest;
+export const isWaitlistRequest: Guard<WaitlistRequest> = validateWaitlistRequest;
 export const isSessionRequest: Guard<SessionRequest> = validateSessionRequest;
 export const isRegistrationRequest: Guard<RegistrationRequest> = validateRegistrationRequest;
 export const isPasswordSessionRequest: Guard<PasswordSessionRequest> =
@@ -637,6 +640,17 @@ export async function getSession(
     validateSessionResponse,
     "session response",
   );
+}
+
+/** Adds an address to the waitlist. An address that is already listed gets the same answer. */
+export async function joinWaitlist(
+  transport: ApiTransport,
+  body: WaitlistRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "POST", "/v1/waitlist", { ...options, body });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"join_waitlist">, empty, "waitlist response");
 }
 
 export async function deleteSession(
