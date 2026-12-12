@@ -21,6 +21,8 @@ The screen keeps labels, dates, counts and fee context concise. Calculation expl
 methodology live in this document, without a page footer or educational captions.
 The page says when simulated figures are included.
 
+The closed trade drawer starts [manual market replay](manual-market-replay.md) at the recorded opening execution. The replay clock determines which later fills contribute to the remaining quantity, cost and fees. A completed replay can reopen the original trade by its full wallet ID and trade number, including trades outside the default period or first history page. A wallet-scoped `at_trade` query locates the matching page within the history being returned. The visible search stays empty.
+
 ## Connected wallets
 
 [ADR 0018](../decisions/0018-read-only-wallets.md) says what is read and stored, the

@@ -32,6 +32,7 @@ const optionalPrice = (value: string | null | undefined) =>
 function tradeView(trade: PortfolioTrade) {
   return {
     id: trade.id,
+    replay: trade.replay_ref,
     asset: trade.asset,
     side: trade.side,
     quantityMicros: units(trade.quantity, 6),

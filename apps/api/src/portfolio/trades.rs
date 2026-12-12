@@ -7,7 +7,7 @@ use super::{
     amount::{PortfolioAmount as Amount, cents, price, quantity},
     models::{
         PortfolioAssetSeries, PortfolioOutcome, PortfolioPoint, PortfolioQuery, PortfolioSide,
-        PortfolioTrade,
+        PortfolioTrade, ReplayTradeRef,
     },
     statistics::{Closed, statistics},
 };
@@ -25,6 +25,7 @@ pub(super) fn trade_id(wallet: WalletId, number: u32) -> String {
 /// A closed trade of the period.
 pub(super) struct Done<'a> {
     pub id: String,
+    wallet: WalletId,
     trip: &'a Trip,
     closed: Timestamp,
     net: Option<Amount>,
@@ -62,6 +63,10 @@ impl Done<'_> {
             None => None,
         };
         Ok(PortfolioTrade {
+            replay_ref: ReplayTradeRef {
+                wallet: self.wallet,
+                number: trip.number,
+            },
             id: self.id.clone(),
             asset: trip.market.asset().to_owned(),
             side: trip.side(),
@@ -105,6 +110,7 @@ impl<'a> Trades<'a> {
                 if let Some(closed) = trip.closed.filter(|at| *at > start && *at <= end) {
                     done.push(Done {
                         id: trade_id(wallet.id, trip.number),
+                        wallet: wallet.id,
                         trip,
                         closed,
                         net: trip.net()?.map(cents).transpose()?,
@@ -134,8 +140,16 @@ impl<'a> Trades<'a> {
         let matching = || self.0.iter().filter(|trade| trade.matches(query));
         let newest: Vec<&Done> = self.0.iter().take(MAX_LISTED).collect();
         let matching_count = matching().count();
-        let offset =
-            (query.offset as usize).min(matching_count.saturating_sub(1) / MAX_LISTED * MAX_LISTED);
+        let offset = query
+            .at_trade
+            .and_then(|number| {
+                matching().position(|t| Some(t.wallet) == query.wallet && t.trip.number == number)
+            })
+            .map(|i| i / MAX_LISTED * MAX_LISTED)
+            .unwrap_or_else(|| {
+                (query.offset as usize)
+                    .min(matching_count.saturating_sub(1) / MAX_LISTED * MAX_LISTED)
+            });
         let found: Vec<&Done> = matching().skip(offset).take(MAX_LISTED).collect();
         let listed: BTreeMap<&str, &Done> = newest
             .iter()

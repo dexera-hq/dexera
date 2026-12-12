@@ -34,6 +34,8 @@ pub struct ErrorBody {
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum ErrorCode {
+    ReplayChanged,
+    UnknownReplayTrade,
     WatchlistConflict,
     UnknownWatchlist,
     InvalidRequest,
@@ -109,6 +111,8 @@ pub(crate) struct SharedError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiError {
+    ReplayChanged,
+    UnknownReplayTrade,
     WatchlistConflict,
     UnknownWatchlist,
     WatchlistsUnavailable,
@@ -328,6 +332,16 @@ impl ApiError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Sign in is unavailable right now. Try again later.",
+            ),
+            Self::ReplayChanged => (
+                StatusCode::CONFLICT,
+                ErrorCode::ReplayChanged,
+                "Historical data changed. Restart the replay.",
+            ),
+            Self::UnknownReplayTrade => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownReplayTrade,
+                "This closed trade is unavailable.",
             ),
             Self::UnknownInstrument => (
                 StatusCode::NOT_FOUND,

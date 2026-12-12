@@ -27,6 +27,8 @@ export type Frame = {
   y: (value: number) => number;
   /** The newest close as drawn: it eases toward the live price. */
   lastClose: number;
+  /** Presentation progress of the latest closed replay candle. */
+  candleReveal?: number;
 };
 
 /** How wide lines, handles and outlines are stroked unless a plugin asks otherwise. */

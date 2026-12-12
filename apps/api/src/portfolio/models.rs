@@ -55,6 +55,8 @@ pub struct PortfolioQuery {
     pub outcome: PortfolioOutcome,
     /// Offset into the filtered closed trades, newest first.
     pub offset: u32,
+    /// Open the page containing this exact closed trade in the selected wallet.
+    pub at_trade: Option<u32>,
     /// One linked wallet; all of them without it.
     #[param(value_type = Option<WalletId>)]
     pub wallet: Option<WalletId>,
@@ -62,7 +64,8 @@ pub struct PortfolioQuery {
 
 impl PortfolioQuery {
     pub(super) fn valid(&self) -> bool {
-        self.search.chars().count() <= MAX_SEARCH_CHARS
+        (self.at_trade.is_none() || (self.wallet.is_some() && self.offset == 0))
+            && self.search.chars().count() <= MAX_SEARCH_CHARS
             && !self.search.chars().any(char::is_control)
     }
 }
@@ -70,6 +73,7 @@ impl PortfolioQuery {
 /// A closed trade: a position from flat to flat.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PortfolioTrade {
+    pub replay_ref: ReplayTradeRef,
     #[schema(max_length = 64)]
     pub id: String,
     #[schema(max_length = 64)]
@@ -88,6 +92,13 @@ pub struct PortfolioTrade {
     pub funding: Option<Amount>,
     pub net_pnl: Option<Amount>,
     pub liquidated: bool,
+}
+
+/// Identifies a recorded trade within an owned wallet for historical replay.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ReplayTradeRef {
+    pub wallet: WalletId,
+    pub number: u32,
 }
 
 /// An open position, as the venue reports it.

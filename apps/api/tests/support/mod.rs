@@ -420,24 +420,31 @@ pub struct TestApp {
 
 impl TestApp {
     pub fn new() -> Self {
-        Self::build(true, false)
+        Self::build(true, false, false)
     }
 
     /// With `ScriptedMarket` as the only provider, priced at `price` until the test moves it.
     pub fn scripted(price: f64) -> (Self, Arc<ScriptedMarket>) {
         let clock = Arc::new(FixedClock::default());
         let market = Arc::new(ScriptedMarket::new(clock.clone(), price));
-        (Self::assemble(clock, Some(market.clone()), false), market)
+        (
+            Self::assemble(clock, Some(market.clone()), false, false),
+            market,
+        )
     }
 
     /// Auth and chat work, but no market data or assistant provider is configured.
     pub fn without_providers() -> Self {
-        Self::build(false, false)
+        Self::build(false, false, false)
     }
 
     /// With the chat simulation, its pictures served by `PixelPictures`.
     pub fn simulated() -> Self {
-        Self::build(true, true)
+        Self::build(true, true, false)
+    }
+
+    pub fn simulated_wallets() -> Self {
+        Self::build(true, false, true)
     }
 
     /// With a custom `SourceTransport` for economic calendar history fetches.
@@ -447,14 +454,19 @@ impl TestApp {
     ) -> Self {
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble_with_economic(clock, Some(market), false, Some(transport))
+        Self::assemble_with_economic(clock, Some(market), false, false, Some(transport))
     }
 
-    fn build(providers: bool, simulated: bool) -> Self {
+    fn build(providers: bool, simulated: bool, simulated_wallets: bool) -> Self {
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble(clock, providers.then_some(market), simulated)
+        Self::assemble(
+            clock,
+            providers.then_some(market),
+            simulated,
+            simulated_wallets,
+        )
     }
 
     /// The app over memory stores. With a market, the mock assistant answers from it.
@@ -462,14 +474,16 @@ impl TestApp {
         clock: Arc<FixedClock>,
         market: Option<Arc<dyn MarketData>>,
         simulated: bool,
+        simulated_wallets: bool,
     ) -> Self {
-        Self::assemble_with_economic(clock, market, simulated, None)
+        Self::assemble_with_economic(clock, market, simulated, simulated_wallets, None)
     }
 
     fn assemble_with_economic(
         clock: Arc<FixedClock>,
         market: Option<Arc<dyn MarketData>>,
         simulated: bool,
+        simulated_wallets: bool,
         economic_transport: Option<Arc<dyn SourceTransport>>,
     ) -> Self {
         let prices = Arc::new(DemoPrices::new(market.clone()));
@@ -495,7 +509,11 @@ impl TestApp {
             // As in local development: the demo wallet's accounts are simulated, others are not.
             venue: Some(Arc::new(LocalVenue::new(
                 clock.clone(),
-                Arc::new(HyperliquidWallets::new(venue.clone())),
+                Arc::new(if simulated_wallets {
+                    HyperliquidWallets::simulated(venue.clone())
+                } else {
+                    HyperliquidWallets::new(venue.clone())
+                }),
             ))),
         });
         let mut state = AppState::ready(Services {

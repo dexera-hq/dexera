@@ -25,6 +25,7 @@ pub mod moderation;
 pub mod notifications;
 pub mod plan;
 pub mod portfolio;
+pub mod replay;
 mod schema;
 pub mod sql;
 pub mod sse;
@@ -95,6 +96,7 @@ pub struct AppState {
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
     intelligence: Option<Arc<intelligence::IntelligenceServices>>,
+    replay: Arc<replay::ReplayCache>,
     limiter: Arc<limits::Limiter>,
 }
 
@@ -326,6 +328,7 @@ api!(
     portfolio::portfolio_snapshot[EXPENSIVE],
     market::list_instruments[READ],
     market::candles[EXPENSIVE],
+    replay::replay_frame[EXPENSIVE],
     market::stream[STREAM],
     logo::get_logo[ASSET],
     assistant::reply[EXPENSIVE].layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),

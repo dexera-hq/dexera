@@ -64,6 +64,7 @@ import type {
   PositioningOverview,
   Reaction,
   RegistrationRequest,
+  ReplayFrame,
   Report,
   ReportActionRequest,
   ReportDetail,
@@ -160,6 +161,7 @@ import {
   validatePositioningHistory,
   validatePositioningOverview,
   validateRegistrationRequest,
+  validateReplayFrame,
   validateReport,
   validateReportActionRequest,
   validateReportDetail,
@@ -666,6 +668,27 @@ export async function getInstruments(
     200 satisfies Status<"list_instruments">,
     validateInstrumentList,
     "instrument list",
+  );
+}
+
+export const isReplayFrame: Guard<ReplayFrame> = validateReplayFrame;
+export type ReplayQuery = QueryOf<"replay_frame">;
+export async function getReplay(
+  transport: ApiTransport,
+  token: SessionToken,
+  query: ReplayQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<ReplayFrame>> {
+  const response = await send(transport, "GET", "/v1/replay", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
+  return result(
+    response,
+    200 satisfies Status<"replay_frame">,
+    validateReplayFrame,
+    "replay frame",
   );
 }
 

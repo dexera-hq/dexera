@@ -1,0 +1,652 @@
+.page {
+  max-width: 1552px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 44px) 32px;
+  font-variant-numeric: tabular-nums;
+}
+.nav,
+.nav a,
+.heading,
+.market,
+.utilities,
+.ticketTitle,
+.transportRow,
+.clock,
+.scale,
+.figures > div,
+.costs > div,
+.history button {
+  display: flex;
+  align-items: center;
+}
+.nav {
+  gap: 12px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+.nav a {
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.nav a:hover {
+  color: var(--foreground);
+}
+.nav > span,
+.caption,
+.market span:not(:first-child),
+.scale,
+.help,
+.figures dt,
+.costs dt,
+.history p {
+  color: var(--text-muted);
+}
+.nav h1,
+.ticketTitle h2 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.nav svg,
+.utilities svg,
+.transport svg,
+.ticketTitle svg,
+.history svg,
+.returnTrade svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.heading {
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 22px 0;
+}
+.intervals {
+  flex-shrink: 0;
+}
+@media (pointer: fine) {
+  .intervals button {
+    min-height: calc(var(--control-height-sm) - 8px);
+  }
+}
+.chartNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.chartNotice button {
+  flex-shrink: 0;
+}
+.intervalLoading {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.market {
+  gap: 12px;
+}
+.market h2 {
+  font: 550 var(--text-2xl) / 1.1 var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+.market > div > span {
+  font-size: var(--text-xs);
+}
+.market > div > span:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .intervals,
+  .utilities {
+    --control-height-sm: 44px;
+  }
+  .intervals button {
+    min-width: 44px;
+  }
+}
+.utilities {
+  gap: 4px;
+  margin-left: auto;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(254px, 290px);
+  gap: 16px;
+  align-items: start;
+}
+.deck,
+.ticket {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--background);
+  overflow: hidden;
+}
+.plot {
+  position: relative;
+  height: clamp(370px, 56dvh, 740px);
+  min-width: 0;
+  display: grid;
+  place-items: center;
+}
+.empty {
+  text-align: center;
+}
+.sample {
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+}
+.transport {
+  background: var(--surface-raised);
+  padding: 16px 20px 12px;
+  border-top: 1px solid var(--border);
+}
+.transportRow,
+.scale,
+.figures > div,
+.costs > div,
+.history button {
+  justify-content: space-between;
+  gap: 12px;
+}
+.clock {
+  gap: 10px;
+}
+.clock > svg {
+  color: var(--text-secondary);
+  width: 20px;
+  height: 20px;
+}
+.clock > div,
+.position,
+.dateForm,
+.history {
+  display: grid;
+}
+.caption,
+.scale,
+.side {
+  font-size: var(--text-xs);
+}
+.clock time {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  animation: arrive 200ms ease-out;
+}
+.timeline {
+  padding-top: 18px;
+}
+.track {
+  position: relative;
+  height: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 7px) left center / 100%
+    6px no-repeat;
+}
+.track::before {
+  position: absolute;
+  content: "";
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--border);
+}
+.played {
+  height: 2px;
+  position: absolute;
+  top: 50%;
+  background: var(--foreground);
+  transition: width 240ms ease;
+}
+.played::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  height: 12px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--foreground);
+}
+.scale {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.ticket {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+  scroll-margin-block: 12px;
+}
+.ticketTitle {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ticketTitle svg {
+  color: var(--text-secondary);
+}
+.closedSide {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.breakdown {
+  margin-block: -10px;
+}
+.breakdown summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.breakdown summary::-webkit-details-marker {
+  display: none;
+}
+.breakdown summary:hover {
+  color: var(--foreground);
+}
+.breakdown[open] svg {
+  transform: rotate(180deg);
+}
+.breakdown dl {
+  padding: 6px 0 10px;
+}
+.position {
+  padding: 17px 16px;
+  gap: 10px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  justify-items: start;
+}
+.position strong {
+  --counter-text-size: clamp(24px, 2.6vw, 38px);
+  font-size: var(--counter-text-size);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.position strong[data-tone="1"] {
+  --counter-color: var(--market-up, var(--success));
+}
+.position strong[data-tone="-1"] {
+  --counter-color: var(--market-down, var(--danger));
+}
+.side {
+  color: var(--text-secondary);
+  animation: arrive 220ms ease-out;
+}
+.position[data-state="held"] .side {
+  font-weight: 550;
+}
+.figures,
+.costs {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.figures dd,
+.costs dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.execution {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(60px, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 16px;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
+  padding: 18px 20px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.execution > div:last-child {
+  text-align: right;
+}
+.execution strong {
+  display: block;
+  font-size: var(--text-lg);
+  color: var(--foreground);
+  font-weight: 500;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.execution time {
+  text-wrap: balance;
+}
+.elapsed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.elapsed::before,
+.elapsed::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}
+.elapsed span {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  color: var(--foreground);
+}
+.comparison {
+  display: grid;
+  gap: 16px;
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.comparison [data-tone="1"] {
+  --amount-color: var(--market-up, var(--success));
+}
+.comparison [data-tone="-1"] {
+  --amount-color: var(--market-down, var(--danger));
+}
+.resultRow > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.resultRow strong {
+  color: var(--amount-color, var(--foreground));
+  font-size: var(--text-base);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.meter {
+  margin-top: 8px;
+  border-radius: var(--radius-pill);
+  height: 6px;
+  position: relative;
+  background: var(--surface-muted);
+}
+.meter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  height: 12px;
+  border-left: 1px solid var(--text-muted);
+}
+.meter span {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  background: var(--amount-color, var(--foreground));
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  transform-origin: left;
+  animation: grow var(--duration-considered) var(--ease-standard);
+}
+.resultRow[data-tone="-1"] .meter span {
+  left: auto;
+  right: 50%;
+  transform-origin: right;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.delta {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.delta strong {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 500;
+  --counter-color: var(--amount-color, var(--foreground));
+  --counter-text-size: clamp(24px, 2vw, 32px);
+}
+.nextTrade {
+  display: grid;
+  gap: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  animation: arrive var(--duration-standard) var(--ease-enter);
+}
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.preview strong {
+  color: var(--foreground);
+  font-weight: 500;
+  font-size: var(--text-sm);
+  margin-right: 6px;
+}
+.preview > div > div {
+  margin-top: 2px;
+}
+.nextTrade button {
+  min-height: 44px;
+}
+.nextTrade svg {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.nextTrade button:is(:hover, :focus-visible) svg {
+  transform: translateX(3px);
+}
+.end {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  flex: 1;
+}
+.notice {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+.notice a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+.returnTrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -12px 0 -10px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.returnTrade:hover {
+  color: var(--foreground);
+}
+.help {
+  font-size: var(--text-sm);
+  margin: 14px 0 0;
+}
+.dateForm {
+  gap: 20px;
+}
+.history {
+  gap: 6px;
+}
+.history h3 {
+  font-size: var(--text-sm);
+  font-weight: 550;
+  margin-bottom: 2px;
+}
+.history p,
+.history button {
+  font-size: var(--text-xs);
+}
+.history button {
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 760px) {
+  .page {
+    padding: 0 10px 24px;
+  }
+  .nav {
+    min-height: 44px;
+  }
+  .heading {
+    padding: 12px 2px;
+    gap: 8px;
+  }
+  .intervals {
+    display: grid;
+    order: 1;
+    width: 100%;
+  }
+  .intervals button {
+    flex: 1;
+  }
+  .utilities button {
+    min-width: 44px;
+    padding-inline: 10px;
+  }
+  .costLabel {
+    display: none;
+  }
+  .market {
+    gap: 8px;
+  }
+  .market h2 {
+    font-size: var(--text-lg);
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .plot {
+    height: clamp(310px, 44dvh, 410px);
+  }
+  .transport {
+    padding: 10px 12px;
+  }
+  .timeline {
+    padding-top: 9px;
+  }
+  .execution {
+    gap: 6px;
+    padding: 12px;
+  }
+  .execution time {
+    display: block;
+    max-width: 15ch;
+  }
+  .execution > div:last-child time {
+    margin-left: auto;
+  }
+  .ticket {
+    gap: 12px;
+    padding: 14px;
+  }
+  .position {
+    padding: 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 375px) {
+  .changeLabel {
+    display: none;
+  }
+  .transportRow .playback button {
+    padding-inline: 8px;
+    min-width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clock time,
+  .side,
+  .comparison,
+  .meter span,
+  .execution,
+  .nextTrade {
+    animation: none;
+  }
+  .played,
+  .nextTrade svg {
+    transition: none;
+  }
+}
+:global([data-theme="light"]) .page {
+  --market-up: var(--success);
+  --market-down: var(--danger);
+  --chart-line-1: var(--series-1);
+  --chart-line-2: var(--series-2);
+  --chart-line-3: var(--series-3);
+  --chart-line-4: var(--series-4);
+  --chart-line-5: var(--text-secondary);
+  --radius-small: 6px;
+  --radius-panel: 10px;
+  --radius-control: 10px;
+}
+
+.transportRow {
+  flex-wrap: wrap;
+}
+.playback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-inline-start: auto;
+}

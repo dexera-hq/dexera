@@ -3,6 +3,7 @@ import test from "node:test";
 import { ChartAverageIcon } from "@hugeicons/core-free-icons";
 import { extend } from "../src/components/chart/drawings/drawing-tool";
 import { FIBONACCI_LEVELS, fibonacciLevels } from "../src/components/chart/drawings/fibonacci";
+import type { Frame } from "../src/components/chart/frame";
 import { emaOf, rsiOf, smaOf } from "../src/components/chart/indicators/compute";
 import { formatValue } from "../src/components/chart/indicators/format";
 import { defineIndicator } from "../src/components/chart/indicators/indicator";
@@ -41,6 +42,7 @@ import {
   drawingCategories,
   extendRegistry,
 } from "../src/components/chart/registry";
+import { candles } from "../src/components/chart/series/candles";
 import {
   changeItem,
   defaultSettings,
@@ -925,4 +927,51 @@ test("the toolbox groups drawing tools by category, and remembers each one's pic
   });
   assert.deepEqual(settings.categoryTools, { Lines: "horizontal" });
   assert.deepEqual(parseSettings(defaultRegistry, { categoryTools: "Lines" }).categoryTools, {});
+});
+
+test("only the newly revealed candle grows its body and wick from the open", () => {
+  const heights: number[] = [];
+  class Path {
+    rect(_x: number, _y: number, _w: number, h: number) {
+      heights.push(h);
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, "Path2D");
+  Object.defineProperty(globalThis, "Path2D", { configurable: true, value: Path });
+  try {
+    const bar = { time: 60, open: 100, high: 120, low: 90, close: 110, volume: 50 };
+    const frame: Frame = {
+      bars: [bar, { ...bar, time: 120, close: 90 }],
+      from: 0,
+      to: 1,
+      lastClose: 90,
+      barSpacing: 12,
+      dpr: 1,
+      x: (i) => i * 12,
+      y: (price) => 200 - price,
+      width: 200,
+      height: 200,
+      top: 0,
+      theme: {} as ChartTheme,
+      ctx: {
+        save() {},
+        setTransform() {},
+        fill() {},
+        restore() {},
+      } as unknown as CanvasRenderingContext2D,
+    };
+    for (const [progress, wick, body] of [
+      [0, 1, 1],
+      [0.5, 15, 5],
+      [1, 30, 10],
+    ] as const) {
+      heights.length = 0;
+      candles.draw({ ...frame, candleReveal: progress });
+      assert.deepEqual(heights, [30, 10, wick, body]);
+    }
+    assert.equal(frame.bars[1]?.close, 90);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "Path2D", original);
+    else Reflect.deleteProperty(globalThis, "Path2D");
+  }
 });

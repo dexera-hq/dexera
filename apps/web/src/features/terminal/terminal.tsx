@@ -15,21 +15,18 @@ import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { LoadingOverlay } from "@/components/loading/loading";
 import { flexiblePane, Panes, type PanesHandle, usePane } from "@/components/panes/panes";
 import { consumeEraPrompt } from "@/lib/assistant-handoff";
+import { DEFAULT_INTERVAL, isTerminalInterval, type TerminalInterval } from "@/lib/chart-interval";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import type { PaneState } from "@/lib/panes";
+import { replayHref } from "@/lib/replay";
 import { SITE } from "@/lib/site";
 import { matchesMedia, PHONE_LAYOUT, REDUCED_MOTION } from "@/lib/use-media";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
 import { FavoriteMarket } from "./favorite-market";
-import {
-  DEFAULT_INTERVAL,
-  isTerminalInterval,
-  TERMINAL_TITLE,
-  type TerminalInterval,
-} from "./format";
+import { TERMINAL_TITLE } from "./format";
 import { ChartSample } from "./loading-samples";
 import { MarketHeader } from "./market-header";
 import { RoomsChat } from "./rooms-chat";
@@ -153,6 +150,12 @@ function Workspace({
     return () => window.clearTimeout(timer);
   }, []);
   const market = useMarket(instrument.id, interval, chart, !isDelisted(catalog, instrument.id));
+  const replayAt = useCallback(
+    (seconds: number) => {
+      window.location.assign(replayHref(instrument.id, seconds * 1000));
+    },
+    [instrument.id],
+  );
   const preferences = useChartPreferences(instrument.id);
   const watchlists = useWatchlists();
   const watchlistPanel = useRef<HTMLDivElement>(null);
@@ -270,6 +273,7 @@ function Workspace({
             <section ref={chartSection} className={styles.chartPane} aria-label={`${label} chart`}>
               <Chart
                 ref={chart}
+                onReplayAt={replayAt}
                 bars={market.bars}
                 precision={instrument.price_decimals}
                 label={`${label}, ${interval}`}

@@ -12,6 +12,7 @@ import SegmentedControl from "@/components/arc/segmented-control/segmented-contr
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { Loading, LoadingSample } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
+import { replayHref } from "@/lib/replay";
 import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
@@ -54,6 +55,7 @@ const OUTCOMES = [
 export type PortfolioProps = {
   /** Changes when a wallet was read, so the figures are read again. */
   revision: string;
+  initialTrade?: Trade["replay"];
   /** The wallet shown; null for all. */
   wallet: WalletId | null;
   /** Still finding out which wallets there are. */
@@ -69,6 +71,7 @@ export type PortfolioProps = {
 };
 
 export function Portfolio({
+  initialTrade,
   revision,
   wallet,
   waiting,
@@ -77,7 +80,7 @@ export function Portfolio({
   notice,
   empty,
 }: PortfolioProps) {
-  const [period, setPeriod] = useState<Period>("30d");
+  const [period, setPeriod] = useState<Period>(initialTrade ? "all" : "30d");
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
   const [outcome, setOutcome] = useState<Outcome>("all");
@@ -85,6 +88,7 @@ export function Portfolio({
     { period, search: query, side, outcome },
     wallet,
     waiting ? null : revision,
+    initialTrade,
   );
   const { retry } = source;
   return (
@@ -126,6 +130,7 @@ export function Portfolio({
               <>
                 {notice}
                 <PortfolioData
+                  initialTrade={initialTrade}
                   view={source.view}
                   trades={source.history}
                   status={source.status}
@@ -150,6 +155,7 @@ export function Portfolio({
 }
 
 function PortfolioData({
+  initialTrade,
   view,
   trades,
   status,
@@ -164,6 +170,7 @@ function PortfolioData({
   setOutcome,
   setOffset,
 }: {
+  initialTrade?: Trade["replay"];
   view: PortfolioView | null;
   trades: TradeHistory;
   status: ReturnType<typeof usePortfolio>["status"];
@@ -180,7 +187,15 @@ function PortfolioData({
 }) {
   const search = useRef<HTMLInputElement>(null);
   const history = useRef<HTMLElement>(null);
-  const [selected, setSelected] = useState<Trade | null>(null);
+  const [selected, setSelected] = useState<Trade | null>(
+    () =>
+      trades.filtered.find(
+        (t) =>
+          initialTrade &&
+          t.replay.wallet === initialTrade.wallet &&
+          t.replay.number === initialTrade.number,
+      ) ?? null,
+  );
   const trigger = useRef<HTMLButtonElement | null>(null);
   const detail = useDrawerItem(selected);
   const filtered = trades.filtered;
@@ -503,10 +518,29 @@ function PortfolioData({
           description={detail ? `${detail.id} · USD perpetual` : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            trigger.current?.focus();
+            (trigger.current ?? search.current)?.focus();
           }}
         >
-          {detail && <TradeDetail trade={detail} />}
+          {detail && (
+            <>
+              <TradeDetail trade={detail} />
+              {detail.openedAt ? (
+                <a
+                  className={styles.replayLink}
+                  href={replayHref(
+                    `${detail.asset}-PERP`,
+                    Date.parse(detail.openedAt),
+                    detail.replay.wallet,
+                    detail.replay.number,
+                  )}
+                >
+                  Replay this trade
+                </a>
+              ) : (
+                <p>Opening execution unavailable</p>
+              )}
+            </>
+          )}
         </DrawerContent>
       </Drawer>
     </>

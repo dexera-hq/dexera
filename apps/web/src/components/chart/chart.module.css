@@ -63,6 +63,17 @@
   pointer-events: auto;
 }
 
+/* Leave the full OHLC legend and the wicks visible on narrow replay charts. */
+@media (max-width: 375px) {
+  .controls .historyIndicators {
+    padding-inline: 4px;
+    font-size: var(--text-xs);
+  }
+  .historyIndicators svg {
+    display: none;
+  }
+}
+
 .legend {
   display: grid;
   gap: 2px;
@@ -309,5 +320,53 @@
   .plot {
     align-items: flex-end;
     justify-content: flex-start;
+  }
+}
+
+.replayPicker {
+  position: absolute;
+  inset: auto auto calc(var(--chart-time-axis) + var(--space-3)) var(--chart-inset);
+  width: min(376px, calc(100% - 2 * var(--chart-inset)));
+  z-index: 2;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-floating);
+  animation: replayPickerIn 180ms ease-out;
+}
+.pickerTitle,
+.pickerFields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.pickerTitle h3 {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.pickerTitle svg {
+  width: 16px;
+  height: 16px;
+}
+.replayPicker p {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  margin: 0 0 12px;
+}
+.pickerFields {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+@keyframes replayPickerIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .replayPicker {
+    animation: none;
   }
 }

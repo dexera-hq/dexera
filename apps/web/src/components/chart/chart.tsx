@@ -1,6 +1,11 @@
 "use client";
 
-import { Add01Icon, ArrowRightDoubleIcon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  ArrowRightDoubleIcon,
+  Cancel01Icon,
+  TimeQuarterPassIcon,
+} from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "motion/react";
 import {
   type CSSProperties,
@@ -20,6 +25,9 @@ import {
 } from "@/components/arc/floating-button-group/floating-button-group";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { ReplayStart } from "@/components/replay-start/replay-start";
+import { isoMinute } from "@/lib/replay";
+import { HOUR_MS } from "@/lib/time";
 import { ValueStore } from "@/lib/value-store";
 import styles from "./chart.module.css";
 import { type ChartColors, ChartColorsProvider } from "./chart-colors";
@@ -51,6 +59,7 @@ import {
   type ChartTool,
   CURSOR,
   type Drawing,
+  type ExecutionMarker,
   PRICE_PANE,
 } from "./types";
 
@@ -70,6 +79,11 @@ export type ChartHandle = {
 };
 
 export interface ChartProps {
+  historical?: boolean;
+  /** Explicit candle width for historical views, even with only one bar. */
+  intervalSeconds?: number;
+  executions?: readonly ExecutionMarker[];
+  onReplayAt?: (time: number) => void;
   /**
    * Oldest first. A new array that still holds the old newest bar continues the series and keeps
    * the view (older history prepended, bars corrected, or bars appended, which a view showing the
@@ -113,6 +127,10 @@ const INITIAL_VIEW: ViewState = {
  */
 export function Chart({
   bars,
+  historical,
+  intervalSeconds,
+  executions,
+  onReplayAt,
   precision,
   label,
   onReachStart,
@@ -124,6 +142,20 @@ export function Chart({
   ref,
 }: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const [replayPick, setReplayPick] = useState<{ chart: string; minute: string } | null>(null);
+  const selecting = replayPick?.chart === label;
+  const minute = selecting ? replayPick.minute : "";
+  const selection = minute ? Date.parse(`${minute}:00Z`) : Number.NaN;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pickerTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (selecting) pickerTitle.current?.focus({ preventScroll: true });
+  }, [selecting]);
+  const closePicker = () => {
+    setReplayPick(null);
+    trigger.current?.focus();
+  };
   const engine = useRef<ChartEngine | null>(null);
   const [legend] = useState<LegendStore>(() => new ValueStore());
   const [ownSettings, setOwnSettings] = useState(() => defaultSettings(registry));
@@ -141,7 +173,7 @@ export function Chart({
   const [picking, setPicking] = useState(false);
 
   // What the engine's callbacks and the actions read at the time they run.
-  const current = { onReachStart, onSettingsChange, onDrawingsChange, settings };
+  const current = { label, onReplayAt, onReachStart, onSettingsChange, onDrawingsChange, settings };
   const latest = useRef(current);
   latest.current = current;
 
@@ -166,12 +198,20 @@ export function Chart({
     [focusPlot],
   );
 
+  const replayEnabled = !!onReplayAt;
   useEffect(() => {
     const element = host.current;
     if (!element) return;
     const resolved = chartTheme(element);
     setTheme(resolved);
     const instance = new ChartEngine(element, resolved, registry, {
+      ...(historical ? { historical } : {}),
+      ...(replayEnabled
+        ? {
+            onReplayAt: (time: number) =>
+              setReplayPick({ chart: latest.current.label, minute: isoMinute(time * 1000) }),
+          }
+        : {}),
       onReachStart: () => latest.current.onReachStart?.(),
       onLegend: (value) => legend.set(value),
       onLayout: setLayout,
@@ -182,12 +222,31 @@ export function Chart({
       },
       onToolDone: () => setTool(CURSOR),
     });
+    const observer = new MutationObserver(() => {
+      const next = chartTheme(element);
+      instance.setTheme(next);
+      setTheme(next);
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-accent"],
+    });
+    // Keep the historical wick clear of the controls and the wrapping OHLC legend.
+    const header = historical ? top.current : null;
+    const size =
+      header &&
+      new ResizeObserver(() => {
+        instance.setLegendHeight(header.offsetTop + header.offsetHeight);
+      });
+    if (header && size) size.observe(header);
     engine.current = instance;
     return () => {
+      size?.disconnect();
+      observer.disconnect();
       instance.destroy();
       engine.current = null;
     };
-  }, [legend, registry]);
+  }, [legend, registry, historical, replayEnabled]);
 
   // Settings first, so the bars are measured against the right indicators. Every input is set
   // again when the engine is replaced (a new registry).
@@ -200,8 +259,17 @@ export function Chart({
   }, [settings, registry]);
 
   useEffect(() => engine.current?.setPrecision(precision), [precision, registry]);
-  useEffect(() => engine.current?.setBars(bars), [bars, registry]);
+  useEffect(
+    () => engine.current?.setBars(bars, intervalSeconds),
+    [bars, registry, intervalSeconds],
+  );
   useEffect(() => engine.current?.setDrawings(drawings), [drawings, registry]);
+  useEffect(() => engine.current?.setExecutions(executions ?? []), [executions, registry]);
+  useEffect(
+    () =>
+      engine.current?.selectReplayMinute(Number.isFinite(selection) ? selection / 1000 : undefined),
+    [selection, registry],
+  );
   useEffect(() => engine.current?.setTool(tool), [tool, registry]);
 
   const toolboxActions: ToolboxActions = {
@@ -292,8 +360,18 @@ export function Chart({
           actions={toolboxActions}
         />
         <div className={styles.stage} style={stageStyle}>
-          <div ref={host} className={styles.canvas} />
-          <div className={styles.top}>
+          <div
+            ref={host}
+            className={styles.canvas}
+            onPointerDownCapture={(event) => {
+              if (!selecting || event.button !== 0) return;
+              const time = engine.current?.barAtClientX(event.clientX);
+              if (time === undefined) return;
+              event.stopPropagation();
+              setReplayPick({ chart: label, minute: isoMinute(time * 1000) });
+            }}
+          />
+          <div ref={top} className={styles.top}>
             <div className={styles.controls}>
               <FloatingButtonGroup
                 label="Chart type"
@@ -302,6 +380,30 @@ export function Chart({
                 iconOnly
                 tooltipSide="bottom"
               />
+              {onReplayAt && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!bars.length}
+                  ref={trigger}
+                  aria-expanded={selecting}
+                  onClick={() =>
+                    selecting
+                      ? closePicker()
+                      : setReplayPick({
+                          chart: label,
+                          minute: isoMinute(
+                            Math.min(
+                              Date.now() - HOUR_MS,
+                              (bars.at(-1)?.time ?? Date.now() / 1000) * 1000,
+                            ),
+                          ),
+                        })
+                  }
+                >
+                  <Icon icon={TimeQuarterPassIcon} /> Replay
+                </Button>
+              )}
               <Dialog open={picking} onOpenChange={setPicking}>
                 <Tooltip
                   content={full ? `Up to ${MAX_INDICATORS} indicators` : "Add an indicator"}
@@ -312,6 +414,7 @@ export function Chart({
                       type="button"
                       size="sm"
                       variant="ghost"
+                      className={historical ? styles.historyIndicators : undefined}
                       disabled={full}
                       // Focusable when full, so the tip saying why reaches the keyboard.
                       focusableWhenDisabled
@@ -336,6 +439,53 @@ export function Chart({
               <Legend {...legendProps} pane={pane.id} />
             </div>
           ))}
+          {onReplayAt && selecting && (
+            <form
+              className={styles.replayPicker}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Escape" &&
+                  event.currentTarget.contains(event.target as Node) &&
+                  !event.defaultPrevented
+                )
+                  closePicker();
+              }}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (Number.isFinite(selection) && selection <= Date.now())
+                  onReplayAt(selection / 1000);
+              }}
+            >
+              <div className={styles.pickerTitle}>
+                <h3 tabIndex={-1} ref={pickerTitle}>
+                  Choose a starting candle
+                </h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Cancel selection"
+                  onClick={closePicker}
+                >
+                  <Icon icon={Cancel01Icon} />
+                </Button>
+              </div>
+              <p>Tap a candle or choose a start time.</p>
+              <ReplayStart
+                minute={minute}
+                onChange={(minute) => setReplayPick({ chart: label, minute })}
+              />
+              <div className={styles.pickerFields}>
+                <Button
+                  size="sm"
+                  type="submit"
+                  disabled={!Number.isFinite(selection) || selection > Date.now()}
+                >
+                  Start replay
+                </Button>
+              </div>
+            </form>
+          )}
           <DrawingBar
             selection={selected && selectedTool ? { drawing: selected, tool: selectedTool } : null}
             onChange={(id, change) => engine.current?.updateDrawing(id, change)}

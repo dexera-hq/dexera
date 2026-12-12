@@ -8,6 +8,7 @@ export const ROUTES = {
   status: "/status",
   dashboard: "/dashboard",
   terminal: "/dashboard/terminal",
+  replay: "/replay",
   portfolio: "/dashboard/portfolio",
   intelligence: "/dashboard/intelligence",
   moderation: "/dashboard/moderation",

@@ -68,6 +68,47 @@ fn price(coin: &Coin, hour: i64) -> i64 {
     (coin.price * (1_000 + wave + noise / 2) / 1_000).max(1)
 }
 
+/// The local wallet fixture trades at these hourly marks. Its minute path is deterministic
+/// and meets every mark exactly. Real portfolios never use this simulated market.
+pub(crate) fn replay_window(
+    id: &crate::market::InstrumentId,
+    start: i64,
+    end: i64,
+) -> Option<(Vec<crate::market::Candle>, Vec<crate::market::FundingPoint>)> {
+    use crate::market::{Candle, FundingPoint};
+    let base = id.as_str().strip_suffix("-PERP")?;
+    let coin = COINS.iter().find(|c| c.name == base)?;
+    let mark = |t: i64| {
+        let h = t.div_euclid(HOUR_MS);
+        let phase = t.rem_euclid(HOUR_MS) as f64 / HOUR_MS as f64;
+        let a = price(coin, h) as f64;
+        let b = price(coin, h + 1) as f64;
+        let ripple =
+            (std::f64::consts::PI * phase).sin() * (phase * 41.0 + h.rem_euclid(31) as f64).sin();
+        a + phase * (b - a) + a * 0.002 * ripple
+    };
+    let mut bars = Vec::new();
+    let mut rates = Vec::new();
+    for t in (start..end).step_by(60_000) {
+        let (open, mid, close) = (mark(t), mark(t + 30_000), mark(t + 60_000));
+        bars.push(Candle {
+            time_ms: Timestamp::from_unix_ms(t),
+            open,
+            high: open.max(mid).max(close),
+            low: open.min(mid).min(close),
+            close,
+            volume: 0.0,
+        });
+        if t % HOUR_MS == 0 {
+            rates.push(FundingPoint {
+                time_ms: Timestamp::from_unix_ms(t + 1_000),
+                rate: if (t / HOUR_MS) % 8 == 0 { 0.0001 } else { 0.0 },
+            });
+        }
+    }
+    Some((bars, rates))
+}
+
 fn decimal(value: Fixed) -> String {
     let units = value.units();
     format!(

@@ -6,6 +6,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 - [Product context and Notion sources](product/context.md)
 - [Portfolio and calculation conventions](product/portfolio.md)
+- [Manual market replay](product/manual-market-replay.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
@@ -53,6 +54,16 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 - [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans
+
+- [Completed: Change the replay chart interval](plans/completed/replay-intervals.md)
+
+- [Completed: Continue a replay from the result](plans/completed/replay-next-trade.md)
+
+- [Completed: Replay playback](plans/completed/replay-playback.md)
+
+- [Completed: Replay entry and interaction](plans/completed/replay-interaction.md)
+
+- [Completed: Manual market replay](plans/completed/manual-market-replay.md)
 
 - [Completed: Watchlist UI review](plans/completed/watchlist-ui-review.md)
 

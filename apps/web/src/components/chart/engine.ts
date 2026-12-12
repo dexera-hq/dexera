@@ -44,6 +44,7 @@ import {
   type ChartTool,
   CURSOR,
   type Drawing,
+  type ExecutionMarker,
   type IndicatorConfig,
   type Point,
   PRICE_PANE,
@@ -114,6 +115,7 @@ const PATH_DRAFT_FACTOR = 4;
 /** How far, in pixels, a finished stroke may stray from the points it drops. */
 const PATH_TOLERANCE = 0.75;
 const CLOSE_TWEEN_MS = 220;
+const CANDLE_REVEAL_MS = 430;
 const VIEW_TWEEN_MS = 360;
 const RIPPLE_MS = 900;
 /** The dot at the end of a line view, and how far and how strongly its ripple spreads. */
@@ -178,6 +180,8 @@ export type ViewState = {
 };
 
 export type EngineCallbacks = {
+  historical?: boolean;
+  onReplayAt?: (time: number) => void;
   onReachStart: () => void;
   onLegend: (legend: LegendState | null) => void;
   onLayout: (layout: ChartLayout) => void;
@@ -253,7 +257,7 @@ export class ChartEngine {
   private readonly callbacks: EngineCallbacks;
   private readonly registry: ChartRegistry;
   private readonly cleanup: (() => void)[] = [];
-  private readonly theme: ChartTheme;
+  private theme: ChartTheme;
 
   private width = 0;
   private height = 0;
@@ -262,6 +266,9 @@ export class ChartEngine {
 
   /** The engine's own copy of the bars: live updates change it in place. */
   private bars: ChartBar[] = [];
+  private replayMinute?: number;
+  private executions: readonly ExecutionMarker[] = [];
+  private legendHeight = 0;
   /** The array the caller last passed, to skip setting the same one again. */
   private source: readonly ChartBar[] | null = null;
   private interval = DEFAULT_INTERVAL;
@@ -308,6 +315,7 @@ export class ChartEngine {
   /** The drawing last changed from its toolbar or settings, and when. */
   private lastEdit: { id: string; at: number } | null = null;
 
+  private candleRevealedAt: number | null = null;
   private closeTween = { from: 0, to: 0, start: 0 };
   private ripple = 0;
 
@@ -366,6 +374,8 @@ export class ChartEngine {
     this.cleanup.push(
       watchMedia(REDUCED_MOTION, (reduced) => {
         this.reducedMotion = reduced;
+        if (reduced) this.candleRevealedAt = null;
+        this.invalidate();
       }),
     );
 
@@ -384,15 +394,35 @@ export class ChartEngine {
       this.listen(target, "dblclick", (event) => this.onDoubleClick(event));
       this.listen(target, "contextmenu", (event) => {
         if (this.tool !== CURSOR || this.draft) event.preventDefault();
+        else if (this.callbacks.onReplayAt) {
+          const time = this.barAtClientX(event.clientX);
+          if (time !== undefined) {
+            event.preventDefault();
+            this.callbacks.onReplayAt(time);
+          }
+        }
       });
     }
     this.listen(this.overlay, "keydown", (event) => this.onKey(event));
 
     // The countdown to the candle's close ticks once a second.
-    const clock = window.setInterval(() => this.invalidate(false), 1000);
-    this.cleanup.push(() => window.clearInterval(clock));
+    if (!callbacks.historical) {
+      const clock = window.setInterval(() => this.invalidate(false), 1000);
+      this.cleanup.push(() => window.clearInterval(clock));
+    }
 
     this.resize();
+  }
+
+  selectReplayMinute(time?: number) {
+    this.replayMinute = time;
+    this.invalidate(false);
+  }
+
+  barAtClientX(x: number) {
+    const local = x - this.overlay.getBoundingClientRect().left;
+    if (local < 0 || local >= this.plotWidth) return undefined;
+    return this.bars[Math.round(this.indexAt(local))]?.time;
   }
 
   destroy() {
@@ -412,14 +442,16 @@ export class ChartEngine {
    * bars that closed while away appended), the view keeps its place, moving on with the newest bar
    * if it showed it; after an empty history (another market or interval) it shows the latest.
    */
-  setBars(bars: readonly ChartBar[]) {
-    if (bars === this.source) return;
+  setBars(bars: readonly ChartBar[], intervalSeconds?: number) {
+    const changedInterval = intervalSeconds !== undefined && intervalSeconds !== this.interval;
+    if (bars === this.source && !changedInterval) return;
     this.source = bars;
     this.barsVersion += 1;
     this.timesVersion += 1;
     const previous = this.bars;
     const last = previous.at(-1)?.time;
     const continues =
+      !changedInterval &&
       last !== undefined &&
       (bars[0]?.time ?? Number.POSITIVE_INFINITY) <= last &&
       (bars.at(-1)?.time ?? Number.NEGATIVE_INFINITY) >= last;
@@ -427,7 +459,7 @@ export class ChartEngine {
     // The bar on the plot's right edge stays there, by time, whatever was added before it.
     const edge = continues ? timeOfIndex(previous, this.right, this.interval) : null;
     this.bars = bars.slice();
-    this.interval = barInterval(bars);
+    this.interval = intervalSeconds ?? barInterval(bars);
     if (edge === null) {
       // A new series starts over: the view, and a draft placed on it.
       this.stopMotion();
@@ -440,7 +472,23 @@ export class ChartEngine {
         scale.target = null;
       }
     }
-    this.settleClose(bars.at(-1)?.close ?? 0);
+    const newest = bars.at(-1);
+    const revealed =
+      this.callbacks.historical &&
+      continues &&
+      last !== undefined &&
+      newest?.time === last + this.interval;
+    this.candleRevealedAt = revealed && !this.reducedMotion ? performance.now() : null;
+    if (
+      this.callbacks.historical &&
+      continues &&
+      newest &&
+      newest.time === last &&
+      !this.reducedMotion
+    ) {
+      const now = performance.now();
+      this.closeTween = { from: this.shownClose(now), to: newest.close, start: now };
+    } else this.settleClose(newest?.close ?? 0);
     for (const instance of this.instances) instance.study.update(this.bars, 0);
     let right = this.latestRight;
     if (edge !== null && last !== undefined) {
@@ -449,7 +497,8 @@ export class ChartEngine {
       if (following) right += this.bars.length - 1 - indexOfTime(this.bars, last, this.interval);
       this.shiftIndices(right - this.right);
     }
-    this.setView(right);
+    if (revealed && following) this.animateView(right, this.spacing);
+    else this.setView(right);
   }
 
   /**
@@ -498,6 +547,22 @@ export class ChartEngine {
     this.ripple = now;
     const from = Math.max(0, bars.length - 2);
     for (const instance of this.instances) instance.study.update(bars, from);
+    this.invalidate();
+  }
+
+  setLegendHeight(height: number) {
+    if (this.legendHeight === height) return;
+    this.legendHeight = height;
+    this.invalidate();
+  }
+
+  setExecutions(markers: readonly ExecutionMarker[]) {
+    this.executions = markers;
+    this.invalidate();
+  }
+
+  setTheme(theme: ChartTheme) {
+    this.theme = theme;
     this.invalidate();
   }
 
@@ -826,11 +891,17 @@ export class ChartEngine {
           for (const overlay of this.placed("overlay")) {
             range = union(range, this.studyRange(overlay, from, to));
           }
+          // An intraminute execution can sit outside all previously closed candles.
+          for (const mark of this.executions) {
+            const x = this.xOf(indexOfTime(this.bars, mark.time, this.interval));
+            if (x >= 0 && x <= this.plotWidth)
+              range = union(range, { min: mark.price, max: mark.price });
+          }
           // The prices stay clear of the strips along the pane's bottom.
           if (range)
             range = widen(
               range,
-              PRICE_HEADROOM,
+              clamp(this.legendHeight / pane.height, PRICE_HEADROOM, 0.46),
               hasStrip ? STRIP_SHARE + STRIP_GAP : PRICE_FOOTROOM,
             );
         } else {
@@ -927,6 +998,11 @@ export class ChartEngine {
       baseMoving = this.velocity !== 0;
       this.checkReachStart();
     }
+    if (this.candleRevealedAt !== null) {
+      this.dirtyBase = true;
+      if (time - this.candleRevealedAt >= CANDLE_REVEAL_MS) this.candleRevealedAt = null;
+      else baseMoving = true;
+    }
     if (this.closeTween.start && time - this.closeTween.start < CLOSE_TWEEN_MS + FRAME_MS) {
       this.dirtyBase = true;
       baseMoving = true;
@@ -996,6 +1072,10 @@ export class ChartEngine {
       width: this.plotWidth,
       y: (value) => this.yOf(pane, value),
       lastClose: this.shownClose(now),
+      candleReveal:
+        this.candleRevealedAt === null
+          ? 1
+          : easeOut(Math.max(0, Math.min(1, (now - this.candleRevealedAt) / CANDLE_REVEAL_MS))),
     };
   }
 
@@ -1064,6 +1144,31 @@ export class ChartEngine {
         this.seriesView()?.draw(frame);
         for (const overlay of this.placed("overlay")) this.drawStudy(overlay, frame, pane);
         this.drawDrawings(ctx);
+        for (const mark of this.executions) {
+          const { x, y } = this.pointOf(mark, pane);
+          if (x < 0 || x > plotWidth || !this.contains(pane, y)) continue;
+          const top = clamp(
+            y + (mark.label === "Entry" ? 14 : -32),
+            pane.top,
+            pane.top + pane.height - 18,
+          );
+          const width = ctx.measureText(mark.label).width + 10;
+          const left = clamp(x - width / 2, 0, plotWidth - width);
+          ctx.strokeStyle = theme.foreground;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, top + 9);
+          ctx.stroke();
+          ctx.fillStyle = theme.foreground;
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+          labelBox(ctx, left, top, width, 18, theme.foreground);
+          ctx.fillStyle = theme.background;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(mark.label, left + width / 2, top + 9);
+        }
       } else {
         this.drawStudy(pane.instance, frame, pane);
       }
@@ -1108,7 +1213,8 @@ export class ChartEngine {
     if (this.bars.length === 0) return [];
     return timeTicks({
       from,
-      to,
+      to: this.callbacks.historical ? Math.min(to, this.bars.length - 1) : to,
+      utc: this.callbacks.historical ?? false,
       timeAt: (index) => timeOfIndex(this.bars, index, this.interval),
       interval: this.interval,
       barSpacing: this.spacing,
@@ -1235,10 +1341,30 @@ export class ChartEngine {
           ctx,
           price,
           y,
-          [this.priceFormat(close), countdown(left)],
+          this.callbacks.historical
+            ? [this.priceFormat(close)]
+            : [this.priceFormat(close), countdown(left)],
           color,
           theme.background,
         );
+      }
+    }
+
+    if (this.replayMinute !== undefined) {
+      const x = this.xOf(indexOfTime(this.bars, this.replayMinute, this.interval));
+      if (x >= 0 && x < plotWidth) {
+        ctx.save();
+        ctx.fillStyle = theme.foreground;
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(x - this.spacing / 2, 0, this.spacing, plotHeight);
+        ctx.globalAlpha = 1;
+        ctx.setLineDash(CROSSHAIR_DASH);
+        ctx.strokeStyle = theme.foreground;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, plotHeight);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1275,7 +1401,7 @@ export class ChartEngine {
         );
       }
       const time = timeOfIndex(this.bars, index, this.interval);
-      const text = formatCrosshairTime(time, this.interval);
+      const text = formatCrosshairTime(time, this.interval, this.callbacks.historical);
       const width = ctx.measureText(text).width + TIME_LABEL_MARGIN;
       const left = clamp(this.xOf(index) - width / 2, 0, plotWidth - width);
       const height = TIME_AXIS_HEIGHT - TIME_LABEL_INSET * 2;
@@ -1372,7 +1498,8 @@ export class ChartEngine {
     if (!pointer || !this.hasBars() || this.region(pointer) !== "plot" || this.isPanning()) {
       return null;
     }
-    return Math.round(this.indexAt(pointer.x));
+    const index = Math.round(this.indexAt(pointer.x));
+    return this.callbacks.historical && index >= this.bars.length ? null : index;
   }
 
   private isPanning() {

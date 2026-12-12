@@ -20,10 +20,18 @@ function drawCandles(frame: Frame) {
   for (let index = from; index <= to; index += 1) {
     const bar = bars[index];
     if (!bar) continue;
-    const close = closeOf(frame, index, bar);
-    const high = Math.max(bar.high, close);
-    const low = Math.min(bar.low, close);
-    const path = closedUp({ open: bar.open, close }) ? up : down;
+    const mark = closeOf(frame, index, bar);
+    let close = mark;
+    let high = Math.max(bar.high, mark);
+    let low = Math.min(bar.low, mark);
+    const reveal = frame.candleReveal;
+    if (index === bars.length - 1 && reveal !== undefined && reveal < 1) {
+      // Grow all three lengths together from the open of an already closed candle.
+      close = bar.open + (mark - bar.open) * reveal;
+      high = bar.open + (high - bar.open) * reveal;
+      low = bar.open + (low - bar.open) * reveal;
+    }
+    const path = closedUp({ open: bar.open, close: mark }) ? up : down;
     const center = Math.round(x(index) * dpr);
     const top = Math.round(y(high) * dpr);
     const bottom = Math.round(y(low) * dpr);

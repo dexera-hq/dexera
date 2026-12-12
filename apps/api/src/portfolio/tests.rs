@@ -470,6 +470,20 @@ fn all_lists_and_counts_closes_before_the_equity_curve_and_pages_them() {
             .all(|id| !all.filtered_ids.contains(id))
     );
     assert_eq!(next.matching_count, 529);
+    let target = next
+        .trades
+        .iter()
+        .find(|t| next.filtered_ids.contains(&t.id))
+        .unwrap();
+    let anchored = PortfolioQuery {
+        period: PortfolioPeriod::All,
+        wallet: Some(target.replay_ref.wallet),
+        at_trade: Some(target.replay_ref.number),
+        ..Default::default()
+    };
+    let located = snapshot(&[&stored], DataSource::Hyperliquid, &anchored, at(NOW)).unwrap();
+    assert_eq!(located.filtered_ids, next.filtered_ids);
+    assert_eq!(located.matching_count, 529);
     assert_eq!(view(&[&stored], PortfolioPeriod::Month).closed_count, 0);
 }
 
