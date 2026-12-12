@@ -124,11 +124,19 @@ pub enum Action {
     SyncWallets,
     Replay,
     ReplayWindow,
+    ReplayChart,
 }
 
 impl Action {
     pub const fn rule(self) -> Rule {
         match self {
+            // Four additional chart scales per replay. Each reads at most 96 completed bars
+            // and 23 hourly bars. The tab keeps those bars as the replay advances.
+            Self::ReplayChart => rule(
+                "replay_chart",
+                const { &[quota(12, MINUTE), quota(120, HOUR)] },
+                "You changed chart intervals several times. Give it a moment.",
+            ),
             // A cold window reads at most 300 candles and one short funding page. Repeated
             // steps on that public window use the isolate cache.
             Self::ReplayWindow => rule(

@@ -80,6 +80,8 @@ export type ChartHandle = {
 
 export interface ChartProps {
   historical?: boolean;
+  /** Explicit candle width for historical views, even with only one bar. */
+  intervalSeconds?: number;
   executions?: readonly ExecutionMarker[];
   onReplayAt?: (time: number) => void;
   /**
@@ -126,6 +128,7 @@ const INITIAL_VIEW: ViewState = {
 export function Chart({
   bars,
   historical,
+  intervalSeconds,
   executions,
   onReplayAt,
   precision,
@@ -139,6 +142,7 @@ export function Chart({
   ref,
 }: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const [replayPick, setReplayPick] = useState<{ chart: string; minute: string } | null>(null);
   const selecting = replayPick?.chart === label;
   const minute = selecting ? replayPick.minute : "";
@@ -227,8 +231,17 @@ export function Chart({
       attributes: true,
       attributeFilter: ["data-theme", "data-accent"],
     });
+    // Keep the historical wick clear of the controls and the wrapping OHLC legend.
+    const header = historical ? top.current : null;
+    const size =
+      header &&
+      new ResizeObserver(() => {
+        instance.setLegendHeight(header.offsetTop + header.offsetHeight);
+      });
+    if (header && size) size.observe(header);
     engine.current = instance;
     return () => {
+      size?.disconnect();
       observer.disconnect();
       instance.destroy();
       engine.current = null;
@@ -246,7 +259,10 @@ export function Chart({
   }, [settings, registry]);
 
   useEffect(() => engine.current?.setPrecision(precision), [precision, registry]);
-  useEffect(() => engine.current?.setBars(bars), [bars, registry]);
+  useEffect(
+    () => engine.current?.setBars(bars, intervalSeconds),
+    [bars, registry, intervalSeconds],
+  );
   useEffect(() => engine.current?.setDrawings(drawings), [drawings, registry]);
   useEffect(() => engine.current?.setExecutions(executions ?? []), [executions, registry]);
   useEffect(
@@ -355,7 +371,7 @@ export function Chart({
               setReplayPick({ chart: label, minute: isoMinute(time * 1000) });
             }}
           />
-          <div className={styles.top}>
+          <div ref={top} className={styles.top}>
             <div className={styles.controls}>
               <FloatingButtonGroup
                 label="Chart type"
@@ -398,6 +414,7 @@ export function Chart({
                       type="button"
                       size="sm"
                       variant="ghost"
+                      className={historical ? styles.historyIndicators : undefined}
                       disabled={full}
                       // Focusable when full, so the tip saying why reaches the keyboard.
                       focusableWhenDisabled

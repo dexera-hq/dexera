@@ -1,4 +1,5 @@
 //! Stateless, cursor-bounded manual market replay. Nothing here can submit an order or write a wallet.
+mod chart;
 mod history;
 mod position;
 use crate::{
@@ -38,6 +39,8 @@ fn floor(at: i64) -> i64 {
 #[into_params(parameter_in = Query)]
 pub struct ReplayQuery {
     pub instrument: InstrumentId,
+    /// Optional historical chart context at the pinned start. Execution always uses minutes.
+    pub chart_interval: Option<Interval>,
     pub start_ms: i64,
     pub end_ms: Option<i64>,
     pub version: Option<String>,
@@ -55,6 +58,12 @@ impl ReplayQuery {
     fn valid(&self, now: i64) -> bool {
         let seeded = self.wallet.is_some();
         self.start_ms >= WARMUP * MIN
+            && self.chart_interval.is_none_or(|interval| {
+                self.step == 0
+                    && self.version.is_some()
+                    && self.end_ms.is_some()
+                    && interval != Interval::OneMinute
+            })
             && self.start_ms <= now
             && self.start_ms == floor(self.start_ms)
             && self.end_ms.is_none_or(|end| {
@@ -116,6 +125,8 @@ pub struct ReplayFrame {
     pub version: String,
     pub ranges: Vec<ReplayRange>,
     pub candles: Vec<Candle>,
+    /// Older chart candles through the starting minute, only on an interval request.
+    pub chart: Option<chart::ReplayChart>,
     pub position: Option<ReplayPosition>,
     /// The following opening in this wallet, only after exit or when the start is unavailable.
     pub next_trade: Option<ReplayNextTrade>,
@@ -140,6 +151,9 @@ pub async fn replay_frame(
         return Err(ApiError::InvalidRequest);
     }
     state.spend(Action::Replay, owner, 1)?;
+    if q.chart_interval.is_some() {
+        state.spend(Action::ReplayChart, owner, 1)?;
+    }
     let end = q
         .end_ms
         .unwrap_or_else(|| (q.start_ms + i64::from(STEPS) * MIN).min(floor(now.unix_ms())));
@@ -156,6 +170,7 @@ pub async fn replay_frame(
             version: String::new(),
             ranges: vec![],
             candles: vec![],
+            chart: None,
             position: None,
             next_trade,
             source: state.market()?.source(),
@@ -209,6 +224,12 @@ pub async fn replay_frame(
         })
         .collect::<Vec<_>>();
     let position = value(&q, seed.as_ref(), &bars, &history.rates).map_err(PortfolioError::from)?;
+    let chart = match q.chart_interval {
+        Some(interval) if !bars.is_empty() => {
+            chart::context(&state, &q, interval, &bars, demo).await?
+        }
+        _ => None,
+    };
     let completed = position.as_ref().is_some_and(|p| p.exit_price.is_some());
     let unavailable = q.step == 0 && span.is_none_or(|s| s.to_ms <= q.start_ms);
     Ok(Json(ReplayFrame {
@@ -222,6 +243,7 @@ pub async fn replay_frame(
         missing_basis: false,
         ranges: history.ranges.clone(),
         candles: bars,
+        chart,
         position,
         next_trade: next_trade.filter(|_| completed || unavailable),
         source: if demo {
@@ -411,6 +433,7 @@ mod tests {
     fn query(side: PortfolioSide) -> ReplayQuery {
         ReplayQuery {
             instrument: InstrumentId::parse("SOL-PERP").unwrap(),
+            chart_interval: None,
             start_ms: HOUR - 2 * MIN,
             step: 2,
             entered: Some(1),

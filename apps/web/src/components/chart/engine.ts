@@ -268,6 +268,7 @@ export class ChartEngine {
   private bars: ChartBar[] = [];
   private replayMinute?: number;
   private executions: readonly ExecutionMarker[] = [];
+  private legendHeight = 0;
   /** The array the caller last passed, to skip setting the same one again. */
   private source: readonly ChartBar[] | null = null;
   private interval = DEFAULT_INTERVAL;
@@ -441,14 +442,16 @@ export class ChartEngine {
    * bars that closed while away appended), the view keeps its place, moving on with the newest bar
    * if it showed it; after an empty history (another market or interval) it shows the latest.
    */
-  setBars(bars: readonly ChartBar[]) {
-    if (bars === this.source) return;
+  setBars(bars: readonly ChartBar[], intervalSeconds?: number) {
+    const changedInterval = intervalSeconds !== undefined && intervalSeconds !== this.interval;
+    if (bars === this.source && !changedInterval) return;
     this.source = bars;
     this.barsVersion += 1;
     this.timesVersion += 1;
     const previous = this.bars;
     const last = previous.at(-1)?.time;
     const continues =
+      !changedInterval &&
       last !== undefined &&
       (bars[0]?.time ?? Number.POSITIVE_INFINITY) <= last &&
       (bars.at(-1)?.time ?? Number.NEGATIVE_INFINITY) >= last;
@@ -456,7 +459,7 @@ export class ChartEngine {
     // The bar on the plot's right edge stays there, by time, whatever was added before it.
     const edge = continues ? timeOfIndex(previous, this.right, this.interval) : null;
     this.bars = bars.slice();
-    this.interval = barInterval(bars);
+    this.interval = intervalSeconds ?? barInterval(bars);
     if (edge === null) {
       // A new series starts over: the view, and a draft placed on it.
       this.stopMotion();
@@ -476,7 +479,16 @@ export class ChartEngine {
       last !== undefined &&
       newest?.time === last + this.interval;
     this.candleRevealedAt = revealed && !this.reducedMotion ? performance.now() : null;
-    this.settleClose(newest?.close ?? 0);
+    if (
+      this.callbacks.historical &&
+      continues &&
+      newest &&
+      newest.time === last &&
+      !this.reducedMotion
+    ) {
+      const now = performance.now();
+      this.closeTween = { from: this.shownClose(now), to: newest.close, start: now };
+    } else this.settleClose(newest?.close ?? 0);
     for (const instance of this.instances) instance.study.update(this.bars, 0);
     let right = this.latestRight;
     if (edge !== null && last !== undefined) {
@@ -535,6 +547,12 @@ export class ChartEngine {
     this.ripple = now;
     const from = Math.max(0, bars.length - 2);
     for (const instance of this.instances) instance.study.update(bars, from);
+    this.invalidate();
+  }
+
+  setLegendHeight(height: number) {
+    if (this.legendHeight === height) return;
+    this.legendHeight = height;
     this.invalidate();
   }
 
@@ -883,7 +901,7 @@ export class ChartEngine {
           if (range)
             range = widen(
               range,
-              PRICE_HEADROOM,
+              clamp(this.legendHeight / pane.height, PRICE_HEADROOM, 0.46),
               hasStrip ? STRIP_SHARE + STRIP_GAP : PRICE_FOOTROOM,
             );
         } else {

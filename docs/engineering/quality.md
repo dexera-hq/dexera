@@ -410,6 +410,8 @@ public-data replay and an unattended migration from seven to 29 closed trades. R
 paging and unavailable history. Local D1 exercises revision conflicts, owner isolation, lease
 expiry and deletion of wallet parts and queued jobs.
 
-## Manual market replay (2026-12-11)
+## Manual market replay (2026-12-12)
 
 Rust covers the full fixture catalog, opening executions, subsequent scale-ins and partial exits, hourly settlement timing, costs, owner isolation, gaps and changed underlying data. Built-browser coverage includes chart selection without a wallet, comparison after exit, returning to the exact trade, unavailable history and retry after an outage. A browser-clock test changes playback speed while waiting and while a frame is pending, then checks minute order, pause and manual stepping. The portfolio flow checks that another trade and a reload restore the last speed. An unsupported cookie value falls back to 1×. Rust checks the successor against the wallet history, including ties, incomplete records, missing fills, the last trade and a foreign account. Browser tests navigate directly by keyboard and touch, verify the opening clock and saved speed, and check that the new decision hides both the comparison and the following trade. See the [initial interaction evidence](../plans/completed/replay-interaction.md) and the [playback, calendar and portfolio return checks](../plans/completed/replay-playback.md).
+
+Replay interval tests cover closed UTC boundaries, partial OHLCV, missing minutes, stale requests and unchanged fills. Browser coverage switches all five scales on spot with RSI, opens a daily chart from a historical portfolio trade, and switches views while an autoplay minute is in flight. Older chart context depends on the market adapter's available native history.

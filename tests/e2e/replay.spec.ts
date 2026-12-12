@@ -168,6 +168,19 @@ test(
     } finally {
       await other.close();
     }
+    const scales = page.getByRole("group", { name: "Interval", exact: true });
+    const context = page.waitForResponse((r) => r.url().includes("chart_interval=1d"));
+    await scales.getByRole("button", { name: "1d", exact: true }).click();
+    const daily = await (await context).json();
+    expect(daily.position.actual_net).toBeNull();
+    expect(daily.chart.candles.length).toBeGreaterThan(50);
+    expect(daily.chart.candles.at(-1).close).toEqual(opening.position.opening_price);
+    await expect(page.getByRole("figure")).toHaveAccessibleName(/replay, 1d,/);
+    await expect(page.locator("time")).toHaveAttribute(
+      "datetime",
+      new Date(source.opened_at_ms).toISOString(),
+    );
+    await scales.getByRole("button", { name: "1m", exact: true }).click();
     await page.getByRole("button", { name: "Playback speed, 1×" }).click();
     await page.getByRole("menuitemradio", { name: "4× · 0.5 s per candle" }).click();
     await page.getByRole("button", { name: "Next candle" }).click();
@@ -399,12 +412,18 @@ test(
     await page.clock.fastForward(2000);
     await atStep(0);
     expect(requested).toEqual([1]);
+    const intervals = page.getByRole("group", { name: "Interval", exact: true });
+    await intervals.getByRole("button", { name: "1h", exact: true }).click();
+    await expect(page.getByRole("figure")).toHaveAccessibleName(/replay, 1h,/);
+    await expect(page.getByRole("button", { name: "Pause playback" })).toBeEnabled();
     releaseFirst?.();
     await atStep(1);
     await page.clock.fastForward(499);
     expect(requested).toEqual([1]);
     await page.clock.fastForward(1);
     await atStep(2);
+    await intervals.getByRole("button", { name: "1m", exact: true }).click();
+    await expect(page.getByRole("figure")).toHaveAccessibleName(/replay, 1m,/);
     await page.getByRole("button", { name: "Pause playback" }).click();
     await page.clock.fastForward(2000);
     expect(requested).toEqual([1, 2]);
@@ -446,4 +465,106 @@ test("a playback outage leaves the decision paused until the trader retries", as
   );
   await expect(page.getByRole("button", { name: "Play replay" })).toBeEnabled();
   expect(attempts).toBe(2);
+});
+
+test(
+  "chart intervals keep the decision minute, chart studies and minute fills",
+  PHONE,
+  async ({ page, baseURL, isMobile }, info) => {
+    await signUp(page.request, baseURL, "replayinterval");
+    const start = Math.floor(Date.now() / 86400000) * 86400000 - 43 * 60000;
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      const interval = url.searchParams.get("chart_interval");
+      if (interval) reads.push(interval);
+    });
+    await page.goto(`/replay?instrument=SOL-USDC&start_ms=${start}`);
+    const figure = page.getByRole("figure");
+    const time = page.locator("time");
+    const choose = (name: string) =>
+      page
+        .getByRole("group", { name: "Interval", exact: true })
+        .getByRole("button", { name, exact: true });
+    await figure.getByRole("button", { name: "Indicators" }).click();
+    const picker = page.getByRole("dialog", { name: "Indicators" });
+    await picker.getByRole("combobox", { name: "Search indicators" }).fill("rsi");
+    await picker.getByRole("option", { name: /Relative strength index/ }).click();
+    await page.getByRole("button", { name: "Buy spot" }).click();
+    const entered = new Date(start + 60000).toISOString();
+    await expect(time).toHaveAttribute("datetime", entered);
+    const ticket = page.getByRole("complementary", { name: "Replay controls" });
+    await expect(ticket.getByRole("button", { name: "Exit position" })).toBeEnabled();
+    const position = await ticket.locator("dl").innerText();
+    for (const interval of ["15m", "1h", "4h", "1d", "1m", "1h"]) {
+      if (isMobile) await choose(interval).tap();
+      else if (interval === "15m") await choose("1m").press("ArrowRight");
+      else await choose(interval).click();
+      await expect(figure).toHaveAccessibleName(new RegExp(`replay, ${interval},`));
+      await expect(choose(interval)).toHaveAttribute("aria-pressed", "true");
+      await expect(figure.getByText("RSI 14", { exact: true })).toBeVisible();
+      await expect(time).toHaveAttribute("datetime", entered);
+      expect(await ticket.locator("dl").innerText()).toBe(position);
+      await expect(ticket.getByText("Long · 1 SOL", { exact: true })).toBeVisible();
+    }
+    expect(reads).toEqual(["15m", "1h", "4h", "1d"]);
+    expect(await fitsViewport(page)).toBe(true);
+    await page.getByRole("button", { name: "Next minute" }).click();
+    await expect(time).toHaveAttribute("datetime", new Date(start + 120000).toISOString());
+    await capture(page, info, "interval");
+    const exit = page.waitForResponse((r) => r.url().includes("exit=1"));
+    await page.getByRole("button", { name: "Exit position" }).click();
+    const closed = await (await exit).json();
+    expect(closed.cursor_ms).toBe(start + 180000);
+    expect(closed.position.exit_price).toBeGreaterThan(0);
+    await choose("1m").click();
+    await expect(page.getByRole("heading", { name: "Replay result" })).toBeVisible();
+    await expect(figure).toHaveAccessibleName(/replay, 1m,/);
+  },
+);
+
+test("an unavailable scale keeps the last chart and a late response cannot replace it", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "replayscale");
+  const start = Math.floor(Date.now() / 3600000) * 3600000 - 3600000;
+  await page.goto(`/replay?instrument=SOL-PERP&start_ms=${start}`);
+  const figure = page.getByRole("figure");
+  const choose = (name: string) =>
+    page
+      .getByRole("group", { name: "Interval", exact: true })
+      .getByRole("button", { name, exact: true });
+  await page.route(
+    "**/api/replay?**chart_interval=1h*",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Historical prices are unavailable." } },
+      }),
+    { times: 1 },
+  );
+  await choose("1h").click();
+  await expect(
+    page.getByRole("region", { name: "Historical price chart" }).getByRole("alert"),
+  ).toContainText("Historical prices are unavailable.");
+  await expect(figure).toHaveAccessibleName(/replay, 1m,/);
+  await page.getByRole("button", { name: "Retry 1h" }).click();
+  await expect(figure).toHaveAccessibleName(/replay, 1h,/);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/replay?**chart_interval=4h*", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const inFlight = page.waitForRequest((r) => r.url().includes("chart_interval=4h"));
+  await choose("4h").click();
+  const request = await inFlight;
+  expectRequestAbort(request);
+  await choose("1m").click();
+  release();
+  await expect(figure).toHaveAccessibleName(/replay, 1m,/);
+  await expect(page.locator("time")).toHaveAttribute("datetime", new Date(start).toISOString());
 });

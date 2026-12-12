@@ -4,11 +4,12 @@ import { API_LIMITS, type Instrument, type InstrumentId, type Ticker } from "@de
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import type { CSSProperties, ReactNode } from "react";
 import { Badge } from "@/components/arc/badge/badge";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { IntervalControl } from "@/components/chart/interval-control";
 import { Icon } from "@/components/icon/icon";
 import { LoadingValue } from "@/components/loading/loading";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
+import type { TerminalInterval } from "@/lib/chart-interval";
 import {
   change24h,
   FUNDING_EVERY,
@@ -28,17 +29,10 @@ import { clamp } from "@/lib/scale";
 import { SECOND_MS, timeOf } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { useStoreValue, type ValueStore } from "@/lib/value-store";
-import {
-  isTerminalInterval,
-  TERMINAL_INTERVALS,
-  TERMINAL_TITLE,
-  type TerminalInterval,
-} from "./format";
+import { TERMINAL_TITLE } from "./format";
 import { InstrumentPicker } from "./instrument-picker";
 import styles from "./terminal.module.css";
 import type { MarketConnection } from "./use-market";
-
-const intervalOptions = TERMINAL_INTERVALS.map((value) => ({ value, label: value }));
 
 const connectionLabel = {
   connecting: "Connecting to live prices",
@@ -89,14 +83,10 @@ export function MarketHeader({
           {watchlistAction}
         </div>
         <div className={styles.tools}>
-          <SegmentedControl
+          <IntervalControl
             className={styles.intervals}
-            label="Interval"
-            options={intervalOptions}
-            value={interval}
-            onValueChange={(value) => {
-              if (isTerminalInterval(value)) onIntervalChange(value);
-            }}
+            interval={interval}
+            onChange={onIntervalChange}
           />
           {/* A healthy stream needs no badge; prices that may be stale do. */}
           <span role="status">

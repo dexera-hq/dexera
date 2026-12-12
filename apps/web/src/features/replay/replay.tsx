@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/di
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Chart } from "@/components/chart/chart";
+import { IntervalControl } from "@/components/chart/interval-control";
 import type { ExecutionMarker } from "@/components/chart/types";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
@@ -42,7 +43,9 @@ import { ROUTES } from "@/lib/routes";
 import { MINUTE_MS } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage, webJson, withQuery } from "@/lib/web-client";
+import { barOpen, intervalMs } from "./bars";
 import styles from "./replay.module.css";
+import { useReplayChart } from "./use-replay-chart";
 
 type Orders = { step: number; entered?: number; side?: PortfolioSide; exit?: number };
 type Props = {
@@ -163,27 +166,36 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
       request.current = null;
     };
   }, [instrument, load]);
-  const bars = useMemo(
-    () => frame?.candles.map((c) => ({ ...c, time: c.time_ms / 1000 })) ?? [],
-    [frame],
-  );
+  const chart = useReplayChart(instrument, start, wallet, number, frame, pause);
+  const { bars, interval } = chart;
+  const elapsed = frame && Math.floor((frame.cursor_ms % intervalMs[interval]) / MINUTE_MS);
+  const minutesLeft = elapsed ? intervalMs[interval] / MINUTE_MS - elapsed : 0;
+  const timeLeft = [
+    minutesLeft >= 60 && `${Math.floor(minutesLeft / 60)}h`,
+    minutesLeft % 60 !== 0 && `${minutesLeft % 60}m`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const position = frame?.position;
   const executions = useMemo(() => {
     const marks: ExecutionMarker[] = [];
     if (position)
       marks.push({
-        time: (trade ? position.opening_at_ms : position.opening_at_ms - MINUTE_MS) / 1000,
+        time: barOpen(
+          trade ? position.opening_at_ms : position.opening_at_ms - MINUTE_MS,
+          interval,
+        ),
         price: position.opening_price,
         label: "Entry",
       });
     if (position?.exit_price != null)
       marks.push({
-        time: (start + (orders.step - 1) * MINUTE_MS) / 1000,
+        time: barOpen(start + (orders.step - 1) * MINUTE_MS, interval),
         price: position.exit_price,
         label: "Exit",
       });
     return marks;
-  }, [position, orders.step, start, trade]);
+  }, [position, orders.step, start, trade, interval]);
   const done = position?.exit_price != null;
   const ticket = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -303,11 +315,19 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
           <div>
             <h2>{label}</h2>
             <span>
-              {perp ? "1 minute" : "Spot · 1 minute"}
-              {frame?.source === "simulated" && " · Demo market"}
+              {[!perp && "Spot", frame?.source === "simulated" && "Demo market"]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </div>
         </div>
+        {!!bars.length && (
+          <IntervalControl
+            interval={chart.loading ?? interval}
+            className={styles.intervals}
+            onChange={chart.select}
+          />
+        )}
         <div className={styles.utilities}>
           {!trade && (
             <StartDialog instrument={instrument} start={start} frame={frame} onOpen={pause} />
@@ -318,9 +338,9 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
             }}
           >
             <DialogTrigger asChild>
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" aria-label="Costs & fills" title="Costs & fills">
                 <Icon icon={Invoice01Icon} />
-                Costs &amp; fills
+                <span className={trade ? undefined : styles.costLabel}>Costs &amp; fills</span>
               </Button>
             </DialogTrigger>
             <DialogContent
@@ -351,14 +371,37 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
       </header>
       <div className={styles.workspace}>
         <section className={styles.deck} aria-label="Historical price chart">
+          <CooldownNotice cooldown={chart.limit.cooldown} ended={chart.limit.ended} />
+          {chart.failure && !chart.limit.cooldown && (
+            <div className={styles.chartNotice} role="alert">
+              <span>{chart.failure.message}</span>
+              {chart.failure.changed ? (
+                <a href={window.location.href}>Restart replay</a>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => chart.failure && chart.select(chart.failure.interval)}
+                >
+                  Retry {chart.failure.interval}
+                </Button>
+              )}
+            </div>
+          )}
           <div className={styles.plot}>
+            {chart.loading && (
+              <span className={styles.intervalLoading} role="status">
+                Loading {chart.loading}…
+              </span>
+            )}
             {!!bars.length && !frame?.missing_basis && (
               <Chart
                 historical
+                intervalSeconds={intervalMs[interval] / 1000}
                 executions={executions}
                 bars={bars}
                 precision={precision}
-                label={`${label}, replay`}
+                label={`${label}, replay, ${interval}`}
               />
             )}
             {empty && (
@@ -413,6 +456,7 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
                   <div>
                     <span className={styles.caption}>
                       {trade && !orders.step ? "Trade opened" : "Replay time"}
+                      {minutesLeft > 0 && ` · ${timeLeft} left in candle`}
                     </span>
                     <time
                       key={frame?.cursor_ms}
@@ -451,7 +495,7 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
                       </Button>
                     }
                     items={REPLAY_SPEEDS.map((rate) => ({
-                      label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per candle`,
+                      label: `${rate}× · ${BASE_STEP_MS / rate / 1000} s per ${interval === "1m" ? "candle" : "minute"}`,
                       value: String(rate),
                       onSelect: () => {
                         setSpeed(rate);
@@ -466,7 +510,7 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
                     aria-keyshortcuts="N"
                   >
                     <Icon icon={NextIcon} />
-                    Next candle
+                    {interval === "1m" ? "Next candle" : "Next minute"}
                   </Button>
                 </div>
               </div>
@@ -613,7 +657,9 @@ export function Replay({ instrument, market, start, trade, initialSpeed }: Props
             </div>
           )}
           {position && !done && canAdvance && finalCandle && (
-            <p className={styles.notice}>One candle remains for your exit.</p>
+            <p className={styles.notice}>
+              {interval === "1m" ? "One candle" : "One minute"} remains for your exit.
+            </p>
           )}
           {!done && !changed && !limit.cooldown && span && !canAdvance && !frame?.missing_basis && (
             <p role="status" className={styles.notice}>
@@ -771,9 +817,9 @@ function StartDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="secondary" size="sm">
+        <Button variant="secondary" size="sm" aria-label="Change start" title="Change start">
           <Icon icon={Calendar03Icon} />
-          Change start
+          <span className={styles.changeLabel}>Change start</span>
         </Button>
       </DialogTrigger>
       <DialogContent

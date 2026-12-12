@@ -6608,6 +6608,15 @@
             }
           },
           {
+            "name": "chart_interval",
+            "in": "query",
+            "description": "Optional historical chart context at the pinned start. Execution always uses minutes.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Interval"
+            }
+          },
+          {
             "name": "start_ms",
             "in": "query",
             "required": true,
@@ -12441,6 +12450,26 @@
         },
         "additionalProperties": false
       },
+      "ReplayChart": {
+        "type": "object",
+        "required": [
+          "interval",
+          "candles"
+        ],
+        "properties": {
+          "candles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            },
+            "description": "Contiguous UTC buckets. Only the final bucket may be partial, through start_ms.",
+            "maxItems": 97
+          },
+          "interval": {
+            "$ref": "#/components/schemas/Interval"
+          }
+        }
+      },
       "ReplayFrame": {
         "type": "object",
         "required": [
@@ -12459,6 +12488,17 @@
             "items": {
               "$ref": "#/components/schemas/Candle"
             }
+          },
+          "chart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReplayChart",
+                "description": "Older chart candles through the starting minute, only on an interval request."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cursor_ms": {
             "type": "integer",
@@ -15141,6 +15181,19 @@
           },
           {
             "max": 900,
+            "seconds": 3600
+          }
+        ]
+      },
+      "replay_chart": {
+        "message": "You changed chart intervals several times. Give it a moment.",
+        "quotas": [
+          {
+            "max": 12,
+            "seconds": 60
+          },
+          {
+            "max": 120,
             "seconds": 3600
           }
         ]

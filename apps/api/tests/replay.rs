@@ -209,3 +209,65 @@ async fn opening_fill_controls_the_first_frame_and_missing_executions_are_explic
     assert_eq!(unavailable["missing_basis"], true);
     assert!(unavailable["position"].is_null());
 }
+
+#[tokio::test]
+async fn a_chart_context_ends_at_the_pinned_minute_and_never_changes_the_trade() {
+    const MIN: i64 = 60_000;
+    const DAY: i64 = 1440 * MIN;
+    let app = TestApp::new();
+    let token = app.session_token().await;
+    let start = START.unix_ms().div_euclid(DAY) * DAY - 43 * MIN; // 23:17 UTC
+    let path = format!("/v1/replay?instrument=SOL-USDC&start_ms={start}");
+    let (_, frame) = app.authorized_json("GET", &path, &token, None).await;
+    let pinned = format!(
+        "{path}&end_ms={}&version={}",
+        frame["end_ms"],
+        frame["version"].as_str().unwrap()
+    );
+    let order = format!("{pinned}&side=long&entered=1&step=3&exit=1");
+    let (status, result) = app.authorized_json("GET", &order, &token, None).await;
+    assert_eq!(status, 200);
+    for (label, width) in [("15m", 15), ("1h", 60), ("4h", 240), ("1d", 1440)] {
+        let url = format!("{pinned}&chart_interval={label}");
+        let (status, view) = app.authorized_json("GET", &url, &token, None).await;
+        assert_eq!(status, 200, "{label}: {view}");
+        assert_eq!(view["chart"]["interval"], label);
+        assert_eq!(view["version"], frame["version"]);
+        assert_eq!(view["candles"], frame["candles"]);
+        let bars = view["chart"]["candles"].as_array().unwrap();
+        assert_eq!(bars.len(), 97);
+        let partial = bars.last().unwrap();
+        let open = start / (width * MIN) * (width * MIN);
+        assert_eq!(partial["time_ms"], open);
+        assert!(
+            bars[..96]
+                .iter()
+                .all(|b| b["time_ms"].as_i64().unwrap() + width * MIN <= open)
+        );
+        let minutes = frame["candles"].as_array().unwrap();
+        assert_eq!(partial["close"], minutes.last().unwrap()["close"]);
+        if width <= 60 {
+            let slice = &minutes[minutes.len() - ((start - open) / MIN) as usize..];
+            assert_eq!(partial["open"], slice[0]["open"]);
+            for (key, merge) in [("high", f64::max as fn(f64, f64) -> f64), ("low", f64::min)] {
+                let expected = slice
+                    .iter()
+                    .map(|c| c[key].as_f64().unwrap())
+                    .reduce(merge)
+                    .unwrap();
+                assert_eq!(partial[key], expected);
+            }
+            let volume: f64 = slice.iter().map(|c| c["volume"].as_f64().unwrap()).sum();
+            assert!((partial["volume"].as_f64().unwrap() - volume).abs() < 1e-7);
+        }
+    }
+    for url in [
+        format!("{path}&chart_interval=1h"),
+        format!("{pinned}&step=1&chart_interval=1h"),
+        format!("{pinned}&chart_interval=1m"),
+    ] {
+        assert_eq!(app.authorized_json("GET", &url, &token, None).await.0, 400);
+    }
+    let (_, repeated) = app.authorized_json("GET", &order, &token, None).await;
+    assert_eq!(result, repeated);
+}

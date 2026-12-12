@@ -10,6 +10,14 @@ Portfolio currently lists closed perpetual trades. Open one and choose **Replay 
 
 **Next candle** (keyboard **N**) reveals one closed minute. The speed menu beside **Play** sets the delay after each confirmed candle. The default **1×** waits two seconds, **2×** waits one second and **4×** waits half a second. Change speed during playback or while paused. The browser remembers the last selection for a year and uses it when opening another trade, starting a free replay or reloading. Each session starts paused. Each step still reveals one minute in order, and a pending candle finishes before the next delay starts. **Pause** keeps the last confirmed frame, including when a request is in flight. Playback stops for trade actions, a dialog, a hidden tab, a failure or the end of verified history. An open position reserves its last step for an explicit exit. Each revealed candle’s body and wick grow from the open to their recorded lengths together over 430 ms. Reduced motion draws the complete candle immediately. **Exit position** completes the session and shows the simulated net result. An owned trade also shows its recorded net result and the difference. **View original trade** reopens the exact source trade on its history page in Portfolio. Closing the drawer shows the surrounding trades with an empty search. Sessions are temporary. Reloading starts again at the selected minute. No simulated order changes wallet balances, recorded trades or portfolio statistics.
 
+## Chart intervals
+
+Choose **1m**, **15m**, **1h**, **4h** or **1d** beside the market, including during playback and after exit. The chart, indicators and execution markers switch together. Drawings keep their time and price anchors. A new session starts at 1m.
+
+Changing the interval leaves the replay time, speed and position intact. In wider views **Next minute** and **Play** still advance one minute per step. The clock shows the time left in the forming candle. An order still fills at the next minute’s close. For example, a 1h view at 12:17 UTC contains only the first 17 closed minutes of the noon candle. At 13:00 that candle is complete. The next candle appears at 13:01.
+
+A wider view can show up to 96 earlier closed candles. Earlier history stops at a gap. If the opening bucket cannot be reconstructed or there is no adjoining history, the previous view stays available. A failed read pauses playback and offers a retry. Loaded intervals stay in memory for this replay only.
+
 ## Continuing through a wallet
 
 After an exit, the chart shows the opening and exit fills with the time held. The two net results share a zero axis. Difference is simulated net P&L minus actual net P&L. **Next trade** previews the market, side and opening time and opens that position paused at its first execution. The browser restores the chosen speed.

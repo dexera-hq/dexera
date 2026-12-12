@@ -177,6 +177,7 @@ export declare const validatePulseBucket: ValidateFunction<components["schemas"]
 export declare const validateReaction: ValidateFunction<components["schemas"]["Reaction"]>;
 export declare const validateReason: ValidateFunction<components["schemas"]["Reason"]>;
 export declare const validateRegistrationRequest: ValidateFunction<components["schemas"]["RegistrationRequest"]>;
+export declare const validateReplayChart: ValidateFunction<components["schemas"]["ReplayChart"]>;
 export declare const validateReplayFrame: ValidateFunction<components["schemas"]["ReplayFrame"]>;
 export declare const validateReplayNextTrade: ValidateFunction<components["schemas"]["ReplayNextTrade"]>;
 export declare const validateReplayPosition: ValidateFunction<components["schemas"]["ReplayPosition"]>;

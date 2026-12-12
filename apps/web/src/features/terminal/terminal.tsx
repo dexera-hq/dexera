@@ -15,6 +15,7 @@ import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { LoadingOverlay } from "@/components/loading/loading";
 import { flexiblePane, Panes, type PanesHandle, usePane } from "@/components/panes/panes";
 import { consumeEraPrompt } from "@/lib/assistant-handoff";
+import { DEFAULT_INTERVAL, isTerminalInterval, type TerminalInterval } from "@/lib/chart-interval";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import type { PaneState } from "@/lib/panes";
@@ -25,12 +26,7 @@ import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
 import { FavoriteMarket } from "./favorite-market";
-import {
-  DEFAULT_INTERVAL,
-  isTerminalInterval,
-  TERMINAL_TITLE,
-  type TerminalInterval,
-} from "./format";
+import { TERMINAL_TITLE } from "./format";
 import { ChartSample } from "./loading-samples";
 import { MarketHeader } from "./market-header";
 import { RoomsChat } from "./rooms-chat";

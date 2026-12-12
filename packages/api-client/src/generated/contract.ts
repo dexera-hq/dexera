@@ -178,6 +178,7 @@ export type PulseBucket = Schemas["PulseBucket"];
 export type Reaction = Schemas["Reaction"];
 export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type ReplayChart = Schemas["ReplayChart"];
 export type ReplayFrame = Schemas["ReplayFrame"];
 export type ReplayNextTrade = Schemas["ReplayNextTrade"];
 export type ReplayPosition = Schemas["ReplayPosition"];
@@ -1186,6 +1187,19 @@ export const API_RATE_LIMITS = {
       },
       {
         "max": 900,
+        "seconds": 3600
+      }
+    ]
+  },
+  "replay_chart": {
+    "message": "You changed chart intervals several times. Give it a moment.",
+    "quotas": [
+      {
+        "max": 12,
+        "seconds": 60
+      },
+      {
+        "max": 120,
         "seconds": 3600
       }
     ]

@@ -2908,8 +2908,14 @@ export interface components {
             password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
         };
+        ReplayChart: {
+            /** @description Contiguous UTC buckets. Only the final bucket may be partial, through start_ms. */
+            candles: components["schemas"]["Candle"][];
+            interval: components["schemas"]["Interval"];
+        };
         ReplayFrame: {
             candles: components["schemas"]["Candle"][];
+            chart?: components["schemas"]["ReplayChart"] | null;
             /** Format: int64 */
             cursor_ms: number;
             /** Format: int64 */
@@ -8511,6 +8517,8 @@ export interface operations {
         parameters: {
             query: {
                 instrument: components["schemas"]["InstrumentId"];
+                /** @description Optional historical chart context at the pinned start. Execution always uses minutes. */
+                chart_interval?: components["schemas"]["Interval"];
                 start_ms: number;
                 end_ms?: number;
                 version?: string;

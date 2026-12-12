@@ -560,6 +560,12 @@ after the fourth (`--series-neutral`) are set once in `palette.module.css`, whic
 market's dialog and a lean's card compose, since both open outside the page. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
 state and its copy, and `hour-axis.tsx` the axis under each chart and its skeleton words.
 
+## Replay chart
+
+The terminal and replay share `components/chart/interval-control.tsx` and the interval list in `lib/chart-interval.ts`. The replay keeps the chart mounted so switching interval preserves studies and drawings. A width change resets the chart viewport and price scale. The canvas reserves room for the measured historical legend.
+
+`features/replay/use-replay-chart.ts` caches only the starting chart context for each loaded scale in the current replay. Interval changes cancel older chart requests independently of playback. The hook ignores the returned opening position and clock. `bars.ts` rebuilds the selected UTC series from that context and the currently revealed minutes on each step. See [manual replay](../product/manual-market-replay.md#chart-intervals).
+
 ## Trading terminal
 
 `features/terminal` composes the page: the chart column, with a header over the chart, beside a

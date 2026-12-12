@@ -63,6 +63,17 @@
   pointer-events: auto;
 }
 
+/* Leave the full OHLC legend and the wicks visible on narrow replay charts. */
+@media (max-width: 375px) {
+  .controls .historyIndicators {
+    padding-inline: 4px;
+    font-size: var(--text-xs);
+  }
+  .historyIndicators svg {
+    display: none;
+  }
+}
+
 .legend {
   display: grid;
   gap: 2px;
