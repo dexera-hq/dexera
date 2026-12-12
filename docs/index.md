@@ -101,6 +101,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Completed: Intelligence market context](plans/completed/intelligence-context.md)
 - [Completed: Economic calendar in Intelligence](plans/completed/economic-calendar.md)
 - [Active: Hyperliquid traffic that is reliable and bounded](plans/active/hyperliquid-egress.md)
+- [Active: Waitlist storage](plans/active/waitlist-storage.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product
