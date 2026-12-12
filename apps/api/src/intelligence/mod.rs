@@ -29,6 +29,7 @@ pub mod impact;
 pub mod ingest;
 pub mod lexicon;
 pub mod meetings;
+pub mod model;
 pub mod numbers;
 pub mod outlook;
 pub mod positioning;
@@ -624,12 +625,14 @@ pub struct NewsOverview {
     pub read_at_ms: Timestamp,
 }
 
-/// The three stages every new item goes through.
+/// The three stages every new item goes through, and the models that may improve on the
+/// classifier and the rewriter (ADR 0029). Without models, the deterministic stages decide alone.
 #[derive(Clone)]
 pub struct Pipeline {
     pub classifier: Arc<dyn Classifier>,
     pub impact: Arc<dyn ImpactModel>,
     pub rewriter: Arc<dyn Rewriter>,
+    pub models: Option<Arc<model::ModelStages>>,
 }
 
 impl Pipeline {
@@ -639,7 +642,15 @@ impl Pipeline {
             classifier: Arc::new(classify::KeywordClassifier),
             impact: Arc::new(impact::LexiconImpact),
             rewriter: Arc::new(rewrite::NormalizingRewriter),
+            models: None,
         }
+    }
+
+    /// The deterministic stages, with `models` trying first where they are configured.
+    #[must_use]
+    pub fn with_models(mut self, models: Option<Arc<model::ModelStages>>) -> Self {
+        self.models = models;
+        self
     }
 }
 

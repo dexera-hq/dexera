@@ -18,6 +18,7 @@ use super::{
     lexicon::{MacroRole, TONE_TERMS, TRACKED, Tone},
     text::{Hit, Matcher, Place, Words},
 };
+use crate::market::InstrumentId;
 
 /// Markets one item may influence, at most.
 pub const MAX_IMPACTS: usize = 6;
@@ -86,6 +87,19 @@ fn evidence<T>(hits: &[&Hit<T>]) -> Vec<ImpactEvidence> {
         }
     }
     found
+}
+
+/// The tracked markets an item names, in `TRACKED`'s order, at most `MAX_IMPACTS`: the markets a
+/// classifier model is asked to check (`model`).
+pub fn named_markets(words: &Words) -> Vec<InstrumentId> {
+    let named = markets().scan_all(words);
+    TRACKED
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| named.iter().any(|hit| hit.meaning == *index))
+        .map(|(_, market)| market.id())
+        .take(MAX_IMPACTS)
+        .collect()
 }
 
 /// Tone weight: a headline word counts three times a body word.

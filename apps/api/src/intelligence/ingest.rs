@@ -11,10 +11,11 @@
 //! Nothing from the document reaches the log.
 
 use super::{
-    NewsArticle, Pipeline, Provenance, SourceStatus,
+    ImpactChannel, NewsArticle, Pipeline, Provenance, SourceStatus,
     classify::MAX_CATEGORIES,
     fetch::{ACCEPT_FEED, FetchRequest, Fetched, SourceTransport, Validators},
-    impact::MAX_IMPACTS,
+    impact::{MAX_IMPACTS, named_markets},
+    model::{Classified, StoryInput, Written},
     rss::{DESCRIPTION_BYTES, plain_text},
     source::{FeedSource, SourceState},
     store::NewsStore,
@@ -202,13 +203,41 @@ async fn read(
             report.deferred = new_count - index;
             break;
         }
-        let words = Words::new(
-            &item.title,
-            &item.section_text,
-            &plain_text(&item.body, DESCRIPTION_BYTES),
-        );
-        let classification = pipeline.classifier.classify(&words, item.section);
-        let impacts = pipeline.impact.assess(&words, &classification);
+        let text = plain_text(&item.body, DESCRIPTION_BYTES);
+        let words = Words::new(&item.title, &item.section_text, &text);
+        let keyword = pipeline.classifier.classify(&words, item.section);
+        let story = StoryInput {
+            headline: &item.title,
+            section: &item.section_text,
+            text: &text,
+        };
+        let classified = match &pipeline.models {
+            Some(models) => {
+                models
+                    .classify(
+                        feed,
+                        &story,
+                        &named_markets(&words),
+                        keyword,
+                        pipeline.classifier.version(),
+                    )
+                    .await
+            }
+            None => Classified {
+                classification: keyword,
+                version: pipeline.classifier.version().to_owned(),
+                markets: None,
+            },
+        };
+        let classification = classified.classification;
+        let mut impacts = pipeline.impact.assess(&words, &classification);
+        // A named market the classifier model found to be a word used in another sense is not
+        // one the story concerns.
+        if let Some(markets) = &classified.markets {
+            impacts.retain(|impact| {
+                impact.channel != ImpactChannel::Mention || markets.contains(&impact.instrument)
+            });
+        }
         let Some(brief) = pipeline
             .rewriter
             .rewrite(&item.title, &classification, &impacts)
@@ -216,6 +245,26 @@ async fn read(
             report.invalid += 1;
             continue;
         };
+        let written = match &pipeline.models {
+            Some(models) => {
+                models
+                    .rewrite(
+                        feed,
+                        &story,
+                        &classification,
+                        &impacts,
+                        brief,
+                        pipeline.rewriter.version(),
+                    )
+                    .await
+            }
+            None => Written {
+                brief,
+                version: pipeline.rewriter.version().to_owned(),
+            },
+        };
+        let brief = written.brief;
+        drop(text);
         articles.push(NewsArticle {
             id: item.id,
             source: feed.feed,
@@ -234,8 +283,8 @@ async fn read(
                 .map(|term| (*term).to_owned())
                 .collect(),
             provenance: Provenance {
-                classifier: pipeline.classifier.version().to_owned(),
-                rewriter: pipeline.rewriter.version().to_owned(),
+                classifier: classified.version,
+                rewriter: written.version,
                 impact_model: pipeline.impact.version().to_owned(),
                 stored: feed.stores.to_vec(),
             },

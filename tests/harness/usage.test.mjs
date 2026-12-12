@@ -31,6 +31,7 @@ test("the budgets come from the API's manifest, with every ledger", () => {
     "dexera-cleanup",
     "dexera-market",
     "dexera-pictures",
+    "openrouter-calls",
   ]);
 });
 

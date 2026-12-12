@@ -256,15 +256,20 @@ pub enum Ledger {
     CleanupRows,
     /// Pictures saved to the `dexera-pictures` R2 bucket, each one Class A operation.
     PictureWrites,
+    /// Requests sent to OpenRouter's free models (ADR 0029). Not a Cloudflare allowance: it keeps
+    /// Dexera under OpenRouter's free daily limit, paced by `ai::allowance` against
+    /// `AI_DAILY_CALLS` rather than by `within` and `record`.
+    ModelCalls,
 }
 
 impl Ledger {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::AccountRows,
         Self::MarketRows,
         Self::AlertRows,
         Self::CleanupRows,
         Self::PictureWrites,
+        Self::ModelCalls,
     ];
 
     /// The name it is counted under, and logged.
@@ -275,6 +280,7 @@ impl Ledger {
             Self::AlertRows => "dexera-alerts",
             Self::CleanupRows => "dexera-cleanup",
             Self::PictureWrites => "dexera-pictures",
+            Self::ModelCalls => "openrouter-calls",
         }
     }
 
@@ -289,12 +295,19 @@ impl Ledger {
             Self::AlertRows | Self::CleanupRows => twentieth,
             Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - 2 * twentieth,
             Self::PictureWrites => plan::R2_WRITES.cycle_budget(),
+            Self::ModelCalls => {
+                crate::ai::allowance::MAX_CALLS_PER_DAY as u64 * plan::LONGEST_CYCLE_DAYS
+            }
         }
     }
 
-    /// What a day of a cycle of `cycle_days` may spend.
+    /// What a day of a cycle of `cycle_days` may spend. Model calls have a day's limit of their
+    /// own at OpenRouter, whatever the cycle.
     pub const fn daily_budget(self, cycle_days: u64) -> u64 {
-        self.cycle_budget() / cycle_days
+        match self {
+            Self::ModelCalls => crate::ai::allowance::MAX_CALLS_PER_DAY as u64,
+            _ => self.cycle_budget() / cycle_days,
+        }
     }
 }
 

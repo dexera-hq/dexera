@@ -42,9 +42,14 @@ test("the API config sets only variables the API reads, and binds its storage", 
   for (const name of Object.keys(api.vars)) {
     assert(API_SETTINGS.variables.includes(name), `${name} is not an API variable`);
   }
-  for (const name of API_SETTINGS.secrets) {
+  for (const name of [...API_SETTINGS.secrets, ...API_SETTINGS.optional_secrets]) {
     assert.equal(api.vars[name], undefined, `${name} is a secret, not a variable`);
   }
+  // Optional secrets (OPENROUTER_API_KEY, ADR 0029) are set by hand; a deploy never requires them.
+  for (const name of API_SETTINGS.optional_secrets) {
+    assert(!API_SETTINGS.secrets.includes(name), `${name} would be required by every deploy`);
+  }
+  assert.equal(api.vars.AI_MODELS, undefined, "Models stay off in production until decided");
   assert.equal(apiDatabase(api).binding, API_SETTINGS.database_binding);
   const market = apiDatabase(api, API_SETTINGS.market_database_binding);
   assert.equal(market.database_name, "dexera-market");

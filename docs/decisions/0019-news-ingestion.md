@@ -1,6 +1,6 @@
 # ADR 0019: News ingestion, its licence, and the shape of every later source
 
-Owner: Dexera maintainers | Reviewed: 2026-12-07
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Status: accepted on 2026-12-07 by the owner's request to build Intelligence ("the core and the love
 of Dexera") on a news pipeline that starts with investingLive's RSS feeds and is the foundation
@@ -190,4 +190,8 @@ markets and the topics without a UI change.
 - Keyword classification and impact are rough. They are labelled with their model's version and
   capped confidence, and JEV or a model replaces them without a schema change.
 - Open for the owner: JEV, AI rewriting (consent and a paid model), more sources, and asking
-  investingLive for written permission to show excerpts.
+  investingLive for written permission to show excerpts. Amended 2026-12-12 by
+  [ADR 0029](0029-ai-through-openrouter.md): Perplexity Decider (free) classifies instead of JEV,
+  a model rewrites only where `FeedSource::rewriting` allows, and a model reads only a story's
+  headline and section unless `FeedSource::model_input` allows its text. Models are off until the
+  owner turns them on.

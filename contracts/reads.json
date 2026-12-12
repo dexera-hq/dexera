@@ -16,7 +16,8 @@
       "dexera-alerts": 1687500,
       "dexera-cleanup": 1687500,
       "dexera-market": 28687500,
-      "dexera-pictures": 900000
+      "dexera-pictures": 900000,
+      "openrouter-calls": 29450
     },
     "resources": {
       "cpu_ms": {
