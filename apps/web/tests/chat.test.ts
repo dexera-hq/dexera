@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { API_LIMITS, type ChatRoom, type RoomMessage } from "@dexera/api-client";
+import {
+  API_LIMITS,
+  type ChatRoom,
+  type Instrument,
+  type MarketPing,
+  type RoomMessage,
+} from "@dexera/api-client";
+import type { Mention } from "../src/components/arc/mention-input/mention-input";
+import {
+  detectMarketKeywords,
+  encodeChannelNames,
+  pingChipLabel,
+  readableText,
+  serializeDraft,
+  splitMessageTokens,
+} from "../src/features/terminal/pings";
 import {
   applyMessage,
   lengthError,
@@ -30,6 +45,7 @@ const message = (id: number, body = `message ${id}`, revision = id): RoomMessage
   body,
   sent_at_ms: 1_800_000_000_000 + id,
   reactions: [],
+  pings: [],
   reported: false,
 });
 
@@ -189,4 +205,171 @@ test("accounts show their username and picture", async () => {
   const avatar = "1b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d";
   assert.deepEqual(avatarSrc(avatar), { src: `/api/avatars/${avatar}` });
   assert.deepEqual(avatarSrc(undefined), {});
+});
+
+const SAMPLE_INSTRUMENTS: Instrument[] = [
+  {
+    id: "BTC-USDC",
+    base: "BTC",
+    name: "Bitcoin",
+    quote: "USDC",
+    kind: "spot",
+    price_decimals: 1,
+    venue: "Simulated",
+  },
+  {
+    id: "BTC-PERP",
+    base: "BTC",
+    name: "Bitcoin",
+    quote: "USDC",
+    kind: "perpetual",
+    price_decimals: 1,
+    venue: "Simulated",
+  },
+  {
+    id: "ETH-PERP",
+    base: "ETH",
+    name: "Ethereum",
+    quote: "USDC",
+    kind: "perpetual",
+    price_decimals: 2,
+    venue: "Simulated",
+  },
+  {
+    id: "S-PERP",
+    base: "S",
+    name: "Sonic",
+    quote: "USDC",
+    kind: "perpetual",
+    price_decimals: 4,
+    venue: "Simulated",
+  },
+  {
+    id: "OPEN-PERP",
+    base: "OPEN",
+    name: "Open",
+    quote: "USDC",
+    kind: "perpetual",
+    price_decimals: 4,
+    venue: "Simulated",
+  },
+];
+
+test("detectMarketKeywords spots crypto keywords, orders perpetuals before spot, and avoids noise", () => {
+  const btc = detectMarketKeywords("Btc will improve right?", SAMPLE_INSTRUMENTS);
+  assert.equal(btc.length, 1);
+  assert.equal(btc[0]?.base, "BTC");
+  assert.equal(btc[0]?.start, 0);
+  assert.equal(btc[0]?.end, 3);
+  assert.deepEqual(
+    btc[0]?.markets.map((m) => m.id),
+    ["BTC-PERP", "BTC-USDC"],
+  );
+
+  // Full asset names match too.
+  const byName = detectMarketKeywords("Is ethereum ready to run?", SAMPLE_INSTRUMENTS);
+  assert.equal(byName.length, 1);
+  assert.equal(byName[0]?.base, "ETH");
+  assert.equal("Is ethereum ready to run?".slice(byName[0]?.start, byName[0]?.end), "ethereum");
+
+  // Short tickers and common English words require `$` prefix.
+  assert.deepEqual(detectMarketKeywords("s is open today", SAMPLE_INSTRUMENTS), []);
+  const explicit = detectMarketKeywords("Check $s and $open", SAMPLE_INSTRUMENTS);
+  assert.deepEqual(
+    explicit.map((s) => s.base),
+    ["S", "OPEN"],
+  );
+
+  // Already-pinged canonical tokens, mentions, and URLs are skipped.
+  assert.deepEqual(detectMarketKeywords("$BTC-PERP will improve right?", SAMPLE_INSTRUMENTS), []);
+  assert.deepEqual(
+    detectMarketKeywords("@btc_fan check https://example.com/btc", SAMPLE_INSTRUMENTS),
+    [],
+  );
+
+  // Dismissed assets stay hidden until cleared.
+  assert.deepEqual(
+    detectMarketKeywords("Btc will improve right?", SAMPLE_INSTRUMENTS, new Set(["BTC"])),
+    [],
+  );
+});
+
+test("splitMessageTokens parses mentions and resolved market pings together", () => {
+  const pings: MarketPing[] = [{ instrument: "BTC-PERP", price: 94250.5, change_24h: 0.024 }];
+  const segments = splitMessageTokens(
+    "@mira_k $BTC-PERP will improve right? $FAKE-PERP stays text.",
+    pings,
+  );
+  assert.deepEqual(segments, [
+    { kind: "mention", text: "@mira_k" },
+    { kind: "text", text: " " },
+    { kind: "ping", text: "$BTC-PERP", ping: pings[0] },
+    { kind: "text", text: " will improve right? $FAKE-PERP stays text." },
+  ]);
+  assert.equal(pingChipLabel("BTC-PERP", SAMPLE_INSTRUMENTS[1]), "BTC");
+  assert.equal(pingChipLabel("BTC-USDC", SAMPLE_INSTRUMENTS[0]), "BTC/USDC");
+});
+
+const LOBBY_ID = "11111111-1111-4111-8111-111111111111";
+const DESK_ID = "22222222-2222-4222-8222-222222222222";
+const TRADING_ID = "33333333-3333-4333-8333-333333333333";
+const SECRET_ID = "44444444-4444-4444-8444-444444444444";
+const lobby: ChatRoom = { ...room("Lobby"), id: LOBBY_ID };
+const desk: ChatRoom = { ...room("Trading desk", "private"), id: DESK_ID };
+const trading: ChatRoom = { ...room("Trading"), id: TRADING_ID };
+const reachable = [lobby, desk, trading];
+
+test("a chosen channel is stored by id, and one written out in full counts too", () => {
+  const text = "See #Trading desk and #lobby, not #Nowhere or a#Lobby";
+  const chosen: Mention = {
+    kind: "channel",
+    id: DESK_ID,
+    label: "Trading desk",
+    start: 4,
+    end: 17,
+  };
+  assert.equal(
+    serializeDraft(text, [chosen], reachable),
+    `See <#${DESK_ID}> and <#${LOBBY_ID}>, not #Nowhere or a#Lobby`,
+  );
+  // People and markets keep the text they show.
+  const mixed = "@mira_k $BTC-PERP in #Trading";
+  const mentions: Mention[] = [
+    { kind: "person", id: "mira_k", label: "mira_k", start: 0, end: 7 },
+    { kind: "market", id: "BTC-PERP", label: "BTC-PERP", start: 8, end: 17 },
+    { kind: "channel", id: TRADING_ID, label: "Trading", start: 21, end: 29 },
+  ];
+  assert.equal(serializeDraft(mixed, mentions, reachable), `@mira_k $BTC-PERP in <#${TRADING_ID}>`);
+  // The longer name wins when one starts another, and a chosen shorter one stays itself.
+  assert.equal(encodeChannelNames("#trading desk now", reachable), `<#${DESK_ID}> now`);
+  assert.equal(
+    serializeDraft(
+      "#Trading desk talk",
+      [{ kind: "channel", id: TRADING_ID, label: "Trading", start: 0, end: 8 }],
+      reachable,
+    ),
+    `<#${TRADING_ID}> desk talk`,
+  );
+});
+
+test("a channel ping names only the rooms its reader can open", () => {
+  const body = `Join <#${DESK_ID}> or <#${SECRET_ID}>`;
+  const segments = splitMessageTokens(body, [], reachable);
+  assert.deepEqual(segments, [
+    { kind: "text", text: "Join " },
+    { kind: "channel", text: `<#${DESK_ID}>`, id: DESK_ID, room: desk },
+    { kind: "text", text: " or " },
+    { kind: "channel", text: `<#${SECRET_ID}>`, id: SECRET_ID, room: null },
+  ]);
+  // Outside the private room, its name never shows.
+  const outsider = splitMessageTokens(body, [], [lobby]);
+  assert.equal(outsider[1]?.kind === "channel" && outsider[1].room, null);
+  assert.equal(readableText(body, [lobby]), "Join #no-access or #no-access");
+  assert.equal(readableText(body, reachable), "Join #Trading desk or #no-access");
+  // An edit keeps a ping it cannot name as it was, and saving restores the rest.
+  const editable = readableText(body, reachable, { hidden: null });
+  assert.equal(editable, `Join #Trading desk or <#${SECRET_ID}>`);
+  assert.equal(encodeChannelNames(editable, reachable), body);
+  // An excerpt cut inside a ping drops the piece.
+  assert.equal(readableText(`Join <#${DESK_ID.slice(0, 10)}`, reachable), "Join ");
 });

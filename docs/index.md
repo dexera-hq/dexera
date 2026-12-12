@@ -94,6 +94,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Completed: Market logos](plans/completed/market-logos.md)
 - [Completed: Full available wallet history](plans/completed/complete-wallet-history.md)
 - [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
+- [Active: Chat pings for markets and rooms](plans/active/chat-market-pings.md)
 - [Active: Test stability](plans/active/test-stability.md)
 - [Active: Alert job CPU with few alerts](plans/active/alert-job-cpu.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)

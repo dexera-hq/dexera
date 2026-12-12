@@ -8,7 +8,7 @@ import { WEB_API } from "@/lib/web-api";
 import styles from "./market-logo.module.css";
 import { carriedLogo, monogram } from "./market-logos";
 
-type Size = 20 | 24 | 28;
+type Size = 16 | 20 | 24 | 28;
 
 /** How long a logo that failed is not asked for again, so a search that redraws does not retry. */
 const MISSING_MS = 60_000;

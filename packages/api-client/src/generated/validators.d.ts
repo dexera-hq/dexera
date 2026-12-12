@@ -109,6 +109,7 @@ export declare const validateMarketEvent: ValidateFunction<components["schemas"]
 export declare const validateMarketFunding: ValidateFunction<components["schemas"]["MarketFunding"]>;
 export declare const validateMarketImpact: ValidateFunction<components["schemas"]["MarketImpact"]>;
 export declare const validateMarketOutlook: ValidateFunction<components["schemas"]["MarketOutlook"]>;
+export declare const validateMarketPing: ValidateFunction<components["schemas"]["MarketPing"]>;
 export declare const validateMarketPulse: ValidateFunction<components["schemas"]["MarketPulse"]>;
 export declare const validateMarketSeasonality: ValidateFunction<components["schemas"]["MarketSeasonality"]>;
 export declare const validateMarketSet: ValidateFunction<components["schemas"]["MarketSet"]>;

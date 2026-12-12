@@ -2198,6 +2198,20 @@ export interface components {
             seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
             volatility?: components["schemas"]["Volatility"] | null;
         };
+        /** @description A market pinged in a message (`$BTC-PERP`), with its snapshot price when posted. */
+        MarketPing: {
+            /**
+             * Format: double
+             * @description 24 hour change ratio when the message was posted (`0.05` for `+5%`); absent if unavailable.
+             */
+            change_24h?: number | null;
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * Format: double
+             * @description Last price when the message was posted; absent if unavailable at the time.
+             */
+            price?: number | null;
+        };
         /** @description How news touched one market over the window. */
         MarketPulse: {
             /** @description Oldest first, one per `bucket_ms`. */
@@ -3062,6 +3076,8 @@ export interface components {
             edited_at_ms?: components["schemas"]["Timestamp"] | null;
             /** @description History pages by it. */
             id: components["schemas"]["MessageId"];
+            /** @description Markets pinged in the message (`$BTC-PERP`), with their snapshot price when posted. */
+            pings: components["schemas"]["MarketPing"][];
             /** @description Each kind of reaction once, in the order they were first added. */
             reactions: components["schemas"]["RoomReaction"][];
             reply?: components["schemas"]["RoomReply"] | null;

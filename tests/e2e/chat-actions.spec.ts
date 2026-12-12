@@ -1,6 +1,26 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
 
+/** The composer's text as it is sent: the field draws a mention's symbol, spaces and hyphens as
+ *  stand-ins of the same length (mention-input), which this spells back. */
+const FIELD: Record<string, string> = {
+  "\u2b1a": "@",
+  "\u2b60": "#",
+  "\u2b62": "$",
+  "\u2011": "-",
+  "\u00a0": " ",
+  "\u2002": " ",
+};
+const expectDraft = (box: Locator, text: string) =>
+  expect
+    .poll(async () =>
+      (await box.inputValue()).replace(
+        /[\u2b1a\u2b60\u2b62\u2011\u00a0\u2002]/g,
+        (c) => FIELD[c] ?? c,
+      ),
+    )
+    .toBe(text);
+
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** Opens the terminal's Chat tab, before any room is joined. */
@@ -124,13 +144,13 @@ test(
     const people = guestPage.getByRole("listbox", { name: "People" });
     await expect(people.getByRole("option", { name: new RegExp(host.username) })).toBeVisible();
     await guestBox.press("Enter");
-    await expect(guestBox).toHaveValue(`@${host.username} `);
+    await expectDraft(guestBox, `@${host.username} `);
     await expect(people).toHaveCount(0);
     await guestBox.fill("");
 
     // Mentioning from the toolbar puts the author's name in the composer.
     await (await toolbarOf(seen)).getByRole("button", { name: `Mention ${host.username}` }).click();
-    await expect(guestBox).toHaveValue(`@${host.username} `);
+    await expectDraft(guestBox, `@${host.username} `);
     await guestBox.fill("");
 
     // The host's own message offers editing, and beside the toolbar, deleting.
@@ -351,3 +371,111 @@ test("simulated people populate public rooms and answer mentions live", async ({
     }),
   ).toBeVisible({ timeout: 30_000 });
 });
+
+test(
+  "people ping markets with $ or a named token and rooms with #, private rooms staying hidden",
+  PHONE,
+  async ({ page, browser, baseURL }) => {
+    test.setTimeout(120_000);
+    const room = `Pings ${unique()}`;
+    const desk = `Desk ${unique()}`;
+    await signUp(page.request, baseURL, "pinger");
+    // Open the terminal on ETH-PERP so clicking a BTC ping proves the chart switches to BTC-PERP.
+    await page.goto("/dashboard/terminal?instrument=ETH-PERP");
+    await hydrated(page);
+    await expect(page.getByRole("region", { name: "ETH perpetual chart" })).toBeVisible();
+    await page.getByRole("tab", { name: "Chat" }).click();
+    const panel = page.getByRole("tabpanel", { name: "Chat" });
+
+    // A public room for everyone, and a private one only its creator is in.
+    for (const body of [{ name: room }, { name: desk, password: "desk secret" }]) {
+      const created = await page.evaluate(async (data) => {
+        const response = await fetch("/api/chat/rooms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        return response.status;
+      }, body);
+      expect(created).toBe(201);
+    }
+    await enterRoom(page, panel, room);
+
+    const other = await browser.newContext({ baseURL });
+    const viewerPage = await other.newPage();
+    await signUp(viewerPage.request, baseURL, "viewer");
+    await viewerPage.goto("/dashboard/terminal?instrument=ETH-PERP");
+    await hydrated(viewerPage);
+    await viewerPage.getByRole("tab", { name: "Chat" }).click();
+    const viewerPanel = viewerPage.getByRole("tabpanel", { name: "Chat" });
+    await enterRoom(viewerPage, viewerPanel, room);
+
+    // A token named in passing is offered in the composer's toolbar; dismissing keeps the text.
+    const box = panel.getByRole("combobox", { name: `Message ${room}` });
+    await box.click();
+    await box.pressSequentially("Btc will improve right?");
+    const hint = panel.getByRole("button", { name: "Ping BTC perpetual" });
+    await expect(hint).toBeVisible();
+    await panel.getByRole("button", { name: "Don't ping BTC" }).click();
+    await expect(hint).toHaveCount(0);
+    await expectDraft(box, "Btc will improve right?");
+
+    // Clearing forgets the dismissal; taking the offer turns the word into the ping in place.
+    await box.fill("");
+    await box.pressSequentially("Btc will improve right?");
+    await hint.click();
+    await expectDraft(box, "$BTC-PERP will improve right?");
+    await expect(hint).toHaveCount(0);
+
+    // $ suggests markets like @ suggests people.
+    await box.press("End");
+    await box.pressSequentially(" vs $eth");
+    const markets = panel.getByRole("listbox", { name: "Markets" });
+    await expect(markets.getByRole("option").first()).toContainText("ETH-PERP");
+    await box.press("Enter");
+    await expectDraft(box, "$BTC-PERP will improve right? vs $ETH-PERP ");
+    await box.press("Enter");
+
+    // Both participants see the chips with their snapshot price.
+    const hostPing = panel.getByRole("button", { name: /^Open BTC perpetual chart, \$[\d,]+/ });
+    await expect(hostPing).toBeVisible();
+    await expect(hostPing).toContainText("BTC");
+    await expect(panel.getByRole("button", { name: /^Open ETH perpetual chart/ })).toBeVisible();
+    const viewerPing = viewerPanel.getByRole("button", {
+      name: /^Open BTC perpetual chart, \$[\d,]+/,
+    });
+    await expect(viewerPing).toBeVisible({ timeout: 10_000 });
+
+    // Clicking the ping switches the terminal's chart and URL to BTC-PERP.
+    await viewerPing.click();
+    await expect(viewerPage.getByRole("region", { name: "BTC perpetual chart" })).toBeVisible();
+    await expect(viewerPage).toHaveURL(/instrument=BTC-PERP/);
+
+    // # suggests the rooms the person can open, the private one among them.
+    await box.pressSequentially(`Talk in #${desk.slice(0, 6)}`);
+    const channels = panel.getByRole("listbox", { name: "Channels" });
+    await expect(channels.getByRole("option", { name: desk })).toBeVisible();
+    await box.press("Enter");
+    await box.pressSequentially(`or #${room}`);
+    await box.press("Enter");
+    await expectDraft(box, `Talk in #${desk} or #${room} `);
+    await box.press("Enter");
+
+    // Its creator sees the private room by name; the viewer, who is not in it, never does.
+    await expect(panel.getByRole("button", { name: `Open ${desk}, private room` })).toBeVisible();
+    const viewerLine = viewerPanel.getByRole("listitem").filter({ hasText: "Talk in" });
+    await expect(viewerLine).toContainText("no-access", { timeout: 10_000 });
+    await expect(viewerLine).not.toContainText(desk);
+    await expect(viewerLine.getByRole("button", { name: `Open ${room}` })).toBeVisible();
+
+    // Ignoring the offer sends plain text without a chip.
+    await box.fill("Eth looks steady");
+    await expect(panel.getByRole("button", { name: "Ping ETH perpetual" })).toBeVisible();
+    await box.press("Enter");
+    const plain = panel.getByRole("listitem").filter({ hasText: "Eth looks steady" });
+    await expect(plain).toBeVisible();
+    await expect(plain.getByRole("button", { name: /^Open ETH/ })).toHaveCount(0);
+
+    await other.close();
+  },
+);

@@ -41,6 +41,7 @@ macro_rules! message_query {
         concat!(
             "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
            a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
+           m.pings AS pings, \
            m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
            p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
            pa.avatar_id AS reply_author_avatar, substr(p.body, 1, 100) AS reply_body, \

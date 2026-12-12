@@ -9996,6 +9996,35 @@
           }
         }
       },
+      "MarketPing": {
+        "type": "object",
+        "description": "A market pinged in a message (`$BTC-PERP`), with its snapshot price when posted.",
+        "required": [
+          "instrument"
+        ],
+        "properties": {
+          "change_24h": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "24 hour change ratio when the message was posted (`0.05` for `+5%`); absent if unavailable."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Last price when the message was posted; absent if unavailable at the time.",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
       "MarketPulse": {
         "type": "object",
         "description": "How news touched one market over the window.",
@@ -12970,6 +12999,7 @@
           "body",
           "sent_at_ms",
           "reactions",
+          "pings",
           "reported"
         ],
         "properties": {
@@ -12996,6 +13026,14 @@
           "id": {
             "$ref": "#/components/schemas/MessageId",
             "description": "History pages by it."
+          },
+          "pings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketPing"
+            },
+            "description": "Markets pinged in the message (`$BTC-PERP`), with their snapshot price when posted.",
+            "maxItems": 5
           },
           "reactions": {
             "type": "array",
@@ -14435,6 +14473,7 @@
       "report_note_chars": 500,
       "room_message_body_bytes": 8192,
       "room_message_chars": 1000,
+      "room_message_pings": 5,
       "room_name_max_chars": 40,
       "room_name_min_chars": 3,
       "room_password_max_chars": 64,

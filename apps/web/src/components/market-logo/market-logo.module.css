@@ -25,6 +25,10 @@
   --market-logo-size: 20px;
 }
 
+.logo[data-size="16"] {
+  --market-logo-size: 16px;
+}
+
 /* An outline over the circle's edge, which a white logo would lose on a light surface. */
 .logo::after {
   position: absolute;

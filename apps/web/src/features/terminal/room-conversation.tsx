@@ -3,11 +3,13 @@
 import {
   API_RATE_LIMITS,
   type ChatRoom,
+  type Instrument,
+  type InstrumentId,
   type RoomAction,
   type RoomActionRequest,
   type RoomMessage,
 } from "@dexera/api-client";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { AtIcon, Cancel01Icon, HashtagIcon, SquareLock02Icon } from "@hugeicons/core-free-icons";
 import {
   type ReactNode,
   type RefObject,
@@ -28,17 +30,25 @@ import { Button } from "@/components/arc/button/button";
 import {
   ChatComposer,
   type ChatComposerHandle,
+  ChatComposerTool,
   TypingDots,
 } from "@/components/arc/chat-thread/chat-thread";
-import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
+import type {
+  MentionChannel,
+  MentionMarket,
+  MentionPerson,
+} from "@/components/arc/mention-input/mention-input";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
+import { MarketLogo } from "@/components/market-logo/market-logo";
 import type { Someone } from "@/components/moderation/person";
 import { useOutcome } from "@/components/outcome/use-outcome";
 import { setBlocked } from "@/lib/chat-api";
 import { focusFell } from "@/lib/focus";
+import { isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { useDeadline } from "@/lib/use-deadline";
@@ -47,7 +57,8 @@ import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { moderate, removeMessage, returnToRoom } from "./api";
 import { MessagesSample } from "./loading-samples";
-import { type MessageActions, MessageView } from "./room-message";
+import { detectMarketKeywords, type MarketSuggestion, readableText, serializeDraft } from "./pings";
+import { type MentionedPerson, type MessageActions, MessageView } from "./room-message";
 import { RoomDialogs } from "./room-steps";
 import { ReportedPill, type RoomDialog, RoomMenu } from "./room-tools";
 import {
@@ -92,6 +103,10 @@ const ACTED: Record<RoomAction, (name: string) => string> = {
  */
 export function RoomConversation({
   room,
+  rooms,
+  catalog,
+  onSelectInstrument,
+  onOpenRoom,
   header,
   onGone,
   returnFocus,
@@ -100,6 +115,12 @@ export function RoomConversation({
   onDeleted,
 }: {
   room: ChatRoom;
+  /** The rooms the person can open: `#` suggests them, and channel pings to them carry their name. */
+  rooms: readonly ChatRoom[];
+  catalog: MarketCatalog;
+  onSelectInstrument: (id: InstrumentId) => void;
+  /** Opens a room a channel ping names. */
+  onOpenRoom: (room: ChatRoom) => void;
   header: ReactNode;
   onGone: () => void;
   /** What the person may do here changed. */
@@ -136,6 +157,8 @@ export function RoomConversation({
   const sending = useCooldown();
   const acting = useCooldown();
   const draft = useRef("");
+  const [draftText, setDraftText] = useState("");
+  const [dismissedPings, setDismissedPings] = useState<Set<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const composer = useRef<ChatComposerHandle>(null);
   // The message whose reaction picker is open keeps its toolbar while the pointer crosses others
@@ -185,7 +208,9 @@ export function RoomConversation({
       if (sending.holdFor(error) || repeated) {
         if (repeated) setActionError(failureMessage(error));
         // What they wrote goes back in the box. If they have written on, it waits beside it.
-        if (!draft.current.trim()) return composer.current?.insertText(body);
+        if (!draft.current.trim()) {
+          return composer.current?.insertText(readableText(body, rooms, { hidden: null }));
+        }
         if (!repeated) return setFailed({ text: body, message: "Your last message is waiting." });
         return;
       }
@@ -289,8 +314,92 @@ export function RoomConversation({
         target.dataset.flash = "";
         window.setTimeout(() => delete target.dataset.flash, 1_600);
       },
+      selectMarket: onSelectInstrument,
+      openRoom: onOpenRoom,
     };
-  }, [edit, remove, react, holdActing, openDialog, block, drop, roomId]);
+  }, [
+    edit,
+    remove,
+    react,
+    holdActing,
+    openDialog,
+    block,
+    drop,
+    roomId,
+    onSelectInstrument,
+    onOpenRoom,
+  ]);
+
+  const marketSuggestions = useMemo(
+    () => detectMarketKeywords(draftText, catalog.instruments, dismissedPings),
+    [draftText, catalog.instruments, dismissedPings],
+  );
+
+  // The newest token named in the draft is offered once, in the composer's toolbar.
+  const hint = marketSuggestions.at(-1);
+
+  const acceptMarketPing = useCallback((suggestion: MarketSuggestion, market: Instrument) => {
+    composer.current?.mentionRange(suggestion.start, suggestion.end, {
+      kind: "market",
+      id: market.id,
+      label: market.id,
+    });
+  }, []);
+
+  const dismissMarketPing = useCallback((suggestion: MarketSuggestion) => {
+    setDismissedPings((current) => new Set(current).add(suggestion.base));
+    composer.current?.focus();
+  }, []);
+
+  // Typing $ suggests markets: those pinged in the room lately first, then perpetuals, then spot.
+  const markets = useMemo<MentionMarket[]>(() => {
+    const recent = new Map<InstrumentId, number>();
+    chat.messages.forEach((message, index) => {
+      for (const ping of message.pings) recent.set(ping.instrument, index);
+    });
+    return catalog.instruments
+      .filter((instrument) => !isDelisted(catalog, instrument.id))
+      .map((instrument, index) => ({ instrument, index }))
+      .sort(
+        (a, b) =>
+          (recent.get(b.instrument.id) ?? -1) - (recent.get(a.instrument.id) ?? -1) ||
+          Number(a.instrument.kind === "spot") - Number(b.instrument.kind === "spot") ||
+          a.index - b.index,
+      )
+      .map(({ instrument }) => ({
+        id: instrument.id,
+        name: instrument.id,
+        title: instrument.name,
+        keywords: `${instrument.base} ${instrument.name}`,
+        tag: instrument.kind === "perpetual" ? "Perp" : "Spot",
+        icon: <MarketLogo market={instrument.id} size={20} />,
+        tokenIcon: (
+          <span className={styles.tokenLogo}>
+            <MarketLogo market={instrument.id} size={16} />
+          </span>
+        ),
+      }));
+  }, [catalog, chat.messages]);
+
+  // Typing # suggests every room the person can open; private ones carry a lock.
+  const channels = useMemo<MentionChannel[]>(
+    () =>
+      rooms.map((item) => ({
+        id: item.id,
+        name: item.name,
+        tokenIcon: (
+          <Icon
+            icon={item.visibility === "private" ? SquareLock02Icon : HashtagIcon}
+            size={13}
+            strokeWidth={2}
+          />
+        ),
+        ...(item.visibility === "private"
+          ? { icon: <Icon icon={SquareLock02Icon} size={16} />, description: "Private" }
+          : {}),
+      })),
+    [rooms],
+  );
 
   // Typing @ in the composer suggests whoever is typing and the recent authors, with their pictures.
   const people = useMemo<MentionPerson[]>(
@@ -299,6 +408,11 @@ export function RoomConversation({
         id: person.name,
         name: person.name,
         avatar: person.avatar && WEB_API.avatarImage(person.avatar),
+        tokenIcon: person.avatar ? (
+          <img className={styles.tokenAvatar} src={WEB_API.avatarImage(person.avatar)} alt="" />
+        ) : (
+          <Icon icon={AtIcon} size={13} strokeWidth={2} />
+        ),
         role: person.typing
           ? "Typing"
           : person.lastAt !== undefined
@@ -307,6 +421,19 @@ export function RoomConversation({
       })),
     [chat.messages, chat.typing],
   );
+
+  // Everyone who wrote here, by username, so a mention shows their picture and one of the reader
+  // stands out.
+  const mentioned = useMemo(() => {
+    const seen = new Map<string, MentionedPerson>();
+    for (const { author } of chat.messages) {
+      seen.set(author.name, {
+        avatar: author.avatar ? WEB_API.avatarImage(author.avatar) : undefined,
+        me: author.mine,
+      });
+    }
+    return seen;
+  }, [chat.messages]);
 
   // The newest message is the list's tab stop until another takes focus.
   const focused = active ?? chat.messages.at(-1)?.id;
@@ -387,6 +514,9 @@ export function RoomConversation({
                   <MessageView
                     key={message.id}
                     message={message}
+                    catalog={catalog}
+                    rooms={rooms}
+                    people={mentioned}
                     first={startsRun(chat.messages[index - 1], message)}
                     active={active === message.id}
                     picking={picking === message.id}
@@ -482,9 +612,48 @@ export function RoomConversation({
           disabled={!ready || timedOut}
           held={sending.cooldown !== null}
           people={people}
+          channels={channels}
+          markets={markets}
+          tools={
+            <>
+              {hint?.markets[0] && (
+                <MarketHint
+                  key={`${hint.base}-${hint.start}`}
+                  suggestion={hint}
+                  market={hint.markets[0]}
+                  onAccept={acceptMarketPing}
+                  onDismiss={dismissMarketPing}
+                />
+              )}
+              <Tooltip content="Mention a channel">
+                <ChatComposerTool
+                  aria-label="Mention a channel"
+                  disabled={!ready || timedOut}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => composer.current?.openSuggestions("channel")}
+                >
+                  <span className={styles.triggerGlyph} aria-hidden>
+                    #
+                  </span>
+                </ChatComposerTool>
+              </Tooltip>
+              <Tooltip content="Mention a market">
+                <ChatComposerTool
+                  aria-label="Mention a market"
+                  disabled={!ready || timedOut}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => composer.current?.openSuggestions("market")}
+                >
+                  <span className={styles.triggerGlyph} aria-hidden>
+                    $
+                  </span>
+                </ChatComposerTool>
+              </Tooltip>
+            </>
+          }
           onSend={(draft) => {
             // Text the API would refuse stays in the box, with why, to be shortened.
-            const body = cleanText(draft.text);
+            const body = cleanText(serializeDraft(draft.text, draft.mentions ?? [], rooms));
             const problem = messageError(body);
             if (problem) {
               setActionError(problem);
@@ -499,6 +668,10 @@ export function RoomConversation({
           }}
           onTextChange={(text) => {
             draft.current = text;
+            setDraftText(text);
+            if (!text.trim()) {
+              setDismissedPings((current) => (current.size === 0 ? current : new Set()));
+            }
             chat.draftChanged(text);
           }}
           onKeyDown={(event, text) => {
@@ -560,5 +733,50 @@ export function RoomConversation({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * A token named in the draft, offered as a ping in the composer's toolbar: its logo and ticker
+ * slide in beside the buttons, and choosing it turns the word into the market's ping in place.
+ */
+function MarketHint({
+  suggestion,
+  market,
+  onAccept,
+  onDismiss,
+}: {
+  suggestion: MarketSuggestion;
+  market: Instrument;
+  onAccept: (suggestion: MarketSuggestion, market: Instrument) => void;
+  onDismiss: (suggestion: MarketSuggestion) => void;
+}) {
+  return (
+    <span className={styles.marketHint}>
+      <button
+        type="button"
+        className={styles.marketHintAccept}
+        aria-label={`Ping ${marketName(market)}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onAccept(suggestion, market)}
+      >
+        <MarketLogo market={market.id} size={16} />
+        <span className={styles.marketHintText}>
+          <span className={styles.marketHintDollar} aria-hidden>
+            $
+          </span>
+          {market.id}
+        </span>
+      </button>
+      <button
+        type="button"
+        className={styles.marketHintDismiss}
+        aria-label={`Don't ping ${suggestion.base}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onDismiss(suggestion)}
+      >
+        <Icon icon={Cancel01Icon} size={12} />
+      </button>
+    </span>
   );
 }

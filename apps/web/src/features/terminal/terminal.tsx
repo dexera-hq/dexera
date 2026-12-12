@@ -19,6 +19,7 @@ import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import type { PaneState } from "@/lib/panes";
 import { SITE } from "@/lib/site";
+import { matchesMedia, PHONE_LAYOUT, REDUCED_MOTION } from "@/lib/use-media";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
@@ -135,6 +136,7 @@ function Workspace({
   const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
   const [interval, setInterval] = useState(initialInterval);
   const chart = useRef<ChartHandle>(null);
+  const chartSection = useRef<HTMLElement>(null);
   useEffect(() => {
     if (focusChart && focusFell()) chart.current?.focus();
   }, [focusChart]);
@@ -163,6 +165,18 @@ function Workspace({
       if (next) setInstrument(next);
     },
     [catalog],
+  );
+  const selectFromChat = useCallback(
+    (id: InstrumentId) => {
+      changeInstrument(id);
+      if (matchesMedia(PHONE_LAYOUT)) {
+        chartSection.current?.scrollIntoView({
+          behavior: matchesMedia(REDUCED_MOTION) ? "auto" : "smooth",
+          block: "start",
+        });
+      }
+    },
+    [changeInstrument],
   );
 
   // Keep the selection in the URL so a reload or a shared link opens the same chart.
@@ -200,8 +214,13 @@ function Workspace({
           />
         ),
       },
-      // People chat with each other here; rooms are independent of the market on screen.
-      { id: "chat", label: "Chat", content: <RoomsChat /> },
+      // People chat with each other here; rooms are independent of the market on screen,
+      // though clicking a pinged token switches the chart to that market.
+      {
+        id: "chat",
+        label: "Chat",
+        content: <RoomsChat catalog={catalog} onSelectInstrument={selectFromChat} />,
+      },
       ...(tools?.({ instrument, currentPrice }) ?? []),
     ],
     [
@@ -215,6 +234,7 @@ function Workspace({
       watchlists,
       catalog,
       changeInstrument,
+      selectFromChat,
     ],
   );
 
@@ -247,7 +267,7 @@ function Workspace({
                 />
               }
             />
-            <section className={styles.chartPane} aria-label={`${label} chart`}>
+            <section ref={chartSection} className={styles.chartPane} aria-label={`${label} chart`}>
               <Chart
                 ref={chart}
                 bars={market.bars}
