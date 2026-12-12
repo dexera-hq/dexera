@@ -15,7 +15,8 @@ flowchart LR
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
   API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
   API -->|"HTTPS, about daily"| Banks[ECB and BoJ meeting pages]
-  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, chat simulation"]
+  API -->|"HTTPS, every 6 minutes"| Econ[biquote economic calendar]
+  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, economic calendar, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
@@ -163,5 +164,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0022](docs/decisions/0022-workers-paid.md): Workers Paid, within what it includes, and the guards that keep it so.
 - [ADR 0024](docs/decisions/0024-passwords-back-on.md): passwords back on, and setting one in settings.
 - [ADR 0027](docs/decisions/0027-intelligence-layout.md): Intelligence's overview layout, per browser for now.
+- [ADR 0028](docs/decisions/0028-economic-calendar.md): economic calendar in Intelligence.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

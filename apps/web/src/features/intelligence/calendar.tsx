@@ -1,14 +1,23 @@
 "use client";
 
 import type { CalendarEvent, InstrumentId } from "@dexera/api-client";
-import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
+import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Calendar03Icon,
+  LeftToRightListBulletIcon,
+} from "@hugeicons/core-free-icons";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loading";
-import { MarketLogo } from "@/components/market-logo/market-logo";
+import { Loading, LoadingSample, type LoadingSampleProps } from "@/components/loading/loading";
+import {
+  type CalendarPrefs,
+  type CalendarViewMode,
+  MAJOR_ECONOMIES,
+} from "@/lib/intelligence-view";
 import { clamp } from "@/lib/scale";
 import {
   addDays,
@@ -24,116 +33,274 @@ import { useFetched } from "@/lib/use-fetched";
 import { useNow } from "@/lib/use-now";
 import { fetchCalendar } from "./api";
 import styles from "./calendar.module.css";
+import { CalendarEventDialog } from "./calendar-detail";
+import { CalendarFilters } from "./calendar-filters";
 import {
-  eventLabel,
-  eventShortLabel,
-  eventTime,
-  IMPORTANCE_LABELS,
-  NOTE_LABELS,
-} from "./context-labels";
+  calendarFiltered,
+  calendarRequest,
+  calendarWeek,
+  defaultFilters,
+  eventRegion,
+  eventsByDay,
+  eventsOn,
+  formatEconomicValue,
+  moving,
+  NO_FIGURE,
+  narrow,
+  printText,
+} from "./calendar-model";
+import { EventTags, MovesMarkets } from "./calendar-parts";
+import { RangeStrip } from "./calendar-range";
+import { CalendarTable, TableSample } from "./calendar-table";
+import { eventLabel, eventShortLabel, eventTime, IMPORTANCE_LABELS } from "./context-labels";
+import { CountryFlag } from "./country-flag";
 import { longDayName, monthTitle, nearDayName, shortDate, WEEKDAY_NAMES } from "./day";
-import { symbolOf } from "./labels";
+import { type IconOption, IconToggle } from "./icon-toggle";
 
 /** How many major events the countdown shows. */
 const COUNTDOWN = 3;
 /** How far ahead the countdown looks for them. */
 const COUNTDOWN_DAYS = 60;
-/** Chips a day on the board has room for. With more events, the last one counts the rest, so
- *  every day is as tall as the next and the board keeps its height whatever the month holds. */
+/** Chips a day on the board has room for. */
 const CHIPS = 2;
 /** Markets an event in the day's sheet shows before it counts the rest. */
 const SHOWN_MARKETS = 5;
 /** The board always shows six weeks, so its height never changes from month to month. */
 const BOARD_DAYS = 42;
 
-/** The skeleton of the board and its label, also shown before the reader's day is known. */
+/** Table or month, as two icons at the end of the filter row like the news feed's rows. */
+const VIEW_OPTIONS = [
+  { value: "table", label: "Table", icon: LeftToRightListBulletIcon },
+  { value: "month", label: "Month", icon: Calendar03Icon },
+] as const satisfies readonly IconOption<CalendarViewMode>[];
+
+/** Fast refresh interval when a release is imminent or just printed. */
+const HOT_REFRESH_MS = 60_000;
+/** Calm refresh interval otherwise. */
+const CALM_REFRESH_MS = 5 * 60_000;
+/** Window around a release considered hot for fast Actual updates. */
+const HOT_WINDOW_MS = 10 * 60_000;
+
+/** The skeleton shown before the reader's day is known. */
 export const CALENDAR_WAIT: LoadingSampleProps = {
   label: "Loading the calendar",
-  sample: <BoardSample />,
+  sample: <TableSample />,
 };
 
-/** Calendar: the next major events counting down, the month of the day shown with what each day
- *  holds, and that day's events in full. Picking a day here picks it for every tab. */
+/** Economic Calendar: upcoming high-impact countdown, a week strip and filters, a table of the
+ *  week or day picked or a 6-week month board, and an event detail dialog with historical prints. */
 export function CalendarPanel({
   day,
   today,
   first,
   last,
   market,
+  prefs,
+  onPrefs,
   onDay,
+  onMarket,
+  onPositioning,
 }: {
   day: Date;
   /** The market followed: only the events that usually move it. */
   market: InstrumentId | null;
   today: Date;
-  /** The earliest and latest days that can be picked. */
   first: Date;
   last: Date;
+  prefs: CalendarPrefs;
+  onPrefs: (patch: Partial<CalendarPrefs>) => void;
   onDay: (day: Date) => void;
+  onMarket: (market: InstrumentId) => void;
+  onPositioning: () => void;
 }) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<CalendarEvent | null>(null);
+
   const boardStart = startOfWeek(monthStart(day));
-  const from = boardStart.getTime();
-  const board = useFetched(
-    (signal) =>
-      fetchCalendar({ start_ms: from, end_ms: addDays(boardStart, BOARD_DAYS).getTime() }, signal),
+  // The table always loads the whole week: the strip counts its days, and picking one is instant.
+  const tableSpan = calendarWeek(day);
+  const span =
+    prefs.view === "month"
+      ? { start: boardStart, end: addDays(boardStart, BOARD_DAYS) }
+      : tableSpan;
+  const query = calendarRequest(prefs, span.start, span.end);
+
+  const loaded = useFetched(
+    (signal) => fetchCalendar(query, signal),
     "We couldn't load the calendar. Try again.",
-    String(from),
+    JSON.stringify(query),
   );
+
+  // Refresh promptly around release times when viewing a range that includes today.
+  const { reload } = loaded;
+  const eventsData = loaded.state.kind === "ready" ? loaded.state.data.events : null;
+  const includesToday = today.getTime() >= query.start_ms && today.getTime() < query.end_ms;
+  useEffect(() => {
+    if (!includesToday) return;
+    const now = Date.now();
+    const hot =
+      eventsData?.some(
+        (event) => event.importance !== "low" && Math.abs(event.at_ms - now) <= HOT_WINDOW_MS,
+      ) ?? false;
+    const timer = window.setInterval(reload, hot ? HOT_REFRESH_MS : CALM_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [includesToday, eventsData, reload]);
+
+  const known = loaded.state.kind === "ready" ? loaded.state.data.countries : [];
+  const filtered = calendarFiltered(prefs, search);
+  const resetFilters = () => {
+    setSearch("");
+    onPrefs(defaultFilters());
+  };
+
+  const waitSample = prefs.view === "month" ? <BoardSample /> : <TableSample />;
+  // Another week's events, kept while this one loads, would count as an empty week.
+  const weekLoaded =
+    loaded.state.kind === "ready" &&
+    loaded.state.data.start_ms <= tableSpan.start.getTime() &&
+    loaded.state.data.end_ms >= tableSpan.end.getTime();
+  const weekEvents = useMemo(
+    () =>
+      eventsData && weekLoaded && prefs.view === "table"
+        ? narrow(eventsData, market, search)
+        : null,
+    [eventsData, weekLoaded, prefs.view, market, search],
+  );
+
+  const filters = (
+    <CalendarFilters
+      prefs={prefs}
+      known={known}
+      search={search}
+      filtered={filtered}
+      onPrefs={onPrefs}
+      onSearch={setSearch}
+      onReset={resetFilters}
+      end={
+        <IconToggle
+          label="Calendar view"
+          className={styles.viewToggle}
+          options={VIEW_OPTIONS}
+          value={prefs.view}
+          onChange={(view) => onPrefs({ view })}
+        />
+      }
+    />
+  );
+
   return (
     <div className={styles.calendar}>
-      <Countdown today={today} market={market} onDay={onDay} />
-      <FetchedView state={board.state} {...CALENDAR_WAIT} onRetry={board.reload}>
-        {(page) => (
-          <>
-            {page.partial ? (
-              <div className={styles.partial}>
-                <Badge tone="warning">Some dates missing</Badge>
-              </div>
-            ) : null}
-            <div className={styles.body} data-pending={board.pending || undefined}>
-              <MonthBoard
-                start={boardStart}
-                day={day}
-                today={today}
-                first={first}
-                last={last}
-                events={moving(page.events, market)}
-                onDay={onDay}
-              />
-              <DaySheet
-                day={day}
-                today={today}
-                // A day in another month waits for that month's events.
-                events={
-                  day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
-                    ? moving(page.events, market)
-                    : null
-                }
-                onDay={onDay}
-              />
-            </div>
-          </>
-        )}
-      </FetchedView>
+      <Countdown today={today} market={market} onPick={setSelected} />
+
+      <div className={styles.controls}>
+        {prefs.view === "table" ? (
+          <RangeStrip
+            day={day}
+            today={today}
+            first={first}
+            last={last}
+            range={prefs.range}
+            events={weekEvents}
+            waiting={loaded.state.kind !== "error" && !weekLoaded}
+            onDay={onDay}
+            onRange={(range) => onPrefs({ range })}
+          />
+        ) : null}
+        {filters}
+      </div>
+
+      {/* At least a screen tall, so a quieter day never shortens the page under the controls
+          and pulls the scroll back up. */}
+      <div className={styles.listing} data-view={prefs.view}>
+        <FetchedView
+          state={loaded.state}
+          label="Loading the calendar"
+          sample={waitSample}
+          onRetry={loaded.reload}
+        >
+          {(page) => {
+            const visible = narrow(page.events, market, search);
+            const listed = prefs.range === "day" ? eventsOn(visible, day) : visible;
+            return (
+              <>
+                {page.partial || page.truncated ? (
+                  <div className={styles.partial}>
+                    {page.partial ? <Badge tone="warning">Some dates missing</Badge> : null}
+                    {page.truncated ? (
+                      <Badge tone="neutral">Narrow filters to see all events</Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+                {prefs.view === "table" ? (
+                  <CalendarTable
+                    events={listed}
+                    today={today}
+                    pending={loaded.pending}
+                    filtered={filtered}
+                    onSelect={setSelected}
+                    onReset={resetFilters}
+                  />
+                ) : (
+                  <div className={styles.body} data-pending={loaded.pending || undefined}>
+                    <MonthBoard
+                      start={boardStart}
+                      day={day}
+                      today={today}
+                      first={first}
+                      last={last}
+                      events={visible}
+                      onDay={onDay}
+                    />
+                    <DaySheet
+                      day={day}
+                      today={today}
+                      events={
+                        day.getTime() >= page.start_ms && addDays(day, 1).getTime() <= page.end_ms
+                          ? visible
+                          : null
+                      }
+                      onDay={onDay}
+                      onSelect={setSelected}
+                    />
+                  </div>
+                )}
+              </>
+            );
+          }}
+        </FetchedView>
+      </div>
+
+      <CalendarEventDialog
+        event={selected}
+        onClose={() => setSelected(null)}
+        onMarket={onMarket}
+        onPositioning={onPositioning}
+      />
     </div>
   );
 }
 
-/** The next few high importance events, each counting down to the minute. */
+/** The next few high-importance events across major economies and crypto, counting down live. */
 function Countdown({
   today,
   market,
-  onDay,
+  onPick,
 }: {
   today: Date;
   market: InstrumentId | null;
-  onDay: (day: Date) => void;
+  onPick: (event: CalendarEvent) => void;
 }) {
   const now = useNow();
   const upcoming = useFetched(
     (signal) =>
       fetchCalendar(
-        { start_ms: today.getTime(), end_ms: addDays(today, COUNTDOWN_DAYS).getTime() },
+        {
+          start_ms: today.getTime(),
+          end_ms: addDays(today, COUNTDOWN_DAYS).getTime(),
+          countries: MAJOR_ECONOMIES.join(","),
+          importance: "high",
+          include_crypto: true,
+        },
         signal,
       ),
     "We couldn't load what is coming up.",
@@ -147,59 +314,64 @@ function Countdown({
       : null;
   if (next && next.length === 0) return null;
   return (
-    <ol className={styles.countdown} aria-label="Coming up">
-      {next
-        ? next.map((event) => (
-            <li key={event.id}>
-              <button
-                type="button"
-                className={styles.tile}
-                data-kind={event.kind}
-                aria-label={`${eventLabel(event)}, in ${timeLeft(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${eventTime(event)}. Show the day.`}
-                onClick={() => onDay(startOfDay(new Date(event.at_ms)))}
-              >
-                <span className={styles.tileKind}>
-                  <span className={styles.tileDot} aria-hidden="true" />
-                  {eventLabel(event)}
-                </span>
-                <span className={styles.tileLeft}>{timeLeft(event.at_ms, now)}</span>
-                <span className={styles.tileWhen}>
-                  {shortDate(event.at_ms)}, {eventTime(event)}
-                </span>
-              </button>
-            </li>
-          ))
-        : Array.from({ length: COUNTDOWN }, (_, index) => (
-            <li key={index} className={styles.tile}>
-              <span className={styles.tileKind}>A major event</span>
-              <span className={styles.tileLeft} skullet-block="">
-                0d 0h
-              </span>
-              <span className={styles.tileWhen}>Some day</span>
-            </li>
-          ))}
+    <Loading loading={next === null} label="Loading what is coming up" sample={<CountdownSample />}>
+      {() => (
+        <ol className={styles.countdown} aria-label="Coming up">
+          {next?.map((event) => {
+            const region = eventRegion(event);
+            const forecast = event.economic
+              ? formatEconomicValue(event.economic.forecast, event.economic)
+              : NO_FIGURE;
+            return (
+              <li key={event.id}>
+                <button
+                  type="button"
+                  className={styles.tile}
+                  data-kind={event.kind}
+                  aria-label={`${eventLabel(event)}, in ${timeLeft(event.at_ms, now)}, ${longDayName(new Date(event.at_ms))} at ${eventTime(event)}. Show details.`}
+                  onClick={() => onPick(event)}
+                >
+                  <span className={styles.tileKind}>
+                    <span className={styles.tileDot} aria-hidden="true" />
+                    <CountryFlag country={region.country} size="sm" />
+                    <span className={styles.tileCurrency}>{region.currency}</span>
+                    <span className={styles.tileTitle}>{eventLabel(event)}</span>
+                  </span>
+                  <span className={styles.tileLeft}>{timeLeft(event.at_ms, now)}</span>
+                  <span className={styles.tileWhen}>
+                    {shortDate(event.at_ms)}, {eventTime(event)}
+                    {forecast === NO_FIGURE ? "" : ` · Fcst ${forecast}`}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Loading>
+  );
+}
+
+/** Fixed filler with the tiles' own classes. Words, not digits. */
+function CountdownSample() {
+  return (
+    <ol className={styles.countdown}>
+      {Array.from({ length: COUNTDOWN }, (_, index) => (
+        <li key={index}>
+          <span className={styles.tile}>
+            <span className={styles.tileKind}>
+              <span className={styles.tileTitle}>A major event</span>
+            </span>
+            <span className={styles.tileLeft}>Soon</span>
+            <span className={styles.tileWhen}>Some day and time</span>
+          </span>
+        </li>
+      ))}
     </ol>
   );
 }
 
-/** The events that usually move `market`, or every event. */
-export const moving = (events: readonly CalendarEvent[], market: InstrumentId | null) =>
-  market ? events.filter((event) => event.markets.includes(market)) : events;
-
-/** Events by the viewer's day. */
-function byDay(events: readonly CalendarEvent[]) {
-  const days = new Map<number, CalendarEvent[]>();
-  for (const event of events) {
-    const key = startOfDay(new Date(event.at_ms)).getTime();
-    const list = days.get(key);
-    if (list) list.push(event);
-    else days.set(key, [event]);
-  }
-  return days;
-}
-
-/** The month of the day shown, six weeks from its first Monday. Every day is a button that picks
- *  it; the arrow keys move a day or a week, and the header's arrows a month. */
+/** The month of the day shown, six weeks from its first Monday. */
 function MonthBoard({
   start,
   day,
@@ -219,16 +391,14 @@ function MonthBoard({
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
-  const days = useMemo(() => byDay(events), [events]);
+  const days = useMemo(() => eventsByDay(events), [events]);
   const cells = Array.from({ length: BOARD_DAYS }, (_, index) => addDays(start, index));
   const month = day.getMonth();
-  /** `next`, held to the days that can be picked. */
   const within = (next: Date) => new Date(clamp(next.getTime(), first.getTime(), last.getTime()));
   const shiftMonth = (by: number) => onDay(within(addMonths(day, by)));
   const before = addDays(monthStart(day), -1) < first;
   const after = monthStart(addMonths(day, 1)) > last;
 
-  // After a key moves the day, focus follows it onto its cell.
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -342,23 +512,24 @@ function MonthBoard({
   );
 }
 
-/** The day shown, event by event along a rail; a quiet day points to its next event. */
+/** The day shown, event by event along a rail; clicking any event opens its detail dialog. */
 function DaySheet({
   day,
   today,
   events,
   onDay,
+  onSelect,
 }: {
   day: Date;
   today: Date;
-  /** Null while the events loaded do not cover the day. */
   events: readonly CalendarEvent[] | null;
   onDay: (day: Date) => void;
+  onSelect: (event: CalendarEvent) => void;
 }) {
   const now = useNow();
   const start = day.getTime();
   const end = addDays(day, 1).getTime();
-  const own = events?.filter((event) => event.at_ms >= start && event.at_ms < end) ?? [];
+  const own = events ? eventsOn(events, day) : [];
   const next = events?.find((event) => event.at_ms >= end);
   const distance = relativeTime(start, today.getTime());
   const when =
@@ -374,7 +545,7 @@ function DaySheet({
       ) : own.length ? (
         <ol key={start} className={styles.rail}>
           {own.map((event) => (
-            <EventItem key={event.id} event={event} now={now} />
+            <EventItem key={event.id} event={event} now={now} onSelect={onSelect} />
           ))}
         </ol>
       ) : (
@@ -404,16 +575,24 @@ function QuietSample() {
   );
 }
 
-function EventItem({ event, now }: { event: CalendarEvent; now: number }) {
-  const shown = event.markets.slice(0, SHOWN_MARKETS);
-  const more = event.markets.length - shown.length;
-  const past = event.at_ms < now;
+function EventItem({
+  event,
+  now,
+  onSelect,
+}: {
+  event: CalendarEvent;
+  now: number;
+  onSelect: (event: CalendarEvent) => void;
+}) {
+  const econ = event.economic;
+  const figures = econ ? printText(econ, econ) : null;
+  const region = eventRegion(event);
   return (
     <li
       className={styles.item}
       data-kind={event.kind}
       data-importance={event.importance}
-      data-past={past || undefined}
+      data-past={event.at_ms < now || undefined}
     >
       <span className={styles.itemTime}>{eventTime(event)}</span>
       <span
@@ -421,25 +600,35 @@ function EventItem({ event, now }: { event: CalendarEvent; now: number }) {
         role="img"
         aria-label={IMPORTANCE_LABELS[event.importance]}
       />
-      <span className={styles.itemBody}>
-        <span className={styles.itemTitle}>{eventLabel(event)}</span>
+      <button type="button" className={styles.itemButton} onClick={() => onSelect(event)}>
+        <span className={styles.itemTitle}>
+          <span className={styles.itemRegion}>
+            <CountryFlag country={region.country} size="sm" />
+            <span className={styles.itemCurrency}>{region.currency}</span>
+          </span>
+          {eventLabel(event)}
+        </span>
+        {econ &&
+        figures &&
+        (econ.actual != null || econ.forecast != null || econ.previous != null) ? (
+          <span className={styles.itemFigures}>
+            <span>
+              Act <strong data-surprise={econ.surprise ?? undefined}>{figures.actual}</strong>
+            </span>
+            <span>Fcst {figures.forecast}</span>
+            <span>Prev {figures.previous}</span>
+          </span>
+        ) : null}
         <span className={styles.itemMeta}>
           <span className={styles.itemTags}>
-            {event.note ? <Badge tone="neutral">{NOTE_LABELS[event.note]}</Badge> : null}
-            {event.tentative ? <Badge tone="info">Expected</Badge> : null}
+            <EventTags event={event} />
             <span className={styles.itemImportance}>{IMPORTANCE_LABELS[event.importance]}</span>
           </span>
-          <span
-            className={styles.itemMarkets}
-            aria-label={`Usually moves ${event.markets.map(symbolOf).join(", ")}`}
-          >
-            {shown.map((market) => (
-              <MarketLogo key={market} market={market} size={20} />
-            ))}
-            {more > 0 ? <span className={styles.itemMore}>+{more}</span> : null}
-          </span>
+          {event.markets.length > 0 ? (
+            <MovesMarkets markets={event.markets} limit={SHOWN_MARKETS} />
+          ) : null}
         </span>
-      </span>
+      </button>
     </li>
   );
 }
@@ -474,7 +663,6 @@ function BoardSample() {
           <span className={styles.sheetTitle}>Some day</span>
           <span className={styles.sheetWhen}>When</span>
         </div>
-        {/* Most days have nothing on them. */}
         <div className={styles.quiet}>
           <span className={styles.quietTitle}>Nothing scheduled</span>
           <span className={styles.quietNext}>Next: a scheduled event</span>

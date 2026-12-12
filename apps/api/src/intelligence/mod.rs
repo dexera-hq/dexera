@@ -22,6 +22,7 @@
 pub mod cache;
 pub mod calendar;
 pub mod classify;
+pub mod economic;
 pub mod fetch;
 pub mod funding;
 pub mod impact;
@@ -59,6 +60,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use self::{
     classify::Classifier,
+    economic::EconomicServices,
     funding::FundingServices,
     impact::ImpactModel,
     meetings::MeetingServices,
@@ -162,6 +164,8 @@ wire_enum! {
         Ecb = "ecb",
         /// The Bank of Japan's meeting schedule, read from its site.
         Boj = "boj",
+        /// Global economic calendar releases (actual, forecast, previous).
+        EconomicCalendar = "economic_calendar",
     }
 }
 
@@ -647,6 +651,7 @@ pub struct IntelligenceServices {
     stats: Option<StatsServices>,
     funding: Option<FundingServices>,
     meetings: Option<MeetingServices>,
+    economic: Option<EconomicServices>,
     overviews: OverviewCache,
     outlook_model: Arc<dyn OutlookModel>,
     outlook: OutlookCache,
@@ -662,6 +667,7 @@ impl IntelligenceServices {
             stats: None,
             funding: None,
             meetings: None,
+            economic: None,
             overviews: OverviewCache::default(),
             outlook_model: Arc::new(ContextOutlook),
             outlook: OutlookCache::default(),
@@ -708,6 +714,12 @@ impl IntelligenceServices {
         self
     }
 
+    #[must_use]
+    pub fn with_economic(mut self, economic: EconomicServices) -> Self {
+        self.economic = Some(economic);
+        self
+    }
+
     pub fn funding(&self) -> Result<&FundingServices, ApiError> {
         self.funding.as_ref().ok_or(ApiError::ContextUnavailable)
     }
@@ -715,6 +727,11 @@ impl IntelligenceServices {
     /// The banks' meetings read from their sites, where configured.
     pub fn meetings(&self) -> Option<&MeetingServices> {
         self.meetings.as_ref()
+    }
+
+    /// Global economic calendar releases, where configured.
+    pub fn economic(&self) -> Option<&EconomicServices> {
+        self.economic.as_ref()
     }
 
     /// Stored news, or 503 where no news source is configured.

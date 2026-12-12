@@ -391,6 +391,7 @@ api!(
     funding::funding[READ],
     funding::funding_history[READ],
     calendar::calendar[READ],
+    calendar::calendar_event_history[READ],
     outlook::outlook[READ],
 );
 
@@ -499,6 +500,7 @@ fn client_constants() -> Value {
             "funding_windows_days": intelligence::funding::WINDOWS,
             "funding_crowded_percentile": intelligence::funding::CROWDED_PERCENTILE,
             "calendar_max_days": intelligence::calendar::MAX_SPAN.as_secs() / clock::DAY.as_secs(),
+            "calendar_max_events": intelligence::calendar::MAX_EVENTS,
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),

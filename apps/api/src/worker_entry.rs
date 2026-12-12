@@ -36,9 +36,10 @@ use crate::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, NewsProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
-    config::{MeetingsProvider, PositioningProvider},
+    config::{EconomicCalendarProvider, MeetingsProvider, PositioningProvider},
     intelligence::{
         self, IntelligenceServices, Pipeline,
+        economic::{self, EconomicServices, feed::BIQUOTE, store::EconomicStore},
         fetch::SourceTransport,
         funding::{self, store::FundingStore},
         meetings::{self, page::MeetingSource, store::MeetingStore},
@@ -57,6 +58,7 @@ use crate::{
     mock::{
         assistant::MockAssistant,
         chat::{MockChat, spam::Moderation},
+        economic::MockEconomicCalendar,
         market::MockMarket,
         meetings::MockPages,
         news::MockFeed,
@@ -251,6 +253,18 @@ async fn run_job(
             meetings::ingest::run(page, &*source.transport, &*source.store, SystemClock.now())
                 .await;
         }
+        Job::EconomicCalendar => {
+            let Some(source) = economic_source(env, databases) else {
+                return;
+            };
+            economic::ingest::run(
+                source.feed,
+                &*source.transport,
+                &*source.store,
+                SystemClock.now(),
+            )
+            .await;
+        }
         Job::WalletHistory => {
             let (Some(services), Some(store)) =
                 (wallet_services(env, databases), databases.account(env))
@@ -334,7 +348,7 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
         return;
     }
     let now = SystemClock.now();
-    let steps: [CleanupStep<'_>; 6] = [
+    let steps: [CleanupStep<'_>; 7] = [
         (
             "expired_news_deleted",
             "news_cleanup_failed",
@@ -350,6 +364,15 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
             async move {
                 let store = positioning_store(env, databases)?;
                 Some(store.expire((now - positioning::KEPT).date()).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "expired_economic_events_deleted",
+            "economic_cleanup_failed",
+            async move {
+                let store = economic_store(env, databases)?;
+                Some(store.expire(now - economic::ingest::RETENTION).await)
             }
             .boxed_local(),
         ),
@@ -468,6 +491,42 @@ fn stats_store(env: &Env, databases: &Databases) -> Option<Arc<dyn StatsStore>> 
 
 fn funding_store(env: &Env, databases: &Databases) -> Option<Arc<dyn FundingStore>> {
     Some(market_database(env, databases)?)
+}
+
+fn economic_store(env: &Env, databases: &Databases) -> Option<Arc<dyn EconomicStore>> {
+    Some(market_database(env, databases)?)
+}
+
+/// The configured economic calendar source: feed descriptor, transport and D1 store.
+struct EconomicSource {
+    feed: &'static economic::feed::EconomicFeed,
+    transport: Arc<dyn SourceTransport>,
+    store: Arc<dyn EconomicStore>,
+}
+
+/// The configured economic calendar source; None without `ECONOMIC_CALENDAR` or the market
+/// database.
+fn economic_source(env: &Env, databases: &Databases) -> Option<EconomicSource> {
+    let provider =
+        match EconomicCalendarProvider::from_settings(|setting| setting_value(env, setting)) {
+            Ok(provider) => provider?,
+            Err(error) => {
+                tracing::error!(reason = %error, "economic_calendar_unconfigured");
+                return None;
+            }
+        };
+    let transport: Arc<dyn SourceTransport> = match provider {
+        EconomicCalendarProvider::Biquote => Arc::new(WorkerFeed),
+        EconomicCalendarProvider::Mock => {
+            Arc::new(MockEconomicCalendar::new(Arc::new(SystemClock)))
+        }
+    };
+    let store = economic_store(env, databases)?;
+    Some(EconomicSource {
+        feed: &BIQUOTE,
+        transport,
+        store,
+    })
 }
 
 /// The configured meeting pages: how to fetch them and where they are stored.
@@ -800,6 +859,13 @@ fn state_from(env: &Env) -> AppState {
     }
     if let Some(source) = meetings_source(env, &Databases::Unmetered) {
         intelligence = intelligence.with_meetings(source.store);
+    }
+    if let Some(source) = economic_source(env, &Databases::Unmetered) {
+        intelligence = intelligence.with_economic(EconomicServices::new(
+            source.store,
+            Some(source.transport),
+            Some(source.feed),
+        ));
     }
     state = state.with_intelligence(intelligence);
     if let Some(market) = market {

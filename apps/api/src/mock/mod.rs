@@ -12,6 +12,7 @@
 pub mod account;
 pub mod assistant;
 pub mod chat;
+pub mod economic;
 mod format;
 pub mod market;
 pub mod meetings;

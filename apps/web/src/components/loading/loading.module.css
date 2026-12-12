@@ -90,16 +90,17 @@
 }
 
 .value {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
-  /* As tall as the rolling counter that replaces it. */
-  height: 1.5em;
-  line-height: 1.5;
+  /* As tall as the rolling counter that replaces it, or the line around it when that is taller,
+     with the bar centred, so it sits where the value's glyphs will and never at the line's top. */
+  height: max(1.5em, 1lh);
   vertical-align: top;
 }
 
 .value .box {
-  vertical-align: middle;
+  flex: none;
 }
 
 .shape {

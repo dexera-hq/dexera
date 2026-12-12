@@ -12,7 +12,7 @@ import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { Loading } from "@/components/loading/loading";
+import { Loading, SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { marketOrDefault } from "@/lib/intelligence-view";
 import { formatSignedPercent } from "@/lib/market-format";
@@ -21,8 +21,8 @@ import type { Fetched } from "@/lib/use-fetched";
 import { useFetched } from "@/lib/use-fetched";
 import { useNow } from "@/lib/use-now";
 import { fetchCalendar, fetchFunding, fetchPositioning, fetchSeasonality } from "./api";
-import { moving } from "./calendar";
-import { NetLine, Track } from "./context-charts";
+import { moving } from "./calendar-model";
+import { NetLine, Track, TrackSample } from "./context-charts";
 import { CROWDING_LABELS, CROWDING_SIDE, eventShortLabel, FUTURES_LABELS } from "./context-labels";
 import {
   byCrowding,
@@ -52,7 +52,7 @@ import { Conviction } from "./lean";
 import { LEAN_LABELS, reasonLabel, signedWeight } from "./lean-model";
 import styles from "./modules.module.css";
 import { MonthBars, seasonOf } from "./seasonality";
-import { Stat, Stats } from "./stat";
+import { Stat, Stats, StatsSample } from "./stat";
 import type { NewsState } from "./use-news";
 
 /** What every card is given: its size, the market followed and how to lead on. */
@@ -136,19 +136,95 @@ function Failed({ message, onRetry }: { message: string; onRetry: () => void }) 
   );
 }
 
-/** Filler rows for a list card's skeleton. */
-function RowsSample({ count }: { count: number }) {
+/** Filler rows for a list card's skeleton: each row's own parts, so bars sit where its words will. */
+function RowsSample({
+  count,
+  columns,
+  row,
+  track,
+}: {
+  count: number;
+  columns?: 1 | 2;
+  row: ReactNode;
+  /** Rows with a track under them, as Positioning's. */
+  track?: boolean;
+}) {
   return (
-    <ul className={styles.list}>
-      {Array.from({ length: count }, (_, index) => (
-        <li key={index} className={styles.row}>
-          <span className={styles.rowLead}>Time</span>
-          <span className={styles.rowMain}>A line of about this length</span>
+    <ul className={styles.list} data-columns={columns}>
+      {Array.from({ length: count * (columns ?? 1) }, (_, index) => (
+        <li key={index} className={styles.row} data-track={track || undefined}>
+          {row}
         </li>
       ))}
     </ul>
   );
 }
+
+/** A market's logo and symbol in a sample. */
+const MARKET_SAMPLE = (
+  <span className={styles.market}>
+    <SampleCircle size={20} />
+    Symbol
+  </span>
+);
+
+const NEWS_ROW = (
+  <>
+    <span className={styles.rowLead}>Time</span>
+    <span className={styles.rowMain}>A headline of about this length here</span>
+  </>
+);
+
+const FACTOR_ROW = (
+  <>
+    <span className={styles.rowMain}>A reason of about this length</span>
+    <span className={styles.rowFigure}>Weight</span>
+  </>
+);
+
+const OUTLOOK_ROW = (
+  <>
+    {MARKET_SAMPLE}
+    <span className={styles.rowFigure}>A lean</span>
+  </>
+);
+
+const POSITIONING_ROW = (
+  <>
+    <span className={styles.rowMain}>Futures market</span>
+    <span className={styles.rowFigure}>Crowding</span>
+    <span className={styles.rowTrack}>
+      <TrackSample look="percentile" />
+    </span>
+  </>
+);
+
+const FUNDING_ROW = (
+  <>
+    {MARKET_SAMPLE}
+    <span className={styles.rowFigure}>Rate</span>
+  </>
+);
+
+const CALENDAR_ROW = (
+  <>
+    <span className={styles.kindDot} />
+    <span className={styles.rowMain}>A scheduled event</span>
+    <span className={styles.rowFigure}>
+      <span className={styles.left}>Soon</span>
+      <span className={styles.when}>Some day</span>
+    </span>
+  </>
+);
+
+/** One market's figures, as Funding and Seasonality show the market followed. A tall card's
+ *  chart comes in below them, where nothing else moves. */
+const FIGURES_SAMPLE = (
+  <div className={styles.stack}>
+    {MARKET_SAMPLE}
+    <StatsSample look="pairs" count={2} />
+  </div>
+);
 
 /** A list that shows as many whole rows as its card has room for. Each item renders its `li`. */
 function FitList<Item>({
@@ -189,7 +265,7 @@ function NewsModule({ size, news, isToday, onStory, onRetryNews }: ModuleContext
     <Loading
       loading={news.kind === "loading"}
       label="Loading news"
-      sample={<RowsSample count={rowsFor(size)} />}
+      sample={<RowsSample count={rowsFor(size)} row={NEWS_ROW} />}
     >
       {() => {
         if (news.kind === "error") return <Failed message={news.message} onRetry={onRetryNews} />;
@@ -231,7 +307,19 @@ function OutlookModule({ size, market, outlook, isToday, open, onRetryOutlook }:
     <FetchedView
       state={outlook}
       label="Loading the outlook"
-      sample={<RowsSample count={rowsFor(size)} />}
+      sample={
+        market ? (
+          <div className={styles.stack}>
+            <div className={styles.verdict}>
+              {MARKET_SAMPLE}
+              <span className={styles.verdictWord}>A lean</span>
+            </div>
+            <RowsSample count={rowsFor(size)} row={FACTOR_ROW} />
+          </div>
+        ) : (
+          <RowsSample count={rowsFor(size)} columns={SIZE_SPAN[size].columns} row={OUTLOOK_ROW} />
+        )
+      }
       problem={problem}
       onRetry={onRetryOutlook}
     >
@@ -305,7 +393,25 @@ function PositioningModule({ size, market, days, open, onFutures }: ModuleContex
     <FetchedView
       state={days ? overview.state : { kind: "loading" }}
       label="Loading positioning"
-      sample={<RowsSample count={rowsFor(size, 3)} />}
+      sample={
+        market ? (
+          <div className={styles.stack}>
+            <div className={styles.figureHead}>
+              <span className={styles.figureName}>Futures market</span>
+              <span className={styles.rowFigure}>Crowding</span>
+            </div>
+            <TrackSample look="percentile" />
+            <p className={styles.caption}>Where speculators stand against their history</p>
+          </div>
+        ) : (
+          <RowsSample
+            count={rowsFor(size, 3)}
+            columns={SIZE_SPAN[size].columns}
+            row={POSITIONING_ROW}
+            track
+          />
+        )
+      }
       problem={problem}
       onRetry={overview.reload}
     >
@@ -395,7 +501,20 @@ function FundingModule({ size, market, open }: ModuleContext) {
     <FetchedView
       state={overview.state}
       label="Loading funding"
-      sample={<RowsSample count={rowsFor(size, 3)} />}
+      sample={
+        market ? (
+          FIGURES_SAMPLE
+        ) : (
+          <div className={styles.ends}>
+            {[LONGS_PAY, SHORTS_PAY].map((title) => (
+              <section key={title}>
+                <span className={styles.groupTitle}>{title}</span>
+                <RowsSample count={each} row={FUNDING_ROW} />
+              </section>
+            ))}
+          </div>
+        )
+      }
       problem={problem}
       onRetry={overview.reload}
     >
@@ -481,7 +600,7 @@ function SeasonalityModule({ size, market, days }: ModuleContext) {
     <FetchedView
       state={days ? stats.state : { kind: "loading" }}
       label="Loading seasonality"
-      sample={<RowsSample count={2} />}
+      sample={FIGURES_SAMPLE}
       problem={problem}
       onRetry={stats.reload}
     >
@@ -538,7 +657,9 @@ function CalendarModule({ size, market, days, onEvent }: ModuleContext) {
     <FetchedView
       state={upcoming.state}
       label="Loading the calendar"
-      sample={<RowsSample count={rowsFor(size)} />}
+      sample={
+        <RowsSample count={rowsFor(size)} columns={SIZE_SPAN[size].columns} row={CALENDAR_ROW} />
+      }
       problem={problem}
       onRetry={upcoming.reload}
     >

@@ -16,7 +16,7 @@ export function SessionUnavailable() {
   return (
     <main className={styles.page}>
       <Alert tone="danger" title="Dexera is unavailable right now" className={styles.alert}>
-        <p>You are still signed in. Try again in a moment.</p>
+        <span className={styles.note}>You are still signed in. Try again in a moment.</span>
         <Button
           type="button"
           variant="secondary"

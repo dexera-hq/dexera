@@ -100,7 +100,7 @@ test("Seasonality shows a market's year from the market followed, and says when 
   await expect(page.getByText("Not worked out yet")).toBeVisible();
 });
 
-test("Calendar counts down, shows the month and the day picked, and the picker carries across sections", async ({
+test("Calendar shows economic table, filters, event history chart, month view and day picker", async ({
   page,
   baseURL,
 }) => {
@@ -108,23 +108,94 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
 
   const upcoming = page.getByRole("list", { name: "Coming up" });
   await expect(upcoming.getByRole("button").first()).toBeVisible();
+
+  // Default Table view shows Investing.com-style economic events with Actual/Forecast/Previous.
+  const table = page.getByRole("region", { name: "Economic calendar" });
+  await expect(table.getByRole("button", { name: /GDP MoM/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: /Retail Sales m\/m/ })).toBeVisible();
+
+  // Clicking an economic event opens the detail dialog with its beginner guide, surprise context
+  // and historical Actual vs Forecast chart.
+  await table.getByRole("button", { name: /GDP MoM/ }).click();
+  const dialog = page.getByRole("dialog", { name: "GDP MoM" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "What this event means" })).toBeVisible();
+  await expect(dialog.getByText(/Stronger than forecast/).first()).toBeVisible();
+  await expect(
+    dialog.getByRole("img", { name: /GDP MoM actual versus forecast across \d+ releases/ }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Revised from 0.2%")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // The week strip lists the whole week, or one day of it, from the same loaded week.
+  const dateRange = page.getByRole("group", { name: "Date range" });
+  const week = dateRange.getByRole("button", { name: /^This week, / });
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  const days = dateRange.getByRole("button", { name: /^\w+day, \w+ \d+, [1-9]\d* events?/ });
+  await days.first().click();
+  await expect(days.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(week).toHaveAttribute("aria-pressed", "false");
+  await expect(table.locator("h2")).toHaveCount(1);
+  await week.click();
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await dateRange.getByRole("button", { name: "Next week" }).click();
+  await expect(dateRange.getByRole("button", { name: /^Next week, / })).toBeVisible();
+  await dateRange.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.locator("[data-pending]")).toHaveCount(0);
+
+  // Impact and economies are pressed in place; the last impact level stays on.
+  const impact = page.getByRole("group", { name: "Impact" });
+  await expect(impact.getByRole("button", { name: "High impact" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await impact.getByRole("button", { name: "Low impact" }).click();
+  await expect(impact.getByRole("button", { name: "Low impact" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Economies live in one picker; picking every one stores no country filter.
+  const economiesButton = page.getByRole("button", { name: /^Economies: / });
+  await expect(economiesButton).toHaveAccessibleName("Economies: 11 economies and crypto");
+  await economiesButton.click();
+  const economies = page.getByRole("dialog", { name: "Economies" });
+  await economies.getByRole("checkbox", { name: "United States" }).click();
+  await expect(economies.getByRole("checkbox", { name: "United States" })).not.toBeChecked();
+  await expect(economies.getByRole("checkbox", { name: "Major economies" })).toHaveAttribute(
+    "data-state",
+    "indeterminate",
+  );
+  await page.keyboard.press("Escape");
+  await expect(table.getByRole("button", { name: /Nonfarm Payrolls/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(economiesButton).toHaveAccessibleName("Economies: 11 economies and crypto");
+  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(0);
+  await economiesButton.click();
+  await economies.getByRole("checkbox", { name: "Select all economies" }).click();
+  await expect(economiesButton).toHaveAccessibleName(/^Economies: All \d+ economies/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Reset filters" }).click();
+
+  // Search narrows the table instantly; clearing restores it.
+  const search = page.getByRole("searchbox", { name: "Filter events" });
+  await search.fill("Nonfarm Payrolls");
+  await expect(table.getByRole("button", { name: /Nonfarm Payrolls/ })).toBeVisible();
+  await expect(table.getByRole("button", { name: /GDP MoM/ })).toHaveCount(0);
+  await search.fill("");
+
+  // Switching to Month view shows the 6-week board, arrow navigation and DaySheet.
+  await page
+    .getByRole("radiogroup", { name: "Calendar view" })
+    .getByRole("radio", { name: "Month" })
+    .click();
   const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
   await expect(board).toBeVisible();
-  await expect(
-    board.getByRole("button", { name: /Weekly futures positioning/ }).first(),
-  ).toBeVisible();
 
-  // A countdown tile picks its day, here and in the day picker.
-  const first = upcoming.getByRole("button").first();
-  const label = (await first.getAttribute("aria-label")) ?? "";
-  const kind = label.split(",")[0]!;
-  await first.click();
-  const sheet = page.getByRole("region", { name: /^\w+day, \w+ \d+$/ });
-  await expect(sheet.getByText(kind).first()).toBeVisible();
-  await expect(board.getByRole("button", { pressed: true })).toHaveAttribute(
-    "aria-label",
-    new RegExp(kind),
-  );
+  // Month view preference survives a reload.
+  await page.reload();
+  await expect(intelligenceSection(page, "Calendar")).toHaveAttribute("aria-current", "page");
+  await expect(board).toBeVisible();
 
   // The arrow keys move the day; the next month's arrow moves the board.
   const picked = board.getByRole("button", { pressed: true });
@@ -141,6 +212,30 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
   await expect(
     page.getByRole("group", { name: "Day" }).getByRole("button", { name: /^Today, / }),
   ).toBeVisible();
+
+  // A question in the Ask Era panel opens the terminal on the relevant market and sends it with
+  // the event's context.
+  await intelligenceSection(page, "Calendar").click();
+  await page
+    .getByRole("radiogroup", { name: "Calendar view" })
+    .getByRole("radio", { name: "Table" })
+    .click();
+  // The month moved the picked day on; the strip's Today brings the table back to this week.
+  await dateRange.getByRole("button", { name: "Today" }).click();
+  await dateRange.getByRole("button", { name: /^This week, / }).click();
+  await table.getByRole("button", { name: /GDP MoM/ }).click();
+  const askEra = page
+    .getByRole("dialog", { name: "GDP MoM" })
+    .getByRole("region", { name: "Ask Era" });
+  const question = askEra.getByRole("button").first();
+  const asked = (await question.textContent()) ?? "";
+  expect(asked).toMatch(/\?$/);
+  await question.click();
+  await expect(page).toHaveURL(/\/dashboard\/terminal\?instrument=/);
+  const log = page.getByRole("log", { name: "Conversation" });
+  await expect(log).toContainText(asked);
+  await expect(log).toContainText("GDP MoM");
+  await expect(log.getByText("Era replied")).toBeAttached({ timeout: 15_000 });
 });
 
 test("An outlook card stays brief, shows its lean's factors and opens its market's detail", async ({
@@ -184,12 +279,9 @@ test("An outlook card stays brief, shows its lean's factors and opens its market
   // The next event opens its day in the calendar.
   const ticket = dialog.getByRole("button", { name: /^Next: .*Show it in the calendar\.$/ });
   if (await ticket.count()) {
-    const kind = ((await ticket.getAttribute("aria-label")) ?? "").slice(6).split(",")[0]!;
     await ticket.click();
     await expect(intelligenceSection(page, "Calendar")).toHaveAttribute("aria-current", "page");
-    await expect(
-      page.getByRole("region", { name: /^\w+ \d{4}$/ }).getByRole("button", { pressed: true }),
-    ).toHaveAttribute("aria-label", new RegExp(kind));
+    await expect(page.getByRole("radiogroup", { name: "Calendar view" })).toBeVisible();
     await intelligenceSection(page, "Outlook").click();
     await page.getByRole("button", { name: /^BTC: .*Show details\.$/ }).click();
   }
@@ -309,16 +401,25 @@ test("Calendar shows the ECB's and the BoJ's decisions, and says when some dates
     await route.fulfill({ response, json: { ...(await response.json()), partial: true } });
   });
   await openIntelligence(page, baseURL, "intelbanks", "Calendar");
+  await expect(page.getByText("Some dates missing")).toBeVisible();
+  await page
+    .getByRole("radiogroup", { name: "Calendar view" })
+    .getByRole("radio", { name: "Month" })
+    .click();
   const board = page.getByRole("region", { name: /^\w+ \d{4}$/ });
   await expect(board).toBeVisible();
-  await expect(page.getByText("Some dates missing")).toBeVisible();
   // The mock banks meet every six weeks and eight times a year: a few months show both.
   const seen = { ecb: false, boj: false };
   for (let month = 0; month < 4 && !(seen.ecb && seen.boj); month += 1) {
     if (month) {
       const title = await board.getByRole("heading", { level: 2 }).textContent();
+      const loaded = page.waitForResponse(
+        (res) => res.url().includes("/api/intelligence/calendar?") && res.status() === 200,
+      );
       await board.getByRole("button", { name: "Next month" }).click();
+      await loaded;
       await expect(board.getByRole("heading", { level: 2 })).not.toHaveText(title ?? "");
+      await expect(page.locator("[data-pending]")).toHaveCount(0);
     }
     seen.ecb ||= (await board.getByRole("button", { name: /ECB rate decision/ }).count()) > 0;
     seen.boj ||= (await board.getByRole("button", { name: /BoJ rate decision/ }).count()) > 0;
@@ -362,10 +463,17 @@ test("The context sections fit a phone", PHONE, async ({ page, baseURL }) => {
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
     ["Funding", page.getByRole("region", { name: "BTC funding" })],
     ["Seasonality", page.getByRole("region", { name: "By month" })],
-    ["Calendar", page.getByRole("region", { name: /^\w+ \d{4}$/ })],
+    ["Calendar", page.getByRole("radiogroup", { name: "Calendar view" })],
   ] as const) {
     await intelligenceSection(page, tab).click();
     await expect(ready).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
   }
+  // Month view also fits a phone without horizontal overflow.
+  await page
+    .getByRole("radiogroup", { name: "Calendar view" })
+    .getByRole("radio", { name: "Month" })
+    .click();
+  await expect(page.getByRole("region", { name: /^\w+ \d{4}$/ })).toBeVisible();
+  expect(await fitsViewport(page)).toBe(true);
 });

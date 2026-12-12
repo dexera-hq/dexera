@@ -16,10 +16,10 @@ import {
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Input } from "@/components/arc/input/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
-import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { NEWS_MARKETS, type RowStyle } from "@/lib/intelligence-view";
+import { type IconOption, IconToggle } from "./icon-toggle";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS, type Side, sideOf, storyCount, symbolOf } from "./labels";
 import { matching } from "./rank";
@@ -310,18 +310,10 @@ export function MarketFocus({
   );
 }
 
-const ROW_OPTIONS: {
-  value: RowStyle;
-  label: string;
-  icon: typeof Menu01Icon;
-}[] = [
-  {
-    value: "read",
-    label: "Show topics and markets",
-    icon: TextAlignJustifyLeftIcon,
-  },
+const ROW_OPTIONS = [
+  { value: "read", label: "Show topics and markets", icon: TextAlignJustifyLeftIcon },
   { value: "scan", label: "Headlines only", icon: Menu01Icon },
-];
+] as const satisfies readonly IconOption<RowStyle>[];
 
 /** Two icons: rows with their topics and markets, or a headline a line. */
 export function RowStyleToggle({
@@ -331,21 +323,5 @@ export function RowStyleToggle({
   value: RowStyle;
   onChange: (value: RowStyle) => void;
 }) {
-  return (
-    <div className={styles.rowToggle} role="group" aria-label="Rows">
-      {ROW_OPTIONS.map((option) => (
-        <Tooltip key={option.value} content={option.label} appearance="compact">
-          <button
-            type="button"
-            className={styles.rowToggleButton}
-            aria-label={option.label}
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-          >
-            <Icon icon={option.icon} size={16} />
-          </button>
-        </Tooltip>
-      ))}
-    </div>
-  );
+  return <IconToggle label="Rows" options={ROW_OPTIONS} value={value} onChange={onChange} />;
 }

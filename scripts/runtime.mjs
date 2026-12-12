@@ -41,21 +41,23 @@ export async function runCron(apiPort, cron, { signal, time } = {}) {
 
 /**
  * Runs the per-minute crons at the start of every minute until `signal` aborts, as production
- * does, so markets sync and alerts fire in local development. Failures are reported and the next
- * minute tries again.
+ * does, so markets sync and alerts fire in local development, plus the economic calendar cron
+ * every six minutes (and once on startup) so local Intelligence has live macro releases. Failures
+ * are reported and the next tick tries again.
  */
 export function scheduleMinutes(apiPort, { signal, report }) {
+  const fire = (cron) =>
+    runCron(apiPort, cron, { signal }).catch((error) => {
+      if (!signal.aborted) report(error.message);
+    });
+  void fire(CRONS.economic_calendar);
   const next = () => {
     if (signal.aborted) return;
     const wait = 60_000 - (Date.now() % 60_000) + 500;
     const timer = setTimeout(async () => {
-      await Promise.all(
-        MINUTE_CRONS.map((cron) =>
-          runCron(apiPort, cron, { signal }).catch((error) => {
-            if (!signal.aborted) report(error.message);
-          }),
-        ),
-      );
+      const crons = [...MINUTE_CRONS];
+      if (new Date().getUTCMinutes() % 6 === 0) crons.push(CRONS.economic_calendar);
+      await Promise.all(crons.map(fire));
       next();
     }, wait);
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });

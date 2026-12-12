@@ -195,6 +195,12 @@ pub fn manifest() -> Value {
             "funding_read_rows": intelligence::lexicon::MAX_MARKET_ROWS,
             "meetings_rows_per_run": intelligence::meetings::ingest::ROWS_PER_RUN,
             "meetings_read_rows": intelligence::meetings::MAX_BANKS,
+            "economic_events_per_run": intelligence::economic::ingest::MAX_EVENTS_PER_RUN,
+            "economic_events_per_day": intelligence::economic::ingest::MAX_EVENTS_PER_DAY,
+            "economic_rows_per_event": intelligence::economic::ingest::ROWS_PER_EVENT,
+            "economic_read_rows": intelligence::calendar::MAX_EVENTS,
+            "economic_history_prints": intelligence::economic::MAX_HISTORY_PRINTS,
+            "economic_countries_rows": intelligence::economic::MAX_COUNTRIES,
             "cache_seconds": intelligence::CONTEXT_TTL.as_secs(),
         },
         "statements": sql::REPEATED

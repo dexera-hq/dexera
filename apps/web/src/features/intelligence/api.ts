@@ -3,6 +3,7 @@ import {
   type CotMarket,
   type InstrumentId,
   isCalendarPage,
+  isEconomicEventHistory,
   isFundingHistory,
   isFundingOverview,
   isMarketSeasonality,
@@ -50,6 +51,9 @@ export const fetchSeasonality = (instrument: InstrumentId, signal: AbortSignal) 
 
 export const fetchCalendar = (query: CalendarQuery, signal: AbortSignal) =>
   webJson(withQuery(WEB_API.calendar, query), isCalendarPage, { signal });
+
+export const fetchCalendarEventHistory = (eventId: string, signal: AbortSignal) =>
+  webJson(WEB_API.calendarEventHistory(eventId), isEconomicEventHistory, { signal });
 
 export const fetchOutlook = (signal: AbortSignal) =>
   webJson(WEB_API.outlook, isOutlookOverview, { signal });

@@ -51,7 +51,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed               |
 | `GET /v1/intelligence/funding`                                              | Every tracked market's funding read so far: latest rate against its history            |
 | `GET /v1/intelligence/funding/{instrument}`                                 | A tracked market's hourly funding over 90 days. 404 until read                         |
-| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days, with each bank's decisions              |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events and economic releases over up to 92 days, with filters                |
+| `GET /v1/intelligence/calendar/events/{event_id}`                           | Historical and upcoming prints for one economic calendar series                        |
 | `GET /v1/intelligence/outlook`                                              | Each tracked market's lean and weighted factors from every context source              |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session            |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                                 |
