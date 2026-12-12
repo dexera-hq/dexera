@@ -49,6 +49,7 @@ use dexera_api::{
     notifications::store::MemoryNotificationStore,
     router,
     store::{MemoryStore, StoreError},
+    waitlist::MemoryWaitlistStore,
     wallets::{
         WalletServices,
         ownership::{SiteOrigin, testing::TestWallet},
@@ -413,6 +414,7 @@ pub struct TestApp {
     pub funding: Arc<MemoryFundingStore>,
     pub meetings: Arc<MemoryMeetingStore>,
     pub economic: Arc<MemoryEconomicStore>,
+    pub waitlist: Arc<MemoryWaitlistStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
     pub market: Option<Arc<dyn MarketData>>,
@@ -479,6 +481,7 @@ impl TestApp {
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
         let watchlists = Arc::new(MemoryWatchlistStore::default());
+        let waitlist = Arc::new(MemoryWaitlistStore::default());
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let news = Arc::new(MemoryNewsStore::default());
@@ -533,6 +536,7 @@ impl TestApp {
         })
         .with_notifications(notifications.clone())
         .with_pictures(pictures.clone())
+        .with_waitlist(waitlist.clone())
         .with_watchlists(WatchlistServices {
             store: watchlists.clone(),
             timer: timer.clone(),
@@ -576,6 +580,7 @@ impl TestApp {
             funding,
             meetings,
             economic,
+            waitlist,
             mailer,
             clock,
             market,

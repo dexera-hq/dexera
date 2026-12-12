@@ -806,9 +806,10 @@ fn state_from(env: &Env) -> AppState {
             if let Some(store) = notification_store(env, &Databases::Unmetered) {
                 state = state.with_notifications(store);
             }
-            if let Some(store) = Databases::Unmetered.account(env) {
+            if let Some(store) = Databases::Unmetered.account(env).map(Arc::new) {
+                state = state.with_waitlist(store.clone());
                 state = state.with_watchlists(WatchlistServices {
-                    store: Arc::new(store),
+                    store,
                     timer: timer.clone(),
                 });
             }

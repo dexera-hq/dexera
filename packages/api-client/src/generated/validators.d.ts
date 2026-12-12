@@ -231,6 +231,7 @@ export declare const validateUsername: ValidateFunction<components["schemas"]["U
 export declare const validateUsernameChange: ValidateFunction<components["schemas"]["UsernameChange"]>;
 export declare const validateVolRegime: ValidateFunction<components["schemas"]["VolRegime"]>;
 export declare const validateVolatility: ValidateFunction<components["schemas"]["Volatility"]>;
+export declare const validateWaitlistRequest: ValidateFunction<components["schemas"]["WaitlistRequest"]>;
 export declare const validateWallet: ValidateFunction<components["schemas"]["Wallet"]>;
 export declare const validateWalletAddress: ValidateFunction<components["schemas"]["WalletAddress"]>;
 export declare const validateWalletChallenge: ValidateFunction<components["schemas"]["WalletChallenge"]>;

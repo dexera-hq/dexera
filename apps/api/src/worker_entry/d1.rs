@@ -12,6 +12,7 @@ mod news;
 mod notifications;
 mod reports;
 mod simulation;
+mod waitlist;
 mod wallets;
 mod watchlists;
 
