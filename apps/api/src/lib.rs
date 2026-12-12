@@ -29,6 +29,7 @@ pub mod sql;
 pub mod sse;
 pub mod store;
 pub mod telemetry;
+pub mod waitlist;
 pub mod wallets;
 pub mod watchlists;
 #[cfg(target_arch = "wasm32")]
@@ -67,6 +68,7 @@ use crate::{
     moderation::{blocks, platform, reports, room},
     notifications::store::NotificationStore,
     store::AuthStore,
+    waitlist::WaitlistStore,
     watchlists::WatchlistServices,
 };
 
@@ -94,6 +96,7 @@ pub struct AppState {
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
     intelligence: Option<Arc<intelligence::IntelligenceServices>>,
+    waitlist: Option<Arc<dyn WaitlistStore>>,
     limiter: Arc<limits::Limiter>,
 }
 
@@ -137,6 +140,19 @@ impl AppState {
         self.intelligence
             .as_deref()
             .ok_or(error::ApiError::ContextUnavailable)
+    }
+
+    /// The waitlist counts sign-ups per network, so it also needs `with_services`.
+    #[must_use]
+    pub fn with_waitlist(mut self, waitlist: Arc<dyn WaitlistStore>) -> Self {
+        self.waitlist = Some(waitlist);
+        self
+    }
+
+    fn waitlist(&self) -> Result<&Arc<dyn WaitlistStore>, error::ApiError> {
+        self.waitlist
+            .as_ref()
+            .ok_or(error::ApiError::WaitlistUnavailable)
     }
 
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
@@ -393,6 +409,7 @@ api!(
     calendar::calendar[READ],
     calendar::calendar_event_history[READ],
     outlook::outlook[READ],
+    waitlist::join_waitlist[ANONYMOUS],
 );
 
 pub fn router(state: AppState) -> Router {
@@ -418,6 +435,7 @@ pub fn router(state: AppState) -> Router {
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
+        (name = "waitlist", description = "Addresses of people who asked to hear when Dexera opens"),
         (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
         (name = "account", description = "The signed-in account: username, password and profile picture"),
         (name = "portfolio", description = "Account portfolio and its calculations"),

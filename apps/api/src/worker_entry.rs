@@ -348,7 +348,7 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
         return;
     }
     let now = SystemClock.now();
-    let steps: [CleanupStep<'_>; 7] = [
+    let steps: [CleanupStep<'_>; 8] = [
         (
             "expired_news_deleted",
             "news_cleanup_failed",
@@ -402,6 +402,15 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
             async move {
                 let wallets = wallet_services(env, databases)?;
                 Some(wallets::delete_stale(&*wallets.store, now).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "stale_waitlist_attempts_deleted",
+            "stale_waitlist_cleanup_failed",
+            async move {
+                let store = databases.account(env)?;
+                Some(crate::waitlist::delete_stale(&store, now).await)
             }
             .boxed_local(),
         ),
@@ -806,9 +815,10 @@ fn state_from(env: &Env) -> AppState {
             if let Some(store) = notification_store(env, &Databases::Unmetered) {
                 state = state.with_notifications(store);
             }
-            if let Some(store) = Databases::Unmetered.account(env) {
+            if let Some(store) = Databases::Unmetered.account(env).map(Arc::new) {
+                state = state.with_waitlist(store.clone());
                 state = state.with_watchlists(WatchlistServices {
-                    store: Arc::new(store),
+                    store,
                     timer: timer.clone(),
                 });
             }

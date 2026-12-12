@@ -31,6 +31,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /healthz`                                                              | Liveness only                                                                          |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                             |
+| `POST /v1/waitlist`                                                         | Lists an address once (204), 30 requests a network a day. A repeat answers the same    |
 | `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited. Checks a new `username`, or words a reset |
 | `POST /v1/auth/accounts`                                                    | Signs up: code, username and password. Returns a session (201)                         |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                                      |

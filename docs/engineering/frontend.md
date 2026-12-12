@@ -27,6 +27,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/signup`                                                                    | Sign up: username, email and password, then a code. Both redirect a signed-in visitor (ADR 0025)                                                                                                                                   |
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                                                                                                                                                     |
 | `/status`                                                                    | API readiness check through the web proxy                                                                                                                                                                                          |
+| `POST /api/waitlist`                                                         | Joins the waitlist from the landing form (204); an address that is already listed gets the same answer                                                                                                                             |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, to confirm a sign up (checks the username) or to reset a password                                                                                                                                         |
 | `POST /api/auth/reset`                                                       | Resets a forgotten password with a code, ends every other session and signs in                                                                                                                                                     |
 | `POST /api/auth/registration`                                                | Signs up with the code, a username and a password. Sets the cookie                                                                                                                                                                 |
@@ -1027,7 +1028,7 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 Run TypeScript and build checks. The browser smoke suite runs every test on desktop; tests
 tagged `PHONE` (`tests/e2e/fixtures.ts`) also run on a reduced-motion touch phone: touch,
 phone navigation and layout, reduced motion and each feature's main journey. Tests that set
-their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and its
+their own widths or check logic and routes run once. The suite covers landing playback, joining the waitlist (a new address, a repeat, an outage and the limit), sign up with a username and its
 cookie flags, sign in with an emailed code, wrong codes, refused passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, the chart's views, indicators,

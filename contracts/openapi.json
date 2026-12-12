@@ -6581,6 +6581,75 @@
         "x-dexera-limit": "expensive"
       }
     },
+    "/v1/waitlist": {
+      "post": {
+        "tags": [
+          "waitlist"
+        ],
+        "summary": "Adds an address to the waitlist. An address that is already listed gets the same answer.",
+        "operationId": "join_waitlist",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitlistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The address is on the waitlist"
+          },
+          "400": {
+            "description": "Malformed request or email address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-ups from this network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-dexera-limit": "anonymous"
+      }
+    },
     "/v1/wallets": {
       "get": {
         "tags": [
@@ -13701,6 +13770,18 @@
           }
         }
       },
+      "WaitlistRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "additionalProperties": false
+      },
       "Wallet": {
         "type": "object",
         "description": "A linked wallet, as only its owner sees it.",
@@ -14057,6 +14138,10 @@
       "description": "Process health and readiness"
     },
     {
+      "name": "waitlist",
+      "description": "Addresses of people who asked to hear when Dexera opens"
+    },
+    {
       "name": "auth",
       "description": "Sign up, sign in with an email code or a password, and server-side sessions"
     },
@@ -14340,6 +14425,13 @@
           "message": "That wallet is no longer connected."
         },
         "status": 404
+      },
+      "waitlist_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "The waitlist is unavailable right now. Try again later."
+        },
+        "status": 503
       },
       "wallets_unavailable": {
         "error": {
@@ -14636,6 +14728,15 @@
           {
             "max": 20,
             "seconds": 900
+          }
+        ]
+      },
+      "join_waitlist": {
+        "message": "Too many sign-ups from your network.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 86400
           }
         ]
       },

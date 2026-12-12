@@ -112,6 +112,7 @@ pub enum ApiError {
     WatchlistConflict,
     UnknownWatchlist,
     WatchlistsUnavailable,
+    WaitlistUnavailable,
     InvalidRequest,
     InvalidEmail,
     InvalidCode,
@@ -213,6 +214,11 @@ impl ApiError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Watchlists are unavailable right now. Try again later.",
+            ),
+            Self::WaitlistUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "The waitlist is unavailable right now. Try again later.",
             ),
             Self::InvalidRequest => (
                 StatusCode::BAD_REQUEST,
@@ -608,6 +614,7 @@ impl ApiError {
         [
             ("invalid_request", Self::InvalidRequest),
             ("watchlists_unavailable", Self::WatchlistsUnavailable),
+            ("waitlist_unavailable", Self::WaitlistUnavailable),
             ("unauthenticated", Self::Unauthenticated),
             ("auth_unavailable", Self::AuthUnavailable),
             ("unknown_logo", Self::UnknownLogo),

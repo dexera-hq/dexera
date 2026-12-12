@@ -232,6 +232,7 @@ export type Username = Schemas["Username"];
 export type UsernameChange = Schemas["UsernameChange"];
 export type VolRegime = Schemas["VolRegime"];
 export type Volatility = Schemas["Volatility"];
+export type WaitlistRequest = Schemas["WaitlistRequest"];
 export type Wallet = Schemas["Wallet"];
 export type WalletAddress = Schemas["WalletAddress"];
 export type WalletChallenge = Schemas["WalletChallenge"];
@@ -1063,6 +1064,15 @@ export const API_RATE_LIMITS = {
       }
     ]
   },
+  "join_waitlist": {
+    "message": "Too many sign-ups from your network.",
+    "quotas": [
+      {
+        "max": 30,
+        "seconds": 86400
+      }
+    ]
+  },
   "membership": {
     "message": "You're coming and going a lot. Give it a moment.",
     "quotas": [
@@ -1476,6 +1486,13 @@ export const API_ERRORS = {
       "message": "That wallet is no longer connected."
     },
     "status": 404
+  },
+  "waitlist_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "The waitlist is unavailable right now. Try again later."
+    },
+    "status": 503
   },
   "wallets_unavailable": {
     "error": {

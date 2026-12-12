@@ -26,6 +26,8 @@ export const WEB_API = {
   watchlists: "/api/watchlists",
   /** GET `?list`: an event stream of `WatchlistEvent`, the saved list's prices. */
   watchlistStream: "/api/watchlists/stream",
+  /** POST `WaitlistRequest`: 204, whether or not the address was already listed. */
+  waitlist: "/api/waitlist",
   /** POST `EmailCodeRequest`: `EmailCodeAccepted` with 202. */
   authCode: "/api/auth/code",
   /** POST `SessionRequest` (sign in with a code): `SignedIn`. DELETE signs out. */

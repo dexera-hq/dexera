@@ -132,6 +132,27 @@
   line-height: var(--leading-body);
 }
 
+/* The confirmation reads as the answer, apart from the small print under it. */
+.joined {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.tick {
+  flex: none;
+  color: var(--success);
+}
+
+.consent {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
 .foot {
   color: var(--text-muted);
   font-size: var(--text-xs);

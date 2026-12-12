@@ -234,6 +234,7 @@ pub enum Exact {
     FileReport,
     ProveWallet,
     SyncWallet,
+    JoinWaitlist,
 }
 
 impl Exact {
@@ -333,6 +334,13 @@ impl Exact {
                 "sync_wallet",
                 const { &[quota(600, DAY)] },
                 "Your wallets have been updated many times today.",
+            ),
+            // Per network and day, as for accounts: an office or a meetup joining together fits.
+            // Only new addresses count; one that is listed already writes nothing.
+            Self::JoinWaitlist => rule(
+                "join_waitlist",
+                const { &[quota(30, DAY)] },
+                "Too many sign-ups from your network.",
             ),
         }
     }
