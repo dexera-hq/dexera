@@ -102,6 +102,11 @@ with no wallets, so everything below it jumps up as it loads (8px on desktop). T
 asks that nothing move as content arrives. A sample cannot know how many wallets an account has,
 so its shape is a choice still to make.
 
+On 2026-12-12 the Positioning test's jump to the top after picking a market was traced to the test
+clicking during the section's 240ms entrance. Playwright found the row unstable, and its retry
+scrolled the row to the viewport's end. Intelligence tests now wait for the section to finish
+easing in ([the plan](../plans/active/test-stability.md#the-positioning-test-2026-12-12)).
+
 ## Account watchlists (2026-11-28)
 
 The [watchlists change](../plans/completed/watchlists.md) adds bounded account-owned lists,
