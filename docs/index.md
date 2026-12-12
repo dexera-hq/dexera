@@ -55,6 +55,8 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 ## Execution plans
 
+- [Active: Change the replay chart interval](plans/active/replay-intervals.md)
+
 - [Completed: Continue a replay from the result](plans/completed/replay-next-trade.md)
 
 - [Completed: Replay playback](plans/completed/replay-playback.md)
