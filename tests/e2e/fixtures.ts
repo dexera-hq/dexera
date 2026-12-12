@@ -285,7 +285,8 @@ export const intelligenceSection = (page: Page, name: string) =>
     .getByRole("link", { name, exact: true });
 
 /** Signs a new account up and opens Intelligence on the section named `section` from its
- *  navigation, ready for input. */
+ *  navigation, ready for input: once the section has eased in. A click while it still moves
+ *  finds its target unstable, and Playwright's retry scrolls the target to the viewport's end. */
 export async function openIntelligence(
   page: Page,
   baseURL: string | undefined,
@@ -298,5 +299,8 @@ export async function openIntelligence(
   if (section) {
     await intelligenceSection(page, section).click();
     await expect(intelligenceSection(page, section)).toHaveAttribute("aria-current", "page");
+    await page.locator(`main section[aria-label="${section}"]`).evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map((run) => run.finished));
+    });
   }
 }
