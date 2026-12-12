@@ -127,6 +127,13 @@ impl InstrumentId {
         Self::parse(&format!("{base}-{}", Self::suffix(quote, kind)))
     }
 
+    /// The asset before the hyphen: `BTC` for `BTC-PERP` and `BTC-USDC`.
+    pub fn base(&self) -> &str {
+        self.0
+            .split_once('-')
+            .map_or(self.0.as_str(), |(base, _)| base)
+    }
+
     /// Whether the id names a perpetual (`BTC-PERP`) or a spot market (`BTC-USDC`).
     pub fn kind(&self) -> InstrumentKind {
         match self.0.split_once('-') {

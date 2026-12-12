@@ -30,19 +30,68 @@ pub use self::allowance::Allowance;
 /// stages then run deterministically, as with `AI_MODELS` unset.
 pub const PAUSE_MODELS: &str = "PAUSE_AI_MODELS";
 
-/// A free model on OpenRouter, by its id. Free models come and go: a route names two from
-/// different families, and replacing one is a code change that bumps the role's prompt version.
+/// The API a model answers through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Api {
+    /// Typed questions answered with probabilities (`POST /api/alpha/decisions`).
+    Decisions,
+    /// Chat completions returning one JSON object (`POST /api/v1/chat/completions`).
+    Chat,
+}
+
+/// A model on OpenRouter: its id and the API it answers through. Routes are built only from the
+/// constants in `models`, so a request can only name a model Dexera chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Model {
+    pub id: &'static str,
+    pub api: Api,
+}
+
+impl Model {
+    /// Whether it is one of OpenRouter's free variants, which its id says.
+    pub fn is_free(self) -> bool {
+        self.id.ends_with(":free")
+    }
+
+    /// Who makes it: the part of its id before the slash.
+    pub fn vendor(self) -> &'static str {
+        self.id
+            .split_once('/')
+            .map_or(self.id, |(vendor, _)| vendor)
+    }
+}
+
+/// The free models Dexera routes to. Free models come and go: a route names two from different
+/// families where there are two, and replacing one is a code change that bumps the prompts of
+/// the roles using it.
 pub mod models {
-    /// Perplexity's decision model (Qwen based, open weights), free through the Decisions API.
-    pub const DECIDER: &str = "perplexity/pplx-decider-v1.3:free";
+    use super::{Api, Model};
+
+    /// Perplexity's decision model (Qwen based, open weights).
+    pub const DECIDER: Model = Model {
+        id: "perplexity/pplx-decider-v1.3:free",
+        api: Api::Decisions,
+    };
     /// Its distilled, smaller sibling with the same contract.
-    pub const DECIDER_FLASH: &str = "perplexity/pplx-decider-flash-v1.3:free";
+    pub const DECIDER_FLASH: Model = Model {
+        id: "perplexity/pplx-decider-flash-v1.3:free",
+        api: Api::Decisions,
+    };
     /// Google's open Gemma 4, 31B dense. Takes `response_format`.
-    pub const GEMMA: &str = "google/gemma-4-31b-it:free";
+    pub const GEMMA: Model = Model {
+        id: "google/gemma-4-31b-it:free",
+        api: Api::Chat,
+    };
     /// Meta's Muse Ember 1.1. Takes strict structured outputs.
-    pub const MUSE_EMBER: &str = "meta/muse-ember-1.1:free";
+    pub const MUSE_EMBER: Model = Model {
+        id: "meta/muse-ember-1.1:free",
+        api: Api::Chat,
+    };
     /// NVIDIA's Nemotron 3.5 Super, 120B with 12B active. Takes strict structured outputs.
-    pub const NEMOTRON_SUPER: &str = "nvidia/nemotron-3.5-super-vl:free";
+    pub const NEMOTRON_SUPER: Model = Model {
+        id: "nvidia/nemotron-3.5-super-vl:free",
+        api: Api::Chat,
+    };
 }
 
 /// A job Dexera gives a model.
@@ -81,9 +130,17 @@ impl Role {
         }
     }
 
-    /// The models it may use, the first preferred. Each a free model; an empty list for a role
-    /// that is not built.
-    pub const fn models(self) -> &'static [&'static str] {
+    /// The API its models answer through.
+    pub const fn api(self) -> Api {
+        match self {
+            Self::Classifier | Self::Tagger => Api::Decisions,
+            Self::Rewriter | Self::Analyst | Self::Assistant => Api::Chat,
+        }
+    }
+
+    /// Its route: the models it may use, the first preferred, each free and answering through
+    /// `api`. Empty for a role without a free model.
+    pub const fn models(self) -> &'static [Model] {
         match self {
             Self::Classifier | Self::Tagger => &[models::DECIDER, models::DECIDER_FLASH],
             Self::Rewriter => &[models::GEMMA, models::MUSE_EMBER],
@@ -98,6 +155,21 @@ impl Role {
             Self::Classifier | Self::Tagger | Self::Rewriter | Self::Analyst => DataUse::Licensed,
             Self::Assistant => DataUse::Personal,
         }
+    }
+}
+
+/// A role's prompt and its version, stored with every output it made together with the model
+/// that answered. Bump the version with any change to the prompt, its thresholds or its route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Prompt {
+    pub role: Role,
+    pub version: &'static str,
+}
+
+impl Prompt {
+    /// The version stored with an output: `classify-1@perplexity/pplx-decider-v1.3:free`.
+    pub fn stamp(self, model: &str) -> String {
+        format!("{}@{model}", self.version)
     }
 }
 
@@ -123,11 +195,6 @@ impl DataUse {
     }
 }
 
-/// Whether `model` is one of OpenRouter's free variants.
-pub fn is_free(model: &str) -> bool {
-    model.ends_with(":free") || model == "openrouter/free"
-}
-
 /// A yes or no question a decision model answers with a probability.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -140,7 +207,9 @@ pub struct Question {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionRequest {
     pub role: Role,
-    pub model: &'static str,
+    /// One of the role's models: the Decisions API takes no fallback list, so the stage walks
+    /// the route itself.
+    pub model: Model,
     pub data: DataUse,
     /// The text judged, as JSON so its fields cannot be mistaken for instructions.
     pub state: String,
@@ -151,7 +220,8 @@ pub struct DecisionRequest {
 /// where it refused or did not answer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionReply {
-    /// The model that answered, as OpenRouter names it.
+    /// The model that answered, as OpenRouter names it, checked; the one asked when OpenRouter
+    /// names none or something that is not a model id.
     pub model: String,
     pub answers: Vec<(String, Option<f64>)>,
 }
@@ -169,9 +239,8 @@ impl DecisionReply {
 /// A request to a chat model for one JSON object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionRequest {
+    /// Its route (`Role::models`) is sent as OpenRouter's `models` list, tried in order.
     pub role: Role,
-    /// Tried in order by OpenRouter (`models`), the first preferred.
-    pub models: &'static [&'static str],
     pub data: DataUse,
     pub system: &'static str,
     /// The material, as JSON so its fields cannot be mistaken for instructions.
@@ -185,6 +254,8 @@ pub struct CompletionRequest {
 /// What a chat model answered: its message, not yet validated beyond being text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionReply {
+    /// The model of the route that answered, checked as `DecisionReply::model` is; the route's
+    /// first when OpenRouter names none.
     pub model: String,
     pub content: String,
 }
@@ -205,7 +276,7 @@ pub enum ModelError {
     /// The request breaks Dexera's own rules (personal data to a free model, an empty route),
     /// so it was never sent.
     Refused,
-    /// The day's allowance is spent, or the kill switch is on.
+    /// The run's allowance is spent, so it was never sent.
     OverAllowance,
 }
 
@@ -237,73 +308,53 @@ pub trait ModelProvider: Send + Sync {
     async fn complete(&self, request: &CompletionRequest) -> Result<CompletionReply, ModelError>;
 }
 
-/// Longest model id kept in a version.
-const MAX_MODEL_ID: usize = 96;
-
-/// The version stored with an output: the prompt's, then the model that answered, such as
-/// `classify-1@perplexity/pplx-decider-v1.3:free`. A model id OpenRouter reports in an unexpected
-/// form is replaced by the one requested.
-pub fn version(prompt: &str, answered: &str, requested: &str) -> String {
-    let plausible = !answered.is_empty()
-        && answered.len() <= MAX_MODEL_ID
-        && answered
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"/._:~-".contains(&byte));
-    format!("{prompt}@{}", if plausible { answered } else { requested })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_built_role_has_two_free_models_from_different_families() {
+    fn every_route_is_free_answers_through_its_roles_api_and_spans_families() {
         for role in Role::ALL {
-            let models = role.models();
-            if models.is_empty() {
-                continue;
+            let route = role.models();
+            assert!(route.len() <= 2, "{}", role.name());
+            for model in route {
+                assert!(model.is_free(), "{}", model.id);
+                assert_eq!(model.api, role.api(), "{}", model.id);
             }
-            assert_eq!(models.len(), 2, "{}", role.name());
-            assert!(models.iter().all(|model| is_free(model)));
-            if !matches!(role, Role::Classifier | Role::Tagger) {
-                let vendor = |model: &str| model.split('/').next().unwrap_or("").to_owned();
-                assert_ne!(vendor(models[0]), vendor(models[1]), "{}", role.name());
+            // Perplexity has the only free decision models: the fallback differs in size, and
+            // the deterministic stage stays behind both.
+            if let [first, second] = route {
+                assert_ne!(first, second);
+                if role.api() == Api::Chat {
+                    assert_ne!(first.vendor(), second.vendor(), "{}", role.name());
+                }
             }
-        }
-        // Perplexity has the only free decision models: the fallback differs in size, and the
-        // deterministic stage stays behind both.
-        for role in [Role::Classifier, Role::Tagger] {
-            assert_ne!(role.models()[0], role.models()[1]);
         }
     }
 
     #[test]
     fn personal_data_never_goes_to_a_free_model() {
-        assert!(!Role::Assistant.data().allows_free());
-        assert!(Role::Assistant.models().is_empty());
-        for role in [
-            Role::Classifier,
-            Role::Tagger,
-            Role::Rewriter,
-            Role::Analyst,
-        ] {
-            assert!(role.data().allows_free());
+        for role in Role::ALL {
+            assert_eq!(
+                role.data().allows_free(),
+                !role.models().is_empty(),
+                "{}",
+                role.name()
+            );
         }
+        assert!(!Role::Assistant.data().allows_free());
     }
 
     #[test]
-    fn versions_name_the_prompt_and_the_model() {
+    fn a_stamp_names_the_prompt_and_the_model() {
+        let prompt = Prompt {
+            role: Role::Classifier,
+            version: "classify-1",
+        };
         assert_eq!(
-            version("classify-1", "perplexity/pplx-decider-v1.3-20261101", "x"),
-            "classify-1@perplexity/pplx-decider-v1.3-20261101"
+            prompt.stamp(models::DECIDER.id),
+            "classify-1@perplexity/pplx-decider-v1.3:free"
         );
-        assert_eq!(
-            version("rewrite-1", "bad model\nid", models::GEMMA),
-            format!("rewrite-1@{}", models::GEMMA)
-        );
-        assert_eq!(
-            version("rewrite-1", "", models::GEMMA),
-            format!("rewrite-1@{}", models::GEMMA)
-        );
+        assert_eq!(models::GEMMA.vendor(), "google");
     }
 }

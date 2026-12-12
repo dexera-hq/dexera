@@ -48,8 +48,10 @@ use std::sync::{
 use async_trait::async_trait;
 
 use crate::{
+    ai::allowance::{DEFAULT_CALLS_PER_DAY, MAX_CALLS_PER_DAY},
     avatar::{image::AvatarImage, store::PictureStore},
     clock::{CivilDate, Timestamp},
+    config::Setting,
     intelligence::slots::{self, MarketSlot},
     plan::{self, Cycle},
     store::{AvatarId, StoreError, StoreResult},
@@ -295,20 +297,42 @@ impl Ledger {
             Self::AlertRows | Self::CleanupRows => twentieth,
             Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - 2 * twentieth,
             Self::PictureWrites => plan::R2_WRITES.cycle_budget(),
-            Self::ModelCalls => {
-                crate::ai::allowance::MAX_CALLS_PER_DAY as u64 * plan::LONGEST_CYCLE_DAYS
-            }
+            Self::ModelCalls => MAX_CALLS_PER_DAY as u64 * plan::LONGEST_CYCLE_DAYS,
         }
     }
 
-    /// What a day of a cycle of `cycle_days` may spend. Model calls have a day's limit of their
-    /// own at OpenRouter, whatever the cycle.
-    pub const fn daily_budget(self, cycle_days: u64) -> u64 {
+    /// The setting a day of it is read from, for a ledger whose day is not its share of the
+    /// cycle: model calls have a day's limit of their own at OpenRouter.
+    pub const fn daily_setting(self) -> Option<DailySetting> {
         match self {
-            Self::ModelCalls => crate::ai::allowance::MAX_CALLS_PER_DAY as u64,
-            _ => self.cycle_budget() / cycle_days,
+            Self::ModelCalls => Some(DailySetting {
+                setting: Setting::AiDailyCalls,
+                default: DEFAULT_CALLS_PER_DAY,
+                most: MAX_CALLS_PER_DAY,
+            }),
+            _ => None,
         }
     }
+
+    /// The most a day of a cycle of `cycle_days` may spend: its share of the cycle, or the most
+    /// its daily setting allows.
+    pub const fn daily_budget(self, cycle_days: u64) -> u64 {
+        match self.daily_setting() {
+            Some(daily) => daily.most as u64,
+            None => self.cycle_budget() / cycle_days,
+        }
+    }
+}
+
+/// A ledger's day as a Worker setting (`AI_DAILY_CALLS`), read where the ledger is spent
+/// (`ai::allowance`) and by `scripts/usage.mjs` through the manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailySetting {
+    pub setting: Setting,
+    /// When the setting is unset.
+    pub default: u32,
+    /// The most it may set.
+    pub most: u32,
 }
 
 /// The ledgers' statements, which the D1 adapter runs and `plan::manifest` exports so

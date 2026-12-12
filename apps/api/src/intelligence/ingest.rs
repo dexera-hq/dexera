@@ -11,15 +11,15 @@
 //! Nothing from the document reaches the log.
 
 use super::{
-    NewsArticle, Pipeline, Provenance, SourceStatus,
+    NewsArticle, Pipeline, SourceStatus,
     classify::MAX_CATEGORIES,
     fetch::{ACCEPT_FEED, FetchRequest, Fetched, SourceTransport, Validators},
-    impact::{MAX_IMPACTS, named_markets},
-    model::{Classified, StoryInput, Written},
+    impact::MAX_IMPACTS,
+    model::StoryInput,
+    pipeline::Reading,
     rss::{DESCRIPTION_BYTES, plain_text},
     source::{FeedSource, SourceState},
     store::NewsStore,
-    text::Words,
 };
 use crate::clock::Timestamp;
 
@@ -205,71 +205,29 @@ async fn read(
         }
         // An item the rewriter cannot present is dropped before any model reads it, so it never
         // spends the day's model calls, run after run.
-        if !pipeline.rewriter.presents(&item.title) {
+        if !pipeline.presents(&item.title) {
             report.invalid += 1;
             continue;
         }
         // The story's text, for this run only. Article text fetched from the page would replace
         // it here, for a source whose licence allows it, before every stage reads it.
         let text = plain_text(&item.body, DESCRIPTION_BYTES);
-        let words = Words::new(&item.title, &item.section_text, &text);
-        let keyword = pipeline.classifier.classify(&words, item.section);
         let story = StoryInput {
             headline: &item.title,
             section: &item.section_text,
             text: &text,
         };
-        let classified = match &pipeline.models {
-            Some(models) => {
-                models
-                    .classify(
-                        feed,
-                        &story,
-                        &named_markets(&words),
-                        keyword,
-                        pipeline.classifier.version(),
-                    )
-                    .await
-            }
-            None => Classified {
-                classification: keyword,
-                version: pipeline.classifier.version().to_owned(),
-                rejected: Vec::new(),
-            },
-        };
-        let classification = classified.classification;
-        // A named market the classifier model found to be a word used in another sense is not
-        // one the story names.
-        let impacts = pipeline
-            .impact
-            .assess(&words, &classification, &classified.rejected);
-        let Some(brief) = pipeline
-            .rewriter
-            .rewrite(&item.title, &classification, &impacts)
-        else {
+        let Some(reading) = pipeline.read(feed, &story, item.section).await else {
             report.invalid += 1;
             continue;
         };
-        let written = match &pipeline.models {
-            Some(models) => {
-                models
-                    .rewrite(
-                        feed,
-                        &story,
-                        &classification,
-                        &impacts,
-                        brief,
-                        pipeline.rewriter.version(),
-                    )
-                    .await
-            }
-            None => Written {
-                brief,
-                version: pipeline.rewriter.version().to_owned(),
-            },
-        };
-        let brief = written.brief;
         drop(text);
+        let Reading {
+            classification,
+            impacts,
+            brief,
+            provenance,
+        } = reading;
         articles.push(NewsArticle {
             id: item.id,
             source: feed.feed,
@@ -287,12 +245,7 @@ async fn read(
                 .iter()
                 .map(|term| (*term).to_owned())
                 .collect(),
-            provenance: Provenance {
-                classifier: classified.version,
-                rewriter: written.version,
-                impact_model: pipeline.impact.version().to_owned(),
-                stored: feed.stores.to_vec(),
-            },
+            provenance,
         });
     }
     Ok(Some(articles))

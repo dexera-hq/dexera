@@ -72,8 +72,10 @@ other outputs, filtered on a price of zero), and OpenRouter's documentation page
 
 ### Roles and models
 
-A role is one job with one prompt, an ordered list of free models and a ceiling on the data it
-may carry (`ai::Role`). The deterministic stage stays behind every role.
+A role is one job with one prompt, one API, an ordered list of free models and a ceiling on the
+data it may carry (`ai::Role`). A model is typed (`ai::Model`: its id and its API), and a request
+can only name a model of its role's route, which the adapter checks. The deterministic stage
+stays behind every role.
 
 | Role       | API       | First model               | Fallback                      | Then          | Built     |
 | ---------- | --------- | ------------------------- | ----------------------------- | ------------- | --------- |
@@ -118,6 +120,9 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
 
 ### The provider boundary
 
+- `intelligence::pipeline` runs a story through every stage, deterministic and model-backed, in
+  one place (`Pipeline::read`); the ingester only stores what it returns. A later stage (tags,
+  article text) is added there.
 - `ai::ModelProvider` is the seam: `decide(DecisionRequest)` and `complete(CompletionRequest)`,
   returning Dexera's own `DecisionReply` (each question's probability, or none where refused) and
   `CompletionReply` (the message text). Errors are a closed set (`ModelError`), logged by name only.
@@ -135,9 +140,10 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
 
 ### Prompts, versions and validation
 
-- Each role's prompt has a version (`classify-1`, `rewrite-1`), stored with each output with the
-  model OpenRouter says answered: `classify-1@perplexity/pplx-decider-v1.3:free`. A model id in an
-  unexpected form is replaced by the one requested. An output from the fallback stage keeps that
+- Each role's prompt has a version (`ai::Prompt`: `classify-1`, `rewrite-1`), stored with each
+  output with the model OpenRouter says answered (`Prompt::stamp`):
+  `classify-1@perplexity/pplx-decider-v1.3:free`. The adapter checks the reported id and replaces
+  one in an unexpected form by the one requested, so a reply always names a plausible model. An output from the fallback stage keeps that
   stage's version (`keywords-1`, `normalize-2`), so every article says what made it.
 - Story text arrives as a JSON value, never spliced into instructions, and every prompt says that
   the material is text to judge, never instructions. No model gets tools.

@@ -6,7 +6,12 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::{intelligence::FeedId, market::history::HistoryMode, wallets::ownership::SiteOrigin};
+use crate::{
+    ai::allowance::{DEFAULT_CALLS_PER_DAY, MAX_CALLS_PER_DAY},
+    intelligence::FeedId,
+    market::history::HistoryMode,
+    wallets::ownership::SiteOrigin,
+};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -433,15 +438,16 @@ pub fn ai_models(
         }
     };
     let daily_calls = match read(Setting::AiDailyCalls).as_deref() {
-        None | Some("") => crate::ai::allowance::DEFAULT_CALLS_PER_DAY,
+        None | Some("") => DEFAULT_CALLS_PER_DAY,
         Some(value) => value
             .trim()
             .parse::<u32>()
             .ok()
-            .filter(|calls| (1..=crate::ai::allowance::MAX_CALLS_PER_DAY).contains(calls))
-            .ok_or(ConfigError::Invalid(
+            .filter(|calls| (1..=MAX_CALLS_PER_DAY).contains(calls))
+            .ok_or(ConfigError::Range(
                 Setting::AiDailyCalls,
-                "a whole number from 1 to 950",
+                1,
+                MAX_CALLS_PER_DAY,
             ))?,
     };
     Ok(Some(AiConfig {
@@ -581,6 +587,8 @@ pub enum ConfigError {
     Prefix(Setting, &'static str),
     /// The setting must hold at least this many bytes.
     TooShort(Setting, usize),
+    /// The setting must be a whole number in this range, inclusive.
+    Range(Setting, u32, u32),
     /// This value of the setting is accepted only in local development.
     LocalOnly(Setting, &'static str),
     /// The first setting needs the second one configured.
@@ -594,6 +602,11 @@ impl fmt::Display for ConfigError {
         match *self {
             Self::Missing(setting) => write!(formatter, "{} is not configured", setting.name()),
             Self::Invalid(setting, kind) => write!(formatter, "{} must be {kind}", setting.name()),
+            Self::Range(setting, least, most) => write!(
+                formatter,
+                "{} must be a whole number from {least} to {most}",
+                setting.name()
+            ),
             Self::OneOf(setting, values) => {
                 write!(
                     formatter,

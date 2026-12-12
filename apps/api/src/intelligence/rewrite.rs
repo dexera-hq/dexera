@@ -102,10 +102,7 @@ fn list(items: &[String]) -> String {
 }
 
 fn symbol(impact: &MarketImpact) -> String {
-    impact.instrument.as_str().split_once('-').map_or_else(
-        || impact.instrument.as_str().to_owned(),
-        |(base, _)| base.to_owned(),
-    )
+    impact.instrument.base().to_owned()
 }
 
 const fn way(direction: ImpactDirection) -> &'static str {

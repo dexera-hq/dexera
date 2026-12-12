@@ -13,8 +13,8 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    CompletionReply, CompletionRequest, DataUse, DecisionReply, DecisionRequest, ModelError,
-    is_free,
+    Api, CompletionReply, CompletionRequest, DataUse, DecisionReply, DecisionRequest, Model,
+    ModelError, Role,
 };
 
 pub const DECISIONS_URL: &str = "https://openrouter.ai/api/alpha/decisions";
@@ -30,6 +30,8 @@ const MAX_CONTENT_BYTES: usize = 16 * 1024;
 pub const MAX_QUESTIONS: usize = 24;
 /// Longest state sent.
 pub const MAX_STATE_BYTES: usize = 16 * 1024;
+/// Longest model id read from a reply.
+const MAX_MODEL_ID: usize = 96;
 
 /// The routing preferences for what a request carries.
 fn provider(data: DataUse) -> Value {
@@ -57,17 +59,22 @@ fn key_is_valid(key: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
-/// Refuses a request that breaks Dexera's rules: more sensitive data than its role may carry,
-/// personal data to a free model, or no model at all.
-fn check(role_data: DataUse, data: DataUse, models: &[&str]) -> Result<(), ModelError> {
-    if models.is_empty() || data > role_data {
+/// Refuses a request that breaks Dexera's rules: more sensitive data than its role may carry, a
+/// model of another API, personal data to a free model, a paid model in a free route, or no
+/// model at all.
+fn check(role: Role, api: Api, data: DataUse, models: &[Model]) -> Result<(), ModelError> {
+    if models.is_empty()
+        || data > role.data()
+        || role.api() != api
+        || models.iter().any(|model| model.api != api)
+    {
         return Err(ModelError::Refused);
     }
-    if !data.allows_free() && models.iter().any(|model| is_free(model)) {
+    if !data.allows_free() && models.iter().any(|model| model.is_free()) {
         return Err(ModelError::Refused);
     }
     // A free route must stay free: a paid model in it could be billed on a fallback.
-    if data.allows_free() && !models.iter().all(|model| is_free(model)) {
+    if data.allows_free() && !models.iter().all(|model| model.is_free()) {
         return Err(ModelError::Refused);
     }
     Ok(())
@@ -75,7 +82,10 @@ fn check(role_data: DataUse, data: DataUse, models: &[&str]) -> Result<(), Model
 
 /// The body of a decision request.
 pub fn decision_body(request: &DecisionRequest) -> Result<String, ModelError> {
-    check(request.role.data(), request.data, &[request.model])?;
+    if !request.role.models().contains(&request.model) {
+        return Err(ModelError::Refused);
+    }
+    check(request.role, Api::Decisions, request.data, &[request.model])?;
     if request.questions.is_empty()
         || request.questions.len() > MAX_QUESTIONS
         || request.state.len() > MAX_STATE_BYTES
@@ -97,7 +107,7 @@ pub fn decision_body(request: &DecisionRequest) -> Result<String, ModelError> {
         })
         .collect();
     Ok(json!({
-        "model": request.model,
+        "model": request.model.id,
         "state": request.state,
         "questions": questions,
         "provider": provider(request.data),
@@ -107,10 +117,11 @@ pub fn decision_body(request: &DecisionRequest) -> Result<String, ModelError> {
 
 /// The body of a chat completion request for one JSON object.
 pub fn completion_body(request: &CompletionRequest) -> Result<String, ModelError> {
-    check(request.role.data(), request.data, request.models)?;
+    let route = request.role.models();
+    check(request.role, Api::Chat, request.data, route)?;
     let schema: Value = serde_json::from_str(request.schema).map_err(|_| ModelError::Refused)?;
     Ok(json!({
-        "models": request.models,
+        "models": route.iter().map(|model| model.id).collect::<Vec<_>>(),
         "messages": [
             { "role": "system", "content": request.system },
             { "role": "user", "content": request.user },
@@ -159,11 +170,19 @@ fn document(status: u16, body: &[u8]) -> Result<Map<String, Value>, ModelError> 
     Ok(document)
 }
 
-fn model(document: &Map<String, Value>) -> String {
+/// The model a reply names, if it looks like a model id, else `asked`.
+fn model(document: &Map<String, Value>, asked: Model) -> String {
     document
         .get("model")
         .and_then(Value::as_str)
-        .unwrap_or_default()
+        .filter(|id| {
+            !id.is_empty()
+                && id.len() <= MAX_MODEL_ID
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"/._:~-".contains(&byte))
+        })
+        .unwrap_or(asked.id)
         .to_owned()
 }
 
@@ -192,14 +211,18 @@ pub fn read_decision(
         })
         .collect();
     Ok(DecisionReply {
-        model: model(&document),
+        model: model(&document, request.model),
         answers,
     })
 }
 
-/// Reads a chat completion: the first choice's message, which must have ended on its own (a
-/// reply cut at `max_tokens` is malformed) and hold text.
-pub fn read_completion(status: u16, body: &[u8]) -> Result<CompletionReply, ModelError> {
+/// Reads a chat completion to `request`: the first choice's message, which must have ended on its
+/// own (a reply cut at `max_tokens` is malformed) and hold text.
+pub fn read_completion(
+    request: &CompletionRequest,
+    status: u16,
+    body: &[u8],
+) -> Result<CompletionReply, ModelError> {
     let document = document(status, body)?;
     let choice = document
         .get("choices")
@@ -219,7 +242,10 @@ pub fn read_completion(status: u16, body: &[u8]) -> Result<CompletionReply, Mode
         .filter(|content| !content.is_empty() && content.len() <= MAX_CONTENT_BYTES)
         .ok_or(ModelError::Malformed)?;
     Ok(CompletionReply {
-        model: model(&document),
+        model: model(
+            &document,
+            *request.role.models().first().ok_or(ModelError::Refused)?,
+        ),
         content: content.to_owned(),
     })
 }
@@ -227,7 +253,7 @@ pub fn read_completion(status: u16, body: &[u8]) -> Result<CompletionReply, Mode
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::{Question, Role, models};
+    use crate::ai::{Question, models};
 
     fn decision(data: DataUse) -> DecisionRequest {
         DecisionRequest {
@@ -248,10 +274,9 @@ mod tests {
         }
     }
 
-    fn completion(models: &'static [&'static str], data: DataUse) -> CompletionRequest {
+    fn completion(data: DataUse) -> CompletionRequest {
         CompletionRequest {
             role: Role::Rewriter,
-            models,
             data,
             system: "Write a headline.",
             user: "{}".to_owned(),
@@ -268,7 +293,7 @@ mod tests {
     #[test]
     fn a_decision_body_asks_noul_questions_at_no_price() {
         let body = json(&decision_body(&decision(DataUse::Public)).unwrap());
-        assert_eq!(body["model"], models::DECIDER);
+        assert_eq!(body["model"], models::DECIDER.id);
         assert_eq!(
             body["questions"]["market_btc"]["type"], "noul",
             "each question is a probability"
@@ -283,12 +308,11 @@ mod tests {
         let body = json(&decision_body(&decision(DataUse::Licensed)).unwrap());
         assert!(body["provider"].get("data_collection").is_none());
         assert_eq!(body["provider"]["max_price"]["prompt"], 0);
-        let body = json(
-            &completion_body(&completion(Role::Rewriter.models(), DataUse::Licensed)).unwrap(),
-        );
+        let body = json(&completion_body(&completion(DataUse::Licensed)).unwrap());
         assert!(body["provider"].get("data_collection").is_none());
         assert_eq!(body["provider"]["max_price"]["completion"], 0);
-        assert_eq!(body["models"][0], models::GEMMA);
+        assert_eq!(body["models"][0], models::GEMMA.id);
+        assert_eq!(body["models"][1], models::MUSE_EMBER.id);
         assert_eq!(body["response_format"]["json_schema"]["strict"], true);
         assert_eq!(body["plugins"][0]["id"], "response-healing");
     }
@@ -300,18 +324,42 @@ mod tests {
             Err(ModelError::Refused),
             "the classifier never carries personal data"
         );
-        let mut assistant = completion(Role::Rewriter.models(), DataUse::Personal);
+        let mut assistant = completion(DataUse::Personal);
         assistant.role = Role::Assistant;
         assert_eq!(completion_body(&assistant), Err(ModelError::Refused));
+        let mut outside = decision(DataUse::Public);
+        outside.model = models::GEMMA;
         assert_eq!(
-            completion_body(&completion(
-                &["google/gemma-4-31b-it:free", "openai/gpt-5"],
-                DataUse::Public
-            )),
-            Err(ModelError::Refused)
+            decision_body(&outside),
+            Err(ModelError::Refused),
+            "a model outside the role's route"
+        );
+        let paid = Model {
+            id: "openai/gpt-5",
+            api: Api::Chat,
+        };
+        assert_eq!(
+            check(
+                Role::Rewriter,
+                Api::Chat,
+                DataUse::Public,
+                &[models::GEMMA, paid]
+            ),
+            Err(ModelError::Refused),
+            "a paid fallback in a free route"
         );
         assert_eq!(
-            completion_body(&completion(&[], DataUse::Public)),
+            check(
+                Role::Rewriter,
+                Api::Decisions,
+                DataUse::Public,
+                &[models::GEMMA]
+            ),
+            Err(ModelError::Refused),
+            "another API"
+        );
+        assert_eq!(
+            check(Role::Assistant, Api::Chat, DataUse::Public, &[]),
             Err(ModelError::Refused)
         );
         let mut bad_key = decision(DataUse::Public);
@@ -332,6 +380,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(reply.model, "perplexity/pplx-decider-v1.3");
+        let unnamed =
+            read_decision(&request, 200, br#"{"model":"bad model\nid","answers":{}}"#).unwrap();
+        assert_eq!(
+            unnamed.model,
+            models::DECIDER.id,
+            "an implausible id is the one asked"
+        );
         assert_eq!(reply.probability("category_central_banks"), Some(0.93));
         assert_eq!(reply.probability("market_btc"), None);
         assert_eq!(reply.answers.len(), 2);
@@ -354,17 +409,28 @@ mod tests {
 
     #[test]
     fn errors_are_read_from_the_status_and_from_a_200() {
-        assert_eq!(read_completion(429, b""), Err(ModelError::RateLimited));
-        assert_eq!(read_completion(502, b""), Err(ModelError::Rejected(502)));
+        assert_eq!(
+            read_completion(&completion(DataUse::Public), 429, b""),
+            Err(ModelError::RateLimited)
+        );
+        assert_eq!(
+            read_completion(&completion(DataUse::Public), 502, b""),
+            Err(ModelError::Rejected(502))
+        );
         assert_eq!(
             read_completion(
+                &completion(DataUse::Public),
                 200,
                 br#"{"error":{"code":429,"message":"Rate limit exceeded"}}"#
             ),
             Err(ModelError::RateLimited)
         );
         assert_eq!(
-            read_completion(200, &vec![b' '; MAX_REPLY_BYTES + 1]),
+            read_completion(
+                &completion(DataUse::Public),
+                200,
+                &vec![b' '; MAX_REPLY_BYTES + 1]
+            ),
             Err(ModelError::Malformed)
         );
     }
@@ -372,15 +438,17 @@ mod tests {
     #[test]
     fn a_completion_must_end_on_its_own_with_text() {
         let reply = read_completion(
+            &completion(DataUse::Public),
             200,
             br#"{"model":"google/gemma-4-31b-it:free","choices":[{"finish_reason":"stop",
                 "message":{"role":"assistant","content":" {\"headline\":\"x\"} "}}]}"#,
         )
         .unwrap();
-        assert_eq!(reply.model, models::GEMMA);
+        assert_eq!(reply.model, models::GEMMA.id);
         assert_eq!(reply.content, r#"{"headline":"x"}"#);
         assert_eq!(
             read_completion(
+                &completion(DataUse::Public),
                 200,
                 br#"{"choices":[{"finish_reason":"length","message":{"content":"{"}}]}"#
             ),
@@ -388,13 +456,14 @@ mod tests {
         );
         assert_eq!(
             read_completion(
+                &completion(DataUse::Public),
                 200,
                 br#"{"choices":[{"finish_reason":"stop","message":{"content":""}}]}"#
             ),
             Err(ModelError::Malformed)
         );
         assert_eq!(
-            read_completion(200, br#"{"choices":[]}"#),
+            read_completion(&completion(DataUse::Public), 200, br#"{"choices":[]}"#),
             Err(ModelError::Malformed)
         );
     }

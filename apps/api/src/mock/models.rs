@@ -16,8 +16,8 @@ use crate::{
         ModelProvider,
     },
     intelligence::{
-        NewsCategory,
         classify::{Classifier, KeywordClassifier},
+        model,
         rewrite::normalize_headline,
         text::Words,
     },
@@ -49,17 +49,14 @@ impl ModelProvider for MockModels {
             .questions
             .iter()
             .map(|question| {
-                let holds = match question.key.strip_prefix("category_") {
-                    Some(name) => NewsCategory::ALL
-                        .iter()
-                        .any(|category| category.as_str() == name && classification.has(*category)),
-                    None => true,
-                };
+                // Every named market is a subject; a category holds where the keywords found it.
+                let holds = model::asked_category(&question.key)
+                    .is_none_or(|category| classification.has(category));
                 (question.key.clone(), Some(if holds { 0.85 } else { 0.1 }))
             })
             .collect();
         Ok(DecisionReply {
-            model: request.model.to_owned(),
+            model: request.model.id.to_owned(),
             answers,
         })
     }
@@ -73,10 +70,10 @@ impl ModelProvider for MockModels {
         });
         Ok(CompletionReply {
             model: request
-                .models
+                .role
+                .models()
                 .first()
-                .copied()
-                .unwrap_or_default()
+                .map_or("", |model| model.id)
                 .to_owned(),
             content: content.to_string(),
         })

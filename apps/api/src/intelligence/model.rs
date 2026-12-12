@@ -9,7 +9,7 @@
 //! which go to free endpoints like any public page. Its text goes to a model only when its licence
 //! allows it, and then to free endpoints too, which may log or train on it: the owner accepts
 //! that for licensed text (ADR 0029, `ai::openrouter`). Each output is stored with its prompt's
-//! version and the model that answered (`ai::version`).
+//! version and the model that answered (`ai::Prompt::stamp`).
 
 use std::sync::Arc;
 
@@ -25,17 +25,22 @@ use super::{
 };
 use crate::{
     ai::{
-        self, Allowance, CompletionRequest, DataUse, DecisionReply, DecisionRequest, ModelError,
-        ModelProvider, Question, Role,
+        Allowance, CompletionRequest, DataUse, DecisionReply, DecisionRequest, Model, ModelError,
+        ModelProvider, Prompt, Question, Role,
     },
     market::InstrumentId,
 };
 
-/// The classifier's prompt version, stored with what it classified. Bump it with any change to
-/// its questions, thresholds or models.
-pub const CLASSIFY_PROMPT: &str = "classify-1";
-/// The rewriter's prompt version.
-pub const REWRITE_PROMPT: &str = "rewrite-1";
+/// The classifier's prompt: its questions, `HOLDS` and its route.
+pub const CLASSIFY: Prompt = Prompt {
+    role: Role::Classifier,
+    version: "classify-1",
+};
+/// The rewriter's prompt: `REWRITE_SYSTEM`, `BRIEF_SCHEMA`, `read_brief` and its route.
+pub const REWRITE: Prompt = Prompt {
+    role: Role::Rewriter,
+    version: "rewrite-1",
+};
 /// A category or market holds when its probability reaches this.
 const HOLDS: f64 = 0.5;
 /// Bytes of a source's text a model reads, at most.
@@ -68,12 +73,25 @@ const fn describe(category: NewsCategory) -> &'static str {
     }
 }
 
+const CATEGORY_KEY: &str = "category_";
+const MARKET_KEY: &str = "market_";
+
 fn category_key(category: NewsCategory) -> String {
-    format!("category_{}", category.as_str())
+    format!("{CATEGORY_KEY}{}", category.as_str())
 }
 
 fn market_key(market: &InstrumentId) -> String {
-    format!("market_{}", market.as_str())
+    format!("{MARKET_KEY}{}", market.as_str())
+}
+
+/// The category a classifier question asks about, if it asks about one: what a stand-in model
+/// (`mock::models`) reads back.
+pub fn asked_category(key: &str) -> Option<NewsCategory> {
+    let name = key.strip_prefix(CATEGORY_KEY)?;
+    NewsCategory::ALL
+        .iter()
+        .copied()
+        .find(|category| category.as_str() == name)
 }
 
 /// The questions for a story: one per category, then one per market it names.
@@ -95,7 +113,7 @@ fn questions(candidates: &[InstrumentId]) -> Vec<Question> {
             .and_then(|tracked| tracked.terms.first())
             .copied()
             .unwrap_or_default();
-        let symbol = market.as_str().split('-').next().unwrap_or_default();
+        let symbol = market.base();
         questions.push(Question {
             key: market_key(market),
             instructions: format!(
@@ -108,14 +126,7 @@ fn questions(candidates: &[InstrumentId]) -> Vec<Question> {
 
 /// Text cut to at most `max` bytes, at a character.
 fn cut(text: &str, max: usize) -> &str {
-    if text.len() <= max {
-        return text;
-    }
-    let mut end = max;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
+    &text[..text.floor_char_boundary(max)]
 }
 
 /// What a story gives the classifier.
@@ -126,7 +137,7 @@ pub struct StoryInput<'a> {
     pub text: &'a str,
 }
 
-/// A classification and who made it.
+/// A classification and what made it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classified {
     pub classification: Classification,
@@ -137,11 +148,33 @@ pub struct Classified {
     pub rejected: Vec<InstrumentId>,
 }
 
-/// A brief and who wrote it.
+impl Classified {
+    /// A deterministic stage's classification, stored with its version.
+    pub fn deterministic(classification: Classification, version: &str) -> Self {
+        Self {
+            classification,
+            version: version.to_owned(),
+            rejected: Vec::new(),
+        }
+    }
+}
+
+/// A brief and what wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     pub brief: Brief,
+    /// Stored as the article's rewriter.
     pub version: String,
+}
+
+impl Written {
+    /// A deterministic stage's brief, stored with its version.
+    pub fn deterministic(brief: Brief, version: &str) -> Self {
+        Self {
+            brief,
+            version: version.to_owned(),
+        }
+    }
 }
 
 /// The model-backed classifier and rewriter of one run, sharing its allowance.
@@ -162,15 +195,14 @@ impl ModelStages {
         &self.allowance
     }
 
-    /// Classifies a story with the decision models, in order, falling back to `keyword` (made by
-    /// `keyword_version`). `candidates` are the tracked markets the story names.
+    /// Classifies a story with the classifier's route, in order, else returns `fallback`, the
+    /// deterministic reading. `candidates` are the tracked markets the story names.
     pub async fn classify(
         &self,
         feed: &FeedSource,
         story: &StoryInput<'_>,
         candidates: &[InstrumentId],
-        keyword: Classification,
-        keyword_version: &str,
+        fallback: Classified,
     ) -> Classified {
         let reads_text = feed.model_input == ModelInput::Text;
         let mut state = json!({ "headline": story.headline });
@@ -186,83 +218,82 @@ impl ModelStages {
             DataUse::Public
         };
         let questions = questions(candidates);
-        for model in Role::Classifier.models() {
+        let role = CLASSIFY.role;
+        for &model in role.models() {
             if !self.allowance.take() {
-                log_failure(Role::Classifier, model, ModelError::OverAllowance);
+                log_failure(role, model.id, ModelError::OverAllowance);
                 break;
             }
             let request = DecisionRequest {
-                role: Role::Classifier,
+                role,
                 model,
                 data,
                 state: state.to_string(),
                 questions: questions.clone(),
             };
             match self.provider.decide(&request).await {
-                Ok(reply) => match read_classification(&reply, candidates, &keyword) {
-                    Ok(Some((classification, rejected))) => {
-                        log_answer(Role::Classifier, model);
-                        return Classified {
-                            classification,
-                            version: ai::version(CLASSIFY_PROMPT, &reply.model, model),
-                            rejected,
-                        };
+                Ok(reply) => {
+                    match read_classification(&reply, candidates, &fallback.classification) {
+                        Ok(Some((classification, rejected))) => {
+                            log_answer(role, &reply.model);
+                            return Classified {
+                                classification,
+                                version: CLASSIFY.stamp(&reply.model),
+                                rejected,
+                            };
+                        }
+                        // A clear answer that no category holds: the dictionary decides.
+                        Ok(None) => {
+                            log_answer(role, &reply.model);
+                            break;
+                        }
+                        Err(()) => log_invalid(role, &reply.model),
                     }
-                    // A clear answer that no category holds: the dictionary decides.
-                    Ok(None) => {
-                        log_answer(Role::Classifier, model);
+                }
+                Err(error) => {
+                    self.failed(role, model, error);
+                    if error == ModelError::Refused {
                         break;
                     }
-                    Err(()) => log_invalid(Role::Classifier, model),
-                },
-                Err(ModelError::Refused) => {
-                    // Never sent, so it does not count.
-                    self.allowance.give_back();
-                    log_failure(Role::Classifier, model, ModelError::Refused);
-                    break;
                 }
-                Err(error) => log_failure(Role::Classifier, model, error),
             }
         }
-        Classified {
-            classification: keyword,
-            version: keyword_version.to_owned(),
-            rejected: Vec::new(),
-        }
+        fallback
     }
 
-    /// Writes Dexera's headline and summary for a story with a chat model, where the source's
-    /// licence allows rewriting, else returns `fallback` (written by `fallback_version`).
+    /// Logs a call that gave nothing, and gives back the call of a request never sent, so the
+    /// ledger counts only requests sent.
+    fn failed(&self, role: Role, model: Model, error: ModelError) {
+        if error == ModelError::Refused {
+            self.allowance.give_back();
+        }
+        log_failure(role, model.id, error);
+    }
+
+    /// Writes Dexera's headline and summary for a story with the rewriter's route, where the
+    /// source's licence allows rewriting, else returns `fallback`, the deterministic brief.
     pub async fn rewrite(
         &self,
         feed: &FeedSource,
         story: &StoryInput<'_>,
         classification: &Classification,
         impacts: &[MarketImpact],
-        fallback: Brief,
-        fallback_version: &str,
+        fallback: Written,
     ) -> Written {
-        let deterministic = Written {
-            brief: fallback,
-            version: fallback_version.to_owned(),
-        };
+        let role = REWRITE.role;
         // Without the publisher's written consent, a model never rewrites its text (ADR 0019).
-        if !feed.rewriting {
-            return deterministic;
-        }
+        let Some(&primary) = role.models().first().filter(|_| feed.rewriting) else {
+            return fallback;
+        };
         if !self.allowance.take() {
-            log_failure(
-                Role::Rewriter,
-                Role::Rewriter.models()[0],
-                ModelError::OverAllowance,
-            );
-            return deterministic;
+            log_failure(role, primary.id, ModelError::OverAllowance);
+            return fallback;
         }
         let markets: Vec<_> = impacts
             .iter()
             .map(|impact| {
                 json!({
-                    "market": impact.instrument.as_str().split('-').next().unwrap_or_default(),
+                    "market": impact.instrument.base(),
                     "lean": impact.direction.as_str(),
                 })
             })
@@ -278,8 +309,7 @@ impl ModelStages {
             "markets": markets,
         });
         let request = CompletionRequest {
-            role: Role::Rewriter,
-            models: Role::Rewriter.models(),
+            role,
             data: DataUse::Licensed,
             system: REWRITE_SYSTEM,
             user: user.to_string(),
@@ -287,30 +317,23 @@ impl ModelStages {
             schema: BRIEF_SCHEMA,
             max_tokens: REWRITE_TOKENS,
         };
-        let primary = Role::Rewriter.models()[0];
         match self.provider.complete(&request).await {
-            Ok(reply) => {
-                // OpenRouter may have fallen back along the route: name the model that answered.
-                let version = ai::version(REWRITE_PROMPT, &reply.model, primary);
-                let answered = version.split_once('@').map_or(primary, |(_, model)| model);
-                match read_brief(&reply.content, feed.source.name) {
-                    Some(brief) => {
-                        log_answer(Role::Rewriter, answered);
-                        Written { brief, version }
-                    }
-                    None => {
-                        log_invalid(Role::Rewriter, answered);
-                        deterministic
+            Ok(reply) => match read_brief(&reply.content, feed.source.name) {
+                Some(brief) => {
+                    log_answer(role, &reply.model);
+                    Written {
+                        brief,
+                        version: REWRITE.stamp(&reply.model),
                     }
                 }
-            }
+                None => {
+                    log_invalid(role, &reply.model);
+                    fallback
+                }
+            },
             Err(error) => {
-                if error == ModelError::Refused {
-                    // Never sent, so it does not count.
-                    self.allowance.give_back();
-                }
-                log_failure(Role::Rewriter, primary, error);
-                deterministic
+                self.failed(role, primary, error);
+                fallback
             }
         }
     }

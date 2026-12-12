@@ -7,7 +7,9 @@ mod support;
 use std::{sync::Arc, time::Duration};
 
 use dexera_api::{
-    ai::{Allowance, CompletionReply, DataUse, DecisionReply, ModelError, PAUSE_MODELS, models},
+    ai::{
+        Allowance, CompletionReply, DataUse, DecisionReply, ModelError, PAUSE_MODELS, Role, models,
+    },
     clock::{Clock, Timestamp},
     intelligence::{
         NewsCategory, Pipeline,
@@ -265,7 +267,7 @@ async fn a_consenting_source_is_rewritten_and_an_invalid_brief_is_not() {
     provider
         .decision(Ok(decision(&[NewsCategory::Crypto], &[("ETH-PERP", 0.9)])))
         .completion(Ok(CompletionReply {
-            model: models::GEMMA.to_owned(),
+            model: models::GEMMA.id.to_owned(),
             content: r#"{"headline":"Ether drops as Fed officials signal patience","summary":"Ether fell after Fed officials said they are in no hurry to cut rates, a reminder that crypto still trades on policy."}"#.to_owned(),
         }));
     let (article, used) = ingest_with(&app, &SIMULATED, provider.clone(), 4).await;
@@ -282,11 +284,11 @@ async fn a_consenting_source_is_rewritten_and_an_invalid_brief_is_not() {
     );
     assert_eq!(
         article["provenance"]["rewriter"],
-        format!("rewrite-1@{}", models::GEMMA)
+        format!("rewrite-1@{}", models::GEMMA.id)
     );
     let sent = &provider.completed()[0];
     assert_eq!(sent.data, DataUse::Licensed);
-    assert_eq!(sent.models, [models::GEMMA, models::MUSE_EMBER]);
+    assert_eq!(sent.role, Role::Rewriter);
     assert!(
         sent.user.contains("SECRETBODYWORD"),
         "a consenting source lends its text"
@@ -300,7 +302,7 @@ async fn a_consenting_source_is_rewritten_and_an_invalid_brief_is_not() {
     provider
         .decision(Ok(decision(&[NewsCategory::Crypto], &[])))
         .completion(Ok(CompletionReply {
-            model: models::GEMMA.to_owned(),
+            model: models::GEMMA.id.to_owned(),
             content: r#"{"headline":"Click here","summary":"See https://example.com"}"#.to_owned(),
         }));
     let (article, _) = ingest_with(&app, &SIMULATED, provider, 4).await;

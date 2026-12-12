@@ -32,7 +32,8 @@ trade, sign or set risk, and the assistant's personal data.
 
 ### Stage 1: the client, the adapter and the model-backed stages, off (done in this change)
 
-- `apps/api/src/ai/`: roles and routes (`Role`, `models`), the provider seam (`ModelProvider`,
+- `apps/api/src/ai/`: roles, typed models and routes (`Role`, `Model`, `Api`, `models`),
+  versioned prompts (`Prompt`), the provider seam (`ModelProvider`,
   `DecisionRequest`, `CompletionRequest`), the data rule (`DataUse`), the kill switch
   (`PAUSE_MODELS`), the call allowance and its ledger (`allowance`, `budget::Ledger::ModelCalls`),
   and OpenRouter's bodies and replies (`openrouter`).
@@ -40,6 +41,8 @@ trade, sign or set risk, and the assistant's personal data.
 - `apps/api/src/intelligence/model.rs`: `ModelStages`, the decision-model classifier (categories,
   and a check of each named market) and the chat-model rewriter, each falling back to its
   deterministic stage. `FeedSource::model_input` and `rewriting` bound what a model reads.
+- `apps/api/src/intelligence/pipeline.rs`: `Pipeline::read`, every stage of a story in one place,
+  so the ingester only stores the `Reading`.
 - `apps/api/src/mock/models.rs`: `MockModels` for `AI_MODELS=mock` locally, `ScriptedModels` for
   tests.
 - Config: `AI_MODELS` (unset, `openrouter`, `mock` locally), `AI_DAILY_CALLS` (1 to 950, 45 by
@@ -86,9 +89,9 @@ What a thread does when the owner says "now retrieve the article text and rewrit
   a timeout) and extracts plain text with `rss::plain_text`-style bounds. One fetch a new story,
   so it costs subrequests: cap it per run like the model allowance and state it against the
   budgets.
-- **Where it plugs in.** `ingest.rs` builds `text` once a story and every stage reads it: the page
-  text replaces it there (the comment marks the spot), so the keyword classifier, the decider and
-  the rewriter all see it. Text stays transient: `IDENTIFYING` keeps it out of storage unless the
+- **Where it plugs in.** `ingest.rs` builds the story's `text` once and hands it to
+  `Pipeline::read`, where every stage reads it: the page text replaces it there (the comment marks
+  the spot), so the keyword classifier, the decider and the rewriter all see it. Text stays transient: `IDENTIFYING` keeps it out of storage unless the
   licence lets Dexera keep it, which is its own decision.
 - **Rewriting.** `rewriting: true` and `model_input: Text` on the source turn on the existing
   rewriter (`ModelStages::rewrite`, `rewrite-1`, Gemma then Muse Ember, validated by `read_brief`).
@@ -107,7 +110,8 @@ What a thread does when the owner says "now tag the news".
 - **The model.** `Role::Tagger` already holds the route (the Decider, then Flash) and the data
   ceiling. A `ModelStages::tag` asks one `noul` question per candidate tag (those of the story's
   chosen categories, at most `openrouter::MAX_QUESTIONS`), keeps tags at 0.5 or more, and stores
-  `tag-1@<model>`. Its calls count in the same allowance, so consider asking the tag questions in
+  `tag-1@<model>` through an `ai::Prompt`, called from `Pipeline::read` and returned in its
+  `Reading`. Its calls count in the same allowance, so consider asking the tag questions in
   the classifier's request (one call, `classify-2`) rather than a second call.
 - **Fallback.** No tags, or tags from the lexicon if a keyword reading is wanted.
 - **Storage and contract.** A migration adding a `news_tags` table beside `news_topics` (a new file,

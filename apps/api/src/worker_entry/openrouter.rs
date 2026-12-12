@@ -94,6 +94,6 @@ impl ModelProvider for WorkerOpenRouter {
     async fn complete(&self, request: &CompletionRequest) -> Result<CompletionReply, ModelError> {
         let body = openrouter::completion_body(request)?;
         let (status, reply) = self.post(COMPLETIONS_URL, body, COMPLETION_TIMEOUT).await?;
-        read_completion(status, &reply)
+        read_completion(request, status, &reply)
     }
 }
