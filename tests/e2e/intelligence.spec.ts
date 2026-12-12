@@ -99,7 +99,7 @@ test("Intelligence opens on the overview, and News shows, filters and keeps its 
 
   // Headlines only, a line each, by default; topics and markets on asking.
   await expect(rows.first()).toHaveAttribute("data-rows", "scan");
-  await page.getByRole("button", { name: "Show topics and markets" }).click();
+  await page.getByRole("radio", { name: "Show topics and markets" }).click();
   await expect(rows.first()).toHaveAttribute("data-rows", "read");
 
   // The news view and the rows survive a reload, read from the cookie on the server, and the

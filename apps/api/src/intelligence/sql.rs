@@ -181,6 +181,50 @@ pub const SAVE_MEETINGS: &str = "INSERT INTO intel_meetings (bank, updated_at, d
 /// Every bank's meetings, at most `?1` banks.
 pub const MEETINGS: &str = "SELECT bank, detail FROM intel_meetings ORDER BY bank LIMIT ?1";
 
+/// Stores the economic calendar occurrences of `?1`, a JSON array of objects, read at `?2`.
+/// An unchanged occurrence is skipped so repeated syncs write zero rows.
+pub const SAVE_ECONOMIC_EVENTS: &str = "INSERT INTO intel_economic_events \
+       (id, event_id, at_ms, country, currency, importance, sector, detail, updated_at) \
+     SELECT json_extract(value, '$.id'), json_extract(value, '$.event_id'), \
+       json_extract(value, '$.at_ms'), json_extract(value, '$.country'), \
+       json_extract(value, '$.currency'), json_extract(value, '$.importance'), \
+       json_extract(value, '$.sector'), json_extract(value, '$.detail'), ?2 \
+     FROM json_each(?1) WHERE true \
+     ON CONFLICT (id) DO UPDATE SET event_id = excluded.event_id, at_ms = excluded.at_ms, \
+       country = excluded.country, currency = excluded.currency, \
+       importance = excluded.importance, sector = excluded.sector, \
+       detail = excluded.detail, updated_at = excluded.updated_at \
+     WHERE intel_economic_events.event_id <> excluded.event_id \
+       OR intel_economic_events.at_ms <> excluded.at_ms \
+       OR intel_economic_events.country <> excluded.country \
+       OR intel_economic_events.currency <> excluded.currency \
+       OR intel_economic_events.importance <> excluded.importance \
+       OR intel_economic_events.sector <> excluded.sector \
+       OR intel_economic_events.detail <> excluded.detail";
+
+/// Economic calendar occurrences in `[?1, ?2)`, optionally filtered by JSON arrays of countries
+/// (`?3`), importance levels (`?4`) and sectors (`?5`), ordered by time, at most `?6`.
+pub const ECONOMIC_EVENTS: &str = "SELECT id, event_id, at_ms, country, currency, importance, sector, detail \
+     FROM intel_economic_events \
+     WHERE at_ms >= ?1 AND at_ms < ?2 \
+       AND (?3 IS NULL OR country IN (SELECT value FROM json_each(?3))) \
+       AND (?4 IS NULL OR importance IN (SELECT value FROM json_each(?4))) \
+       AND (?5 IS NULL OR sector IN (SELECT value FROM json_each(?5))) \
+     ORDER BY at_ms ASC, id ASC LIMIT ?6";
+
+/// Stored occurrences of economic series `?1`, newest first, at most `?2`.
+pub const ECONOMIC_EVENT_HISTORY: &str = "SELECT id, event_id, at_ms, country, currency, importance, sector, detail \
+     FROM intel_economic_events \
+     WHERE event_id = ?1 \
+     ORDER BY at_ms DESC, id DESC LIMIT ?2";
+
+/// Distinct `(country, currency)` pairs present in the stored economic calendar, at most `?1`.
+pub const ECONOMIC_COUNTRIES: &str = "SELECT DISTINCT country, currency FROM intel_economic_events \
+     ORDER BY country ASC, currency ASC LIMIT ?1";
+
+/// Deletes economic calendar occurrences before `?1`.
+pub const EXPIRE_ECONOMIC_EVENTS: &str = "DELETE FROM intel_economic_events WHERE at_ms < ?1";
+
 /// Articles published from `?1` and before `(?2, ?3)` (`ArticleFilter::page_end`), with the
 /// page filters, newest first, at most `?6`.
 pub const ARTICLES: &str = concat!(
@@ -233,7 +277,7 @@ pub const EXPIRE_TOPICS: &str = "DELETE FROM news_topics WHERE published_at < ?1
 pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at < ?1";
 
 /// The statements by name, for the harness.
-pub const EXPORTED: [(&str, &str); 27] = [
+pub const EXPORTED: [(&str, &str); 32] = [
     ("news_known", KNOWN),
     ("news_save_articles", SAVE_ARTICLES),
     ("news_save_topics", SAVE_TOPICS),
@@ -260,5 +304,10 @@ pub const EXPORTED: [(&str, &str); 27] = [
     ("funding_summaries", FUNDING_SUMMARIES),
     ("meetings_save", SAVE_MEETINGS),
     ("meetings_all", MEETINGS),
+    ("economic_save_events", SAVE_ECONOMIC_EVENTS),
+    ("economic_events", ECONOMIC_EVENTS),
+    ("economic_event_history", ECONOMIC_EVENT_HISTORY),
+    ("economic_countries", ECONOMIC_COUNTRIES),
+    ("economic_expire_events", EXPIRE_ECONOMIC_EVENTS),
     ("intel_source_state", SOURCE_STATE),
 ];

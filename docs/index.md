@@ -33,6 +33,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Session redirects and stale cookies](decisions/0025-session-redirects.md)
 - [Hyperliquid egress Dexera owns (proposed)](decisions/0026-hyperliquid-egress.md)
 - [Intelligence's overview layout, per browser for now](decisions/0027-intelligence-layout.md)
+- [Economic calendar in Intelligence](decisions/0028-economic-calendar.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -98,6 +99,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 - [Active: Alert job CPU with few alerts](plans/active/alert-job-cpu.md)
 - [Completed: Intelligence and news](plans/completed/intelligence-news.md)
 - [Completed: Intelligence market context](plans/completed/intelligence-context.md)
+- [Completed: Economic calendar in Intelligence](plans/completed/economic-calendar.md)
 - [Active: Hyperliquid traffic that is reliable and bounded](plans/active/hyperliquid-egress.md)
 - [Technical debt](plans/tech-debt.md)
 

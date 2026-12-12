@@ -13,7 +13,8 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { LoadingOverlay } from "@/components/loading/loading";
-import { flexiblePane, Panes, usePane } from "@/components/panes/panes";
+import { flexiblePane, Panes, type PanesHandle, usePane } from "@/components/panes/panes";
+import { consumeEraPrompt } from "@/lib/assistant-handoff";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import type { PaneState } from "@/lib/panes";
@@ -129,12 +130,28 @@ function Workspace({
 }) {
   const [instrument, setInstrument] = useState(initialInstrument);
   const toolsPane = usePane("tools", initialTools);
+  const panesRef = useRef<PanesHandle>(null);
+  const toolsCollapsed = useRef(toolsPane.start.collapsed);
+  const [activeTab, setActiveTab] = useState("assistant");
+  const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
   const [interval, setInterval] = useState(initialInterval);
   const chart = useRef<ChartHandle>(null);
   const chartSection = useRef<HTMLElement>(null);
   useEffect(() => {
     if (focusChart && focusFell()) chart.current?.focus();
   }, [focusChart]);
+  // If another page (such as the Economic Calendar) staged a question for Era, open the tools
+  // pane on the assistant tab and hand the prompt over after mount settles.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const prompt = consumeEraPrompt();
+      if (!prompt) return;
+      if (toolsCollapsed.current) panesRef.current?.toggle("tools");
+      setActiveTab("assistant");
+      setQueuedPrompt(prompt);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const market = useMarket(instrument.id, interval, chart, !isDelisted(catalog, instrument.id));
   const preferences = useChartPreferences(instrument.id);
   const watchlists = useWatchlists();
@@ -180,6 +197,7 @@ function Workspace({
             context={{ instrument: instrument.id, interval }}
             marketLabel={label}
             account={account}
+            queuedPrompt={queuedPrompt}
           />
         ),
       },
@@ -210,6 +228,7 @@ function Workspace({
       interval,
       label,
       account,
+      queuedPrompt,
       tools,
       currentPrice,
       watchlists,
@@ -221,7 +240,14 @@ function Workspace({
 
   return (
     <main className={styles.workspace}>
-      <Panes label="Terminal layout" className={styles.panes}>
+      <Panes
+        ref={panesRef}
+        label="Terminal layout"
+        className={styles.panes}
+        onCollapsedChange={(id, collapsed) => {
+          if (id === "tools") toolsCollapsed.current = collapsed;
+        }}
+      >
         <ResizablePanel {...flexiblePane("chart")}>
           <div className={styles.chartColumn}>
             <MarketHeader
@@ -272,7 +298,7 @@ function Workspace({
           </div>
         </ResizablePanel>
         <ResizablePanel {...toolsPane.props} className={styles.toolsPane}>
-          <SidePanel tabs={tabs} />
+          <SidePanel tabs={tabs} activeTab={activeTab} onTabChange={setActiveTab} />
         </ResizablePanel>
       </Panes>
     </main>

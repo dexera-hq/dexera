@@ -57,6 +57,7 @@ beforeEach(async () => {
     "intel_market_stats",
     "intel_funding",
     "intel_meetings",
+    "intel_economic_events",
     "intel_sources",
   ])
     await db.prepare(`DELETE FROM ${table}`).run();
@@ -152,5 +153,128 @@ test("a meeting run replaces one bank's row and records its state", async () => 
   assert.deepEqual(
     all.results.map((row) => row.bank),
     ["boj", "ecb"],
+  );
+});
+
+test("an economic calendar run upserts changed rows, skips unchanged ones, filters and expires", async () => {
+  const detailA = JSON.stringify({
+    title: "CPI m/m",
+    event_type: "indicator",
+    period_ms: NOW - 30 * 86_400_000,
+    unit: "percent",
+    multiplier: "none",
+    digits: 1,
+    actual: null,
+    forecast: 0.2,
+    previous: 0.3,
+    revised_previous: null,
+    revision: 0,
+    tentative: false,
+    approximate_time: false,
+  });
+  const detailB = JSON.stringify({
+    title: "GDP MoM",
+    event_type: "indicator",
+    period_ms: NOW - 30 * 86_400_000,
+    unit: "percent",
+    multiplier: "none",
+    digits: 1,
+    actual: 0.3,
+    forecast: 0.1,
+    previous: 0.2,
+    revised_previous: null,
+    revision: 0,
+    tentative: false,
+    approximate_time: false,
+  });
+  const rows = [
+    {
+      id: "a:1",
+      event_id: "a:us-cpi",
+      at_ms: NOW,
+      country: "US",
+      currency: "USD",
+      importance: "high",
+      sector: "prices",
+      detail: detailA,
+    },
+    {
+      id: "a:2",
+      event_id: "a:gb-gdp",
+      at_ms: NOW + 3_600_000,
+      country: "GB",
+      currency: "GBP",
+      importance: "medium",
+      sector: "gdp",
+      detail: detailB,
+    },
+  ];
+  const saved = await db.batch([
+    bind("economic_save_events", JSON.stringify(rows), NOW),
+    bind("intel_save_state", ...state("economic_calendar", "1:0", rows.length)),
+  ]);
+  const written = saved.reduce((sum, { meta }) => sum + meta.rows_written, 0);
+  // Each inserted event writes table + 2 indexes (3), plus 1 state row.
+  assert.ok(written <= rows.length * context.economic_rows_per_event + 1, `${written}`);
+
+  // Unchanged occurrences write zero rows.
+  const repeat = await bind("economic_save_events", JSON.stringify(rows), NOW + 60_000).run();
+  assert.equal(repeat.meta.rows_written, 0, "unchanged economic events write nothing");
+
+  // Updating actual value replaces the single changed occurrence.
+  const released = {
+    ...rows[0],
+    detail: JSON.stringify({ ...JSON.parse(detailA), actual: 0.4 }),
+  };
+  const updated = await bind(
+    "economic_save_events",
+    JSON.stringify([released]),
+    NOW + 120_000,
+  ).run();
+  assert.equal(updated.meta.changes, 1);
+
+  // Filtered span query by country + importance.
+  const usHigh = await bind(
+    "economic_events",
+    NOW - 1000,
+    NOW + 7_200_000,
+    JSON.stringify(["US"]),
+    JSON.stringify(["high"]),
+    null,
+    context.economic_read_rows,
+  ).all();
+  assert.equal(usHigh.results.length, 1);
+  assert.equal(usHigh.results[0].id, "a:1");
+
+  // Series history query.
+  const series = await bind(
+    "economic_event_history",
+    "a:us-cpi",
+    context.economic_history_prints,
+  ).all();
+  assert.equal(series.results.length, 1);
+  assert.equal(JSON.parse(series.results[0].detail).actual, 0.4);
+
+  // Distinct countries query.
+  const countries = await bind("economic_countries", context.economic_countries_rows).all();
+  assert.deepEqual(
+    countries.results.map((r) => `${r.country}:${r.currency}`),
+    ["GB:GBP", "US:USD"],
+  );
+
+  // Expiry deletes old occurrences only.
+  await bind("economic_expire_events", NOW + 1).run();
+  const after = await bind(
+    "economic_events",
+    0,
+    NOW + 7_200_000,
+    null,
+    null,
+    null,
+    context.economic_read_rows,
+  ).all();
+  assert.deepEqual(
+    after.results.map((r) => r.id),
+    ["a:2"],
   );
 });

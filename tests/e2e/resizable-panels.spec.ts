@@ -759,6 +759,8 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop" })).toBeHidden({ timeout: 20_000 });
   const viewport = page.getByRole("log");
+  // The stream ends before its last words develop, and the log follows them until they have.
+  await expect(viewport.getByText(/^Answered/)).toHaveCount(2, { timeout: 15_000 });
   await viewport.hover();
   await page.mouse.wheel(0, -80);
   const place = () =>

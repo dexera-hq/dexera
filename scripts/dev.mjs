@@ -80,6 +80,9 @@ const apiSettings = {
   ...(process.env.DEXERA_NEWS ? { NEWS: process.env.DEXERA_NEWS } : {}),
   ...(process.env.DEXERA_POSITIONING ? { POSITIONING: process.env.DEXERA_POSITIONING } : {}),
   ...(process.env.DEXERA_MEETINGS ? { MEETINGS: process.env.DEXERA_MEETINGS } : {}),
+  ...(process.env.DEXERA_ECONOMIC_CALENDAR
+    ? { ECONOMIC_CALENDAR: process.env.DEXERA_ECONOMIC_CALENDAR }
+    : {}),
 };
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(

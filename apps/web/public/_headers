@@ -2,3 +2,6 @@
 # every page. A logo's name does not change with its drawing, so it is checked again after a day.
 /assets/markets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/assets/flags/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

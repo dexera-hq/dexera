@@ -19,10 +19,12 @@ import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loa
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import {
   type IntelligenceView,
+  type IntelligenceViewPatch,
   marketOrDefault,
   NEWS_MARKETS,
   NEWS_VIEWS,
   type NewsView,
+  patchIntelligenceView,
   saveIntelligenceView,
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
@@ -67,9 +69,9 @@ export type Go = (place: Partial<Place>) => void;
  *  view, all following one market and one day. */
 export function IntelligencePage({ initialView }: { initialView: IntelligenceView }) {
   const [view, setView] = useState(initialView);
-  const change = useCallback((patch: Partial<IntelligenceView>) => {
+  const change = useCallback((patch: IntelligenceViewPatch) => {
     setView((current) => {
-      const next = { ...current, ...patch };
+      const next = patchIntelligenceView(current, patch);
       saveIntelligenceView(next);
       return next;
     });
@@ -105,8 +107,19 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
   const first = today && firstDay(today);
   const last = today && lastDay(today);
   const pick = useCallback(
-    (next: Date) => setPicked(today && sameDay(next, today) ? null : next),
+    (next: Date) => {
+      setPicked(today && sameDay(next, today) ? null : next);
+    },
     [today],
+  );
+  const pickFromHeader = useCallback(
+    (next: Date) => {
+      setPicked(today && sameDay(next, today) ? null : next);
+      if (place.section === "calendar" && view.calendar.view === "table") {
+        change({ calendar: { range: "day" } });
+      }
+    },
+    [today, place.section, view.calendar.view, change],
   );
 
   return (
@@ -127,7 +140,7 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
                 today={today}
                 first={first}
                 last={ahead ? last : today}
-                onChange={pick}
+                onChange={pickFromHeader}
               />
             ) : null}
           </div>
@@ -136,10 +149,11 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
           <SectionNav place={place} onSection={(section) => go({ section })} />
           <div className={layout.content}>
             {today && chosen && shown && first && last ? (
-              // A new day starts the news over; the calendar may look past today.
+              // A new day starts the news over; the calendar may look past today. The calendar
+              // loads its own weeks, so picking a day there must not remount it.
               <DayView
-                key={shown.getTime()}
-                day={shown}
+                key={ahead ? "calendar" : shown.getTime()}
+                day={ahead ? today : shown}
                 calendarDay={chosen}
                 today={today}
                 first={first}
@@ -183,7 +197,7 @@ function DayView({
   first: Date;
   last: Date;
   view: IntelligenceView;
-  change: (patch: Partial<IntelligenceView>) => void;
+  change: (patch: IntelligenceViewPatch) => void;
   place: Place;
   go: Go;
   onDay: (day: Date) => void;
@@ -321,7 +335,7 @@ function Sections({
   data,
 }: {
   view: IntelligenceView;
-  change: (patch: Partial<IntelligenceView>) => void;
+  change: (patch: IntelligenceViewPatch) => void;
   place: Place;
   go: Go;
   data: SectionData;
@@ -345,6 +359,7 @@ function Sections({
     go(next === undefined ? { section } : { section, market: next });
 
   const openDay = (at: Date) => {
+    change({ calendar: { range: "day" } });
     days?.onDay(at);
     open("calendar");
   };
@@ -554,7 +569,14 @@ function Sections({
               first={known.first}
               last={known.last}
               market={market}
+              prefs={view.calendar}
+              onPrefs={(calendar) => change({ calendar })}
               onDay={known.onDay}
+              onMarket={(instrument) => {
+                change({ categories: [] });
+                open("news", instrument);
+              }}
+              onPositioning={() => open("positioning")}
             />
           )}
         </WithDays>
