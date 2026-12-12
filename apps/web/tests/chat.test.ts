@@ -7,12 +7,15 @@ import {
   type MarketPing,
   type RoomMessage,
 } from "@dexera/api-client";
+import type { Mention } from "../src/components/arc/mention-input/mention-input";
 import {
   detectMarketKeywords,
+  encodeChannelNames,
   pingChipLabel,
-  pingPromptLabel,
+  readableText,
+  serializeDraft,
   splitMessageTokens,
-} from "../src/features/terminal/market-pings";
+} from "../src/features/terminal/pings";
 import {
   applyMessage,
   lengthError,
@@ -305,6 +308,68 @@ test("splitMessageTokens parses mentions and resolved market pings together", ()
   ]);
   assert.equal(pingChipLabel("BTC-PERP", SAMPLE_INSTRUMENTS[1]), "BTC");
   assert.equal(pingChipLabel("BTC-USDC", SAMPLE_INSTRUMENTS[0]), "BTC/USDC");
-  assert.equal(pingPromptLabel(SAMPLE_INSTRUMENTS[1]!), "BTC perp");
-  assert.equal(pingPromptLabel(SAMPLE_INSTRUMENTS[0]!), "BTC/USDC");
+});
+
+const LOBBY_ID = "11111111-1111-4111-8111-111111111111";
+const DESK_ID = "22222222-2222-4222-8222-222222222222";
+const TRADING_ID = "33333333-3333-4333-8333-333333333333";
+const SECRET_ID = "44444444-4444-4444-8444-444444444444";
+const lobby: ChatRoom = { ...room("Lobby"), id: LOBBY_ID };
+const desk: ChatRoom = { ...room("Trading desk", "private"), id: DESK_ID };
+const trading: ChatRoom = { ...room("Trading"), id: TRADING_ID };
+const reachable = [lobby, desk, trading];
+
+test("a chosen channel is stored by id, and one written out in full counts too", () => {
+  const text = "See #Trading desk and #lobby, not #Nowhere or a#Lobby";
+  const chosen: Mention = {
+    kind: "channel",
+    id: DESK_ID,
+    label: "Trading desk",
+    start: 4,
+    end: 17,
+  };
+  assert.equal(
+    serializeDraft(text, [chosen], reachable),
+    `See <#${DESK_ID}> and <#${LOBBY_ID}>, not #Nowhere or a#Lobby`,
+  );
+  // People and markets keep the text they show.
+  const mixed = "@mira_k $BTC-PERP in #Trading";
+  const mentions: Mention[] = [
+    { kind: "person", id: "mira_k", label: "mira_k", start: 0, end: 7 },
+    { kind: "market", id: "BTC-PERP", label: "BTC-PERP", start: 8, end: 17 },
+    { kind: "channel", id: TRADING_ID, label: "Trading", start: 21, end: 29 },
+  ];
+  assert.equal(serializeDraft(mixed, mentions, reachable), `@mira_k $BTC-PERP in <#${TRADING_ID}>`);
+  // The longer name wins when one starts another, and a chosen shorter one stays itself.
+  assert.equal(encodeChannelNames("#trading desk now", reachable), `<#${DESK_ID}> now`);
+  assert.equal(
+    serializeDraft(
+      "#Trading desk talk",
+      [{ kind: "channel", id: TRADING_ID, label: "Trading", start: 0, end: 8 }],
+      reachable,
+    ),
+    `<#${TRADING_ID}> desk talk`,
+  );
+});
+
+test("a channel ping names only the rooms its reader can open", () => {
+  const body = `Join <#${DESK_ID}> or <#${SECRET_ID}>`;
+  const segments = splitMessageTokens(body, [], reachable);
+  assert.deepEqual(segments, [
+    { kind: "text", text: "Join " },
+    { kind: "channel", text: `<#${DESK_ID}>`, id: DESK_ID, room: desk },
+    { kind: "text", text: " or " },
+    { kind: "channel", text: `<#${SECRET_ID}>`, id: SECRET_ID, room: null },
+  ]);
+  // Outside the private room, its name never shows.
+  const outsider = splitMessageTokens(body, [], [lobby]);
+  assert.equal(outsider[1]?.kind === "channel" && outsider[1].room, null);
+  assert.equal(readableText(body, [lobby]), "Join #no-access or #no-access");
+  assert.equal(readableText(body, reachable), "Join #Trading desk or #no-access");
+  // An edit keeps a ping it cannot name as it was, and saving restores the rest.
+  const editable = readableText(body, reachable, { hidden: null });
+  assert.equal(editable, `Join #Trading desk or <#${SECRET_ID}>`);
+  assert.equal(encodeChannelNames(editable, reachable), body);
+  // An excerpt cut inside a ping drops the piece.
+  assert.equal(readableText(`Join <#${DESK_ID.slice(0, 10)}`, reachable), "Join ");
 });

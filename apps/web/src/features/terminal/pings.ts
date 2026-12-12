@@ -1,9 +1,12 @@
 import {
   API_LIMITS,
+  type ChatRoom,
   type Instrument,
   type InstrumentId,
   type MarketPing,
+  type RoomId,
 } from "@dexera/api-client";
+import type { Mention } from "@/components/arc/mention-input/mention-input";
 
 /** A crypto keyword spotted in the composer draft, with the listed markets it can ping. */
 export interface MarketSuggestion {
@@ -16,11 +19,22 @@ export interface MarketSuggestion {
   markets: readonly Instrument[];
 }
 
-/** One piece of a rendered chat message body: plain text, a `@username` mention, or a market ping. */
+/** One piece of a rendered chat message body: plain text, a `@username` mention, a market ping,
+ *  or a channel ping. A channel the reader cannot open has no `room`: its name stays unknown. */
 export type MessageSegment =
   | { kind: "text"; text: string }
   | { kind: "mention"; text: string }
-  | { kind: "ping"; text: string; ping: MarketPing };
+  | { kind: "ping"; text: string; ping: MarketPing }
+  | { kind: "channel"; text: string; id: RoomId; room: ChatRoom | null };
+
+/**
+ * A channel ping as stored in a message: `<#room id>`, as in Discord. Only the id is stored, so a
+ * private room's name never reaches someone outside it; each reader's client names the rooms it
+ * can open.
+ */
+const CHANNEL_TOKEN = /<#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/gi;
+/** How a channel the reader cannot open reads in plain text. */
+export const HIDDEN_CHANNEL = "no-access";
 
 /** Maximum distinct unpinged assets surfaced in the composer prompt bar at once. */
 const MAX_SUGGESTIONS = 2;
@@ -519,6 +533,7 @@ export function detectMarketKeywords(
       if (
         isWordChar(before) ||
         before === "@" ||
+        before === "#" ||
         before === "$" ||
         before === "/" ||
         before === "." ||
@@ -584,16 +599,29 @@ export function detectMarketKeywords(
 }
 
 /**
- * Splits a message body into plain text, `@username` mentions, and `$INSTRUMENT_ID` market pings
- * (only when the id is present in `pings`). Never interprets HTML.
+ * Splits a message body into plain text, `@username` mentions, `$INSTRUMENT_ID` market pings (only
+ * when the id is present in `pings`) and `<#room>` channel pings, named from `rooms`, the rooms the
+ * reader can open. Never interprets HTML.
  */
-export function splitMessageTokens(text: string, pings: readonly MarketPing[]): MessageSegment[] {
+export function splitMessageTokens(
+  text: string,
+  pings: readonly MarketPing[],
+  rooms: readonly ChatRoom[] = [],
+): MessageSegment[] {
   const byInstrument = new Map<InstrumentId, MarketPing>(
     pings.map((ping) => [ping.instrument, ping]),
   );
-  const pattern = /(@[A-Za-z0-9_]{3,20}|\$[A-Z0-9]{1,10}-[A-Z0-9]{2,10})/g;
+  const pattern = new RegExp(
+    `(@[A-Za-z0-9_]{3,20}|\\$[A-Z0-9]{1,10}-[A-Z0-9]{2,10}|${CHANNEL_TOKEN.source})`,
+    "gi",
+  );
   const segments: MessageSegment[] = [];
   let cursor = 0;
+  const push = (start: number, end: number, segment: MessageSegment) => {
+    if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) });
+    segments.push(segment);
+    cursor = end;
+  };
 
   for (const match of text.matchAll(pattern)) {
     const start = match.index;
@@ -603,19 +631,25 @@ export function splitMessageTokens(text: string, pings: readonly MarketPing[]): 
     const before = text[start - 1];
     const after = text[end];
 
-    if (token.startsWith("@")) {
+    if (token.startsWith("<#")) {
+      const id = token.slice(2, -1).toLowerCase();
+      push(start, end, {
+        kind: "channel",
+        text: token,
+        id,
+        room: rooms.find((room) => room.id.toLowerCase() === id) ?? null,
+      });
+    } else if (token.startsWith("@")) {
       if (isWordChar(before) || isWordChar(after)) continue;
-      if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) });
-      segments.push({ kind: "mention", text: token });
-      cursor = end;
+      push(start, end, { kind: "mention", text: token });
     } else {
       if (isWordChar(before) || before === "$" || isWordChar(after) || after === "-") continue;
       const id = token.slice(1);
+      // Instrument ids are upper case; the pattern ignores case for the channel ids alone.
+      if (id !== id.toUpperCase()) continue;
       const ping = byInstrument.get(id);
       if (!ping) continue;
-      if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) });
-      segments.push({ kind: "ping", text: token, ping });
-      cursor = end;
+      push(start, end, { kind: "ping", text: token, ping });
     }
   }
 
@@ -623,6 +657,75 @@ export function splitMessageTokens(text: string, pings: readonly MarketPing[]): 
     segments.push({ kind: "text", text: text.slice(cursor) });
   }
   return segments;
+}
+
+/** The stored form of a channel ping. */
+export function channelToken(id: RoomId): string {
+  return `<#${id}>`;
+}
+
+/**
+ * The composer's text as a message body: each chosen channel becomes `<#id>`, people and markets
+ * keep the text they show (`@name`, `$BTC-PERP`). Channels typed out in full without choosing
+ * them count too (`encodeChannelNames`).
+ */
+export function serializeDraft(
+  text: string,
+  mentions: readonly Mention[],
+  rooms: readonly ChatRoom[],
+): string {
+  let out = "";
+  let at = 0;
+  for (const mention of [...mentions].sort((a, b) => a.start - b.start)) {
+    if (mention.kind !== "channel") continue;
+    out += encodeChannelNames(text.slice(at, mention.start), rooms) + channelToken(mention.id);
+    at = mention.end;
+  }
+  return out + encodeChannelNames(text.slice(at), rooms);
+}
+
+/**
+ * Turns `#Room name` into `<#id>` for each of `rooms` written out in full, ignoring case, as
+ * Discord does on send. Longer names win, so `#Trading desk` is not read as `#Trading`.
+ */
+export function encodeChannelNames(text: string, rooms: readonly ChatRoom[]): string {
+  if (!text.includes("#") || rooms.length === 0) return text;
+  const names = [...rooms].sort((a, b) => b.name.length - a.name.length);
+  let out = "";
+  let at = 0;
+  for (let index = text.indexOf("#"); index >= 0; index = text.indexOf("#", index + 1)) {
+    if (index < at) continue;
+    const before = text[index - 1];
+    if (isWordChar(before) || before === "<" || before === "#") continue;
+    const rest = text.slice(index + 1);
+    const room = names.find(
+      (candidate) =>
+        rest.slice(0, candidate.name.length).toLowerCase() === candidate.name.toLowerCase() &&
+        !isWordChar(rest[candidate.name.length]),
+    );
+    if (!room) continue;
+    out += text.slice(at, index) + channelToken(room.id);
+    at = index + 1 + room.name.length;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * The body as its reader sees it in plain text: `<#id>` reads `#Room name` for each room they can
+ * open, and `#no-access` for any other. `hidden` keeps those tokens as they are instead, so an
+ * edit saves them back unchanged. A token an excerpt cut short is dropped.
+ */
+export function readableText(
+  text: string,
+  rooms: readonly ChatRoom[],
+  { hidden = HIDDEN_CHANNEL as string | null } = {},
+): string {
+  return text
+    .replace(CHANNEL_TOKEN, (token, id: string) => {
+      const room = rooms.find((candidate) => candidate.id.toLowerCase() === id.toLowerCase());
+      return room ? `#${room.name}` : hidden === null ? token : `#${hidden}`;
+    })
+    .replace(/<#[0-9a-f-]*$/i, "");
 }
 
 /** Compact label inside an inline message chip: `"BTC"` for a perpetual, `"BTC/USDC"` for spot. */
@@ -634,11 +737,4 @@ export function pingChipLabel(id: InstrumentId, instrument?: Instrument): string
   }
   const [base = id, quote] = id.split("-");
   return quote && quote !== "PERP" ? `${base}/${quote}` : base;
-}
-
-/** Compact label on a composer prompt button: `"BTC perp"` or `"BTC/USDC"`. */
-export function pingPromptLabel(instrument: Instrument): string {
-  return instrument.kind === "perpetual"
-    ? `${instrument.base} perp`
-    : `${instrument.base}/${instrument.quote}`;
 }

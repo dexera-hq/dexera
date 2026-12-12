@@ -1,7 +1,12 @@
 "use client";
 
 import type { ChatRoom } from "@dexera/api-client";
-import { Add01Icon, LockIcon, Login01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  Login01Icon,
+  SquareLock02Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 import { type RefObject, useMemo } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
@@ -61,7 +66,7 @@ export function RoomSearch({
         id: room.id,
         label: room.name,
         group: room.left ? LEFT : room.visibility === "private" ? PRIVATE : PUBLIC,
-        icon: <Icon icon={room.visibility === "private" ? LockIcon : UserGroupIcon} />,
+        icon: <Icon icon={room.visibility === "private" ? SquareLock02Icon : UserGroupIcon} />,
         action: room.owned ? (
           <DeleteButton
             size="sm"

@@ -2,7 +2,13 @@
 
 import type { Transition } from "motion/react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
-import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, UIEvent } from "react";
+import type {
+  ChangeEvent,
+  ClipboardEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+  UIEvent,
+} from "react";
 import {
   forwardRef,
   useCallback,
@@ -17,7 +23,7 @@ import { Hash } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./mention-input.module.css";
 
-export type MentionKind = "person" | "channel";
+export type MentionKind = "person" | "channel" | "market";
 
 export interface MentionPerson {
   id: string;
@@ -26,6 +32,8 @@ export interface MentionPerson {
   role?: string;
   /** Portrait URL. Initials show when it is missing. */
   avatar?: string;
+  /** Dexera: drawn over the trigger symbol of its token in the field, about 14px. */
+  tokenIcon?: ReactNode;
 }
 
 export interface MentionChannel {
@@ -33,6 +41,29 @@ export interface MentionChannel {
   name: string;
   description?: string;
   members?: number;
+  /** Dexera: drawn in place of the hash, such as a lock for a private channel. */
+  icon?: ReactNode;
+  /** Dexera: drawn over the trigger symbol of its token in the field, about 14px. */
+  tokenIcon?: ReactNode;
+}
+
+/** Dexera: a market offered after `$`. The token spells `$` and `name`, such as `$BTC-PERP`. */
+export interface MentionMarket {
+  id: string;
+  /** What the token spells after `$`. */
+  name: string;
+  /** The readable line, such as "Bitcoin perpetual". */
+  title: string;
+  /** Words that also find it, such as its base symbol and asset name. */
+  keywords?: string;
+  /** Its logo. */
+  icon?: ReactNode;
+  /** A short tag after the title, such as "Perp". */
+  tag?: string;
+  /** Right aligned, such as its price. */
+  trailing?: ReactNode;
+  /** Dexera: drawn over the trigger symbol of its token in the field, about 14px. */
+  tokenIcon?: ReactNode;
 }
 
 /** A mention inside `text`. `start` and `end` are character offsets; the text between them is `@label` or `#label`. */
@@ -59,6 +90,8 @@ export interface MentionInputHandle {
   mention: (person: MentionPerson) => void;
   /** Dexera: replaces a character range with `text` and keeps the caret relative to the edit. */
   replaceRange: (from: number, to: number, text: string) => void;
+  /** Dexera: replaces a character range with a whole mention, adding a space after it when needed. */
+  mentionRange: (from: number, to: number, mention: Pick<Mention, "kind" | "id" | "label">) => void;
   clear: () => void;
   textarea: HTMLTextAreaElement | null;
 }
@@ -71,6 +104,8 @@ export interface MentionInputProps {
   people?: MentionPerson[];
   /** Channels offered after `#`. Leave it out to turn channel mentions off. */
   channels?: MentionChannel[];
+  /** Dexera: markets offered after `$`. Leave it out to turn market mentions off. */
+  markets?: MentionMarket[];
   /** Called when a suggestion becomes a mention. */
   onMentionAdd?: (mention: Mention) => void;
   /** With `submitOnEnter`, Enter submits and Shift+Enter adds a line. */
@@ -99,11 +134,25 @@ export interface MentionInputProps {
 
 type Suggestion =
   | { kind: "person"; item: MentionPerson }
-  | { kind: "channel"; item: MentionChannel };
+  | { kind: "channel"; item: MentionChannel }
+  | { kind: "market"; item: MentionMarket };
 type Trigger = { kind: MentionKind; start: number; query: string };
 
 const EMPTY: MentionValue = { text: "", mentions: [] };
-const SYMBOL: Record<MentionKind, string> = { person: "@", channel: "#" };
+const SYMBOL: Record<MentionKind, string> = { person: "@", channel: "#", market: "$" };
+const TRIGGERS: Record<string, MentionKind> = { "@": "person", "#": "channel", $: "market" };
+/** What a query may look like after each trigger. Names run to a few words; a market query starts
+ *  with a letter, so prices such as `$94,250` never open the list. */
+const QUERY_SHAPE: Record<MentionKind, RegExp> = {
+  person: /^[^\s@#$]*( [^\s@#$]*)?$/,
+  channel: /^[^\s@#$]*( [^\s@#$]*){0,3}$/,
+  market: /^([A-Za-z][A-Za-z0-9-]*)?$/,
+};
+const NOUNS: Record<MentionKind, [string, string]> = {
+  person: ["person", "people"],
+  channel: ["channel", "channels"],
+  market: ["market", "markets"],
+};
 const POPOVER_WIDTH = 272;
 const { spring, duration, ease } = motionTokens;
 const enter = [...ease.enter] as [number, number, number, number];
@@ -118,6 +167,28 @@ const GLIDE = physical(0.3, 0.1),
 const INSTANT: Transition = { duration: 0 };
 
 export const mentionText = (kind: MentionKind, label: string) => `${SYMBOL[kind]}${label}`;
+
+/* Dexera: how a token reads inside the textarea, one character for one, so offsets match the
+   value. A token with an icon spells its symbol as a rare glyph about 1em wide that never breaks
+   from the name (a dotted square or an arrow, never typed in chat), drawn transparent under the
+   icon, each kind its own. A token never wraps inside: its spaces and hyphens do not break. A
+   space beside a token is an en space, so the token's outline has room on both sides. */
+const SLOT: Record<MentionKind, string> = { person: "\u2b1a", channel: "\u2b60", market: "\u2b62" };
+const UNFIELD: Record<string, string> = {
+  "\u2b1a": "@",
+  "\u2b60": "#",
+  "\u2b62": "$",
+  "\u2011": "-",
+  "\u00a0": " ",
+  "\u2002": " ",
+};
+const FIELD_ONLY = /[\u2b1a\u2b60\u2b62\u2011\u00a0\u2002]/g;
+const BESIDE = "\u2002";
+/** The textarea's text back as the value's. */
+const fromField = (text: string) => text.replace(FIELD_ONLY, (char) => UNFIELD[char] ?? char);
+const fieldLabel = (label: string) => label.replace(/-/g, "\u2011").replace(/ /g, "\u00a0");
+const fieldToken = (kind: MentionKind, label: string, iconed: boolean) =>
+  `${iconed ? SLOT[kind] : SYMBOL[kind]}${fieldLabel(label)}`;
 
 /** Turns a value into storage friendly text, `<@id>` for people and `<#id>` for channels by default. */
 export function serializeMentions(
@@ -168,16 +239,15 @@ function findTrigger(
   kinds: Record<MentionKind, boolean>,
 ): Trigger | null {
   for (let index = caret - 1; index >= 0 && index >= caret - 48; index--) {
-    const char = text[index];
+    const char = text[index]!;
     if (char === "\n") return null;
-    if (char !== "@" && char !== "#") continue;
-    const kind: MentionKind = char === "@" ? "person" : "channel";
+    const kind = TRIGGERS[char];
+    if (!kind) continue;
     if (!kinds[kind]) return null;
     if (index > 0 && !/[\s([{"']/.test(text[index - 1]!)) return null;
     if (mentions.some((mention) => index >= mention.start && index < mention.end)) return null;
     const query = text.slice(index + 1, caret);
-    const shape = kind === "person" ? /^[^\s@#]*( [^\s@#]*)?$/ : /^[^\s@#]*$/;
-    return shape.test(query) ? { kind, start: index, query } : null;
+    return QUERY_SHAPE[kind].test(query) ? { kind, start: index, query } : null;
   }
   return null;
 }
@@ -214,7 +284,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 /**
- * A textarea with `@` people and `#` channel mentions. Mentions are atomic: the caret steps over them and one Backspace removes the whole token.
+ * A textarea with `@` people, `#` channel and (Dexera) `$` market mentions. Mentions are atomic: the caret steps over them and one Backspace removes the whole token.
  * The value carries plain text plus a structured `mentions` array with offsets, ready to store or notify.
  */
 export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(function MentionInput(
@@ -224,6 +294,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
     onChange,
     people,
     channels,
+    markets,
     onMentionAdd,
     onSubmit,
     submitOnEnter = false,
@@ -274,8 +345,8 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
   );
 
   const kinds = useMemo(
-    () => ({ person: !!people?.length, channel: !!channels?.length }),
-    [channels, people],
+    () => ({ person: !!people?.length, channel: !!channels?.length, market: !!markets?.length }),
+    [channels, markets, people],
   );
   const trigger = useMemo(
     () => (caret === null ? null : findTrigger(value.text, caret, value.mentions, kinds)),
@@ -291,16 +362,24 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
             entry: { kind: "person" as const, item },
             score: rank(item.name, item.role ?? "", query),
           }))
-        : (channels ?? []).map((item) => ({
-            entry: { kind: "channel" as const, item },
-            score: rank(item.name, item.description ?? "", query),
-          }));
+        : trigger.kind === "channel"
+          ? (channels ?? []).map((item) => ({
+              entry: { kind: "channel" as const, item },
+              score: rank(item.name, item.description ?? "", query),
+            }))
+          : (markets ?? []).map((item) => ({
+              entry: { kind: "market" as const, item },
+              score: Math.max(
+                rank(item.name, "", query),
+                rank(item.keywords ?? "", item.title, query),
+              ),
+            }));
     return scored
       .filter((entry) => entry.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, maxSuggestions)
       .map((entry) => entry.entry);
-  }, [channels, maxSuggestions, people, trigger]);
+  }, [channels, markets, maxSuggestions, people, trigger]);
 
   // A sentence that simply continues after an unmatched name closes the list instead of showing an empty state.
   const open =
@@ -347,8 +426,36 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
     setCaret(collapsed ? start : null);
   };
 
+  /* Dexera: a token's icon covers its trigger symbol, so the characters keep their places. */
+  const tokenIconOf = useCallback(
+    (mention: Pick<Mention, "kind" | "id">): ReactNode => {
+      const list: readonly { id: string; tokenIcon?: ReactNode }[] =
+        (mention.kind === "person" ? people : mention.kind === "channel" ? channels : markets) ??
+        [];
+      return list.find((item) => item.id === mention.id)?.tokenIcon;
+    },
+    [channels, markets, people],
+  );
+
+  const iconed = useCallback(
+    (mention: Pick<Mention, "kind" | "id">) => !!tokenIconOf(mention),
+    [tokenIconOf],
+  );
+  /* Dexera: the value as the textarea spells it. */
+  const fieldText = useMemo(() => {
+    const chars = value.text.split("");
+    for (const mention of value.mentions) {
+      const token = fieldToken(mention.kind, mention.label, iconed(mention));
+      chars.splice(mention.start, token.length, ...token);
+      if (chars[mention.start - 1] === " ") chars[mention.start - 1] = BESIDE;
+      if (chars[mention.end] === " ") chars[mention.end] = BESIDE;
+    }
+    return chars.join("");
+  }, [iconed, value.mentions, value.text]);
+
   const onInput = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    const text = event.target.value;
+    const text = fromField(event.target.value);
+    typedSelection.current = [event.target.selectionStart, event.target.selectionEnd];
     const mentions = reconcile(live.current, text, lastCaret.current);
     const added = pending.current;
     pending.current = null;
@@ -383,7 +490,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
       const start = area.selectionStart,
         end = area.selectionEnd,
         current = live.current;
-      const nextText = current.text.slice(0, start) + text + current.text.slice(end);
+      const nextText = current.text.slice(0, start) + fromField(text) + current.text.slice(end);
       const mentions = reconcile(current, nextText, start);
       const added = pending.current;
       pending.current = null;
@@ -401,19 +508,52 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
     [commit, onMentionAdd],
   );
 
+  /* Dexera: copying or cutting from the field gives the value's spelling, `@name` and not the blank. */
+  const onClipboard = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const area = event.currentTarget;
+    const { selectionStart: start, selectionEnd: end } = area;
+    const selected = area.value.slice(start, end);
+    const plain = fromField(selected);
+    if (plain === selected) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", plain);
+    if (event.type === "cut") typeText("", start, end);
+  };
+
+  /* Types a whole mention over `from`..`to`, as the field spells it: a space before it when
+     `pad` and the text runs up to it, and one after it unless a line break follows. Spaces
+     already beside it are typed again as the field's, so the edit matches what the field shows. */
+  const typeMention = useCallback(
+    (mention: Pick<Mention, "kind" | "id" | "label">, from: number, to: number, pad = false) => {
+      const text = live.current.text;
+      const before = text[from - 1];
+      const after = text[to];
+      const lead = before === " " || (pad && before !== undefined && !/\s/.test(before));
+      const start = before === " " ? from - 1 : from;
+      const end = after === " " ? to + 1 : to;
+      const tail = after === undefined || after === " " || !/\s/.test(after);
+      const at = from + (before !== " " && lead ? 1 : 0);
+      pending.current = {
+        ...mention,
+        start: at,
+        end: at + mentionText(mention.kind, mention.label).length,
+      };
+      typeText(
+        `${lead ? BESIDE : ""}${fieldToken(mention.kind, mention.label, iconed(mention))}${tail ? BESIDE : ""}`,
+        start,
+        end,
+      );
+    },
+    [iconed, typeText],
+  );
+
   const choose = (suggestion: Suggestion | undefined) => {
     if (!suggestion || !trigger || caret === null) return;
-    const label = suggestion.item.name;
-    const token = mentionText(suggestion.kind, label);
-    pending.current = {
-      kind: suggestion.kind,
-      id: suggestion.item.id,
-      label,
-      start: trigger.start,
-      end: trigger.start + token.length,
-    };
-    const after = value.text[caret];
-    typeText(after === undefined || !/\s/.test(after) ? `${token} ` : token, trigger.start, caret);
+    typeMention(
+      { kind: suggestion.kind, id: suggestion.item.id, label: suggestion.item.name },
+      trigger.start,
+      caret,
+    );
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -490,18 +630,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
         const focused = document.activeElement === area;
         const from = focused ? area.selectionStart : live.current.text.length;
         const to = focused ? area.selectionEnd : from;
-        const before = live.current.text[from - 1];
-        const space = before && !/\s/.test(before) ? " " : "";
-        const token = mentionText("person", person.name);
-        const start = from + space.length;
-        pending.current = {
-          kind: "person",
-          id: person.id,
-          label: person.name,
-          start,
-          end: start + token.length,
-        };
-        typeText(`${space}${token} `, from, to);
+        typeMention({ kind: "person", id: person.id, label: person.name }, from, to, true);
       },
       replaceRange: (from, to, text) => {
         const area = areaRef.current;
@@ -520,6 +649,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
           setCaret(nextStart === nextEnd ? nextStart : null);
         });
       },
+      mentionRange: (from, to, mention) => typeMention(mention, from, to),
       clear: () => {
         commit(EMPTY);
         live.current = EMPTY;
@@ -529,7 +659,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
         return areaRef.current;
       },
     }),
-    [commit, typeText],
+    [commit, typeMention, typeText],
   );
 
   /* Autosize: the backdrop mirrors the text, so its height is the content height. The field springs to it within the row limits. */
@@ -667,34 +797,60 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
     const pushText = (from: number, to: number) => {
       if (markAt >= from && markAt < to) {
         parts.push(
-          value.text.slice(from, markAt),
+          fieldText.slice(from, markAt),
           <span key="anchor" data-anchor="" />,
-          value.text.slice(markAt, to),
+          fieldText.slice(markAt, to),
         );
-      } else parts.push(value.text.slice(from, to));
+      } else parts.push(fieldText.slice(from, to));
     };
     for (const mention of value.mentions) {
       pushText(at, mention.start);
+      const icon = tokenIconOf(mention);
+      const text = fieldText.slice(mention.start, mention.end);
       parts.push(
         <span
           key={`${mention.start}-${mention.id}`}
           className={styles.token}
           data-kind={mention.kind}
+          data-iconed={icon ? "" : undefined}
         >
-          {value.text.slice(mention.start, mention.end)}
+          {icon ? (
+            <>
+              <span className={styles.sigil}>
+                {text.slice(0, 1)}
+                <span className={styles.sigilIcon}>{icon}</span>
+              </span>
+              {text.slice(1)}
+            </>
+          ) : (
+            text
+          )}
         </span>,
       );
       at = mention.end;
     }
-    pushText(at, value.text.length);
+    pushText(at, fieldText.length);
     return parts;
-  }, [open, trigger, value.mentions, value.text]);
+  }, [fieldText, open, tokenIconOf, trigger, value.mentions]);
+
+  /* Dexera: when the field's spelling differs from what was typed (a space typed beside a token),
+     React rewrites the textarea and its caret jumps to the end, so it goes back where it was. */
+  const typedSelection = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    const kept = typedSelection.current;
+    typedSelection.current = null;
+    if (!area || !kept || document.activeElement !== area) return;
+    if (area.selectionStart !== kept[0] || area.selectionEnd !== kept[1])
+      area.setSelectionRange(kept[0], kept[1]);
+  }, [fieldText]);
 
   const optionId = (index: number) => `${uid}-option-${index}`;
   const popIn = reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: anchor?.above ? 4 : -4 };
+  const nouns = NOUNS[trigger?.kind ?? "person"];
   const countLabel = open
     ? suggestions.length
-      ? `${suggestions.length} ${trigger?.kind === "person" ? (suggestions.length === 1 ? "person" : "people") : suggestions.length === 1 ? "channel" : "channels"}`
+      ? `${suggestions.length} ${suggestions.length === 1 ? nouns[0] : nouns[1]}`
       : "No matches"
     : "";
 
@@ -720,7 +876,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
           id={id}
           name={name}
           className={styles.textarea}
-          value={value.text}
+          value={fieldText}
           placeholder={placeholder}
           disabled={disabled}
           rows={minRows}
@@ -734,6 +890,8 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open && suggestions.length ? optionId(activeIndex) : undefined}
           onChange={onInput}
+          onCopy={onClipboard}
+          onCut={onClipboard}
           onSelect={onSelect}
           onKeyDown={onKeyDown}
           onScroll={onScroll}
@@ -777,7 +935,13 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
                   ref={listRef}
                   id={listId}
                   role="listbox"
-                  aria-label={trigger?.kind === "person" ? "People" : "Channels"}
+                  aria-label={
+                    trigger?.kind === "person"
+                      ? "People"
+                      : trigger?.kind === "channel"
+                        ? "Channels"
+                        : "Markets"
+                  }
                   className={styles.list}
                 >
                   <motion.li
@@ -793,6 +957,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
                       aria-selected={index === activeIndex}
                       data-index={index}
                       className={styles.option}
+                      data-kind={suggestion.kind}
                       onPointerMove={() => {
                         if (index !== activeIndex) setActive(index);
                       }}
@@ -813,9 +978,13 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
                             initials(suggestion.item.name)
                           )}
                         </span>
+                      ) : suggestion.kind === "market" ? (
+                        <span className={styles.logo} aria-hidden="true">
+                          {suggestion.item.icon}
+                        </span>
                       ) : (
                         <span className={styles.glyph} aria-hidden="true">
-                          <Hash size={16} strokeWidth={1.75} />
+                          {suggestion.item.icon ?? <Hash size={16} strokeWidth={1.75} />}
                         </span>
                       )}
                       <span className={styles.optionText}>
@@ -824,26 +993,34 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(fu
                             text={suggestion.item.name}
                             query={trigger?.query.trim() ?? ""}
                           />
+                          {suggestion.kind === "market" && suggestion.item.tag && (
+                            <span className={styles.tag}>{suggestion.item.tag}</span>
+                          )}
                         </span>
-                        {suggestion.kind === "person"
-                          ? suggestion.item.role && (
-                              <span className={styles.optionMeta}>{suggestion.item.role}</span>
-                            )
-                          : suggestion.item.description && (
-                              <span className={styles.optionMeta}>
-                                {suggestion.item.description}
-                              </span>
-                            )}
+                        {suggestion.kind === "person" ? (
+                          suggestion.item.role && (
+                            <span className={styles.optionMeta}>{suggestion.item.role}</span>
+                          )
+                        ) : suggestion.kind === "market" ? (
+                          <span className={styles.optionMeta}>{suggestion.item.title}</span>
+                        ) : (
+                          suggestion.item.description && (
+                            <span className={styles.optionMeta}>{suggestion.item.description}</span>
+                          )
+                        )}
                       </span>
                       {suggestion.kind === "channel" && suggestion.item.members !== undefined && (
                         <span className={styles.count}>{suggestion.item.members}</span>
+                      )}
+                      {suggestion.kind === "market" && suggestion.item.trailing && (
+                        <span className={styles.trailing}>{suggestion.item.trailing}</span>
                       )}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className={styles.empty}>
-                  No {trigger?.kind === "person" ? "people" : "channels"} match “{trigger?.query}”
+                  No {nouns[1]} match “{trigger?.query}”
                 </p>
               )}
             </div>

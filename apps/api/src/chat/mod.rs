@@ -26,6 +26,10 @@
 //! other than its author, a notification (`notifications`), stored with the message. Edits do
 //! not notify; deleting the message deletes its mentions.
 //!
+//! A message pings a room as `<#room id>`, as in Discord. Only the id is stored, so a private
+//! room's name never reaches anyone outside it: each reader's client names the rooms it can
+//! open and shows the rest as closed. A notification quotes such a ping as `#room`.
+//!
 //! In local development a simulation (`ChatSimulation`, from `mock::chat`) can play simulated
 //! people chatting in simulated public rooms; routes advance it when they read a room. Its
 //! posts mention people like anyone's.
@@ -111,6 +115,8 @@ pub const MAX_MENTIONS: usize = 10;
 pub const MAX_MARKET_PINGS: usize = 5;
 /// Characters of a message a mention notification quotes, its ellipsis included.
 pub const MENTION_EXCERPT_CHARS: usize = 140;
+/// How a notification quotes a room a message pings, whose name its reader may not know.
+const QUOTED_ROOM: &str = "#room";
 
 /// Storage behind chat, the timer that paces its streams and, in local development, the
 /// simulation.
@@ -391,12 +397,36 @@ async fn resolve_pings(
 /// The message as one line: runs of whitespace become single spaces, and a longer message is
 /// cut to `MENTION_EXCERPT_CHARS` with a trailing `…`.
 fn mention_excerpt(body: &str) -> String {
+    let body = quote_room_pings(body);
     let line = body.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= MENTION_EXCERPT_CHARS {
         return line;
     }
     let cut: String = line.chars().take(MENTION_EXCERPT_CHARS - 1).collect();
     format!("{}…", cut.trim_end())
+}
+
+/// The text with each room ping (`<#room id>`) quoted as `#room`, since a notification goes to
+/// people who may not be able to open the room it names.
+fn quote_room_pings(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find("<#") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        match after.find('>') {
+            Some(end) if RoomId::parse(&after[..end]).is_some() => {
+                out.push_str(QUOTED_ROOM);
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push_str("<#");
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -1768,6 +1798,22 @@ mod tests {
         assert!(excerpt.ends_with("word…"), "{excerpt}");
         let exact = format!("@ada {}", "é".repeat(MENTION_EXCERPT_CHARS - 5));
         assert_eq!(Mentions::of(&exact).unwrap().excerpt, exact);
+    }
+
+    #[test]
+    fn mention_excerpts_quote_room_pings_without_their_ids() {
+        let room = "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d";
+        assert_eq!(
+            Mentions::of(&format!("@ada join <#{room}> and <#{room}>!"))
+                .unwrap()
+                .excerpt,
+            "@ada join #room and #room!"
+        );
+        // Anything else that starts like a ping stays as written.
+        assert_eq!(
+            Mentions::of("@ada <#not-a-room> <# <#").unwrap().excerpt,
+            "@ada <#not-a-room> <# <#"
+        );
     }
 
     #[test]

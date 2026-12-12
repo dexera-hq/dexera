@@ -389,13 +389,30 @@ Motion was additionally checked on the local implementation through frame sample
   For chat rooms, `onTextChange` reports the plain text as it changes (the typing indicator),
   `onKeyDown` runs before the composer's own keys (Escape cancels a reply, the up arrow edits
   the last message), the handle's `insertText` inserts at the caret (Mention), `replaceRange`
-  replaces a matched keyword span with a `$<INSTRUMENT_ID>` token ping while keeping caret and
-  focus, and `TypingDots` is exported for the typing indicator.
+  replaces a character range while keeping caret and focus, `openSuggestions` types a trigger
+  so its list opens (the toolbar's `#` and `$` buttons), `mentionRange` turns a range into a
+  whole mention (a token named in passing becomes its market ping), and `TypingDots` is
+  exported for the typing indicator. `channels` and `markets` turn on `#` and `$` suggestions
+  as `people` does `@`, and the sent draft carries its `mentions` with offsets in the trimmed
+  text, so channel pings can be stored by id.
 - `mention-input`: `bare` drops the field's border and background for a field inside another
   box, and the `--mention-input-padding` and `--mention-input-line-height` variables set its
   metrics; `onKeyDown` runs for keys the open suggestions do not take, before its own; the
-  handle's `mention` inserts a person as a whole mention at the caret, and `replaceRange` replaces
-  a character range while preserving surrounding `@` mentions and the caret's relative position. The popover's 18px and
+  handle's `mention` inserts a person as a whole mention at the caret, `replaceRange` replaces
+  a character range while preserving surrounding `@` mentions and the caret's relative position,
+  and `mentionRange` replaces one with a whole mention. A `market` kind suggests markets after
+  `$` (`markets`, each with a logo, a tag such as "Perp", its asset name and words that find it),
+  its query starting with a letter so prices such as `$94,250` never open the list. Tokens are
+  drawn like the assistant's attachment chips: each kind's hue (`--mention-person-hue`,
+  `--mention-channel-hue`, `--mention-market-hue`) tints the fill and outlines it, and an item's
+  `tokenIcon` stands in for the token's symbol (a picture, a hash or lock, a market logo).
+  The textarea spells such a token one character for one, so offsets match the value: the
+  symbol as a rare glyph about 1em wide that never breaks from the name (U+2B1A, U+2B60,
+  U+2B62), drawn transparent under the icon; the name's spaces and hyphens as non-breaking ones;
+  a space beside it as an en space the outline reaches into. Input, cut and copy turn them back,
+  so the value keeps `@name`, and the caret stays put when React rewrites the field. A channel's `icon` replaces the hash in the
+  list (a lock for a private room), and
+  a channel query may run to four words, since room names have spaces. The popover's 18px and
   the options' 12px corners read `--radius-panel` and `--radius-control`.
 - `inline-edit`: `editing` and `onEditingChange` open and close the field from outside (an Edit
   action) and report every change; `clickToEdit={false}` keeps the text plain and selectable

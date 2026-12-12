@@ -212,54 +212,171 @@
   font-size: var(--text-xs);
 }
 
-.mention {
-  padding: 0 2px;
-  border-radius: var(--radius-small);
-  background: var(--accent-subtle);
-  color: var(--foreground);
-  font-weight: 500;
-}
-
-/* An inline clickable market ping showing the asset logo, symbol and snapshot price. */
-.marketPing {
+/* A ping inside a message, drawn like an Era chip: its kind's hue on the outline and icon over a
+   faint tint of it (theme.css). A person shows their picture, a room a hash or a lock, a market
+   its logo with the price when sent and an arrow the way its day was going. */
+.ping {
+  --ping-hue: var(--ping-person);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
-  margin-inline: 1px;
-  padding: 1px 7px 1px 3px;
-  border: 1px solid var(--border);
+  height: calc(1em + 7px);
+  margin: 0 1px;
+  padding: 0 6px 0 4px;
+  border: 1px solid color-mix(in oklab, var(--ping-hue) 55%, var(--border));
   border-radius: var(--radius-small);
-  background: var(--surface-raised);
+  background: color-mix(in oklab, var(--ping-hue) 9%, var(--surface-raised));
   color: var(--foreground);
   font: inherit;
-  font-size: var(--text-xs);
-  line-height: 1.4;
-  vertical-align: -2px;
-  cursor: pointer;
+  font-size: 0.93em;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: -0.2em;
+  white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
+    border-color var(--duration-fast) var(--ease-standard),
+    translate var(--duration-fast) var(--ease-standard);
+}
+.ping[data-kind="room"] {
+  --ping-hue: var(--ping-room);
+}
+.ping[data-kind="market"] {
+  --ping-hue: var(--ping-market);
+  padding-inline-start: 2px;
+}
+/* A mention of the reader is filled, like a ping that is meant for them. */
+.ping[data-me] {
+  background: color-mix(in oklab, var(--ping-hue) 26%, var(--surface-raised));
+  border-color: var(--ping-hue);
+}
+/* A room the reader cannot open keeps no hue. */
+.ping[data-hidden] {
+  --ping-hue: var(--text-muted);
+  color: var(--text-secondary);
+  font-weight: 400;
+  cursor: default;
+}
+button.ping {
+  cursor: pointer;
 }
 
-.marketPingSymbol {
-  font-weight: 500;
-  white-space: nowrap;
+.pingIcon {
+  flex: none;
+  color: var(--ping-hue);
 }
-
-.marketPingPrice {
+.pingAvatar {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pingLogo {
+  display: flex;
+  flex: none;
+  scale: 0.875;
+}
+.pingPrice {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  font-weight: 400;
+}
+
+/* An arrow head in the gain or loss color the watchlist uses. */
+.pingTrend {
+  width: 0;
+  height: 0;
+  border-inline: 3.5px solid transparent;
+}
+.ping[data-direction="up"] .pingTrend {
+  border-bottom: 4.5px solid var(--success);
+}
+.ping[data-direction="down"] .pingTrend {
+  border-top: 4.5px solid var(--danger);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .marketPing:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-muted);
+  button.ping:hover {
+    border-color: var(--ping-hue);
+    background: color-mix(in oklab, var(--ping-hue) 18%, var(--surface-raised));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.ping:active {
+    translate: 0 1px;
   }
 }
 
+/* A composer token's picture or logo, 13px like its other icons. */
+.tokenLogo {
+  display: flex;
+  width: 13px;
+  height: 13px;
+  align-items: center;
+  justify-content: center;
+}
+.tokenLogo > * {
+  flex: none;
+  scale: 0.8125;
+}
+.tokenAvatar {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* The card a market ping opens on hover or focus. */
+.pingCard {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 200px;
+  max-width: 260px;
+}
+.pingCardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pingCardName {
+  display: grid;
+  min-width: 0;
+}
+.pingCardTitle {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pingCardMeta {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+.pingCardFigures {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.pingCardPrice {
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.pingCardChange {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.pingCardChange[data-direction="up"] {
+  color: var(--success);
+}
+.pingCardChange[data-direction="down"] {
+  color: var(--danger);
+}
 .replyLine {
   display: grid;
   grid-column: 1 / -1;
@@ -480,76 +597,84 @@
   white-space: nowrap;
 }
 
-/* Token ping prompt bar: sits above the composer when a crypto keyword is spotted in the draft. */
-.pingBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-muted);
-}
-
-.pingBarContent {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  min-width: 0;
-}
-
-.pingBarLabel {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.pingChoices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.pingChoice {
+/* The composer toolbar's offer to ping a token named in the draft. It takes the toolbar's free
+   start, so the buttons stay where they are. */
+.marketHint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 26px;
-  padding: 2px 8px 2px 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
+  min-width: 0;
+  margin-inline-end: auto;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
   background: var(--surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marketHint {
+    animation: hint-in var(--duration-standard) var(--ease-enter);
+  }
+}
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+
+.marketHintAccept,
+.marketHintDismiss {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: none;
   color: var(--foreground);
   font: inherit;
+  cursor: pointer;
+}
+.marketHintAccept {
+  gap: 5px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 4px 2px 5px;
+  border-radius: 999px 0 0 999px;
   font-size: var(--text-xs);
   font-weight: 500;
-  line-height: 1.2;
+}
+.marketHintText {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
 }
-
+.marketHintDollar {
+  color: var(--text-secondary);
+}
+.marketHintDismiss {
+  justify-content: center;
+  width: 24px;
+  min-height: 28px;
+  border-radius: 0 999px 999px 0;
+  color: var(--text-muted);
+}
 @media (hover: hover) and (pointer: fine) {
-  .pingChoice:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-raised);
+  .marketHintAccept:hover,
+  .marketHintDismiss:hover {
+    background: var(--surface-muted);
+  }
+  .marketHintDismiss:hover {
+    color: var(--foreground);
+  }
+}
+@media (pointer: coarse) {
+  .marketHintAccept,
+  .marketHintDismiss {
+    min-height: var(--control-height-md);
   }
 }
 
-@media (pointer: coarse) {
-  .pingChoice {
-    min-height: var(--control-height-md);
-    padding-inline: 10px 12px;
-  }
+/* The # and $ buttons in the composer toolbar draw their trigger character. */
+.triggerGlyph {
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1;
 }
 
 .iconButton.iconButton {

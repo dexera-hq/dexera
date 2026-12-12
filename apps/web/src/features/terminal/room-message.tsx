@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ChatRoom,
   type InstrumentId,
   type MarketPing,
   type MessageId,
@@ -14,9 +15,11 @@ import {
   Copy01Icon,
   Delete02Icon,
   Flag03Icon,
+  HashtagIcon,
   MoreHorizontalIcon,
   PencilEdit02Icon,
   SmilePlusIcon,
+  SquareLock02Icon,
   Tick02Icon,
   UserIcon,
   UserShield01Icon,
@@ -30,6 +33,7 @@ import {
   FloatingButtonGroup,
   type FloatingButtonGroupItem,
 } from "@/components/arc/floating-button-group/floating-button-group";
+import { HoverCard } from "@/components/arc/hover-card/hover-card";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
@@ -48,7 +52,13 @@ import {
   priceDecimals,
 } from "@/lib/market-format";
 import { formatTime } from "@/lib/time";
-import { pingChipLabel, splitMessageTokens } from "./market-pings";
+import {
+  encodeChannelNames,
+  HIDDEN_CHANNEL,
+  pingChipLabel,
+  readableText,
+  splitMessageTokens,
+} from "./pings";
 import {
   MESSAGE_SELECTOR,
   messageElementId,
@@ -92,7 +102,12 @@ export type MessageActions = {
   jump: (id: MessageId) => void;
   /** Opens a pinged market in the terminal's chart. */
   selectMarket: (id: InstrumentId) => void;
+  /** Opens a room a channel ping names. */
+  openRoom: (room: ChatRoom) => void;
 };
+
+/** Someone a message can mention, by username: their picture, and whether it is the reader. */
+export type MentionedPerson = { avatar?: string; me: boolean };
 
 /**
  * One message, laid out like Discord's: every message on the left without a bubble. The first of
@@ -105,6 +120,8 @@ export type MessageActions = {
 export function MessageView({
   message,
   catalog,
+  rooms,
+  people,
   first,
   active,
   picking,
@@ -115,6 +132,10 @@ export function MessageView({
 }: {
   message: RoomMessage;
   catalog: MarketCatalog;
+  /** The rooms the person can open, which name the channels a message pings. */
+  rooms: readonly ChatRoom[];
+  /** The people seen in the room by username, which draw a mention with their picture. */
+  people: ReadonlyMap<string, MentionedPerson>;
   /** Whether the person moderates the room. */
   moderates: boolean;
   first: boolean;
@@ -139,6 +160,19 @@ export function MessageView({
   // What someone blocked wrote is folded away until asked for.
   const [revealed, setRevealed] = useState(false);
   const folded = author.blocked && !revealed;
+  // The field edits channel pings by name; saving turns the names back into pings.
+  const editable = readableText(message.body, rooms, { hidden: null });
+  const text = (body: string) => (
+    <MessageText
+      text={body}
+      pings={message.pings}
+      catalog={catalog}
+      rooms={rooms}
+      people={people}
+      onSelectMarket={actions.selectMarket}
+      onOpenRoom={actions.openRoom}
+    />
+  );
 
   // The pointer moves the toolbar between messages, unless the keyboard holds one.
   const pointerLeads = (event: PointerEvent) =>
@@ -189,7 +223,9 @@ export function MessageView({
       }}
       onKeyDown={onKeyDown}
     >
-      {message.reply && !folded && <ReplyPreview reply={message.reply} onJump={actions.jump} />}
+      {message.reply && !folded && (
+        <ReplyPreview reply={message.reply} rooms={rooms} onJump={actions.jump} />
+      )}
       {folded ? (
         <p className={styles.folded}>
           <Icon icon={ViewOffSlashIcon} size={14} />
@@ -242,7 +278,7 @@ export function MessageView({
         // The person's own text turns into the field in place, so nothing around it moves.
         <InlineEdit
           className={styles.bodyEdit}
-          value={message.body}
+          value={editable}
           label="Message"
           variant="body"
           as="p"
@@ -253,27 +289,17 @@ export function MessageView({
           onEditingChange={(open) => actions.edit(open ? message : null)}
           validate={messageError}
           failureReason={(error) => failureReason(error, "Your edit wasn't saved.")}
-          onSave={(body) => actions.save(message, body)}
-          render={(text) => (
+          onSave={(body) => actions.save(message, encodeChannelNames(body, rooms))}
+          render={(shown) => (
             <>
-              <MessageText
-                text={text}
-                pings={message.pings}
-                catalog={catalog}
-                onSelectMarket={actions.selectMarket}
-              />
+              {text(shown === editable ? message.body : encodeChannelNames(shown, rooms))}
               {edited}
             </>
           )}
         />
       ) : (
         <p className={styles.body}>
-          <MessageText
-            text={message.body}
-            pings={message.pings}
-            catalog={catalog}
-            onSelectMarket={actions.selectMarket}
-          />
+          {text(message.body)}
           {edited}
         </p>
       )}
@@ -309,6 +335,7 @@ export function MessageView({
       {active && !editing && (
         <MessageToolbar
           message={message}
+          rooms={rooms}
           picking={picking}
           folded={folded}
           moderates={moderates}
@@ -353,27 +380,38 @@ function keyboardInMessage() {
     : false;
 }
 
-/** Plain text, with `@username` mentions and clickable `$INSTRUMENT` market pings set apart. Never rendered as HTML. */
+/**
+ * Plain text, with `@username` mentions, clickable `$INSTRUMENT` market pings and `#room` channel
+ * pings set apart. Never rendered as HTML.
+ */
 function MessageText({
   text,
   pings,
   catalog,
+  rooms,
+  people,
   onSelectMarket,
+  onOpenRoom,
 }: {
   text: string;
   pings: readonly MarketPing[];
   catalog: MarketCatalog;
+  rooms: readonly ChatRoom[];
+  people: ReadonlyMap<string, MentionedPerson>;
   onSelectMarket: (id: InstrumentId) => void;
+  onOpenRoom: (room: ChatRoom) => void;
 }) {
-  const segments = splitMessageTokens(text, pings);
+  const segments = splitMessageTokens(text, pings, rooms);
   return (
     <>
       {segments.map((segment, index) => {
         if (segment.kind === "mention") {
           return (
-            <span key={index} className={styles.mention}>
-              {segment.text}
-            </span>
+            <PersonChip
+              key={index}
+              name={segment.text.slice(1)}
+              person={people.get(segment.text.slice(1))}
+            />
           );
         }
         if (segment.kind === "ping") {
@@ -386,13 +424,28 @@ function MessageText({
             />
           );
         }
+        if (segment.kind === "channel") {
+          return (
+            <ChannelChip key={`${index}-${segment.id}`} room={segment.room} onOpen={onOpenRoom} />
+          );
+        }
         return segment.text;
       })}
     </>
   );
 }
 
-/** An inline clickable market chip inside a chat message showing logo, symbol and snapshot price. */
+/** Which way a change went, for its color and arrow. */
+function direction(change: number | null | undefined): "up" | "down" | undefined {
+  if (change == null || change === 0) return undefined;
+  return change > 0 ? "up" : "down";
+}
+
+/**
+ * A pinged market inside a message: its logo, ticker and price when it was sent, tinted by how its
+ * day was going then. Hovering or focusing it opens a card with the market's name and figures;
+ * clicking it opens the market's chart.
+ */
 function MarketPingChip({
   ping,
   catalog,
@@ -408,22 +461,42 @@ function MarketPingChip({
   const formattedPrice =
     ping.price != null ? `$${formatPrice(ping.price, priceDecimals(instrument))}` : null;
   const formattedChange = ping.change_24h != null ? formatChange(ping.change_24h) : null;
-  const tip = [
-    title,
-    formattedPrice && formattedChange ? `${formattedPrice} (${formattedChange})` : formattedPrice,
-    "Open chart",
-  ]
+  const trend = direction(ping.change_24h);
+  const accessibleName = [`Open ${title} chart`, formattedPrice, formattedChange]
     .filter(Boolean)
-    .join(" · ");
-  const accessibleName = formattedPrice
-    ? `Open ${title} chart, ${formattedPrice}`
-    : `Open ${title} chart`;
+    .join(", ");
 
   return (
-    <Tooltip content={tip}>
+    <HoverCard
+      side="top"
+      openDelay={300}
+      content={
+        <div className={styles.pingCard}>
+          <div className={styles.pingCardHead}>
+            <MarketLogo market={ping.instrument} size={28} />
+            <div className={styles.pingCardName}>
+              <span className={styles.pingCardTitle}>{instrument?.name ?? symbol}</span>
+              <span className={styles.pingCardMeta}>{title}</span>
+            </div>
+          </div>
+          {formattedPrice && (
+            <div className={styles.pingCardFigures}>
+              <span className={styles.pingCardPrice}>{formattedPrice}</span>
+              {formattedChange && (
+                <span className={styles.pingCardChange} data-direction={trend}>
+                  {formattedChange}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      }
+    >
       <button
         type="button"
-        className={styles.marketPing}
+        className={styles.ping}
+        data-kind="market"
+        data-direction={trend}
         aria-label={accessibleName}
         onPointerUp={(event) => event.stopPropagation()}
         onClick={(event) => {
@@ -431,25 +504,96 @@ function MarketPingChip({
           onSelect(ping.instrument);
         }}
       >
-        <MarketLogo market={ping.instrument} size={16} />
-        <span className={styles.marketPingSymbol}>{symbol}</span>
-        {formattedPrice && <span className={styles.marketPingPrice}>{formattedPrice}</span>}
+        <span className={styles.pingLogo}>
+          <MarketLogo market={ping.instrument} size={16} />
+        </span>
+        {symbol}
+        {formattedPrice && <span className={styles.pingPrice}>{formattedPrice}</span>}
+        {trend && <span className={styles.pingTrend} aria-hidden />}
       </button>
-    </Tooltip>
+    </HoverCard>
+  );
+}
+
+/**
+ * A pinged room inside a message. A room the reader can open reads by name and opens on click,
+ * with a lock when it is private. Any other reads `#no-access`, its name never sent to them.
+ */
+function ChannelChip({
+  room,
+  onOpen,
+}: {
+  room: ChatRoom | null;
+  onOpen: (room: ChatRoom) => void;
+}) {
+  if (!room) {
+    return (
+      <Tooltip content="You can't open this room">
+        <span className={styles.ping} data-kind="room" data-hidden="" tabIndex={0}>
+          <Icon icon={SquareLock02Icon} size={13} strokeWidth={2} className={styles.pingIcon} />
+          {HIDDEN_CHANNEL}
+        </span>
+      </Tooltip>
+    );
+  }
+  const locked = room.visibility === "private";
+  return (
+    <button
+      type="button"
+      className={styles.ping}
+      data-kind="room"
+      aria-label={`Open ${room.name}${locked ? ", private room" : ""}`}
+      onPointerUp={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen(room);
+      }}
+    >
+      <Icon
+        icon={locked ? SquareLock02Icon : HashtagIcon}
+        size={13}
+        strokeWidth={2}
+        className={styles.pingIcon}
+      />
+      {room.name}
+    </button>
+  );
+}
+
+/**
+ * A mentioned person inside a message: their picture, or an at sign when the room has not seen
+ * them, and their username. A mention of the reader stands out.
+ */
+function PersonChip({ name, person }: { name: string; person: MentionedPerson | undefined }) {
+  return (
+    <span className={styles.ping} data-kind="person" data-me={person?.me || undefined}>
+      {person?.avatar ? (
+        <img className={styles.pingAvatar} src={person.avatar} alt="" />
+      ) : (
+        <Icon icon={AtIcon} size={13} strokeWidth={2} className={styles.pingIcon} />
+      )}
+      {name}
+    </span>
   );
 }
 
 /** The message a reply answers, above the reply: who wrote it and how it starts. */
 function ReplyPreview({
   reply,
+  rooms,
   onJump,
 }: {
   reply: NonNullable<RoomMessage["reply"]>;
+  rooms: readonly ChatRoom[];
   onJump: (id: MessageId) => void;
 }) {
   // A reply outlives the message it answers, which then has no excerpt.
   const blocked = reply.author.blocked;
-  const excerpt = blocked ? "Someone you blocked" : (reply.excerpt ?? null);
+  const excerpt = blocked
+    ? "Someone you blocked"
+    : reply.excerpt != null
+      ? readableText(reply.excerpt, rooms)
+      : null;
   return (
     <div className={styles.replyLine}>
       <span className={styles.replySpine} aria-hidden />
@@ -474,12 +618,14 @@ function ReplyPreview({
  */
 function MessageToolbar({
   message,
+  rooms,
   picking,
   folded,
   moderates,
   actions,
 }: {
   message: RoomMessage;
+  rooms: readonly ChatRoom[];
   picking: boolean;
   folded: boolean;
   moderates: boolean;
@@ -497,7 +643,7 @@ function MessageToolbar({
 
   const copy = () => {
     void navigator.clipboard
-      ?.writeText(message.body)
+      ?.writeText(readableText(message.body, rooms))
       .then(() => setCopied(true))
       .catch(() => {});
   };

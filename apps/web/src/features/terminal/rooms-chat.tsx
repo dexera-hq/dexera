@@ -1,7 +1,12 @@
 "use client";
 
 import type { ChatRoom, InstrumentId } from "@dexera/api-client";
-import { ArrowDown01Icon, LockIcon, Search01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  Search01Icon,
+  SquareLock02Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
@@ -18,6 +23,9 @@ import styles from "./rooms.module.css";
 import selector from "./selector.module.css";
 
 type Form = "create" | "join" | null;
+
+/** Until the directory loads, channel pings name no room. */
+const NO_ROOMS: readonly ChatRoom[] = [];
 
 /**
  * Chat with other people, beside Era. The header's room switcher opens the room search (the
@@ -150,8 +158,10 @@ export function RoomsChat({
         <RoomConversation
           key={room.id}
           room={room}
+          rooms={directory.kind === "ready" ? directory.rooms : NO_ROOMS}
           catalog={catalog}
           onSelectInstrument={onSelectInstrument}
+          onOpenRoom={choose}
           header={header}
           returnFocus={switcher}
           onGone={() => {
@@ -224,7 +234,9 @@ function RoomSwitcher({
         onClick={onClick}
       >
         <Icon
-          icon={!room ? Search01Icon : room.visibility === "private" ? LockIcon : UserGroupIcon}
+          icon={
+            !room ? Search01Icon : room.visibility === "private" ? SquareLock02Icon : UserGroupIcon
+          }
           className={styles.roomIcon}
         />
         <span className={selector.label}>{room ? room.name : "Choose a room"}</span>
