@@ -5,6 +5,7 @@
 mod d1;
 mod feed;
 mod hyperliquid;
+mod openrouter;
 mod pictures;
 mod resend;
 
@@ -21,11 +22,13 @@ use self::{
     d1::{D1Store, RowsWritten},
     feed::WorkerFeed,
     hyperliquid::WorkerHyperliquid,
+    openrouter::WorkerOpenRouter,
     pictures::{R2Pictures, WebPictures},
     resend::ResendMailer,
 };
 use crate::{
     AppState, Services,
+    ai::{self, ModelProvider},
     alerts::{self, AlertServices},
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
@@ -43,6 +46,7 @@ use crate::{
         fetch::SourceTransport,
         funding::{self, store::FundingStore},
         meetings::{self, page::MeetingSource, store::MeetingStore},
+        model::ModelStages,
         positioning::{self, report::ReportSource, store::PositioningStore},
         slots::{self, MarketSlot},
         source::{FeedSource, INVESTINGLIVE, SIMULATED},
@@ -61,6 +65,7 @@ use crate::{
         economic::MockEconomicCalendar,
         market::MockMarket,
         meetings::MockPages,
+        models::MockModels,
         news::MockFeed,
         positioning::MockReports,
         prices::DemoPrices,
@@ -197,14 +202,21 @@ async fn run_job(
             let Some(news) = news_source(env, databases) else {
                 return;
             };
+            // One instant for the run: the allowance is paced and settled on the same day, even
+            // when the run ends after midnight.
+            let now = SystemClock.now();
+            let models = model_stages(env, budget, now).await;
             intelligence::ingest::run(
                 news.descriptor,
                 &*news.transport,
                 &*news.store,
-                &Pipeline::deterministic(),
-                SystemClock.now(),
+                &Pipeline::deterministic().with_models(models.clone()),
+                now,
             )
             .await;
+            if let Some(models) = models {
+                ai::allowance::settle(budget, now, models.allowance()).await;
+            }
         }
         Job::Positioning => {
             let MarketSlot::Positioning(family) = slots::market_slot(scheduled.minute()) else {
@@ -603,6 +615,37 @@ fn news_source(env: &Env, databases: &Databases) -> Option<NewsSource> {
         transport,
         store,
     })
+}
+
+/// The model-backed stages of one run (ADR 0029), with what is left of the day's model calls.
+/// None, so every stage is deterministic, while `AI_MODELS` is unset or invalid, or the kill
+/// switch is on.
+async fn model_stages(
+    env: &Env,
+    budget: &dyn WriteBudgetStore,
+    now: Timestamp,
+) -> Option<Arc<ModelStages>> {
+    let config = match config::ai_models(|setting| setting_value(env, setting)) {
+        Ok(config) => config?,
+        Err(error) => {
+            tracing::error!(reason = %error, "models_unconfigured");
+            return None;
+        }
+    };
+    let switch = env
+        .var(ai::PAUSE_MODELS)
+        .ok()
+        .map(|value| value.to_string());
+    if budget::switched_on(switch.as_deref()) {
+        tracing::info!(switch = ai::PAUSE_MODELS, "models_paused");
+        return None;
+    }
+    let provider: Arc<dyn ModelProvider> = match config.provider {
+        config::AiProvider::OpenRouter { api_key } => Arc::new(WorkerOpenRouter { api_key }),
+        config::AiProvider::Mock => Arc::new(MockModels),
+    };
+    let allowance = ai::allowance::open(budget, now, config.daily_calls).await;
+    Some(Arc::new(ModelStages::new(provider, Arc::new(allowance))))
 }
 
 /// Hyperliquid over the stored market data, when it is the configured provider and the store is

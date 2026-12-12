@@ -11,14 +11,15 @@
 //! Nothing from the document reaches the log.
 
 use super::{
-    NewsArticle, Pipeline, Provenance, SourceStatus,
+    NewsArticle, Pipeline, SourceStatus,
     classify::MAX_CATEGORIES,
     fetch::{ACCEPT_FEED, FetchRequest, Fetched, SourceTransport, Validators},
     impact::MAX_IMPACTS,
+    model::StoryInput,
+    pipeline::Reading,
     rss::{DESCRIPTION_BYTES, plain_text},
     source::{FeedSource, SourceState},
     store::NewsStore,
-    text::Words,
 };
 use crate::clock::Timestamp;
 
@@ -202,20 +203,31 @@ async fn read(
             report.deferred = new_count - index;
             break;
         }
-        let words = Words::new(
-            &item.title,
-            &item.section_text,
-            &plain_text(&item.body, DESCRIPTION_BYTES),
-        );
-        let classification = pipeline.classifier.classify(&words, item.section);
-        let impacts = pipeline.impact.assess(&words, &classification);
-        let Some(brief) = pipeline
-            .rewriter
-            .rewrite(&item.title, &classification, &impacts)
-        else {
+        // An item the rewriter cannot present is dropped before any model reads it, so it never
+        // spends the day's model calls, run after run.
+        if !pipeline.presents(&item.title) {
+            report.invalid += 1;
+            continue;
+        }
+        // The story's text, for this run only. Article text fetched from the page would replace
+        // it here, for a source whose licence allows it, before every stage reads it.
+        let text = plain_text(&item.body, DESCRIPTION_BYTES);
+        let story = StoryInput {
+            headline: &item.title,
+            section: &item.section_text,
+            text: &text,
+        };
+        let Some(reading) = pipeline.read(feed, &story, item.section).await else {
             report.invalid += 1;
             continue;
         };
+        drop(text);
+        let Reading {
+            classification,
+            impacts,
+            brief,
+            provenance,
+        } = reading;
         articles.push(NewsArticle {
             id: item.id,
             source: feed.feed,
@@ -233,12 +245,7 @@ async fn read(
                 .iter()
                 .map(|term| (*term).to_owned())
                 .collect(),
-            provenance: Provenance {
-                classifier: pipeline.classifier.version().to_owned(),
-                rewriter: pipeline.rewriter.version().to_owned(),
-                impact_model: pipeline.impact.version().to_owned(),
-                stored: feed.stores.to_vec(),
-            },
+            provenance,
         });
     }
     Ok(Some(articles))

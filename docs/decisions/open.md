@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 | Decision                       | Evidence required before choosing                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -16,11 +16,11 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
 | Durable jobs                   | App-closed execution, restart recovery, scheduling, subscription expiry and deployment behavior                          |
 | Passkeys, SSO and billing      | WebAuthn and OAuth providers, entitlements, billing provider and costs                                                   |
-| AI provider and context policy | Source quality, privacy, data transmission/retention, latency and budget for `Assistant`                                 |
+| AI provider and context policy | A paid, zero-retention provider for `Assistant`'s personal data and its cost; roles and free models are ADR 0029         |
 | Repository license             | Whether and how to license the public repository; it has no license file                                                 |
 | Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                      |
-| JEV classification             | What JEV is, its inputs and outputs, and how it replaces `KeywordClassifier` (ADR 0019)                                  |
-| Rewriting news with a model    | A source's written consent to rewrite its text, a model, its cost and what it may read (ADR 0019)                        |
+| Models on in production        | A trial with the owner's key (agreement, latency) and whether to buy 10 credits (ADR 0029)                               |
+| Rewriting news with a model    | A source's written consent to rewrite its text; the model, its cost and what it reads are ADR 0029                       |
 | More intelligence sources      | Licences, cadence and rows a day for the ranked future sources of ADR 0020 after funding (open interest, options first)  |
 
 Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), Arc for UI
@@ -56,3 +56,9 @@ which settles the always-on runtime for alerts; automation and strategies keep t
 owner also kept stored market history at `lean` and left Durable Objects (exact rate limits across
 isolates, ADR 0016's proposal 2, and a Hyperliquid relay) for when production shows limit gaps or
 `hyperliquid_rejected`.
+
+On 2026-12-12 models through OpenRouter got their architecture ([ADR 0029](0029-ai-through-openrouter.md)):
+Perplexity Decider, free, is the decision model (JEV was an idea, not a choice), Gemma then Muse
+Ember rewrite where a licence allows, Nemotron is planned for analysis and the Decider for tags.
+The owner accepts that free endpoints may collect public and licensed prompts. Models stay off in
+production until the owner turns them on.

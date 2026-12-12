@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -280,6 +280,20 @@ deploy token's permissions).
   tabs read them from each alert's time. A `dexera-alerts` ledger used up for the day does the same
   until 00:00 UTC, with `scheduled_job_over_budget` each minute. Use secrets, not `vars` in
   `wrangler.jsonc`: a deploy keeps secrets but resets vars. Any value but empty, `0`, `false` or `off` pauses.
+
+- Stop model calls without a deploy (ADR 0029): `PAUSE_AI_MODELS` stops every OpenRouter call
+  from the next run, and the stages run deterministically, as with `AI_MODELS` unset. The news run
+  itself goes on.
+
+  ```sh
+  printf 1 | pnpm exec wrangler secret put PAUSE_AI_MODELS --name dexera-api
+  pnpm exec wrangler secret delete PAUSE_AI_MODELS --name dexera-api       # resume them
+  ```
+
+  Models are off unless `AI_MODELS=openrouter` and the optional secret `OPENROUTER_API_KEY` are
+  both set. Deploys never sync or require the key: set it by hand
+  (`pnpm exec wrangler secret put OPENROUTER_API_KEY --name dexera-api`) only when the owner turns
+  models on. The `openrouter-calls` ledger counts the day's calls against `AI_DAILY_CALLS`.
 
 - Stop every cron: remove the triggers in the dashboard (Workers, `dexera-api`, Settings, Trigger
   events). The next deploy restores them from `wrangler.jsonc`; pause the jobs instead to stop them

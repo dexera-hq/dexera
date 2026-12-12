@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-12-09
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 ## Current runtime
 
@@ -16,6 +16,7 @@ flowchart LR
   API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
   API -->|"HTTPS, about daily"| Banks[ECB and BoJ meeting pages]
   API -->|"HTTPS, every 6 minutes"| Econ[biquote economic calendar]
+  API -.->|"HTTPS, off until decided"| OpenRouter[OpenRouter free models]
   API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, positioning, economic calendar, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
@@ -35,7 +36,10 @@ from Hyperliquid's public API in every environment, and a per-minute ingester co
 catalog and closed candles into a separate D1 database so history outlasts Hyperliquid's window
 ([ADR 0011](docs/decisions/0011-hyperliquid-market-data.md)). A news ingester reads investingLive's
 feed every five minutes, classifies each story and stores its headline, link and Dexera's reading
-in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). Minutes of the market cron
+in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). Models through
+OpenRouter may classify and rewrite stories, each in a defined role with a deterministic fallback,
+behind `ai::ModelProvider`; they are off in production until the owner turns them on
+([ADR 0029](docs/decisions/0029-ai-through-openrouter.md)). Minutes of the market cron
 read the CFTC's weekly positioning reports and compute each market's seasonality and volatility
 from its candles, read each perpetual's funding history from Hyperliquid and the ECB's and BoJ's
 meeting dates from their sites, beside a calendar kept in code and an outlook per market whose lean
@@ -81,7 +85,7 @@ wallet there is nothing, locally too. Era reads simulated wallets only.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
 `Clock`, `Timer`, `WalletStore`, `WalletVenue`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
-Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
+Worker time and timers, OpenRouter (`worker_entry::openrouter`, behind `ai::ModelProvider`), and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
 them. Each route is declared once, on its handler, and the router and the contract are both
@@ -165,5 +169,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0024](docs/decisions/0024-passwords-back-on.md): passwords back on, and setting one in settings.
 - [ADR 0027](docs/decisions/0027-intelligence-layout.md): Intelligence's overview layout, per browser for now.
 - [ADR 0028](docs/decisions/0028-economic-calendar.md): economic calendar in Intelligence.
+- [ADR 0029](docs/decisions/0029-ai-through-openrouter.md): models through OpenRouter, each in a role, off until decided.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

@@ -22,6 +22,9 @@
     "POSITIONING": "cftc"
   },
   "market_database_binding": "MARKET_DB",
+  "optional_secrets": [
+    "OPENROUTER_API_KEY"
+  ],
   "pictures_binding": "PICTURES",
   "resend_api_key_prefix": "re_",
   "secrets": [
@@ -41,6 +44,8 @@
     "NEWS",
     "POSITIONING",
     "MEETINGS",
-    "ECONOMIC_CALENDAR"
+    "ECONOMIC_CALENDAR",
+    "AI_MODELS",
+    "AI_DAILY_CALLS"
   ]
 }

@@ -48,8 +48,10 @@ use std::sync::{
 use async_trait::async_trait;
 
 use crate::{
+    ai::allowance::{DEFAULT_CALLS_PER_DAY, MAX_CALLS_PER_DAY},
     avatar::{image::AvatarImage, store::PictureStore},
     clock::{CivilDate, Timestamp},
+    config::Setting,
     intelligence::slots::{self, MarketSlot},
     plan::{self, Cycle},
     store::{AvatarId, StoreError, StoreResult},
@@ -256,15 +258,20 @@ pub enum Ledger {
     CleanupRows,
     /// Pictures saved to the `dexera-pictures` R2 bucket, each one Class A operation.
     PictureWrites,
+    /// Requests sent to OpenRouter's free models (ADR 0029). Not a Cloudflare allowance: it keeps
+    /// Dexera under OpenRouter's free daily limit, paced by `ai::allowance` against
+    /// `AI_DAILY_CALLS` rather than by `within` and `record`.
+    ModelCalls,
 }
 
 impl Ledger {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::AccountRows,
         Self::MarketRows,
         Self::AlertRows,
         Self::CleanupRows,
         Self::PictureWrites,
+        Self::ModelCalls,
     ];
 
     /// The name it is counted under, and logged.
@@ -275,6 +282,7 @@ impl Ledger {
             Self::AlertRows => "dexera-alerts",
             Self::CleanupRows => "dexera-cleanup",
             Self::PictureWrites => "dexera-pictures",
+            Self::ModelCalls => "openrouter-calls",
         }
     }
 
@@ -289,13 +297,42 @@ impl Ledger {
             Self::AlertRows | Self::CleanupRows => twentieth,
             Self::AccountRows => plan::SCHEDULED_ROWS_WRITTEN - market - 2 * twentieth,
             Self::PictureWrites => plan::R2_WRITES.cycle_budget(),
+            Self::ModelCalls => MAX_CALLS_PER_DAY as u64 * plan::LONGEST_CYCLE_DAYS,
         }
     }
 
-    /// What a day of a cycle of `cycle_days` may spend.
-    pub const fn daily_budget(self, cycle_days: u64) -> u64 {
-        self.cycle_budget() / cycle_days
+    /// The setting a day of it is read from, for a ledger whose day is not its share of the
+    /// cycle: model calls have a day's limit of their own at OpenRouter.
+    pub const fn daily_setting(self) -> Option<DailySetting> {
+        match self {
+            Self::ModelCalls => Some(DailySetting {
+                setting: Setting::AiDailyCalls,
+                default: DEFAULT_CALLS_PER_DAY,
+                most: MAX_CALLS_PER_DAY,
+            }),
+            _ => None,
+        }
     }
+
+    /// The most a day of a cycle of `cycle_days` may spend: its share of the cycle, or the most
+    /// its daily setting allows.
+    pub const fn daily_budget(self, cycle_days: u64) -> u64 {
+        match self.daily_setting() {
+            Some(daily) => daily.most as u64,
+            None => self.cycle_budget() / cycle_days,
+        }
+    }
+}
+
+/// A ledger's day as a Worker setting (`AI_DAILY_CALLS`), read where the ledger is spent
+/// (`ai::allowance`) and by `scripts/usage.mjs` through the manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailySetting {
+    pub setting: Setting,
+    /// When the setting is unset.
+    pub default: u32,
+    /// The most it may set.
+    pub most: u32,
 }
 
 /// The ledgers' statements, which the D1 adapter runs and `plan::manifest` exports so

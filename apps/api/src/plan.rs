@@ -153,6 +153,18 @@ pub fn manifest() -> Value {
                 .iter()
                 .map(|ledger| (ledger.name().to_owned(), json!(ledger.cycle_budget())))
                 .collect::<serde_json::Map<_, _>>(),
+            // Ledgers whose day is a setting rather than their share of the cycle:
+            // `scripts/usage.mjs` reads the setting from `wrangler.jsonc`, else the default.
+            "daily_ledgers": budget::Ledger::ALL
+                .iter()
+                .filter_map(|ledger| {
+                    let daily = ledger.daily_setting()?;
+                    Some((
+                        ledger.name().to_owned(),
+                        json!({ "setting": daily.setting.name(), "default": daily.default }),
+                    ))
+                })
+                .collect::<serde_json::Map<_, _>>(),
         },
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {

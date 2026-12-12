@@ -5,6 +5,7 @@
 // `client_constants` is one `json!`.
 #![recursion_limit = "256"]
 
+pub mod ai;
 pub mod alerts;
 pub mod assistant;
 pub mod auth;

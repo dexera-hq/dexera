@@ -6,9 +6,10 @@
 //! strictly (`rss`), drops those already stored, and passes the new ones through three swappable
 //! stages: a `Classifier` (categories), an `ImpactModel` (which tracked markets the item may
 //! influence, which way, how much, over what horizon, how surely, and why) and a `Rewriter` (the
-//! headline and summary Dexera shows). The first implementation of each is deterministic. What is
-//! stored is only what the source's licence allows plus what Dexera derived, with the versions of
-//! the stages that derived it (`Provenance`). Everything here is untrusted context: nothing reads
+//! headline and summary Dexera shows), run together by `pipeline`. The first implementation of
+//! each is deterministic, and models may improve on the classifier and the rewriter (`model`, ADR
+//! 0029). What is stored is only what the source's licence allows plus what Dexera derived, with
+//! the versions of the stages that derived it (`Provenance`). Everything here is untrusted context: nothing reads
 //! it to place, size or allow an order, and it is never a trading signal.
 //!
 //! The routes read the stored items. The news ingester (`ingest`) runs on its own cron, the
@@ -29,8 +30,10 @@ pub mod impact;
 pub mod ingest;
 pub mod lexicon;
 pub mod meetings;
+pub mod model;
 pub mod numbers;
 pub mod outlook;
+pub mod pipeline;
 pub mod positioning;
 pub mod rewrite;
 pub mod rss;
@@ -58,15 +61,13 @@ use axum::{
 use serde::{Deserialize, Deserializer, Serialize, de};
 use utoipa::{IntoParams, ToSchema};
 
+pub use self::pipeline::Pipeline;
 use self::{
-    classify::Classifier,
     economic::EconomicServices,
     funding::FundingServices,
-    impact::ImpactModel,
     meetings::MeetingServices,
     outlook::{ContextOutlook, OutlookCache, OutlookModel},
     positioning::PositioningServices,
-    rewrite::Rewriter,
     stats::StatsServices,
     store::{ArticleFilter, NewsStore},
 };
@@ -622,25 +623,6 @@ pub struct NewsOverview {
     pub stories: Vec<u32>,
     /// When the overview was read; it may be up to a minute old.
     pub read_at_ms: Timestamp,
-}
-
-/// The three stages every new item goes through.
-#[derive(Clone)]
-pub struct Pipeline {
-    pub classifier: Arc<dyn Classifier>,
-    pub impact: Arc<dyn ImpactModel>,
-    pub rewriter: Arc<dyn Rewriter>,
-}
-
-impl Pipeline {
-    /// The deterministic stages: keywords, the lexicon and normalization.
-    pub fn deterministic() -> Self {
-        Self {
-            classifier: Arc::new(classify::KeywordClassifier),
-            impact: Arc::new(impact::LexiconImpact),
-            rewriter: Arc::new(rewrite::NormalizingRewriter),
-        }
-    }
 }
 
 /// What the routes serve from: each source's store, where it is configured, and the clock.
