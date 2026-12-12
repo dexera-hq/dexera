@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -953,13 +953,33 @@ the history around them. The calendar's `badge` says when some dates are missing
 ## Economic calendar (2026-12-11)
 
 Nothing was installed from npm. The calendar upgrades Intelligence's Calendar tab with Dexera's own
-CSS module (`features/intelligence/calendar.module.css`) composed with Arc's `segmented-control`,
-`popover`, `input`, `switch`, `badge`, `button`, `dialog`, `tooltip` and `empty-state`, plus free
+CSS module (`features/intelligence/calendar.module.css`) composed with Arc's
+`toggle-group`, `checkbox`, `popover`, `input`, `badge`, `button`, `dialog`, `tooltip` and `empty-state`, plus free
 Hugeicons (`Coins01Icon` for crypto schedules). Country flags (`public/assets/flags/*.svg`, 75 4:3
 SVGs) are carried static files from `flag-icons` 7.8.0 (MIT License, copyright 2013 Panayiotis
 Lipiridis; license kept in `public/assets/flags-LICENSE.txt`), served directly by Cloudflare Static
 Assets (`public/_headers`) so flags render consistently across operating systems with no external
 browser requests.
+
+The calendar's controls were reworked on 2026-12-12. Arc's free `toggle-group` was installed with
+`pnpm exec shadcn add @uiarc/toggle-group` (registry response SHA-256 first 16 `f2e25fefee0339f0`,
+files under `src/components/arc/toggle-group/`, only reformatted by Biome; the existing `motion-tokens.ts` was kept)
+for the impact strip. The date presets' `segmented-control` became Dexera's week strip
+(`calendar-range.tsx`, a Motion layout highlight on the `morph` spring, instant with reduced
+motion); the impact dropdown became a toggle strip, and the economy and sector dropdowns and the `switch`
+for crypto became two popover pickers built from Arc's `checkbox` (a "Select all" row, group rows
+for major and other economies), with free Hugeicons (`FilterResetIcon` for reset). The Table/Month `segmented-control` became
+two icon buttons at the end of the filter row, styled like the news feed's row toggle. The event dialog
+widens to two columns. Its chart or table switch for past releases moved from `segmented-control`
+to the same two-icon pattern (`ChartLineData01Icon`, `LeftToRightListBulletIcon`), and its Ask Era
+button became Dexera's own panel built from the Bloub avatar, plain buttons and an input
+(`ArrowUpRight01Icon`, `ArrowUp02Icon`).
+
+The three hand-built two-icon switches (the news feed's rows, the calendar's Table/Month and the
+dialog's Chart/Table), each styled a little differently, were replaced the same day by one
+`IconToggle` (`features/intelligence/icon-toggle.tsx`) on Arc's installed `toggle-group` in single
+mode at its small size, each icon item wrapped in Arc's `tooltip` with the native title left empty.
+They now read as a radio group with a gliding fill, like the impact strip, and their CSS is gone.
 
 ## Market statistics (2026-12-07)
 

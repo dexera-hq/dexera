@@ -5,12 +5,15 @@ import {
   type EconomicEventHistory,
   type EconomicSector,
 } from "@dexera/api-client";
+import { DEFAULT_MARKET } from "@/lib/intelligence-view";
 import {
-  countryName,
   eventRegion,
   formatEconomicValue,
   formatPeriod,
-  formatSurprise,
+  isCrypto,
+  NO_FIGURE,
+  printText,
+  regionName,
 } from "./calendar-model";
 import { eventLabel, eventTime, IMPORTANCE_LABELS } from "./context-labels";
 import { longDayName, shortDate } from "./day";
@@ -288,23 +291,44 @@ export function explainEvent(event: CalendarEvent): EventGuide {
   }
 }
 
-/** Builds a concise, evidence-rich prompt for Era about a specific calendar event.
- *  Avoids trade-signal phrasing so Era responds with market context, volatility and catalysts. */
+/** The market Era is asked about: the first the event usually moves, or the page's default. */
+const focusSymbol = (event: CalendarEvent) => symbolOf(event.markets[0] ?? DEFAULT_MARKET);
+
+/** Questions to offer about an event, in the order shown: what it means for its first market,
+ *  then a follow-up that fits whether it is out yet. */
+export function eraQuestions(event: CalendarEvent, released: boolean): string[] {
+  const market = focusSymbol(event);
+  if (!event.economic) {
+    return [`How could this move ${market}?`, "What should I watch around it?"];
+  }
+  return released
+    ? [`What does this print mean for ${market}?`, "How big was the surprise?", "Explain it simply"]
+    : [
+        `What would a surprise do to ${market}?`,
+        "What should I watch at release?",
+        "Explain it simply",
+      ];
+}
+
+/** Builds a concise, evidence-rich prompt for Era about a specific calendar event, led by the
+ *  person's question when they picked or typed one. Avoids trade-signal phrasing so Era responds
+ *  with market context, volatility and catalysts. */
 export function buildEraPrompt(
   event: CalendarEvent,
   history?: EconomicEventHistory | null,
+  question?: string,
 ): string {
   const title = eventLabel(event);
   const region = eventRegion(event);
-  const where =
-    region.country === "CRYPTO"
-      ? "Crypto schedule"
-      : `${countryName(region.country)} (${region.currency})`;
+  const where = isCrypto(region) ? "Crypto schedule" : `${regionName(region)} (${region.currency})`;
   const when = `${longDayName(new Date(event.at_ms))}, ${eventTime(event)}`;
-  const focusMarket = event.markets[0] ? symbolOf(event.markets[0]) : "BTC";
+  const focusMarket = focusSymbol(event);
 
+  const asked = question?.trim();
   const lines: string[] = [
-    `Explain this calendar catalyst in beginner-friendly terms and what volatility to watch on ${focusMarket}:`,
+    asked
+      ? `${asked}\nAbout this calendar event:`
+      : `Explain this calendar catalyst in beginner-friendly terms and what volatility to watch on ${focusMarket}:`,
     `- Event: ${title}, ${where} (${IMPORTANCE_LABELS[event.importance]})`,
     `- Scheduled: ${when}`,
   ];
@@ -312,29 +336,13 @@ export function buildEraPrompt(
   const econ = event.economic;
   if (econ) {
     const period = formatPeriod(econ.period_ms, true);
-    const actual = formatEconomicValue(econ.actual, econ.unit, econ.multiplier, econ.digits);
-    const forecast = formatEconomicValue(econ.forecast, econ.unit, econ.multiplier, econ.digits);
-    const prior = formatEconomicValue(
-      econ.revised_previous ?? econ.previous,
-      econ.unit,
-      econ.multiplier,
-      econ.digits,
-    );
-    const surprise = formatSurprise(
-      econ.actual,
-      econ.forecast,
-      econ.unit,
-      econ.multiplier,
-      econ.digits,
-      econ.surprise,
-      { sector: econ.sector, title: econ.title },
-    );
+    const figures = printText(econ, econ);
     const metrics = [
       period ? `Period ${period}` : null,
-      `Actual ${actual}`,
-      `Forecast ${forecast}`,
-      `Previous ${prior}`,
-      surprise ? `(${surprise})` : null,
+      `Actual ${figures.actual}`,
+      `Forecast ${figures.forecast}`,
+      `Previous ${figures.previous}`,
+      figures.surprise ? `(${figures.surprise})` : null,
     ]
       .filter(Boolean)
       .join(", ");
@@ -345,19 +353,9 @@ export function buildEraPrompt(
         .filter((print) => print.actual != null)
         .slice(0, 3)
         .map((print) => {
-          const act = formatEconomicValue(
-            print.actual,
-            history.unit,
-            history.multiplier,
-            history.digits,
-          );
-          const fcst = formatEconomicValue(
-            print.forecast,
-            history.unit,
-            history.multiplier,
-            history.digits,
-          );
-          return `${shortDate(print.at_ms)}: ${act}${fcst !== "—" ? ` vs ${fcst}` : ""}`;
+          const act = formatEconomicValue(print.actual, history);
+          const fcst = formatEconomicValue(print.forecast, history);
+          return `${shortDate(print.at_ms)}: ${act}${fcst === NO_FIGURE ? "" : ` vs ${fcst}`}`;
         });
       if (recent.length > 0) {
         lines.push(`- Recent prints: ${recent.join("; ")}`);

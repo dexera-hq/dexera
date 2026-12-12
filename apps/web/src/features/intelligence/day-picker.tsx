@@ -4,6 +4,7 @@ import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  ArrowTurnBackwardIcon,
   Calendar03Icon,
 } from "@hugeicons/core-free-icons";
 import { useState } from "react";
@@ -17,7 +18,7 @@ import styles from "./intelligence.module.css";
 
 /**
  * The day every tab shows: arrows step a day either way, the day's name opens a calendar with the
- * usual jumps above it, and a way back to today appears once the page has left it.
+ * usual jumps above it, and a way back to today waits beside them, dimmed while on today.
  */
 export function DayPicker({
   day,
@@ -59,12 +60,20 @@ export function DayPicker({
 
   return (
     <div className={styles.dayPicker}>
-      {isToday ? null : (
-        <button type="button" className={styles.dayToday} onClick={() => onChange(today)}>
-          Back to today
-        </button>
-      )}
       <div className={styles.dayControl} role="group" aria-label="Day">
+        {/* Always there and only dimmed on today, so the control never changes width and the
+            header never rewraps when the day moves. */}
+        <Tooltip content="Back to today" appearance="compact">
+          <button
+            type="button"
+            className={`${styles.dayStep} ${styles.dayBack}`}
+            aria-label="Back to today"
+            disabled={isToday}
+            onClick={() => onChange(today)}
+          >
+            <Icon icon={ArrowTurnBackwardIcon} size={16} />
+          </button>
+        </Tooltip>
         <Tooltip content="Previous day" appearance="compact">
           <button
             type="button"

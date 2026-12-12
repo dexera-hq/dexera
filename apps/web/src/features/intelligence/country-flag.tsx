@@ -3,7 +3,7 @@
 import { Coins01Icon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon/icon";
 import styles from "./calendar.module.css";
-import { flagSrc } from "./calendar-model";
+import { CRYPTO_REGION, flagSrc } from "./calendar-model";
 
 const DIMENSIONS = {
   sm: { width: 16, height: 12, icon: 11 },
@@ -11,10 +11,11 @@ const DIMENSIONS = {
 } as const;
 
 /** Crisp 4:3 country flag (or crypto icon for crypto schedules), decorative beside a currency or
- *  country label. Served from static SVG assets so flags render identically across every OS. */
+ *  country label. Served from static SVG assets so flags render identically across every OS.
+ *  Loaded at once and decoded with the row, so rows that appear never blink an empty frame. */
 export function CountryFlag({ country, size = "md" }: { country: string; size?: "sm" | "md" }) {
   const dim = DIMENSIONS[size];
-  if (country === "CRYPTO") {
+  if (country === CRYPTO_REGION) {
     return (
       <span className={styles.flagCrypto} data-size={size} aria-hidden="true">
         <Icon icon={Coins01Icon} size={dim.icon} />
@@ -37,8 +38,7 @@ export function CountryFlag({ country, size = "md" }: { country: string; size?: 
         width={dim.width}
         height={dim.height}
         alt=""
-        loading="lazy"
-        decoding="async"
+        decoding="sync"
         draggable={false}
       />
     </span>

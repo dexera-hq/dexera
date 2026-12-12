@@ -5,300 +5,273 @@ import {
   type CountryCurrency,
   type EconomicSector,
   type EventImportance,
-  isOneOf,
 } from "@dexera/api-client";
 import {
   ArrowDown01Icon,
-  Calendar03Icon,
-  Cancel01Icon,
-  LeftToRightListBulletIcon,
-  Tick02Icon,
+  BitcoinIcon,
+  FilterResetIcon,
+  Search01Icon,
 } from "@hugeicons/core-free-icons";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Input } from "@/components/arc/input/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
-import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { Switch } from "@/components/arc/switch/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/arc/toggle-group/toggle-group";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
-import {
-  CALENDAR_RANGES,
-  CALENDAR_VIEWS,
-  type CalendarRange,
-  type CalendarViewMode,
-  MAJOR_ECONOMIES,
-} from "@/lib/intelligence-view";
+import { type CalendarPrefs, MAJOR_ECONOMIES } from "@/lib/intelligence-view";
 import styles from "./calendar.module.css";
 import {
   availableCountries,
   countryName,
   IMPORTANCE_ORDER,
   IMPORTANCE_SHORT,
-  isMajorPreset,
-  RANGE_LABELS,
   SECTOR_LABELS,
 } from "./calendar-model";
+import { ImpactBars, SECTOR_ICONS } from "./calendar-parts";
 import { CountryFlag } from "./country-flag";
 
-const PRESET_OPTIONS = (["yesterday", "today", "tomorrow", "this_week", "next_week"] as const).map(
-  (value) => ({ value, label: RANGE_LABELS[value] }),
-);
+/** The economy picker's mark for crypto schedules. */
+const CRYPTO = "crypto";
 
-const VIEW_OPTIONS = [
-  {
-    value: "table",
-    label: "Table",
-    accessory: <Icon icon={LeftToRightListBulletIcon} size={14} />,
-  },
-  {
-    value: "month",
-    label: "Month",
-    accessory: <Icon icon={Calendar03Icon} size={14} />,
-  },
-];
+const MAJOR_SET = new Set<string>(MAJOR_ECONOMIES);
 
-/** Visual 3-bar volatility indicator shared across filters, table rows and event detail. */
-export function ImpactBars({ importance, label }: { importance: EventImportance; label?: string }) {
-  const filled = importance === "high" ? 3 : importance === "medium" ? 2 : 1;
-  return (
-    <span
-      className={styles.impactBars}
-      data-importance={importance}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-    >
-      <span className={styles.impactBar} data-on={filled >= 1 || undefined} />
-      <span className={styles.impactBar} data-on={filled >= 2 || undefined} />
-      <span className={styles.impactBar} data-on={filled >= 3 || undefined} />
-    </span>
-  );
-}
-
-/** Toolbar for the Calendar tab: quick date presets, Table/Month view switcher, Impact,
- *  Country/Currency, Sector, Crypto toggle and instant search. */
+/**
+ * The calendar's filters in one row: impact levels as a toggle strip, economies and topics as
+ * pickers whose trigger shows what is picked, then search. Picking everything in a picker is
+ * the same as not filtering, so there is no separate "all" option.
+ */
 export function CalendarFilters({
-  view,
-  range,
-  countries,
-  knownCountries,
-  importance,
-  sectors,
-  includeCrypto,
+  prefs,
+  known,
   search,
-  onView,
-  onRange,
-  onCountries,
-  onImportance,
-  onSectors,
-  onIncludeCrypto,
+  filtered,
+  onPrefs,
   onSearch,
   onReset,
+  end,
 }: {
-  view: CalendarViewMode;
-  range: CalendarRange;
-  countries: readonly string[];
-  knownCountries: readonly CountryCurrency[];
-  importance: readonly EventImportance[];
-  sectors: readonly EconomicSector[];
-  includeCrypto: boolean;
+  prefs: CalendarPrefs;
+  /** The economies the API has listed so far, added to the major ones. */
+  known: readonly CountryCurrency[];
   search: string;
-  onView: (next: CalendarViewMode) => void;
-  onRange: (next: CalendarRange) => void;
-  onCountries: (next: string[]) => void;
-  onImportance: (next: EventImportance[]) => void;
-  onSectors: (next: EconomicSector[]) => void;
-  onIncludeCrypto: (next: boolean) => void;
+  /** The filters or search narrow the calendar beyond how it opens, so reset is offered. */
+  filtered: boolean;
+  onPrefs: (patch: Partial<CalendarPrefs>) => void;
   onSearch: (next: string) => void;
   onReset: () => void;
+  /** Shown after search, at the row's end. */
+  end?: ReactNode;
 }) {
-  const hasCustomFilters =
-    !isMajorPreset(countries) ||
-    importance.length !== 2 ||
-    !importance.includes("high") ||
-    !importance.includes("medium") ||
-    sectors.length > 0 ||
-    !includeCrypto ||
-    search.trim().length > 0;
-
   return (
-    <div className={styles.toolbar}>
-      <div className={styles.toolbarTop}>
-        {view === "table" ? (
-          <SegmentedControl
-            label="Date range"
-            options={PRESET_OPTIONS}
-            value={range === "day" ? "" : range}
-            onValueChange={(next) => {
-              if (isOneOf(CALENDAR_RANGES, next)) onRange(next);
-            }}
-          />
-        ) : (
-          <div className={styles.toolbarSpacer} />
-        )}
-        <SegmentedControl
-          label="Calendar view"
-          options={VIEW_OPTIONS}
-          value={view}
-          onValueChange={(next) => {
-            if (isOneOf(CALENDAR_VIEWS, next)) onView(next);
-          }}
+    <div className={styles.filters}>
+      <div className={styles.filterControls}>
+        <ImpactStrip value={prefs.importance} onChange={(importance) => onPrefs({ importance })} />
+        <EconomyMenu
+          value={prefs.countries}
+          known={known}
+          crypto={prefs.crypto}
+          onChange={(countries) => onPrefs({ countries })}
+          onCrypto={(crypto) => onPrefs({ crypto })}
         />
+        <TopicMenu value={prefs.sectors} onChange={(sectors) => onPrefs({ sectors })} />
       </div>
-
-      <div className={styles.toolbarFilters}>
-        <ImpactMenu value={importance} onChange={onImportance} />
-        <CountryMenu
-          value={countries}
-          known={knownCountries}
-          includeCrypto={includeCrypto}
-          onChange={onCountries}
-          onIncludeCrypto={onIncludeCrypto}
-        />
-        <SectorMenu value={sectors} onChange={onSectors} />
-        <div className={styles.searchWrap}>
-          <Input
-            label="Filter events"
-            hideLabel
-            type="search"
-            placeholder="Filter events…"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </div>
-        {hasCustomFilters ? (
-          <button type="button" className={styles.resetButton} onClick={onReset}>
-            <Icon icon={Cancel01Icon} size={13} />
-            Reset
+      {filtered ? (
+        <Tooltip content="Reset filters" appearance="compact">
+          <button
+            type="button"
+            className={styles.resetButton}
+            aria-label="Reset filters"
+            onClick={onReset}
+          >
+            <Icon icon={FilterResetIcon} size={16} />
           </button>
-        ) : null}
-      </div>
+        </Tooltip>
+      ) : null}
+      <label className={styles.search}>
+        <Icon icon={Search01Icon} size={15} className={styles.searchIcon} />
+        <input
+          className={styles.searchInput}
+          type="search"
+          aria-label="Filter events"
+          placeholder="Find an event"
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+      </label>
+      {end}
     </div>
   );
 }
 
-function ImpactMenu({
+/** High, medium and low as one strip. None pressed would show nothing, so the last stays on. */
+function ImpactStrip({
   value,
   onChange,
 }: {
   value: readonly EventImportance[];
   onChange: (next: EventImportance[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const toggle = (level: EventImportance) => {
-    if (value.includes(level)) {
-      onChange(value.filter((item) => item !== level));
-    } else {
-      onChange([...value, level]);
-    }
-  };
-  const summary =
-    value.length === 0 || value.length === IMPORTANCE_ORDER.length
-      ? "All impact"
-      : IMPORTANCE_ORDER.filter((level) => value.includes(level))
-          .map((level) => IMPORTANCE_SHORT[level])
-          .join(", ");
-
+  const pressed = value.length === 0 ? IMPORTANCE_ORDER : value;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={styles.filterBtn}
-          data-active={value.length > 0 && value.length < 3 ? "" : undefined}
-          aria-label={`Impact: ${summary}`}
-        >
-          <span>{summary}</span>
-          <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className={styles.menu} aria-label="Impact">
-        <ul className={styles.menuList}>
-          <li>
-            <button
-              type="button"
-              className={styles.menuOption}
-              aria-pressed={value.length === 0 || value.length === IMPORTANCE_ORDER.length}
-              onClick={() => {
-                onChange([]);
-                setOpen(false);
-              }}
-            >
-              <span>All impact</span>
-              {value.length === 0 || value.length === IMPORTANCE_ORDER.length ? (
-                <Icon icon={Tick02Icon} size={14} />
-              ) : null}
-            </button>
-          </li>
-          {IMPORTANCE_ORDER.map((level) => {
-            const active = value.includes(level);
-            return (
-              <li key={level}>
-                <button
-                  type="button"
-                  className={styles.menuOption}
-                  aria-pressed={active}
-                  onClick={() => toggle(level)}
-                >
-                  <span className={styles.menuOptionLabel}>
-                    <ImpactBars importance={level} />
-                    <span>{IMPORTANCE_SHORT[level]}</span>
-                  </span>
-                  {active ? <Icon icon={Tick02Icon} size={14} /> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </PopoverContent>
-    </Popover>
+    <ToggleGroup
+      type="multiple"
+      size="sm"
+      label="Impact"
+      className={styles.impactStrip}
+      value={pressed}
+      onValueChange={(next) => {
+        const levels = IMPORTANCE_ORDER.filter((level) => next.includes(level));
+        if (levels.length === 0) return;
+        onChange(levels.length === IMPORTANCE_ORDER.length ? [] : levels);
+      }}
+    >
+      {IMPORTANCE_ORDER.map((level) => (
+        <ToggleGroupItem key={level} value={level} label={`${IMPORTANCE_SHORT[level]} impact`}>
+          <ImpactBars importance={level} />
+          <span className={styles.impactText}>{IMPORTANCE_SHORT[level]}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
-function CountryMenu({
+/** One row of the pickers: a checkbox, then what it stands for. */
+function CheckRow({
+  label,
+  checked,
+  disabled,
+  onToggle,
+  children,
+}: {
+  label: string;
+  checked: boolean | "indeterminate";
+  disabled?: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className={styles.checkRow} data-disabled={disabled || undefined}>
+      <Checkbox
+        className={styles.checkBox}
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onToggle}
+      />
+      {children}
+    </label>
+  );
+}
+
+/** How many picked items a trigger draws before it counts the rest. */
+const TRIGGER_MARKS = 3;
+
+/**
+ * Every economy in one picker: crypto schedules, the major economies, then the rest. Picking
+ * every country stores no country filter. One country always stays picked, since an empty list
+ * already means all of them.
+ */
+function EconomyMenu({
   value,
   known,
-  includeCrypto,
+  crypto,
   onChange,
-  onIncludeCrypto,
+  onCrypto,
 }: {
   value: readonly string[];
   known: readonly CountryCurrency[];
-  includeCrypto: boolean;
+  crypto: boolean;
   onChange: (next: string[]) => void;
-  onIncludeCrypto: (next: boolean) => void;
+  onCrypto: (next: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const options = useMemo(() => availableCountries(known), [known]);
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter(
-      (item) =>
-        item.country.toLowerCase().includes(q) ||
-        item.currency.toLowerCase().includes(q) ||
-        countryName(item.country).toLowerCase().includes(q),
-    );
-  }, [options, query]);
+  const codes = useMemo(() => options.map((item) => item.country), [options]);
+  const all = value.length === 0;
+  const picked = useMemo(() => new Set<string>(all ? codes : value), [all, codes, value]);
+  const pickedCodes = codes.filter((code) => picked.has(code));
+  const majors = codes.filter((code) => MAJOR_SET.has(code));
+  const others = codes.filter((code) => !MAJOR_SET.has(code));
 
-  const major = isMajorPreset(value);
-  const summary =
-    value.length === 0
-      ? "All economies"
-      : major
-        ? "Major economies"
-        : value.length <= 2
-          ? value.join(", ")
-          : `${value[0]} +${value.length - 1}`;
-
-  const toggle = (code: string) => {
-    if (value.includes(code)) onChange(value.filter((item) => item !== code));
-    else onChange([...value, code]);
+  const commit = (next: Set<string>) => {
+    if (next.size === 0) return;
+    if (codes.every((code) => next.has(code))) onChange([]);
+    else onChange(codes.filter((code) => next.has(code)));
   };
+  const toggle = (code: string) => {
+    const next = new Set(picked);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    commit(next);
+  };
+  const toggleGroup = (group: readonly string[]) => {
+    const next = new Set(picked);
+    const full = group.every((code) => next.has(code));
+    for (const code of group) {
+      if (full) next.delete(code);
+      else next.add(code);
+    }
+    commit(next);
+  };
+  const groupState = (group: readonly string[]) => {
+    const count = group.filter((code) => picked.has(code)).length;
+    return count === group.length ? true : count === 0 ? false : ("indeterminate" as const);
+  };
+  const lastOnly = (group: readonly string[]) =>
+    group.length > 0 && group.every((code) => picked.has(code)) && picked.size === group.length;
+
+  const q = query.trim().toLowerCase();
+  const matches = (item: CountryCurrency) =>
+    item.country.toLowerCase().includes(q) ||
+    item.currency.toLowerCase().includes(q) ||
+    countryName(item.country).toLowerCase().includes(q);
+  const shown = q ? options.filter(matches) : options;
+  const cryptoShown = !q || "crypto bitcoin".includes(q);
+
+  const marks = [...pickedCodes, ...(crypto ? [CRYPTO] : [])];
+  const drawn = marks.slice(0, TRIGGER_MARKS);
+  const rest = marks.length - drawn.length;
+  const summary = all
+    ? `All ${codes.length} economies`
+    : pickedCodes.length === 1
+      ? countryName(pickedCodes[0] ?? "")
+      : `${pickedCodes.length} economies`;
+
+  const row = (item: CountryCurrency) => {
+    const on = picked.has(item.country);
+    return (
+      <li key={item.country}>
+        <CheckRow
+          label={countryName(item.country)}
+          checked={on}
+          disabled={on && picked.size === 1}
+          onToggle={() => toggle(item.country)}
+        >
+          <CountryFlag country={item.country} size="sm" />
+          <span className={styles.checkLabel}>{countryName(item.country)}</span>
+          <span className={styles.codeTag}>{item.currency}</span>
+        </CheckRow>
+      </li>
+    );
+  };
+  const group = (title: string, items: readonly string[]) => (
+    <li className={styles.checkGroup}>
+      <CheckRow
+        label={title}
+        checked={groupState(items)}
+        disabled={lastOnly(items)}
+        onToggle={() => toggleGroup(items)}
+      >
+        <span className={styles.checkGroupLabel}>{title}</span>
+      </CheckRow>
+    </li>
+  );
 
   return (
     <Popover
@@ -311,144 +284,157 @@ function CountryMenu({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={styles.filterBtn}
-          data-active={value.length > 0 ? "" : undefined}
-          aria-label={`Economies: ${summary}`}
+          className={styles.pickerButton}
+          aria-label={`Economies: ${summary}${crypto ? " and crypto" : ""}`}
         >
-          <span>{summary}</span>
+          <span className={styles.markStack} aria-hidden="true">
+            {drawn.map((code) =>
+              code === CRYPTO ? (
+                <span key={code} className={styles.markCrypto}>
+                  <Icon icon={BitcoinIcon} size={12} />
+                </span>
+              ) : (
+                <CountryFlag key={code} country={code} size="sm" />
+              ),
+            )}
+          </span>
+          {rest > 0 ? <span className={styles.markRest}>+{rest}</span> : null}
           <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className={styles.menuWide}
+        className={styles.pickerMenu}
         aria-label="Economies"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           inputRef.current?.focus();
         }}
       >
-        <div className={styles.menuSearch}>
-          <Input
-            ref={inputRef}
-            label="Find country or currency"
-            hideLabel
-            type="search"
-            placeholder="Find country or currency…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </div>
-        <div className={styles.menuPresets}>
-          <button
-            type="button"
-            className={styles.presetChip}
-            aria-pressed={major}
-            onClick={() => onChange([...MAJOR_ECONOMIES])}
-          >
-            Major
-          </button>
-          <button
-            type="button"
-            className={styles.presetChip}
-            aria-pressed={value.length === 0}
-            onClick={() => onChange([])}
-          >
-            All
-          </button>
-          <Switch label="Crypto" checked={includeCrypto} onCheckedChange={onIncludeCrypto} />
-        </div>
-        <ul className={styles.menuListScroll}>
-          {shown.map((item) => {
-            const active = value.includes(item.country);
-            return (
-              <li key={item.country}>
-                <button
-                  type="button"
-                  className={styles.menuOption}
-                  aria-pressed={active}
-                  onClick={() => toggle(item.country)}
-                >
-                  <span className={styles.menuOptionLabel}>
-                    <CountryFlag country={item.country} size="sm" />
-                    <span className={styles.codeTag}>{item.currency}</span>
-                    <span className={styles.countryLabel}>{countryName(item.country)}</span>
-                  </span>
-                  {active ? <Icon icon={Tick02Icon} size={14} /> : null}
-                </button>
-              </li>
-            );
-          })}
-          {shown.length === 0 ? <li className={styles.menuEmpty}>No matching economies</li> : null}
+        <Input
+          ref={inputRef}
+          label="Find country or currency"
+          hideLabel
+          type="search"
+          placeholder="Find country or currency"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <ul className={styles.checkList}>
+          {q ? null : (
+            <li className={styles.checkGroup}>
+              <CheckRow
+                label="Select all economies"
+                checked={all ? true : "indeterminate"}
+                disabled={all}
+                onToggle={() => onChange([])}
+              >
+                <span className={styles.checkGroupLabel}>Select all</span>
+              </CheckRow>
+            </li>
+          )}
+          {cryptoShown ? (
+            <li>
+              <CheckRow
+                label="Crypto schedules"
+                checked={crypto}
+                onToggle={() => onCrypto(!crypto)}
+              >
+                <span className={styles.markCrypto}>
+                  <Icon icon={BitcoinIcon} size={12} />
+                </span>
+                <span className={styles.checkLabel}>Crypto schedules</span>
+              </CheckRow>
+            </li>
+          ) : null}
+          {q ? (
+            shown.map(row)
+          ) : (
+            <>
+              {group("Major economies", majors)}
+              {options.filter((item) => MAJOR_SET.has(item.country)).map(row)}
+              {others.length > 0 ? group("Other economies", others) : null}
+              {options.filter((item) => !MAJOR_SET.has(item.country)).map(row)}
+            </>
+          )}
+          {q && shown.length === 0 && !cryptoShown ? (
+            <li className={styles.menuEmpty}>No matching economies</li>
+          ) : null}
         </ul>
       </PopoverContent>
     </Popover>
   );
 }
 
-function SectorMenu({
+/** Topics as checkboxes with their icons. Picking every topic stores no topic filter. */
+function TopicMenu({
   value,
   onChange,
 }: {
   value: readonly EconomicSector[];
   onChange: (next: EconomicSector[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const topics = API_ENUMS.EconomicSector;
+  const all = value.length === 0;
+  const picked = new Set<EconomicSector>(all ? topics : value);
   const toggle = (sector: EconomicSector) => {
-    if (value.includes(sector)) onChange(value.filter((item) => item !== sector));
-    else onChange([...value, sector]);
+    const next = new Set(picked);
+    if (next.has(sector)) next.delete(sector);
+    else next.add(sector);
+    if (next.size === 0) return;
+    onChange(next.size === topics.length ? [] : topics.filter((item) => next.has(item)));
   };
+  const first = value[0];
   const summary =
-    value.length === 0
-      ? "All sectors"
+    first === undefined
+      ? "All topics"
       : value.length === 1
-        ? SECTOR_LABELS[value[0]!]
-        : `${SECTOR_LABELS[value[0]!]} +${value.length - 1}`;
+        ? SECTOR_LABELS[first]
+        : `${SECTOR_LABELS[first]} +${value.length - 1}`;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={styles.filterBtn}
-          data-active={value.length > 0 ? "" : undefined}
-          aria-label={`Sector: ${summary}`}
+          className={styles.pickerButton}
+          data-active={first !== undefined || undefined}
+          aria-label={`Topics: ${summary}`}
         >
-          <span>{summary}</span>
+          {first !== undefined ? <Icon icon={SECTOR_ICONS[first]} size={14} /> : null}
+          <span className={styles.topicSummary}>{summary}</span>
           <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className={styles.menu} aria-label="Sector">
-        <ul className={styles.menuListScroll}>
-          <li>
-            <button
-              type="button"
-              className={styles.menuOption}
-              aria-pressed={value.length === 0}
-              onClick={() => {
-                onChange([]);
-                setOpen(false);
-              }}
+      <PopoverContent align="start" className={styles.topicMenu} aria-label="Topics">
+        <ul className={styles.checkList}>
+          <li className={styles.checkGroup}>
+            <CheckRow
+              label="Select all topics"
+              checked={all ? true : "indeterminate"}
+              disabled={all}
+              onToggle={() => onChange([])}
             >
-              <span>All sectors</span>
-              {value.length === 0 ? <Icon icon={Tick02Icon} size={14} /> : null}
-            </button>
+              <span className={styles.checkGroupLabel}>Select all</span>
+            </CheckRow>
           </li>
-          {API_ENUMS.EconomicSector.map((sector) => {
-            const active = value.includes(sector);
+        </ul>
+        <ul className={styles.topicGrid}>
+          {topics.map((sector) => {
+            const on = picked.has(sector);
             return (
               <li key={sector}>
-                <button
-                  type="button"
-                  className={styles.menuOption}
-                  aria-pressed={active}
-                  onClick={() => toggle(sector)}
+                <CheckRow
+                  label={SECTOR_LABELS[sector]}
+                  checked={on}
+                  disabled={on && picked.size === 1}
+                  onToggle={() => toggle(sector)}
                 >
-                  <span>{SECTOR_LABELS[sector]}</span>
-                  {active ? <Icon icon={Tick02Icon} size={14} /> : null}
-                </button>
+                  <Icon icon={SECTOR_ICONS[sector]} size={15} className={styles.checkIcon} />
+                  <span className={styles.checkLabel}>{SECTOR_LABELS[sector]}</span>
+                </CheckRow>
               </li>
             );
           })}

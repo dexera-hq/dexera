@@ -3,47 +3,44 @@
 import type { CalendarEvent } from "@dexera/api-client";
 import { Calendar03Icon } from "@hugeicons/core-free-icons";
 import { Fragment, useMemo } from "react";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
-import { MarketLogo } from "@/components/market-logo/market-logo";
-import { formatTime, sameDay, startOfDay } from "@/lib/time";
+import { formatTime, sameDay } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import styles from "./calendar.module.css";
-import { ImpactBars } from "./calendar-filters";
 import {
   countryName,
+  eventCount,
   eventRegion,
-  formatEconomicValue,
+  eventsByDay,
   formatPeriod,
-  formatSurprise,
+  isCrypto,
+  NO_FIGURE,
+  printText,
 } from "./calendar-model";
-import { eventLabel, eventTime, IMPORTANCE_LABELS, NOTE_LABELS } from "./context-labels";
+import { EventTags, ImpactBars, MovesMarkets } from "./calendar-parts";
+import { eventLabel, eventTime, IMPORTANCE_LABELS } from "./context-labels";
 import { CountryFlag } from "./country-flag";
 import { longDayName, nearDayName } from "./day";
-import { symbolOf } from "./labels";
 
-type DayGroup = {
-  day: Date;
-  key: number;
-  events: CalendarEvent[];
-};
+/** Logos a row's "Moves" pill shows before it counts the rest. */
+const ROW_MARKETS = 3;
 
-function groupByDay(events: readonly CalendarEvent[]): DayGroup[] {
-  const map = new Map<number, DayGroup>();
-  for (const event of events) {
-    const day = startOfDay(new Date(event.at_ms));
-    const key = day.getTime();
-    let group = map.get(key);
-    if (!group) {
-      group = { day, key, events: [] };
-      map.set(key, group);
-    }
-    group.events.push(event);
-  }
-  return [...map.values()].sort((a, b) => a.key - b.key);
+/** The column titles, drawn by the table and its skeleton alike. */
+function TableHead() {
+  return (
+    <div className={styles.tableHead} aria-hidden="true">
+      <span>Time</span>
+      <span>Currency</span>
+      <span>Impact</span>
+      <span>Event</span>
+      <span className={styles.numHead}>Actual</span>
+      <span className={styles.numHead}>Forecast</span>
+      <span className={styles.numHead}>Previous</span>
+    </div>
+  );
 }
 
 /** Investing.com-style economic calendar table grouped by day with Actual / Forecast / Previous,
@@ -59,12 +56,13 @@ export function CalendarTable({
   events: readonly CalendarEvent[];
   today: Date;
   pending: boolean;
+  /** The filters narrow the calendar, so an empty table offers to reset them. */
   filtered: boolean;
   onSelect: (event: CalendarEvent) => void;
   onReset: () => void;
 }) {
   const now = useNow();
-  const groups = useMemo(() => groupByDay(events), [events]);
+  const groups = useMemo(() => [...eventsByDay(events)].sort(([a], [b]) => a - b), [events]);
 
   if (groups.length === 0) {
     return (
@@ -96,38 +94,29 @@ export function CalendarTable({
       aria-label="Economic calendar"
       data-pending={pending || undefined}
     >
-      <div className={styles.tableHead} aria-hidden="true">
-        <span>Time</span>
-        <span>Currency</span>
-        <span>Impact</span>
-        <span>Event</span>
-        <span className={styles.numHead}>Actual</span>
-        <span className={styles.numHead}>Forecast</span>
-        <span className={styles.numHead}>Previous</span>
-      </div>
+      <TableHead />
 
-      {groups.map((group) => {
-        const isToday = sameDay(group.day, today);
-        const near = nearDayName(group.day, today);
-        const firstUpcoming = isToday ? group.events.findIndex((event) => event.at_ms >= now) : -1;
+      {groups.map(([key, dayEvents]) => {
+        const day = new Date(key);
+        const isToday = sameDay(day, today);
+        const near = nearDayName(day, today);
+        const firstUpcoming = isToday ? dayEvents.findIndex((event) => event.at_ms >= now) : -1;
         const markerAtEnd = isToday && firstUpcoming === -1;
 
         return (
-          <section key={group.key} className={styles.dayGroup} aria-label={longDayName(group.day)}>
+          <section key={key} className={styles.dayGroup} aria-label={longDayName(day)}>
             <header className={styles.dayGroupHead}>
               <h2 className={styles.dayGroupTitle}>
-                <span>{longDayName(group.day)}</span>
+                <span>{longDayName(day)}</span>
                 {near ? <span className={styles.dayGroupNear}>{near}</span> : null}
               </h2>
-              <span className={styles.dayGroupCount}>
-                {group.events.length} {group.events.length === 1 ? "event" : "events"}
-              </span>
+              <span className={styles.dayGroupCount}>{eventCount(dayEvents.length)}</span>
             </header>
 
             <ul className={styles.eventList}>
-              {group.events.map((event, index) => (
+              {dayEvents.map((event, index) => (
                 <Fragment key={event.id}>
-                  {isToday && index === firstUpcoming ? <TimeMarker now={now} /> : null}
+                  {index === firstUpcoming ? <TimeMarker now={now} /> : null}
                   <CalendarTableRow event={event} now={now} onSelect={onSelect} />
                 </Fragment>
               ))}
@@ -149,6 +138,49 @@ function TimeMarker({ now, atEnd = false }: { now: number; atEnd?: boolean }) {
   );
 }
 
+/** One figure of a row: muted when missing, and explained by a tooltip when `tip` is given. */
+function Figure({
+  text,
+  tip,
+  lead = false,
+  surprise,
+  revised = false,
+}: {
+  text: string;
+  tip?: string | null;
+  /** The actual, drawn stronger and colored by its surprise. */
+  lead?: boolean;
+  surprise?: string;
+  /** The previous figure was revised: a dot marks it. */
+  revised?: boolean;
+}) {
+  const value = (
+    <span
+      className={lead ? styles.actualVal : styles.numVal}
+      data-empty={text === NO_FIGURE || undefined}
+      data-surprise={surprise}
+      aria-label={tip ? `${text}, ${tip}` : undefined}
+    >
+      {text}
+      {revised ? <span className={styles.revisedDot} aria-hidden="true" /> : null}
+    </span>
+  );
+  return tip ? (
+    <Tooltip content={tip} appearance="compact">
+      {value}
+    </Tooltip>
+  ) : (
+    value
+  );
+}
+
+/** What the time column says: a tentative date, an all-day release, or the time. */
+function timeLabel(event: CalendarEvent): string {
+  if (event.tentative) return "Tentative";
+  if (event.approximate_time && event.economic) return "All day";
+  return eventTime(event);
+}
+
 function CalendarTableRow({
   event,
   now,
@@ -160,38 +192,8 @@ function CalendarTableRow({
 }) {
   const econ = event.economic;
   const region = eventRegion(event);
-  const past = event.at_ms < now;
   const period = econ ? formatPeriod(econ.period_ms) : null;
-  const actualText = econ
-    ? formatEconomicValue(econ.actual, econ.unit, econ.multiplier, econ.digits)
-    : "—";
-  const forecastText = econ
-    ? formatEconomicValue(econ.forecast, econ.unit, econ.multiplier, econ.digits)
-    : "—";
-  const displayedPrevious = econ ? (econ.revised_previous ?? econ.previous) : null;
-  const previousText = econ
-    ? formatEconomicValue(displayedPrevious, econ.unit, econ.multiplier, econ.digits)
-    : "—";
-  const unrevisedText =
-    econ && econ.revised_previous != null && econ.previous != null
-      ? formatEconomicValue(econ.previous, econ.unit, econ.multiplier, econ.digits)
-      : null;
-  const surpriseTip = econ
-    ? formatSurprise(
-        econ.actual,
-        econ.forecast,
-        econ.unit,
-        econ.multiplier,
-        econ.digits,
-        econ.surprise,
-        { sector: econ.sector, title: econ.title },
-      )
-    : null;
-  const timeLabel = event.tentative
-    ? "Tentative"
-    : event.approximate_time && econ
-      ? "All day"
-      : eventTime(event);
+  const figures = econ ? printText(econ, econ) : null;
 
   return (
     <li className={styles.rowItem}>
@@ -200,19 +202,16 @@ function CalendarTableRow({
         className={styles.row}
         data-kind={event.kind}
         data-importance={event.importance}
-        data-past={past || undefined}
+        data-past={event.at_ms < now || undefined}
         onClick={() => onSelect(event)}
       >
         <span className={styles.colTime}>
-          <span>{timeLabel}</span>
+          <span>{timeLabel(event)}</span>
         </span>
 
         <span className={styles.colCurrency} title={countryName(region.country)}>
           <CountryFlag country={region.country} />
-          <span
-            className={styles.currencyBadge}
-            data-crypto={region.currency === "CRYPTO" || undefined}
-          >
+          <span className={styles.currencyBadge} data-crypto={isCrypto(region) || undefined}>
             {region.currency}
           </span>
         </span>
@@ -225,98 +224,84 @@ function CalendarTableRow({
           <span className={styles.eventTitleLine}>
             <span className={styles.eventTitle}>{eventLabel(event)}</span>
             {period ? <span className={styles.eventPeriod}>{period}</span> : null}
-            {event.note ? <Badge tone="neutral">{NOTE_LABELS[event.note]}</Badge> : null}
-            {event.tentative ? <Badge tone="info">Expected</Badge> : null}
+            <EventTags event={event} />
           </span>
           {event.markets.length > 0 && event.importance === "high" ? (
-            <Tooltip
-              content={`Usually moves ${event.markets.map(symbolOf).join(", ")}`}
-              appearance="compact"
-            >
-              <span
-                className={styles.rowMarkets}
-                aria-label={`Usually moves ${event.markets.map(symbolOf).join(", ")}`}
-              >
-                <span className={styles.rowMarketsLabel}>Moves</span>
-                <span className={styles.rowMarketsIcons} aria-hidden="true">
-                  {event.markets.slice(0, 3).map((market) => (
-                    <MarketLogo key={market} market={market} size={20} />
-                  ))}
-                  {event.markets.length > 3 ? (
-                    <span className={styles.rowMarketsMore}>+{event.markets.length - 3}</span>
-                  ) : null}
-                </span>
-              </span>
-            </Tooltip>
+            <MovesMarkets
+              markets={event.markets}
+              limit={ROW_MARKETS}
+              className={styles.rowMarkets}
+            />
           ) : null}
         </span>
 
         <span className={styles.colNum} data-label="Actual">
-          {surpriseTip ? (
-            <Tooltip content={surpriseTip} appearance="compact">
-              <span
-                className={styles.actualVal}
-                data-surprise={econ?.surprise ?? undefined}
-                aria-label={`${actualText}, ${surpriseTip}`}
-              >
-                {actualText}
-              </span>
-            </Tooltip>
-          ) : (
-            <span className={styles.actualVal} data-empty={actualText === "—" || undefined}>
-              {actualText}
-            </span>
-          )}
+          <Figure
+            lead
+            text={figures?.actual ?? NO_FIGURE}
+            tip={figures?.surprise}
+            surprise={econ?.surprise ?? undefined}
+          />
         </span>
 
         <span className={styles.colNum} data-label="Forecast">
-          <span className={styles.numVal} data-empty={forecastText === "—" || undefined}>
-            {forecastText}
-          </span>
+          <Figure text={figures?.forecast ?? NO_FIGURE} />
         </span>
 
         <span className={styles.colNum} data-label="Previous">
-          {unrevisedText ? (
-            <Tooltip content={`Revised from ${unrevisedText}`} appearance="compact">
-              <span className={styles.numVal} data-revised="">
-                {previousText}
-                <span className={styles.revisedDot} aria-hidden="true" />
-              </span>
-            </Tooltip>
-          ) : (
-            <span className={styles.numVal} data-empty={previousText === "—" || undefined}>
-              {previousText}
-            </span>
-          )}
+          <Figure
+            text={figures?.previous ?? NO_FIGURE}
+            tip={figures?.unrevised ? `Revised from ${figures.unrevised}` : null}
+            revised={figures?.unrevised != null}
+          />
         </span>
       </button>
     </li>
   );
 }
 
-/** Skullet skeleton matching the economic calendar table layout. */
+/** Rows the table's skeleton draws: most days list a handful, so this fills the first screen. */
+const SAMPLE_ROWS = 6;
+
+/** Fixed filler with the table's own classes, so rows replace it in place. Words, not digits. */
 export function TableSample() {
   return (
     <div className={styles.tableWrap}>
+      <TableHead />
       <div className={styles.dayGroup}>
         <div className={styles.dayGroupHead}>
-          <span className={styles.dayGroupTitle} skullet-block="">
-            Friday, December 11
-          </span>
-          <span className={styles.dayGroupCount} skullet-block="">
-            6 events
-          </span>
+          <span className={styles.dayGroupTitle}>Some day of the week</span>
+          <span className={styles.dayGroupCount}>Events</span>
         </div>
         <ul className={styles.eventList}>
-          {Array.from({ length: 6 }, (_, index) => (
-            <li key={index} className={styles.rowSample}>
-              <span skullet-block="">13:30</span>
-              <span skullet-block="">USD</span>
-              <span skullet-block="">High</span>
-              <span skullet-block="">Consumer Price Index m/m</span>
-              <span skullet-block="">0.3%</span>
-              <span skullet-block="">0.2%</span>
-              <span skullet-block="">0.2%</span>
+          {Array.from({ length: SAMPLE_ROWS }, (_, index) => (
+            <li key={index} className={styles.rowItem}>
+              <span className={styles.row}>
+                <span className={styles.colTime}>Time</span>
+                <span className={styles.colCurrency}>
+                  <span className={styles.flagFrame} skullet-block="" />
+                  <span className={styles.currencyBadge}>Code</span>
+                </span>
+                <span className={styles.colImpact}>
+                  <span className={styles.impactBars} skullet-block="" />
+                </span>
+                <span className={styles.colEvent}>
+                  <span className={styles.eventTitleLine}>
+                    <span className={styles.eventTitle}>
+                      {index % 2 ? "A scheduled release" : "An economic release of this length"}
+                    </span>
+                  </span>
+                </span>
+                <span className={styles.colNum} data-label="Actual">
+                  <span className={styles.actualVal}>Value</span>
+                </span>
+                <span className={styles.colNum} data-label="Forecast">
+                  <span className={styles.numVal}>Value</span>
+                </span>
+                <span className={styles.colNum} data-label="Previous">
+                  <span className={styles.numVal}>Value</span>
+                </span>
+              </span>
             </li>
           ))}
         </ul>

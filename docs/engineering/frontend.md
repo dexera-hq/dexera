@@ -398,7 +398,8 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 `/dashboard/intelligence` composes `features/intelligence` ([ADR 0019](../decisions/0019-news-ingestion.md)).
 The page shows one day in the reader's time zone, picked with one control (arrows step a day,
 the day's name opens a calendar of the 90 days kept with Today, Yesterday and A week ago above it,
-and Back to today appears on any other day). It opens on today and refreshes today every
+and a back-to-today icon leads the control, dimmed on today so the control never changes width and
+the header never rewraps as the day moves). It opens on today and refreshes today every
 five minutes.
 
 The page is sections: Overview, then a full view per module (News, Outlook, Positioning, Funding,
@@ -418,7 +419,8 @@ the first tracked market (`DEFAULT_MARKET` in `lib/intelligence-view.ts`).
 The overview (`overview.tsx`, [ADR 0027](../decisions/0027-intelligence-layout.md)) is a grid of
 cards, four columns on a wide content column, two on a medium one and one on a phone, with rows of
 one height and dense packing. Each card's heading links to its full view and its body
-(`modules.tsx`) shows as many whole rows as fit (`FitList`). With a mouse, the card's header drags
+(`modules.tsx`) shows as many whole rows as fit (`FitList`). Each card's skeleton is its own rows
+(`RowsSample` with that card's row, in its columns), so bars sit where its words will. With a mouse, the card's header drags
 it (dnd-kit, the grid reflowing live under a lifted copy) and its corner resizes it: the card
 follows the pointer freely, stretching a little past its smallest and largest size, while a dashed
 outline shows which of four sizes (small, wide, tall, large) it snaps to and the other cards make
@@ -441,7 +443,9 @@ never jump.
 News shows the day's stories or its topics (Arc's `segmented-control`). Stories are one card with
 the day's heading, a topic menu picking any number, with the day's counts and shares, and the
 stories. The chosen one sits beside them or, below 960px, in a bottom sheet. `j`, `k` and the
-arrows move, `o` opens the story, and rows show their topics and markets or a headline a line.
+arrows move, `o` opens the story, and rows show their topics and markets or a headline a line,
+picked by an `IconToggle` (`icon-toggle.tsx`): Arc's small `toggle-group` with an icon and a
+tooltip per choice, which the calendar's Table or Month and a release's Chart or Table use too.
 Topics are four stat tiles, then a topic by hour heatmap in one hue with the hour totals under it
 and a line at now. The cell under the pointer reads out, and a row shows its stories. Outlook is a
 card per tracked market, busiest first, with how its stories lean and a column per hour that reads
@@ -469,7 +473,41 @@ weekday and UTC hour, then volatility and the year's range. A market not compute
 Calendar (`calendar.tsx`) counts down to the next three major events, lays the month out as a
 board of six weeks (events as chips in their kind's color, two at most with the last counting the
 rest so every day is one height, dots on a phone, arrow keys move the day) and shows the chosen day's events on a rail beside it, or the next event when the day is
-empty. On Outlook, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
+empty. Its table view lists the picked day or the whole week around it, chosen on a week strip
+(`calendar-range.tsx`), one 36px rail like the filter row: the week button and seven one-line days
+share one highlight that stretches over the week or shrinks onto a day. Each day shows its count and
+a load line on its bottom edge, as long as its share of the week's busiest day and red when it holds
+high-impact events. On a phone the week's controls sit over the days and weekdays shorten to a letter. Picking a day
+keeps the calendar mounted (the page keys its day view on the news day everywhere but Calendar, and
+the table already holds the week), and the listing is at least a screen tall so a quiet day never
+shortens the page under the controls. The table always
+loads the whole week, so the strip can count and a day opens without a request. The filters
+(`calendar-filters.tsx`) share one row with search: impact levels are an Arc `toggle-group` strip,
+economies and topics are checkbox pickers whose trigger shows the first three picked flags then a
+count. Picking every item is the same as no filter, through "Select all" rather than a separate
+"All" option, and the last picked item cannot be cleared. A reset icon appears beside the filters,
+and an empty table offers to reset them, once they differ from how the calendar opens
+(`calendarFiltered`, which compares the lists as sets against `DEFAULT_CALENDAR`). Table or Month is
+an `IconToggle` at the row's end, and on a narrow container search, reset and the view icons take
+their own row above the filters. The calendar's view and filters are one typed `CalendarPrefs`
+(`lib/intelligence-view.ts`), nested in the Intelligence view and changed by a patch
+(`patchIntelligenceView`). `calendar-model.ts` holds what every calendar view reads alike: the
+request (`calendarRequest`), events by day (`eventsByDay`, `eventsOn`), a release's or past print's
+figures written out once (`printText`, with the revised previous figure and the one it replaced),
+the region and its crypto stand-in, and `narrow` for the market followed and the search.
+`calendar-parts.tsx` draws the pieces the table, the day's rail and the dialog share: impact bars,
+topic icons, an event's badges and the markets it usually moves. An event's dialog (`calendar-detail.tsx`) puts the figures and past releases
+beside the facts, guide, moved markets and Ask Era, one column on a phone. Both columns end
+together: the chart or table grows into whatever height the side column sets (at least 19rem, the
+chart drawn in its own pixels so dots stay round) and Ask Era sits at the foot of the side. Past
+releases switch between chart and table with an `IconToggle`, and while they load the skeleton
+keeps the chart's own header and a dot per release, so nothing moves when they arrive. Ask Era is a
+panel, not a button: the avatar, two or three questions that fit the event (`eraQuestions` in
+`calendar-guide.ts`, different before and after the release) and a field for one's own question.
+Any of them opens the terminal with the question leading the event's context. The countdown,
+the table and the board wait through `Loading` with samples on their own classes (`CountdownSample`,
+`TableSample`, `BoardSample`), and the week strip's counts are `LoadingValue`s until that week's
+events are in, never another week's zeros. On Outlook, cards stay small: lean, hours and the outlook's direction. A card opens a dialog
 (`market-detail.tsx`) led by the lean and its conviction (`Conviction` from `lean.tsx`, the same bars as the chip's card), then a row per
 signal (news, positioning, the month, volatility) with a small picture, its word in the color it
 pulls and a way on to News, Positioning or Seasonality, and the next event as a ticket that
@@ -897,7 +935,8 @@ Every wait for content uses `components/loading`
 - `LoadingSample` is only the skeleton, for a wait that is not the content's own: a tab before the
   reader's day is known, or a story its list is still loading.
 - `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`
-  stands for one live value, `LoadingShape` for a picture. They leave live updates unobserved.
+  stands for one live value, as tall as its counter or the line around it with its bar centred, so
+  it sits where the value's glyphs will at any line height. `LoadingShape` stands for a picture. They leave live updates unobserved.
 - A picture in a list waits through `useArrival`: shared observers, no request before the row is
   near, a `LoadingShape` only for a row that has been in view for the hold (never one per row), and
   an end to the wait. Such a picture has no `src` while the content around it appears, as Skullet

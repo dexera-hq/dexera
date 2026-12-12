@@ -1,24 +1,18 @@
 /** Economic calendar formatting, date-range calculation, country metadata and search helpers. */
 import type {
   CalendarEvent,
+  CalendarQuery,
   CountryCurrency,
   EconomicMultiplier,
+  EconomicPrint,
+  EconomicRelease,
   EconomicSector,
-  EconomicSurprise,
-  EconomicUnit,
   EventImportance,
+  InstrumentId,
 } from "@dexera/api-client";
-import { type CalendarRange, MAJOR_ECONOMIES } from "@/lib/intelligence-view";
+import { type CalendarPrefs, DEFAULT_CALENDAR, MAJOR_ECONOMIES } from "@/lib/intelligence-view";
 import { addDays, startOfDay, startOfWeek } from "@/lib/time";
 import { eventLabel } from "./context-labels";
-
-export const RANGE_LABELS = {
-  yesterday: "Yesterday",
-  today: "Today",
-  tomorrow: "Tomorrow",
-  this_week: "This week",
-  next_week: "Next week",
-} satisfies Record<Exclude<CalendarRange, "day">, string>;
 
 export const SECTOR_LABELS = {
   prices: "Inflation & prices",
@@ -144,10 +138,48 @@ export function flagSrc(country: string): string | null {
   return Object.hasOwn(COUNTRY_NAMES, code) ? `/assets/flags/${code.toLowerCase()}.svg` : null;
 }
 
-/** True when `selected` matches the Major Economies preset exactly. */
-export function isMajorPreset(selected: readonly string[]): boolean {
-  if (selected.length !== MAJOR_ECONOMIES.length) return false;
-  return MAJOR_ECONOMIES.every((code) => selected.includes(code));
+/** The same values, in any order. */
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item) => b.includes(item));
+
+/** True when the filters or search narrow the calendar beyond how it opens. */
+export function calendarFiltered(prefs: CalendarPrefs, search: string): boolean {
+  return (
+    !sameSet(prefs.countries, DEFAULT_CALENDAR.countries) ||
+    !sameSet(prefs.importance, DEFAULT_CALENDAR.importance) ||
+    !sameSet(prefs.sectors, DEFAULT_CALENDAR.sectors) ||
+    prefs.crypto !== DEFAULT_CALENDAR.crypto ||
+    search.trim().length > 0
+  );
+}
+
+/** The filters as the calendar opens, leaving its view and range alone. */
+export const defaultFilters = (): Pick<
+  CalendarPrefs,
+  "countries" | "importance" | "sectors" | "crypto"
+> => ({
+  countries: [...DEFAULT_CALENDAR.countries],
+  importance: [...DEFAULT_CALENDAR.importance],
+  sectors: [...DEFAULT_CALENDAR.sectors],
+  crypto: DEFAULT_CALENDAR.crypto,
+});
+
+/** The API query for the calendar from `start` to `end` under `prefs`. A list that picks every
+ *  value is left out, since the API reads a missing list as all of them. */
+export function calendarRequest(prefs: CalendarPrefs, start: Date, end: Date): CalendarQuery {
+  const list = (values: readonly string[]) => (values.length ? values.join(",") : undefined);
+  const countries = list(prefs.countries);
+  const importance =
+    prefs.importance.length < IMPORTANCE_ORDER.length ? list(prefs.importance) : undefined;
+  const sectors = list(prefs.sectors);
+  return {
+    start_ms: start.getTime(),
+    end_ms: end.getTime(),
+    ...(countries ? { countries } : {}),
+    ...(importance ? { importance } : {}),
+    ...(sectors ? { sectors } : {}),
+    include_crypto: prefs.crypto,
+  };
 }
 
 /** Merges server-reported countries with the default major economies, major first. */
@@ -170,37 +202,10 @@ export function availableCountries(reported: readonly CountryCurrency[]): Countr
   });
 }
 
-/** Start (inclusive) and end (exclusive) dates for a quick range preset or a picked day. */
-export function calendarSpan(
-  range: CalendarRange,
-  day: Date,
-  today: Date,
-): { start: Date; end: Date } {
-  const base = startOfDay(today);
-  switch (range) {
-    case "yesterday": {
-      const start = addDays(base, -1);
-      return { start, end: base };
-    }
-    case "today":
-      return { start: base, end: addDays(base, 1) };
-    case "tomorrow": {
-      const start = addDays(base, 1);
-      return { start, end: addDays(start, 1) };
-    }
-    case "this_week": {
-      const start = startOfWeek(base);
-      return { start, end: addDays(start, 7) };
-    }
-    case "next_week": {
-      const start = addDays(startOfWeek(base), 7);
-      return { start, end: addDays(start, 7) };
-    }
-    case "day": {
-      const start = startOfDay(day);
-      return { start, end: addDays(start, 1) };
-    }
-  }
+/** The week the table lists around `day`, Monday to Monday. */
+export function calendarWeek(day: Date): { start: Date; end: Date } {
+  const start = startOfWeek(day);
+  return { start, end: addDays(start, 7) };
 }
 
 const MULTIPLIER_SUFFIX = {
@@ -211,14 +216,27 @@ const MULTIPLIER_SUFFIX = {
   trillions: "T",
 } satisfies Record<EconomicMultiplier, string>;
 
+/** What a release shows for a figure it does not have. */
+export const NO_FIGURE = "—";
+
+/** How a release's figures are written: their unit, magnitude and precision. */
+export type FigureFormat = Pick<EconomicRelease, "unit" | "multiplier" | "digits">;
+
+/** What a surprise is read against: the figures' format, and the release's topic and title. */
+export type ReleaseContext = FigureFormat & Pick<EconomicRelease, "sector" | "title">;
+
+/** The figures one print carries, shared by a release and each of its past prints. */
+type PrintFigures = Pick<
+  EconomicPrint,
+  "actual" | "forecast" | "previous" | "revised_previous" | "surprise"
+>;
+
 /** Formats an economic figure with its unit, magnitude multiplier and precision. */
 export function formatEconomicValue(
   value: number | null | undefined,
-  unit: EconomicUnit,
-  multiplier: EconomicMultiplier,
-  digits: number,
+  { unit, multiplier, digits }: FigureFormat,
 ): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value === null || value === undefined || !Number.isFinite(value)) return NO_FIGURE;
   const precision = Math.max(0, Math.min(6, digits));
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
@@ -254,39 +272,52 @@ const ACTIVITY_SECTORS = new Set<EconomicSector>([
   "housing",
 ]);
 
-/** Human-readable, context-aware comparison between actual and forecast for tooltips and details. */
+/** How a print's actual compares with its forecast, read the way its topic reads: hotter for
+ *  inflation, softer jobs for unemployment, stronger for activity. */
 export function formatSurprise(
-  actual: number | null | undefined,
-  forecast: number | null | undefined,
-  unit: EconomicUnit,
-  multiplier: EconomicMultiplier,
-  digits: number,
-  surprise: EconomicSurprise | null | undefined,
-  context?: { sector: EconomicSector; title: string },
+  { actual, forecast, surprise }: Pick<PrintFigures, "actual" | "forecast" | "surprise">,
+  context: ReleaseContext,
 ): string | null {
   if (actual == null || forecast == null || !surprise) return null;
   if (surprise === "inline") return "In line with forecast";
-  const diff = actual - forecast;
-  const formatted = formatEconomicValue(Math.abs(diff), unit, multiplier, digits);
-  const signed = surprise === "above" ? `+${formatted}` : `-${formatted}`;
-  if (context) {
-    if (context.sector === "prices" || INFLATION_TITLE.test(context.title)) {
-      return surprise === "above"
-        ? `Hotter than forecast (${signed})`
-        : `Cooler than forecast (${signed})`;
-    }
-    if (UNEMPLOYMENT_TITLE.test(context.title)) {
-      return surprise === "above"
-        ? `Above forecast (${signed}) · softer jobs`
-        : `Below forecast (${signed}) · tighter jobs`;
-    }
-    if (ACTIVITY_SECTORS.has(context.sector)) {
-      return surprise === "above"
-        ? `Stronger than forecast (${signed})`
-        : `Softer than forecast (${signed})`;
-    }
+  const above = surprise === "above";
+  const formatted = formatEconomicValue(Math.abs(actual - forecast), context);
+  const signed = above ? `+${formatted}` : `-${formatted}`;
+  if (context.sector === "prices" || INFLATION_TITLE.test(context.title)) {
+    return above ? `Hotter than forecast (${signed})` : `Cooler than forecast (${signed})`;
   }
-  return surprise === "above" ? `${signed} above forecast` : `${signed} below forecast`;
+  if (UNEMPLOYMENT_TITLE.test(context.title)) {
+    return above
+      ? `Above forecast (${signed}) · softer jobs`
+      : `Below forecast (${signed}) · tighter jobs`;
+  }
+  if (ACTIVITY_SECTORS.has(context.sector)) {
+    return above ? `Stronger than forecast (${signed})` : `Softer than forecast (${signed})`;
+  }
+  return above ? `${signed} above forecast` : `${signed} below forecast`;
+}
+
+/** A print's figures as shown. The previous figure is the revised one when there is one, and
+ *  `unrevised` keeps the figure it replaced. */
+export type PrintText = {
+  actual: string;
+  forecast: string;
+  previous: string;
+  /** The previous figure before its revision, or null when it was not revised. */
+  unrevised: string | null;
+  surprise: string | null;
+};
+
+/** A release's or past print's figures written out in the release's format. */
+export function printText(print: PrintFigures, context: ReleaseContext): PrintText {
+  const revised = print.revised_previous != null && print.previous != null;
+  return {
+    actual: formatEconomicValue(print.actual, context),
+    forecast: formatEconomicValue(print.forecast, context),
+    previous: formatEconomicValue(print.revised_previous ?? print.previous, context),
+    unrevised: revised ? formatEconomicValue(print.previous, context) : null,
+    surprise: formatSurprise(print, context),
+  };
 }
 
 const periodMonth = new Intl.DateTimeFormat(undefined, {
@@ -305,8 +336,17 @@ export function formatPeriod(periodMs: number | null | undefined, withYear = fal
   return (withYear ? periodMonthYear : periodMonth).format(periodMs);
 }
 
+/** The region crypto schedules stand under, as both their country and currency. */
+export const CRYPTO_REGION = "CRYPTO";
+
+/** Where an event comes from, as a country and its currency. */
+export type EventRegion = { currency: string; country: string };
+
+const CRYPTO: EventRegion = { currency: CRYPTO_REGION, country: CRYPTO_REGION };
+const US: EventRegion = { currency: "USD", country: "US" };
+
 /** Currency/region badge for any calendar event (economic or built-in). */
-export function eventRegion(event: CalendarEvent): { currency: string; country: string } {
+export function eventRegion(event: CalendarEvent): EventRegion {
   if (event.economic) {
     return { currency: event.economic.currency, country: event.economic.country };
   }
@@ -314,18 +354,45 @@ export function eventRegion(event: CalendarEvent): { currency: string; country: 
     case "rate_decision":
       if (event.bank === "ecb") return { currency: "EUR", country: "EU" };
       if (event.bank === "boj") return { currency: "JPY", country: "JP" };
-      return { currency: "USD", country: "US" };
+      return US;
     case "inflation":
     case "jobs":
-      return { currency: "USD", country: "US" };
+    case "economic_release":
+      return US;
     case "positioning_release":
     case "options_expiry":
     case "futures_expiry":
-      return { currency: "CRYPTO", country: "CRYPTO" };
-    case "economic_release":
-      return { currency: "USD", country: "US" };
+      return CRYPTO;
   }
 }
+
+export const isCrypto = (region: EventRegion) => region.country === CRYPTO_REGION;
+
+/** "Crypto", or the country's name. */
+export const regionName = (region: EventRegion) =>
+  isCrypto(region) ? "Crypto" : countryName(region.country);
+
+/** Events by the start of the viewer's day they fall on, each day in the events' order. */
+export function eventsByDay(events: readonly CalendarEvent[]): Map<number, CalendarEvent[]> {
+  const days = new Map<number, CalendarEvent[]>();
+  for (const event of events) {
+    const key = startOfDay(new Date(event.at_ms)).getTime();
+    const list = days.get(key);
+    if (list) list.push(event);
+    else days.set(key, [event]);
+  }
+  return days;
+}
+
+/** The events on the viewer's day `day`. */
+export function eventsOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
+  const start = startOfDay(day);
+  const end = addDays(start, 1).getTime();
+  return events.filter((event) => event.at_ms >= start.getTime() && event.at_ms < end);
+}
+
+/** "1 event", "3 events". */
+export const eventCount = (count: number) => `${count} ${count === 1 ? "event" : "events"}`;
 
 /** Instant client-side search across title, country, currency and sector. */
 export function eventMatchesSearch(event: CalendarEvent, rawQuery: string): boolean {
@@ -340,4 +407,18 @@ export function eventMatchesSearch(event: CalendarEvent, rawQuery: string): bool
   if (event.economic && SECTOR_LABELS[event.economic.sector].toLowerCase().includes(query))
     return true;
   return false;
+}
+
+/** The events that usually move `market`, or every event. */
+export const moving = (events: readonly CalendarEvent[], market: InstrumentId | null) =>
+  market ? events.filter((event) => event.markets.includes(market)) : events;
+
+/** The events the calendar lists: those that move `market` and match the search. */
+export function narrow(
+  events: readonly CalendarEvent[],
+  market: InstrumentId | null,
+  search: string,
+): readonly CalendarEvent[] {
+  const scoped = moving(events, market);
+  return search.trim() ? scoped.filter((event) => eventMatchesSearch(event, search)) : scoped;
 }

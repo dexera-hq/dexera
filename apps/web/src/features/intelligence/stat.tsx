@@ -47,10 +47,19 @@ export function Stat({
 }
 
 /** Four figures' filler, as tall as the real ones. */
-export function StatsSample({ look = "row", className }: { look?: StatsLook; className?: string }) {
+export function StatsSample({
+  look = "row",
+  count = 4,
+  className,
+}: {
+  look?: StatsLook;
+  /** How many figures the real row has. */
+  count?: number;
+  className?: string;
+}) {
   return (
     <div className={[styles.stats, className].filter(Boolean).join(" ")} data-look={look}>
-      {Array.from({ length: 4 }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => (
         <div key={index} className={styles.stat}>
           <span className={styles.statLabel}>Figure</span>
           <span className={styles.statValue}>Value</span>

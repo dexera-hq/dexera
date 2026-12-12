@@ -26,15 +26,8 @@ export type NewsView = (typeof NEWS_VIEWS)[number];
 export const CALENDAR_VIEWS = ["table", "month"] as const;
 export type CalendarViewMode = (typeof CALENDAR_VIEWS)[number];
 
-/** Quick date spans for the economic calendar table. */
-export const CALENDAR_RANGES = [
-  "yesterday",
-  "today",
-  "tomorrow",
-  "this_week",
-  "next_week",
-  "day",
-] as const;
+/** What the economic calendar table lists: the picked day, or the whole week around it. */
+export const CALENDAR_RANGES = ["day", "week"] as const;
 export type CalendarRange = (typeof CALENDAR_RANGES)[number];
 
 /** Major economies selected by default so the economic calendar opens with high signal. */
@@ -63,6 +56,32 @@ export const DEFAULT_MARKET: InstrumentId = API_LIMITS.news_markets[0]!;
 /** The market followed, or the default one. */
 export const marketOrDefault = (market: InstrumentId | null) => market ?? DEFAULT_MARKET;
 
+/** The economic calendar's view and filters. An empty list means every value. */
+export type CalendarPrefs = {
+  /** Table or 6-week month grid. */
+  view: CalendarViewMode;
+  /** What the table lists around the picked day. */
+  range: CalendarRange;
+  /** ISO2 countries; empty means all countries. */
+  countries: string[];
+  /** Importance levels; empty means all levels. */
+  importance: EventImportance[];
+  /** Macro sectors; empty means all sectors. */
+  sectors: EconomicSector[];
+  /** Whether Dexera's crypto options/futures expiries and positioning releases are shown. */
+  crypto: boolean;
+};
+
+/** The calendar as it opens: the week, major economies, medium and high impact. */
+export const DEFAULT_CALENDAR: Readonly<CalendarPrefs> = {
+  view: "table",
+  range: "week",
+  countries: [...MAJOR_ECONOMIES],
+  importance: ["high", "medium"],
+  sectors: [],
+  crypto: true,
+};
+
 export type IntelligenceView = {
   /** Stories in any of these topics; none is every topic. */
   categories: NewsCategory[];
@@ -72,18 +91,8 @@ export type IntelligenceView = {
   hideQuiet: boolean;
   /** The futures market Positioning opens when the market followed has none. */
   futures: CotMarket;
-  /** Table or 6-week month grid on the Calendar section. */
-  calendarView: CalendarViewMode;
-  /** Active quick range preset on the Calendar table. */
-  calendarRange: CalendarRange;
-  /** ISO2 countries filtered on the Calendar section; empty means all countries. */
-  calendarCountries: string[];
-  /** Importance levels filtered on the Calendar section; empty means all levels. */
-  calendarImportance: EventImportance[];
-  /** Macro sectors filtered on the Calendar section; empty means all sectors. */
-  calendarSectors: EconomicSector[];
-  /** Whether Dexera's crypto options/futures expiries and positioning releases are shown. */
-  calendarCrypto: boolean;
+  /** The economic calendar's view and filters. */
+  calendar: CalendarPrefs;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
@@ -92,12 +101,7 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   news: "stories",
   hideQuiet: false,
   futures: "bitcoin",
-  calendarView: "table",
-  calendarRange: "this_week",
-  calendarCountries: [...MAJOR_ECONOMIES],
-  calendarImportance: ["medium", "high"],
-  calendarSectors: [],
-  calendarCrypto: true,
+  calendar: DEFAULT_CALENDAR,
 };
 
 const VERSION = "10";
@@ -142,12 +146,14 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
     news: isOneOf(NEWS_VIEWS, news) ? news : fallback.news,
     hideQuiet: quiet === "hide",
     futures: isOneOf(API_ENUMS.CotMarket, futures) ? futures : fallback.futures,
-    calendarView: isOneOf(CALENDAR_VIEWS, calendarView) ? calendarView : fallback.calendarView,
-    calendarRange: isOneOf(CALENDAR_RANGES, calendarRange) ? calendarRange : fallback.calendarRange,
-    calendarCountries: countryList(calendarCountries),
-    calendarImportance: listOf(API_ENUMS.EventImportance, calendarImportance),
-    calendarSectors: listOf(API_ENUMS.EconomicSector, calendarSectors),
-    calendarCrypto: calendarCrypto !== "no",
+    calendar: {
+      view: isOneOf(CALENDAR_VIEWS, calendarView) ? calendarView : fallback.calendar.view,
+      range: isOneOf(CALENDAR_RANGES, calendarRange) ? calendarRange : fallback.calendar.range,
+      countries: countryList(calendarCountries),
+      importance: listOf(API_ENUMS.EventImportance, calendarImportance),
+      sectors: listOf(API_ENUMS.EconomicSector, calendarSectors),
+      crypto: calendarCrypto !== "no",
+    },
   };
 }
 
@@ -160,13 +166,30 @@ export function serializeIntelligenceView(view: IntelligenceView): string {
     view.news,
     view.hideQuiet ? "hide" : "show",
     view.futures,
-    view.calendarView,
-    view.calendarRange,
-    listed(view.calendarCountries),
-    listed(view.calendarImportance),
-    listed(view.calendarSectors),
-    view.calendarCrypto ? "yes" : "no",
+    view.calendar.view,
+    view.calendar.range,
+    listed(view.calendar.countries),
+    listed(view.calendar.importance),
+    listed(view.calendar.sectors),
+    view.calendar.crypto ? "yes" : "no",
   ].join("~");
+}
+
+/** A change to the view: any of its fields, and any of the calendar's. */
+export type IntelligenceViewPatch = Partial<Omit<IntelligenceView, "calendar">> & {
+  calendar?: Partial<CalendarPrefs>;
+};
+
+/** `view` with `patch` applied, the calendar's fields merged into its own. */
+export function patchIntelligenceView(
+  view: IntelligenceView,
+  { calendar, ...rest }: IntelligenceViewPatch,
+): IntelligenceView {
+  return {
+    ...view,
+    ...rest,
+    calendar: calendar ? { ...view.calendar, ...calendar } : view.calendar,
+  };
 }
 
 export function saveIntelligenceView(view: IntelligenceView) {

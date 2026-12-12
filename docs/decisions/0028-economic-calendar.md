@@ -78,7 +78,7 @@ Total scheduled worst-case across all Dexera jobs rises from ~43,252 to ~53,492 
 
 ## Consequences
 
-- Traders get an Investing.com-style economic calendar table (presets, Impact/Economy/Sector/Search
+- Traders get an Investing.com-style economic calendar table (a week strip, Impact/Economy/Topic/Search
   filters, beat/miss surprise indicators, revised-previous tooltips, live "Now" divider, and an
   interactive Actual-vs-Forecast historical chart) alongside Dexera's crypto schedules and toggleable
   6-week month board.

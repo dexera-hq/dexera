@@ -19,10 +19,12 @@ import { LoadingSample, type LoadingSampleProps } from "@/components/loading/loa
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import {
   type IntelligenceView,
+  type IntelligenceViewPatch,
   marketOrDefault,
   NEWS_MARKETS,
   NEWS_VIEWS,
   type NewsView,
+  patchIntelligenceView,
   saveIntelligenceView,
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
@@ -67,9 +69,9 @@ export type Go = (place: Partial<Place>) => void;
  *  view, all following one market and one day. */
 export function IntelligencePage({ initialView }: { initialView: IntelligenceView }) {
   const [view, setView] = useState(initialView);
-  const change = useCallback((patch: Partial<IntelligenceView>) => {
+  const change = useCallback((patch: IntelligenceViewPatch) => {
     setView((current) => {
-      const next = { ...current, ...patch };
+      const next = patchIntelligenceView(current, patch);
       saveIntelligenceView(next);
       return next;
     });
@@ -113,14 +115,11 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
   const pickFromHeader = useCallback(
     (next: Date) => {
       setPicked(today && sameDay(next, today) ? null : next);
-      if (place.section === "calendar" && view.calendarView === "table" && today) {
-        const diff = Math.round((next.getTime() - today.getTime()) / 86_400_000);
-        const range =
-          diff === -1 ? "yesterday" : diff === 0 ? "today" : diff === 1 ? "tomorrow" : "day";
-        change({ calendarRange: range });
+      if (place.section === "calendar" && view.calendar.view === "table") {
+        change({ calendar: { range: "day" } });
       }
     },
-    [today, place.section, view.calendarView, change],
+    [today, place.section, view.calendar.view, change],
   );
 
   return (
@@ -150,10 +149,11 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
           <SectionNav place={place} onSection={(section) => go({ section })} />
           <div className={layout.content}>
             {today && chosen && shown && first && last ? (
-              // A new day starts the news over; the calendar may look past today.
+              // A new day starts the news over; the calendar may look past today. The calendar
+              // loads its own weeks, so picking a day there must not remount it.
               <DayView
-                key={shown.getTime()}
-                day={shown}
+                key={ahead ? "calendar" : shown.getTime()}
+                day={ahead ? today : shown}
                 calendarDay={chosen}
                 today={today}
                 first={first}
@@ -197,7 +197,7 @@ function DayView({
   first: Date;
   last: Date;
   view: IntelligenceView;
-  change: (patch: Partial<IntelligenceView>) => void;
+  change: (patch: IntelligenceViewPatch) => void;
   place: Place;
   go: Go;
   onDay: (day: Date) => void;
@@ -335,7 +335,7 @@ function Sections({
   data,
 }: {
   view: IntelligenceView;
-  change: (patch: Partial<IntelligenceView>) => void;
+  change: (patch: IntelligenceViewPatch) => void;
   place: Place;
   go: Go;
   data: SectionData;
@@ -359,7 +359,7 @@ function Sections({
     go(next === undefined ? { section } : { section, market: next });
 
   const openDay = (at: Date) => {
-    change({ calendarRange: "day" });
+    change({ calendar: { range: "day" } });
     days?.onDay(at);
     open("calendar");
   };
@@ -569,28 +569,8 @@ function Sections({
               first={known.first}
               last={known.last}
               market={market}
-              prefs={{
-                view: view.calendarView,
-                range: view.calendarRange,
-                countries: view.calendarCountries,
-                importance: view.calendarImportance,
-                sectors: view.calendarSectors,
-                includeCrypto: view.calendarCrypto,
-              }}
-              onPrefs={(patch) =>
-                change({
-                  ...(patch.view !== undefined ? { calendarView: patch.view } : {}),
-                  ...(patch.range !== undefined ? { calendarRange: patch.range } : {}),
-                  ...(patch.countries !== undefined ? { calendarCountries: patch.countries } : {}),
-                  ...(patch.importance !== undefined
-                    ? { calendarImportance: patch.importance }
-                    : {}),
-                  ...(patch.sectors !== undefined ? { calendarSectors: patch.sectors } : {}),
-                  ...(patch.includeCrypto !== undefined
-                    ? { calendarCrypto: patch.includeCrypto }
-                    : {}),
-                })
-              }
+              prefs={view.calendar}
+              onPrefs={(calendar) => change({ calendar })}
               onDay={known.onDay}
               onMarket={(instrument) => {
                 change({ categories: [] });
