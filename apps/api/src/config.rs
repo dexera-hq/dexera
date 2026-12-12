@@ -6,7 +6,12 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::{intelligence::FeedId, market::history::HistoryMode, wallets::ownership::SiteOrigin};
+use crate::{
+    ai::allowance::{DEFAULT_CALLS_PER_DAY, MAX_CALLS_PER_DAY},
+    intelligence::FeedId,
+    market::history::HistoryMode,
+    wallets::ownership::SiteOrigin,
+};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -27,6 +32,10 @@ pub enum Setting {
     News,
     Positioning,
     Meetings,
+    EconomicCalendar,
+    AiModels,
+    AiDailyCalls,
+    OpenrouterApiKey,
 }
 
 impl Setting {
@@ -49,12 +58,25 @@ impl Setting {
             Self::News => "NEWS",
             Self::Positioning => "POSITIONING",
             Self::Meetings => "MEETINGS",
+            Self::EconomicCalendar => "ECONOMIC_CALENDAR",
+            Self::AiModels => "AI_MODELS",
+            Self::AiDailyCalls => "AI_DAILY_CALLS",
+            Self::OpenrouterApiKey => "OPENROUTER_API_KEY",
         }
     }
 
     /// Secrets are read from the Worker's secret store rather than plain variables.
     pub const fn is_secret(self) -> bool {
-        matches!(self, Self::AuthSecret | Self::ResendApiKey)
+        matches!(
+            self,
+            Self::AuthSecret | Self::ResendApiKey | Self::OpenrouterApiKey
+        )
+    }
+
+    /// Secrets the deploy workflow syncs and requires. The others are optional, set by hand with
+    /// `wrangler secret put` when the feature that reads them is turned on.
+    pub const fn is_synced(self) -> bool {
+        self.is_secret() && !matches!(self, Self::OpenrouterApiKey)
     }
 }
 
@@ -75,7 +97,7 @@ pub const LOCAL_ENVIRONMENT: &str = "local";
 /// positioning from the CFTC's reports, the banks' meetings from their sites, the
 /// assistant and the portfolio from the mock providers, and simulated people chat in simulated
 /// rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 9] = [
+pub const LOCAL_SETTINGS: [(Setting, &str); 10] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, MarketProvider::HYPERLIQUID),
@@ -85,6 +107,7 @@ pub const LOCAL_SETTINGS: [(Setting, &str); 9] = [
     (Setting::News, NewsProvider::INVESTINGLIVE),
     (Setting::Positioning, PositioningProvider::CFTC),
     (Setting::Meetings, MeetingsProvider::BANKS),
+    (Setting::EconomicCalendar, EconomicCalendarProvider::BIQUOTE),
 ];
 
 /// Resend API keys start with this.
@@ -93,11 +116,11 @@ const RESEND_KEY_PREFIX: &str = "re_";
 /// What the dev runner and the deploy script need to know about configuration. Exported with
 /// the contract (`contracts/settings.json`) so the scripts never restate it.
 pub fn manifest() -> Value {
-    let names = |secret: bool| -> Vec<&str> {
+    let names = |wanted: fn(Setting) -> bool| -> Vec<&str> {
         Setting::ALL
             .iter()
             .copied()
-            .filter(|setting| setting.is_secret() == secret)
+            .filter(|setting| wanted(*setting))
             .map(Setting::name)
             .collect()
     };
@@ -105,8 +128,9 @@ pub fn manifest() -> Value {
         "database_binding": DATABASE_BINDING,
         "market_database_binding": MARKET_DATABASE_BINDING,
         "pictures_binding": PICTURES_BINDING,
-        "variables": names(false),
-        "secrets": names(true),
+        "variables": names(|setting| !setting.is_secret()),
+        "secrets": names(Setting::is_synced),
+        "optional_secrets": names(|setting| setting.is_secret() && !setting.is_synced()),
         "local": LOCAL_SETTINGS
             .iter()
             .map(|(setting, value)| (setting.name().to_owned(), json!(value)))
@@ -321,6 +345,117 @@ impl MeetingsProvider {
     }
 }
 
+/// Where the economic calendar runs read global macro releases (`ECONOMIC_CALENDAR`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EconomicCalendarProvider {
+    /// biquote.io's public economic calendar JSON API. Accepted in every environment.
+    Biquote,
+    /// Deterministic local economic calendar (`crate::mock::economic`). Accepted only locally.
+    Mock,
+}
+
+impl EconomicCalendarProvider {
+    pub const BIQUOTE: &str = "biquote";
+
+    /// Reads `ECONOMIC_CALENDAR`. Unset falls back to Dexera's built-in schedules and bank
+    /// meetings alone.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::EconomicCalendar;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::BIQUOTE) => Ok(Some(Self::Biquote)),
+            Some(Provider::MOCK) if is_local(&read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::BIQUOTE, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
+/// Where the model-backed stages call models (`AI_MODELS`, ADR 0029). Off unless set.
+#[derive(Clone, PartialEq, Eq)]
+pub enum AiProvider {
+    /// OpenRouter's free models, with the key in `OPENROUTER_API_KEY`.
+    OpenRouter { api_key: String },
+    /// Answers from `crate::mock::models`. Accepted only in the local environment.
+    Mock,
+}
+
+impl AiProvider {
+    pub const OPENROUTER: &str = "openrouter";
+}
+
+impl fmt::Debug for AiProvider {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OpenRouter { .. } => formatter.write_str("OpenRouter(<redacted>)"),
+            Self::Mock => formatter.write_str("Mock"),
+        }
+    }
+}
+
+/// Models for the Intelligence stages: where to call them and how many calls a day may make.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiConfig {
+    pub provider: AiProvider,
+    pub daily_calls: u32,
+}
+
+/// OpenRouter keys start with this.
+const OPENROUTER_KEY_PREFIX: &str = "sk-or-";
+
+/// Reads `AI_MODELS`, `OPENROUTER_API_KEY` and `AI_DAILY_CALLS`. Unset `AI_MODELS` means no
+/// models: every stage is deterministic, as before ADR 0029.
+pub fn ai_models(
+    read: impl Fn(Setting) -> Option<String>,
+) -> Result<Option<AiConfig>, ConfigError> {
+    let setting = Setting::AiModels;
+    let provider = match read(setting).as_deref() {
+        None | Some("") => return Ok(None),
+        Some(AiProvider::OPENROUTER) => match read(Setting::OpenrouterApiKey) {
+            Some(key) if key.starts_with(OPENROUTER_KEY_PREFIX) => {
+                AiProvider::OpenRouter { api_key: key }
+            }
+            Some(_) => {
+                return Err(ConfigError::Prefix(
+                    Setting::OpenrouterApiKey,
+                    OPENROUTER_KEY_PREFIX,
+                ));
+            }
+            None => return Err(ConfigError::Missing(Setting::OpenrouterApiKey)),
+        },
+        Some(Provider::MOCK) if is_local(&read) => AiProvider::Mock,
+        Some(Provider::MOCK) => return Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+        Some(_) => {
+            return Err(ConfigError::OneOf(
+                setting,
+                &[AiProvider::OPENROUTER, Provider::MOCK, "unset"],
+            ));
+        }
+    };
+    let daily_calls = match read(Setting::AiDailyCalls).as_deref() {
+        None | Some("") => DEFAULT_CALLS_PER_DAY,
+        Some(value) => value
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|calls| (1..=MAX_CALLS_PER_DAY).contains(calls))
+            .ok_or(ConfigError::Range(
+                Setting::AiDailyCalls,
+                1,
+                MAX_CALLS_PER_DAY,
+            ))?,
+    };
+    Ok(Some(AiConfig {
+        provider,
+        daily_calls,
+    }))
+}
+
 /// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default), or
 /// `full` once the market history plan's migration and backfill are done.
 pub fn market_history(
@@ -452,6 +587,8 @@ pub enum ConfigError {
     Prefix(Setting, &'static str),
     /// The setting must hold at least this many bytes.
     TooShort(Setting, usize),
+    /// The setting must be a whole number in this range, inclusive.
+    Range(Setting, u32, u32),
     /// This value of the setting is accepted only in local development.
     LocalOnly(Setting, &'static str),
     /// The first setting needs the second one configured.
@@ -465,6 +602,11 @@ impl fmt::Display for ConfigError {
         match *self {
             Self::Missing(setting) => write!(formatter, "{} is not configured", setting.name()),
             Self::Invalid(setting, kind) => write!(formatter, "{} must be {kind}", setting.name()),
+            Self::Range(setting, least, most) => write!(
+                formatter,
+                "{} must be a whole number from {least} to {most}",
+                setting.name()
+            ),
             Self::OneOf(setting, values) => {
                 write!(
                     formatter,
@@ -538,6 +680,66 @@ mod tests {
         );
         assert!(read(&[(Setting::News, Provider::MOCK)]).is_err());
         assert!(read(&[(Setting::News, "rss")]).is_err());
+    }
+
+    #[test]
+    fn models_are_off_unless_configured_and_need_a_key() {
+        let read = |settings: &[(Setting, &str)]| ai_models(reader(settings));
+        assert_eq!(read(&[]).unwrap(), None);
+        assert_eq!(read(&[(Setting::AiModels, "")]).unwrap(), None);
+        assert_eq!(
+            read(&[(Setting::AiModels, "openrouter")]),
+            Err(ConfigError::Missing(Setting::OpenrouterApiKey))
+        );
+        assert!(
+            read(&[
+                (Setting::AiModels, "openrouter"),
+                (Setting::OpenrouterApiKey, "not-a-key")
+            ])
+            .is_err()
+        );
+        let config = read(&[
+            (Setting::AiModels, "openrouter"),
+            (Setting::OpenrouterApiKey, "sk-or-v1-test"),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            config.daily_calls,
+            crate::ai::allowance::DEFAULT_CALLS_PER_DAY
+        );
+        assert!(
+            !format!("{config:?}").contains("sk-or"),
+            "the key is never printed"
+        );
+        assert_eq!(
+            read(&[
+                (Setting::AiModels, "mock"),
+                (Setting::Environment, "local"),
+                (Setting::AiDailyCalls, "900"),
+            ])
+            .unwrap(),
+            Some(AiConfig {
+                provider: AiProvider::Mock,
+                daily_calls: 900
+            })
+        );
+        assert!(read(&[(Setting::AiModels, "mock")]).is_err());
+        for calls in ["0", "951", "many"] {
+            assert!(
+                read(&[
+                    (Setting::AiModels, "mock"),
+                    (Setting::Environment, "local"),
+                    (Setting::AiDailyCalls, calls),
+                ])
+                .is_err()
+            );
+        }
+        assert!(Setting::OpenrouterApiKey.is_secret());
+        assert!(
+            !Setting::OpenrouterApiKey.is_synced(),
+            "deploys never require it"
+        );
     }
 
     #[test]
@@ -741,7 +943,7 @@ mod tests {
     #[test]
     fn the_manifest_lists_every_setting_once() {
         let manifest = manifest();
-        let listed: Vec<&str> = ["variables", "secrets"]
+        let listed: Vec<&str> = ["variables", "secrets", "optional_secrets"]
             .iter()
             .flat_map(|kind| manifest[kind].as_array().unwrap())
             .map(|name| name.as_str().unwrap())

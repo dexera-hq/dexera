@@ -52,12 +52,21 @@ export type ChatRoom = Schemas["ChatRoom"];
 export type Citation = Schemas["Citation"];
 export type CodeRequestPurpose = Schemas["CodeRequestPurpose"];
 export type CotMarket = Schemas["CotMarket"];
+export type CountryCurrency = Schemas["CountryCurrency"];
 export type CreateRoomRequest = Schemas["CreateRoomRequest"];
 export type Crowding = Schemas["Crowding"];
 export type CurvePoint = Schemas["CurvePoint"];
 export type DataSource = Schemas["DataSource"];
 export type DeclineReason = Schemas["DeclineReason"];
 export type DelistingNotification = Schemas["DelistingNotification"];
+export type EconomicEventHistory = Schemas["EconomicEventHistory"];
+export type EconomicEventType = Schemas["EconomicEventType"];
+export type EconomicMultiplier = Schemas["EconomicMultiplier"];
+export type EconomicPrint = Schemas["EconomicPrint"];
+export type EconomicRelease = Schemas["EconomicRelease"];
+export type EconomicSector = Schemas["EconomicSector"];
+export type EconomicSurprise = Schemas["EconomicSurprise"];
+export type EconomicUnit = Schemas["EconomicUnit"];
 export type EmailAddress = Schemas["EmailAddress"];
 export type EmailCode = Schemas["EmailCode"];
 export type EmailCodeAccepted = Schemas["EmailCodeAccepted"];
@@ -101,6 +110,7 @@ export type MarketEvent = Schemas["MarketEvent"];
 export type MarketFunding = Schemas["MarketFunding"];
 export type MarketImpact = Schemas["MarketImpact"];
 export type MarketOutlook = Schemas["MarketOutlook"];
+export type MarketPing = Schemas["MarketPing"];
 export type MarketPulse = Schemas["MarketPulse"];
 export type MarketSeasonality = Schemas["MarketSeasonality"];
 export type MarketSet = Schemas["MarketSet"];
@@ -351,6 +361,47 @@ export const API_ENUMS = {
   "DeclineReason": [
     "trade_signal"
   ],
+  "EconomicEventType": [
+    "indicator",
+    "event",
+    "holiday"
+  ],
+  "EconomicMultiplier": [
+    "none",
+    "thousands",
+    "millions",
+    "billions",
+    "trillions"
+  ],
+  "EconomicSector": [
+    "prices",
+    "jobs",
+    "money",
+    "gdp",
+    "business",
+    "consumer",
+    "housing",
+    "trade",
+    "government",
+    "market",
+    "crypto",
+    "other"
+  ],
+  "EconomicSurprise": [
+    "above",
+    "below",
+    "inline"
+  ],
+  "EconomicUnit": [
+    "percent",
+    "currency",
+    "usd",
+    "barrel",
+    "job",
+    "people",
+    "cubic_feet",
+    "none"
+  ],
   "ErrorCode": [
     "replay_changed",
     "unknown_replay_trade",
@@ -416,6 +467,7 @@ export const API_ENUMS = {
     "venue_unavailable",
     "unknown_article",
     "unknown_market",
+    "unknown_event",
     "unavailable"
   ],
   "EventImportance": [
@@ -429,7 +481,8 @@ export const API_ENUMS = {
     "jobs",
     "positioning_release",
     "options_expiry",
-    "futures_expiry"
+    "futures_expiry",
+    "economic_release"
   ],
   "EventNote": [
     "projections",
@@ -674,7 +727,7 @@ export const API_ENUMS = {
     "extreme"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "CentralBank" | "ChatRole" | "CodeRequestPurpose" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "FundingDivergence" | "FundingSide" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "CentralBank" | "ChatRole" | "CodeRequestPurpose" | "CotMarket" | "Crowding" | "DataSource" | "DeclineReason" | "EconomicEventType" | "EconomicMultiplier" | "EconomicSector" | "EconomicSurprise" | "EconomicUnit" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "FundingDivergence" | "FundingSide" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -695,6 +748,7 @@ export const API_LIMITS = {
   "avatar_bytes": 65536,
   "body_bytes": 4096,
   "calendar_max_days": 92,
+  "calendar_max_events": 1500,
   "candles": 1000,
   "default_candles": 300,
   "funding_crowded_percentile": 95,
@@ -797,6 +851,7 @@ export const API_LIMITS = {
   "report_note_chars": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
+  "room_message_pings": 5,
   "room_name_max_chars": 40,
   "room_name_min_chars": 3,
   "room_password_max_chars": 64,
@@ -1381,6 +1436,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_avatar",
       "message": "That picture is no longer available."
+    },
+    "status": 404
+  },
+  "unknown_event": {
+    "error": {
+      "code": "unknown_event",
+      "message": "There is no history for that calendar event."
     },
     "status": 404
   },

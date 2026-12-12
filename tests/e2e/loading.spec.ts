@@ -960,3 +960,77 @@ test.describe("Funding", () => {
     await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
   });
 });
+
+const CALENDAR = /\/api\/intelligence\/calendar\?/;
+
+/** Where the calendar's tiles, table head and first day sit, in the skeleton or the content. */
+const calendarEdges = (page: Page, scope: string) =>
+  page.evaluate((selector) => {
+    const part = (name: string) =>
+      [...document.querySelectorAll(`${selector} [class*="_${name}"]`)].find((node) =>
+        [...node.classList].some((each) => each.endsWith(`_${name}`)),
+      );
+    return ["tile", "tableHead", "dayGroupHead"].flatMap((name) => {
+      const box = part(name)?.getBoundingClientRect();
+      return box ? [box.top, box.height] : [];
+    });
+  }, scope);
+
+test.describe("Calendar", () => {
+  test.beforeAll(ingestContext);
+
+  test("a slow calendar shows its tiles and table without digits, then swaps in place", async ({
+    page,
+    baseURL,
+  }) => {
+    await signUp(page.request, baseURL, "loadcal");
+    await watch(page);
+    const held = gate();
+    await page.route(CALENDAR, async (route) => {
+      await held.opened;
+      await route.continue();
+    });
+    await page.goto("/dashboard/intelligence?view=calendar");
+    await hydrated(page);
+    await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
+    const main = page.getByRole("main");
+    // The filters and the week are there at once; only the events wait.
+    await expect(main.getByRole("group", { name: "Date range" })).toBeVisible();
+    for (const skeleton of await skeletons(page).all()) {
+      expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    }
+    const before = await calendarEdges(page, "main [skullet-loading]");
+    expect(before).toHaveLength(6);
+
+    held.release();
+    await expect(main.getByRole("region", { name: "Economic calendar" })).toBeVisible();
+    await expect(main.getByRole("list", { name: "Coming up" })).toBeVisible();
+    await page.waitForTimeout(500);
+    const after = await calendarEdges(page, "main");
+    for (const [edge, value] of after.entries()) {
+      expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
+    }
+    await expect(skeletons(page)).toHaveCount(0);
+  });
+
+  test("a fast calendar never shows a skeleton", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadcalfast");
+    await nothingIsLate(page);
+    await watch(page);
+    await page.goto("/dashboard/intelligence?view=calendar");
+    await expect(page.getByRole("region", { name: "Economic calendar" })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect((await seen(page)).opacity).toBeLessThan(0.2);
+  });
+
+  test("a failed calendar shows its error and no skeleton", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadcalfail");
+    await page.route(CALENDAR, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+    await page.goto("/dashboard/intelligence?view=calendar");
+    await hydrated(page);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(main.getByRole("list", { name: "Coming up" })).toHaveCount(0);
+    await expect(main.locator("[skullet-loading]")).toHaveCount(0);
+  });
+});

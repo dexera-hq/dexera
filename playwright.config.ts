@@ -55,6 +55,7 @@ export default defineConfig({
       DEXERA_NEWS: "mock",
       DEXERA_POSITIONING: "mock",
       DEXERA_MEETINGS: "mock",
+      DEXERA_ECONOMIC_CALENDAR: "mock",
       // Tests run the per-minute cron themselves (`evaluateAlerts`), so each knows when it ran.
       DEXERA_SCHEDULE: "0",
     },

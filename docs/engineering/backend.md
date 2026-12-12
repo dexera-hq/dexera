@@ -51,7 +51,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/intelligence/seasonality/{instrument}`                             | A tracked market's seasonality, volatility and range. 404 until computed               |
 | `GET /v1/intelligence/funding`                                              | Every tracked market's funding read so far: latest rate against its history            |
 | `GET /v1/intelligence/funding/{instrument}`                                 | A tracked market's hourly funding over 90 days. 404 until read                         |
-| `GET /v1/intelligence/calendar`                                             | Scheduled events over a span of up to 92 days, with each bank's decisions              |
+| `GET /v1/intelligence/calendar`                                             | Scheduled events and economic releases over up to 92 days, with filters                |
+| `GET /v1/intelligence/calendar/events/{event_id}`                           | Historical and upcoming prints for one economic calendar series                        |
 | `GET /v1/intelligence/outlook`                                              | Each tracked market's lean and weighted factors from every context source              |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning, tool calls, citations, declined, text deltas, done. Session            |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                                 |
@@ -333,7 +334,7 @@ statement that stores them. People appear under their username (a generated
 their email, with their account's profile picture; message queries join the accounts table for
 both.
 Authors edit and delete their own messages (others get 403 `message_not_owned`); a deleted
-message keeps its row with an empty body so streams can report it. A new message notifies the
+message keeps its row with an empty body and clears its market pings so streams can report it. A message may also ping up to `MAX_MARKET_PINGS` (5) listed markets using `$<INSTRUMENT_ID>` (such as `$BTC-PERP`): `post_message` snapshots each listed market's price and 24-hour change via one `MarketData::last_prices` batch and stores them as JSON in `chat_messages.pings` (migration `0012_chat_market_pings.sql`, adding zero extra row reads); `edit_message` preserves existing snapshots for pings still present, drops removed ones and snapshots newly added ones. Unlisted ids or market-data outages never fail chat posts. A message pings a room as `<#room id>`, as in Discord: only the id is stored, so a private room's name never reaches anyone outside it. The API resolves nothing for it (no extra reads); each reader's client names the rooms its directory lists and shows any other as `#no-access`, and a mention notification quotes such a ping as `#room`. A new message notifies the
 people it mentions who can read the room ([notifications](#notifications)). Replies name a message in
 the same room; anyone who can open a room adds reactions from a fixed set of eight. Every change
 gives the message the room's next revision (replies to an edited or deleted message get one

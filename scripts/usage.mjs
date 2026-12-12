@@ -167,11 +167,33 @@ async function read(token, account, now) {
       limit: 50,
     },
   }).then((result) => result.calculations?.[0]?.aggregates ?? []);
-  return { cycle, usage, subscriptions, policies, databases, ledgers, logs };
+  return {
+    cycle,
+    usage,
+    subscriptions,
+    policies,
+    databases,
+    ledgers,
+    logs,
+    daily: dailyLedgers(config.vars),
+  };
+}
+
+/** The day's budget of each ledger whose day is a setting (`AI_DAILY_CALLS`), from `vars`. */
+export function dailyLedgers(vars = {}) {
+  return Object.fromEntries(
+    Object.entries(READS.budgets.daily_ledgers).map(([name, { setting, default: fallback }]) => {
+      const value = Number.parseInt(vars[setting] ?? "", 10);
+      return [name, Number.isInteger(value) && value > 0 ? value : fallback];
+    }),
+  );
 }
 
 /** Everything the report says, from what `read` returned: pure, so the harness can test it. */
-export function report({ cycle, usage, subscriptions, policies, databases, ledgers, logs }, now) {
+export function report(
+  { cycle, usage, subscriptions, policies, databases, ledgers, logs, daily = dailyLedgers() },
+  now,
+) {
   const { resources, ledgers: ledgerBudgets } = READS.budgets;
   const sum = (rows, field) => rows.reduce((total, row) => total + (row.sum[field] ?? 0), 0);
   const names = Object.fromEntries(databases.map((database) => [database.uuid, database.name]));
@@ -203,7 +225,8 @@ export function report({ cycle, usage, subscriptions, policies, databases, ledge
   const ledgerRows = Object.entries(ledgerBudgets).map(([name, budget]) => {
     const row = ledgers.find((ledger) => ledger.database === name);
     const cycleRow = measure(name, row?.rows ?? 0, budget);
-    return { ...cycleRow, today: measure(name, row?.today ?? 0, Math.floor(budget / cycle.days)) };
+    const dayBudget = daily[name] ?? Math.floor(budget / cycle.days);
+    return { ...cycleRow, today: measure(name, row?.today ?? 0, dayBudget) };
   });
   const paid = subscriptions.some(
     (subscription) =>

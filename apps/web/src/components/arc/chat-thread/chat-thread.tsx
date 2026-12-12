@@ -38,8 +38,11 @@ import {
 import { motionTokens } from "../lib/motion-tokens";
 import {
   type Mention,
+  type MentionChannel,
   MentionInput,
   type MentionInputHandle,
+  type MentionKind,
+  type MentionMarket,
   type MentionPerson,
 } from "../mention-input/mention-input";
 import styles from "./chat-thread.module.css";
@@ -94,6 +97,8 @@ export interface ChatDraft {
   files: File[];
   /** Dexera: with `tokens`, the text and its tokens in order; `text` spells tokens as labels. */
   parts?: ChatPart[];
+  /** Dexera: with mentions on, the mentions in `text`, their offsets counted in the trimmed text. */
+  mentions?: Mention[];
 }
 
 /** Words the composer shows or announces. Each has an English default. */
@@ -425,6 +430,10 @@ export interface ChatComposerProps {
   /** Dexera: people the plain text box suggests after @ (Arc's `mention-input`); the sent text
    *  spells each mention as `@name`. Not combined with `tokens`. */
   people?: MentionPerson[];
+  /** Dexera: channels suggested after #, as `people` are after @. */
+  channels?: MentionChannel[];
+  /** Dexera: markets suggested after $, as `people` are after @. */
+  markets?: MentionMarket[];
 }
 
 export interface ChatComposerHandle {
@@ -437,6 +446,12 @@ export interface ChatComposerHandle {
   insertText: (text: string) => void;
   /** Dexera: with `people`, inserts a person as a whole mention at the caret. */
   mention: (person: MentionPerson) => void;
+  /** Dexera: with mentions on, types a trigger at the caret so its suggestions open. */
+  openSuggestions: (kind: MentionKind) => void;
+  /** Dexera: with mentions on, replaces a range of the text with a whole mention. */
+  mentionRange: (from: number, to: number, mention: Pick<Mention, "kind" | "id" | "label">) => void;
+  /** Dexera: replaces a character range with `text` and keeps focus in the plain text box. */
+  replaceRange: (from: number, to: number, text: string) => void;
 }
 
 /** Dexera: a button that looks like the composer's attach button, for the stacked toolbar's
@@ -475,10 +490,14 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     onTextChange,
     onKeyDown: onKeyDownProp,
     people,
+    channels,
+    markets,
   },
   ref,
 ) {
   const t = withDefaults(COMPOSER_LABELS, labels);
+  // Dexera: any kind of suggestion makes Arc's mention input the text box.
+  const mentioning = !!(people || channels || markets);
   const reduced = !!useReducedMotion();
   const [text, setText] = useState("");
   const [parts, setParts] = useState<ChatPart[]>([]);
@@ -527,13 +546,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     focus: () =>
       tokens
         ? tokenFieldRef.current?.focus()
-        : people
+        : mentioning
           ? mentionRef.current?.focus()
           : areaRef.current?.focus(),
     toggleToken: (id) => tokenFieldRef.current?.toggle(id),
     clear,
     insertText: (insert) => {
-      if (people) return mentionRef.current?.insert(insert);
+      if (mentioning) return mentionRef.current?.insert(insert);
       const area = areaRef.current;
       const start = area?.selectionStart ?? text.length;
       const end = area?.selectionEnd ?? text.length;
@@ -544,6 +563,22 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       });
     },
     mention: (person) => mentionRef.current?.mention(person),
+    openSuggestions: (kind) => mentionRef.current?.openSuggestions(kind),
+    mentionRange: (from, to, mention) => mentionRef.current?.mentionRange(from, to, mention),
+    replaceRange: (from, to, insert) => {
+      if (mentioning) return mentionRef.current?.replaceRange(from, to, insert);
+      const area = areaRef.current;
+      const prevStart = area?.selectionStart ?? text.length;
+      const prevEnd = area?.selectionEnd ?? prevStart;
+      const delta = insert.length - (to - from);
+      const nextStart = prevStart > to ? prevStart + delta : from + insert.length;
+      const nextEnd = prevEnd > to ? prevEnd + delta : nextStart;
+      changeText(text.slice(0, from) + insert + text.slice(to));
+      requestAnimationFrame(() => {
+        area?.focus();
+        area?.setSelectionRange(nextStart, nextEnd);
+      });
+    },
   }));
 
   const add = (list: FileList | File[] | null) => {
@@ -567,16 +602,30 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   const send = () => {
     if (!ready) return;
+    // Dexera: mention offsets follow the text as trimmed.
+    const lead = value.length - value.trimStart().length;
+    const trimmed = value.trim();
     const accepted = onSend({
-      text: value.trim(),
+      text: trimmed,
       files: files.map((entry) => entry.file),
       ...(tokens ? { parts: trimParts(parts) } : {}),
+      ...(mentioning
+        ? {
+            mentions: mentions
+              .map((mention) => ({
+                ...mention,
+                start: mention.start - lead,
+                end: mention.end - lead,
+              }))
+              .filter((mention) => mention.start >= 0 && mention.end <= trimmed.length),
+          }
+        : {}),
     });
     if (accepted === false) return;
     clear();
     setSent((count) => count + 1);
     if (tokens) tokenFieldRef.current?.focus();
-    else if (people) mentionRef.current?.focus();
+    else if (mentioning) mentionRef.current?.focus();
     else areaRef.current?.focus();
   };
 
@@ -652,8 +701,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         }}
       />
     </motion.div>
-  ) : people ? (
-    // Dexera: with people, Arc's mention input is the text box; it sizes itself and sends on Enter.
+  ) : mentioning ? (
+    // Dexera: with mentions on, Arc's mention input is the text box; it sizes itself and sends on Enter.
     <MentionInput
       ref={mentionRef}
       bare
@@ -664,6 +713,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         changeText(next.text);
       }}
       people={people}
+      channels={channels}
+      markets={markets}
       maxRows={6}
       placeholder={placeholder}
       aria-label={placeholder}

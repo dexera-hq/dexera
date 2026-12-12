@@ -2,7 +2,7 @@
  *  every way the page names a date. */
 import { API_LIMITS } from "@dexera/api-client";
 import { clamp } from "@/lib/scale";
-import { addDays, formatTime, HOUR_MS, sameDay, startOfDay } from "@/lib/time";
+import { addDays, DAY_MS, formatTime, HOUR_MS, sameDay, startOfDay, startOfWeek } from "@/lib/time";
 
 /** From local midnight to the next: 23 to 25 hours when the clocks change. */
 export type DaySpan = { start: number; end: number };
@@ -34,6 +34,30 @@ const NEAR_DAYS: readonly (readonly [offset: number, name: NearDayName])[] = [
 /** "Yesterday", "Today" or "Tomorrow" for a day next to today; none further off. */
 export function nearDayName(day: Date, today: Date): NearDayName | undefined {
   return NEAR_DAYS.find(([offset]) => sameDay(day, addDays(today, offset)))?.[1];
+}
+
+/** "This week", "Next week" or "Last week" for the week starting at `start`; none further off. */
+export function nearWeekName(start: Date, today: Date): string | undefined {
+  const weeks = Math.round((start.getTime() - startOfWeek(today).getTime()) / (7 * DAY_MS));
+  return weeks === 0
+    ? "This week"
+    : weeks === 1
+      ? "Next week"
+      : weeks === -1
+        ? "Last week"
+        : undefined;
+}
+
+const monthDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** "Dec 7": a day's month and date. */
+export const monthDayName = (day: Date) => monthDay.format(day);
+
+/** "Dec 7 to 13", or "Nov 30 to Dec 6" across a month, for the week starting at `start`. */
+export function weekSpanName(start: Date): string {
+  const end = addDays(start, 6);
+  const to = end.getMonth() === start.getMonth() ? String(end.getDate()) : monthDay.format(end);
+  return `${monthDay.format(start)} to ${to}`;
 }
 
 const short = new Intl.DateTimeFormat(undefined, {

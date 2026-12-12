@@ -12,9 +12,11 @@
 pub mod account;
 pub mod assistant;
 pub mod chat;
+pub mod economic;
 mod format;
 pub mod market;
 pub mod meetings;
+pub mod models;
 pub mod news;
 pub mod positioning;
 pub mod prices;

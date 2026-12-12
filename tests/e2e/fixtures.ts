@@ -278,6 +278,8 @@ export async function ingestContext() {
   const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13, 8, 8, 7, 37];
   for (const minute of runs) await runCron(CRONS.market_sync, hour + minute * 60_000);
+  // Sweep active + all four horizon slices of the mock economic calendar.
+  for (let run = 0; run < 4; run += 1) await runCron(CRONS.economic_calendar);
 }
 
 /** One of Intelligence's sections in its navigation: the rail on a wide page, the strip
@@ -288,7 +290,8 @@ export const intelligenceSection = (page: Page, name: string) =>
     .getByRole("link", { name, exact: true });
 
 /** Signs a new account up and opens Intelligence on the section named `section` from its
- *  navigation, ready for input. */
+ *  navigation, ready for input: once the section has eased in. A click while it still moves
+ *  finds its target unstable, and Playwright's retry scrolls the target to the viewport's end. */
 export async function openIntelligence(
   page: Page,
   baseURL: string | undefined,
@@ -301,5 +304,8 @@ export async function openIntelligence(
   if (section) {
     await intelligenceSection(page, section).click();
     await expect(intelligenceSection(page, section)).toHaveAttribute("aria-current", "page");
+    await page.locator(`main section[aria-label="${section}"]`).evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map((run) => run.finished));
+    });
   }
 }

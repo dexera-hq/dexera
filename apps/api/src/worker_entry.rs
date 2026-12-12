@@ -5,6 +5,7 @@
 mod d1;
 mod feed;
 mod hyperliquid;
+mod openrouter;
 mod pictures;
 mod resend;
 
@@ -21,11 +22,13 @@ use self::{
     d1::{D1Store, RowsWritten},
     feed::WorkerFeed,
     hyperliquid::WorkerHyperliquid,
+    openrouter::WorkerOpenRouter,
     pictures::{R2Pictures, WebPictures},
     resend::ResendMailer,
 };
 use crate::{
     AppState, Services,
+    ai::{self, ModelProvider},
     alerts::{self, AlertServices},
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
@@ -36,12 +39,14 @@ use crate::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, NewsProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
-    config::{MeetingsProvider, PositioningProvider},
+    config::{EconomicCalendarProvider, MeetingsProvider, PositioningProvider},
     intelligence::{
         self, IntelligenceServices, Pipeline,
+        economic::{self, EconomicServices, feed::BIQUOTE, store::EconomicStore},
         fetch::SourceTransport,
         funding::{self, store::FundingStore},
         meetings::{self, page::MeetingSource, store::MeetingStore},
+        model::ModelStages,
         positioning::{self, report::ReportSource, store::PositioningStore},
         slots::{self, MarketSlot},
         source::{FeedSource, INVESTINGLIVE, SIMULATED},
@@ -57,8 +62,10 @@ use crate::{
     mock::{
         assistant::MockAssistant,
         chat::{MockChat, spam::Moderation},
+        economic::MockEconomicCalendar,
         market::MockMarket,
         meetings::MockPages,
+        models::MockModels,
         news::MockFeed,
         positioning::MockReports,
         prices::DemoPrices,
@@ -195,14 +202,21 @@ async fn run_job(
             let Some(news) = news_source(env, databases) else {
                 return;
             };
+            // One instant for the run: the allowance is paced and settled on the same day, even
+            // when the run ends after midnight.
+            let now = SystemClock.now();
+            let models = model_stages(env, budget, now).await;
             intelligence::ingest::run(
                 news.descriptor,
                 &*news.transport,
                 &*news.store,
-                &Pipeline::deterministic(),
-                SystemClock.now(),
+                &Pipeline::deterministic().with_models(models.clone()),
+                now,
             )
             .await;
+            if let Some(models) = models {
+                ai::allowance::settle(budget, now, models.allowance()).await;
+            }
         }
         Job::Positioning => {
             let MarketSlot::Positioning(family) = slots::market_slot(scheduled.minute()) else {
@@ -250,6 +264,18 @@ async fn run_job(
             };
             meetings::ingest::run(page, &*source.transport, &*source.store, SystemClock.now())
                 .await;
+        }
+        Job::EconomicCalendar => {
+            let Some(source) = economic_source(env, databases) else {
+                return;
+            };
+            economic::ingest::run(
+                source.feed,
+                &*source.transport,
+                &*source.store,
+                SystemClock.now(),
+            )
+            .await;
         }
         Job::WalletHistory => {
             let (Some(services), Some(store)) =
@@ -334,7 +360,7 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
         return;
     }
     let now = SystemClock.now();
-    let steps: [CleanupStep<'_>; 6] = [
+    let steps: [CleanupStep<'_>; 7] = [
         (
             "expired_news_deleted",
             "news_cleanup_failed",
@@ -350,6 +376,15 @@ async fn cleanup(env: &Env, databases: &Databases, budget: &dyn WriteBudgetStore
             async move {
                 let store = positioning_store(env, databases)?;
                 Some(store.expire((now - positioning::KEPT).date()).await)
+            }
+            .boxed_local(),
+        ),
+        (
+            "expired_economic_events_deleted",
+            "economic_cleanup_failed",
+            async move {
+                let store = economic_store(env, databases)?;
+                Some(store.expire(now - economic::ingest::RETENTION).await)
             }
             .boxed_local(),
         ),
@@ -470,6 +505,42 @@ fn funding_store(env: &Env, databases: &Databases) -> Option<Arc<dyn FundingStor
     Some(market_database(env, databases)?)
 }
 
+fn economic_store(env: &Env, databases: &Databases) -> Option<Arc<dyn EconomicStore>> {
+    Some(market_database(env, databases)?)
+}
+
+/// The configured economic calendar source: feed descriptor, transport and D1 store.
+struct EconomicSource {
+    feed: &'static economic::feed::EconomicFeed,
+    transport: Arc<dyn SourceTransport>,
+    store: Arc<dyn EconomicStore>,
+}
+
+/// The configured economic calendar source; None without `ECONOMIC_CALENDAR` or the market
+/// database.
+fn economic_source(env: &Env, databases: &Databases) -> Option<EconomicSource> {
+    let provider =
+        match EconomicCalendarProvider::from_settings(|setting| setting_value(env, setting)) {
+            Ok(provider) => provider?,
+            Err(error) => {
+                tracing::error!(reason = %error, "economic_calendar_unconfigured");
+                return None;
+            }
+        };
+    let transport: Arc<dyn SourceTransport> = match provider {
+        EconomicCalendarProvider::Biquote => Arc::new(WorkerFeed),
+        EconomicCalendarProvider::Mock => {
+            Arc::new(MockEconomicCalendar::new(Arc::new(SystemClock)))
+        }
+    };
+    let store = economic_store(env, databases)?;
+    Some(EconomicSource {
+        feed: &BIQUOTE,
+        transport,
+        store,
+    })
+}
+
 /// The configured meeting pages: how to fetch them and where they are stored.
 struct MeetingsSource {
     transport: Arc<dyn SourceTransport>,
@@ -544,6 +615,37 @@ fn news_source(env: &Env, databases: &Databases) -> Option<NewsSource> {
         transport,
         store,
     })
+}
+
+/// The model-backed stages of one run (ADR 0029), with what is left of the day's model calls.
+/// None, so every stage is deterministic, while `AI_MODELS` is unset or invalid, or the kill
+/// switch is on.
+async fn model_stages(
+    env: &Env,
+    budget: &dyn WriteBudgetStore,
+    now: Timestamp,
+) -> Option<Arc<ModelStages>> {
+    let config = match config::ai_models(|setting| setting_value(env, setting)) {
+        Ok(config) => config?,
+        Err(error) => {
+            tracing::error!(reason = %error, "models_unconfigured");
+            return None;
+        }
+    };
+    let switch = env
+        .var(ai::PAUSE_MODELS)
+        .ok()
+        .map(|value| value.to_string());
+    if budget::switched_on(switch.as_deref()) {
+        tracing::info!(switch = ai::PAUSE_MODELS, "models_paused");
+        return None;
+    }
+    let provider: Arc<dyn ModelProvider> = match config.provider {
+        config::AiProvider::OpenRouter { api_key } => Arc::new(WorkerOpenRouter { api_key }),
+        config::AiProvider::Mock => Arc::new(MockModels),
+    };
+    let allowance = ai::allowance::open(budget, now, config.daily_calls).await;
+    Some(Arc::new(ModelStages::new(provider, Arc::new(allowance))))
 }
 
 /// Hyperliquid over the stored market data, when it is the configured provider and the store is
@@ -800,6 +902,13 @@ fn state_from(env: &Env) -> AppState {
     }
     if let Some(source) = meetings_source(env, &Databases::Unmetered) {
         intelligence = intelligence.with_meetings(source.store);
+    }
+    if let Some(source) = economic_source(env, &Databases::Unmetered) {
+        intelligence = intelligence.with_economic(EconomicServices::new(
+            source.store,
+            Some(source.transport),
+            Some(source.feed),
+        ));
     }
     state = state.with_intelligence(intelligence);
     if let Some(market) = market {

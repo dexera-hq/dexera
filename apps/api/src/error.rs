@@ -98,6 +98,7 @@ enum ErrorCode {
     VenueUnavailable,
     UnknownArticle,
     UnknownMarket,
+    UnknownEvent,
     Unavailable,
 }
 
@@ -195,6 +196,7 @@ pub enum ApiError {
     UnknownArticle,
     NewsUnavailable,
     UnknownMarket,
+    UnknownEvent,
     ContextUnavailable,
 }
 
@@ -591,6 +593,11 @@ impl ApiError {
                 ErrorCode::UnknownMarket,
                 "There is nothing for that market yet.",
             ),
+            Self::UnknownEvent => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownEvent,
+                "There is no history for that calendar event.",
+            ),
             Self::ContextUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
@@ -630,6 +637,7 @@ impl ApiError {
             ("unknown_report", Self::UnknownReport),
             ("invalid_username", Self::InvalidUsername),
             ("unknown_avatar", Self::UnknownAvatar),
+            ("unknown_event", Self::UnknownEvent),
             ("pictures_unavailable", Self::PicturesUnavailable),
             ("alerts_unavailable", Self::AlertsUnavailable),
             ("unknown_alert", Self::UnknownAlert),

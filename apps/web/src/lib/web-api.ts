@@ -67,6 +67,9 @@ export const WEB_API = {
   fundingHistory: (instrument: InstrumentId) => `/api/intelligence/funding/${instrument}` as const,
   /** GET `CalendarQuery`: `CalendarPage`. */
   calendar: "/api/intelligence/calendar",
+  /** GET: `EconomicEventHistory`, past and upcoming prints for one economic series. */
+  calendarEventHistory: (eventId: string) =>
+    `/api/intelligence/calendar/events/${encodeURIComponent(eventId)}` as const,
   /** GET: `OutlookOverview`. */
   outlook: "/api/intelligence/outlook",
   /** GET: `InstrumentList`. */

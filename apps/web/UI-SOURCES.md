@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -388,12 +388,31 @@ Motion was additionally checked on the local implementation through frame sample
   button (`stop` label). `lib/icons.tsx` adds `Plus`, `ArrowUpRight` and `Square` for them.
   For chat rooms, `onTextChange` reports the plain text as it changes (the typing indicator),
   `onKeyDown` runs before the composer's own keys (Escape cancels a reply, the up arrow edits
-  the last message), the handle's `insertText` inserts at the caret (Mention), and
-  `TypingDots` is exported for the typing indicator.
+  the last message), the handle's `insertText` inserts at the caret (Mention), `replaceRange`
+  replaces a character range while keeping caret and focus, `openSuggestions` types a trigger
+  so its list opens (the toolbar's `#` and `$` buttons), `mentionRange` turns a range into a
+  whole mention (a token named in passing becomes its market ping), and `TypingDots` is
+  exported for the typing indicator. `channels` and `markets` turn on `#` and `$` suggestions
+  as `people` does `@`, and the sent draft carries its `mentions` with offsets in the trimmed
+  text, so channel pings can be stored by id.
 - `mention-input`: `bare` drops the field's border and background for a field inside another
   box, and the `--mention-input-padding` and `--mention-input-line-height` variables set its
   metrics; `onKeyDown` runs for keys the open suggestions do not take, before its own; the
-  handle's `mention` inserts a person as a whole mention at the caret. The popover's 18px and
+  handle's `mention` inserts a person as a whole mention at the caret, `replaceRange` replaces
+  a character range while preserving surrounding `@` mentions and the caret's relative position,
+  and `mentionRange` replaces one with a whole mention. A `market` kind suggests markets after
+  `$` (`markets`, each with a logo, a tag such as "Perp", its asset name and words that find it),
+  its query starting with a letter so prices such as `$94,250` never open the list. Tokens are
+  drawn like the assistant's attachment chips: each kind's hue (`--mention-person-hue`,
+  `--mention-channel-hue`, `--mention-market-hue`) tints the fill and outlines it, and an item's
+  `tokenIcon` stands in for the token's symbol (a picture, a hash or lock, a market logo).
+  The textarea spells such a token one character for one, so offsets match the value: the
+  symbol as a rare glyph about 1em wide that never breaks from the name (U+2B1A, U+2B60,
+  U+2B62), drawn transparent under the icon; the name's spaces and hyphens as non-breaking ones;
+  a space beside it as an en space the outline reaches into. Input, cut and copy turn them back,
+  so the value keeps `@name`, and the caret stays put when React rewrites the field. A channel's `icon` replaces the hash in the
+  list (a lock for a private room), and
+  a channel query may run to four words, since room names have spaces. The popover's 18px and
   the options' 12px corners read `--radius-panel` and `--radius-control`.
 - `inline-edit`: `editing` and `onEditingChange` open and close the field from outside (an Edit
   action) and report every change; `clickToEdit={false}` keeps the text plain and selectable
@@ -949,6 +968,37 @@ on the strip sets the window's start, marks snap it to 7, 30 or 90 days (or "All
 fills), and the window's edge is a slider for the keys (arrows by a day, page keys between marks).
 It replaced Arc's `segmented-control`, which could only offer the three spans and said nothing about
 the history around them. The calendar's `badge` says when some dates are missing.
+
+## Economic calendar (2026-12-11)
+
+Nothing was installed from npm. The calendar upgrades Intelligence's Calendar tab with Dexera's own
+CSS module (`features/intelligence/calendar.module.css`) composed with Arc's
+`toggle-group`, `checkbox`, `popover`, `input`, `badge`, `button`, `dialog`, `tooltip` and `empty-state`, plus free
+Hugeicons (`Coins01Icon` for crypto schedules). Country flags (`public/assets/flags/*.svg`, 75 4:3
+SVGs) are carried static files from `flag-icons` 7.8.0 (MIT License, copyright 2013 Panayiotis
+Lipiridis; license kept in `public/assets/flags-LICENSE.txt`), served directly by Cloudflare Static
+Assets (`public/_headers`) so flags render consistently across operating systems with no external
+browser requests.
+
+The calendar's controls were reworked on 2026-12-12. Arc's free `toggle-group` was installed with
+`pnpm exec shadcn add @uiarc/toggle-group` (registry response SHA-256 first 16 `f2e25fefee0339f0`,
+files under `src/components/arc/toggle-group/`, only reformatted by Biome; the existing `motion-tokens.ts` was kept)
+for the impact strip. The date presets' `segmented-control` became Dexera's week strip
+(`calendar-range.tsx`, a Motion layout highlight on the `morph` spring, instant with reduced
+motion); the impact dropdown became a toggle strip, and the economy and sector dropdowns and the `switch`
+for crypto became two popover pickers built from Arc's `checkbox` (a "Select all" row, group rows
+for major and other economies), with free Hugeicons (`FilterResetIcon` for reset). The Table/Month `segmented-control` became
+two icon buttons at the end of the filter row, styled like the news feed's row toggle. The event dialog
+widens to two columns. Its chart or table switch for past releases moved from `segmented-control`
+to the same two-icon pattern (`ChartLineData01Icon`, `LeftToRightListBulletIcon`), and its Ask Era
+button became Dexera's own panel built from the Bloub avatar, plain buttons and an input
+(`ArrowUpRight01Icon`, `ArrowUp02Icon`).
+
+The three hand-built two-icon switches (the news feed's rows, the calendar's Table/Month and the
+dialog's Chart/Table), each styled a little differently, were replaced the same day by one
+`IconToggle` (`features/intelligence/icon-toggle.tsx`) on Arc's installed `toggle-group` in single
+mode at its small size, each icon item wrapped in Arc's `tooltip` with the native title left empty.
+They now read as a radio group with a gliding fill, like the impact strip, and their CSS is gone.
 
 ## Market statistics (2026-12-07)
 

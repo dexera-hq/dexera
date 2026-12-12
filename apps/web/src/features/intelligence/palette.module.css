@@ -27,3 +27,7 @@
 .palette :is([data-kind="options_expiry"], [data-kind="futures_expiry"]) {
   --kind: var(--series-neutral);
 }
+
+.palette [data-kind="economic_release"] {
+  --kind: var(--series-1);
+}

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use super::{Mentions, Reaction, author_name, store::*};
+use super::{MarketPing, Mentions, Reaction, author_name, store::*};
 use crate::{
     auth::credentials::EmailAddress,
     clock::Timestamp,
@@ -217,6 +217,7 @@ impl MemoryChat {
     fn unsay(&mut self, index: usize, now: Timestamp) {
         let id = self.messages[index].id;
         self.messages[index].message.body = String::new();
+        self.messages[index].message.pings.clear();
         self.messages[index].deleted_at = Some(now);
         self.touch(index);
         self.touch_replies(id, usize::MAX);
@@ -239,6 +240,7 @@ impl MemoryChat {
             body: marker.body().to_owned(),
             reply_to,
             created_at: Timestamp::from_unix_ms(0),
+            pings: Vec::new(),
         });
         if let Some(stored) = self.messages.last_mut() {
             stored.deleted_at = Some(now);
@@ -420,6 +422,7 @@ impl MemoryChatStore {
             reported: self.reported(state, stored),
             reply,
             reactions: state.reactions(stored.id, viewer),
+            pings: stored.message.pings.clone(),
         }
     }
 }
@@ -615,6 +618,7 @@ impl ChatStore for MemoryChatStore {
         id: MessageId,
         author: AccountId,
         body: &str,
+        pings: &[MarketPing],
         now: Timestamp,
     ) -> StoreResult<MessageChange> {
         let mut state = self.available()?;
@@ -627,10 +631,13 @@ impl ChatStore for MemoryChatStore {
         if let Some(bar) = self.bar(&state, room, author, now) {
             return Ok(MessageChange::Barred(bar));
         }
-        if state.messages[index].message.body == body {
+        if state.messages[index].message.body == body
+            && state.messages[index].message.pings == pings
+        {
             return Ok(MessageChange::Done);
         }
         state.messages[index].message.body = body.to_owned();
+        state.messages[index].message.pings = pings.to_vec();
         state.messages[index].edited_at = Some(now);
         state.touch(index);
         state.touch_replies(id, super::MAX_TOUCHED_REPLIES as usize);
@@ -908,6 +915,7 @@ impl SimulationStore for MemoryChatStore {
                         body: body.clone(),
                         reply_to,
                         created_at: *at,
+                        pings: Vec::new(),
                     });
                     if let Some(mentions) = Mentions::of(body) {
                         self.notify(&state, id, &mentions);

@@ -3,6 +3,7 @@
   "crons": {
     "alerts": "*/1 * * * *",
     "cleanup": "17 3 * * *",
+    "economic_calendar": "*/6 * * * *",
     "market_sync": "* * * * *",
     "news": "*/5 * * * *",
     "wallet_history": "*/10 * * * *"
@@ -12,6 +13,7 @@
     "ASSISTANT": "mock",
     "CHAT_SIMULATION": "mock",
     "DEXERA_ENVIRONMENT": "local",
+    "ECONOMIC_CALENDAR": "biquote",
     "EMAIL_DELIVERY": "log",
     "MARKET_DATA": "hyperliquid",
     "MEETINGS": "banks",
@@ -20,6 +22,9 @@
     "POSITIONING": "cftc"
   },
   "market_database_binding": "MARKET_DB",
+  "optional_secrets": [
+    "OPENROUTER_API_KEY"
+  ],
   "pictures_binding": "PICTURES",
   "resend_api_key_prefix": "re_",
   "secrets": [
@@ -38,6 +43,9 @@
     "SITE_ORIGIN",
     "NEWS",
     "POSITIONING",
-    "MEETINGS"
+    "MEETINGS",
+    "ECONOMIC_CALENDAR",
+    "AI_MODELS",
+    "AI_DAILY_CALLS"
   ]
 }

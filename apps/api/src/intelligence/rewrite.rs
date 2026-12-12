@@ -21,7 +21,10 @@ pub struct Brief {
 pub trait Rewriter: Send + Sync {
     /// Stored with every item it wrote, such as `normalize-1`.
     fn version(&self) -> &'static str;
-    /// None when nothing presentable is left of the headline.
+    /// Whether it can present an item with this headline: `rewrite` returns a brief exactly when
+    /// this holds, so the ingester skips the model stages for an item it would drop.
+    fn presents(&self, headline: &str) -> bool;
+    /// None when nothing presentable is left of the headline (`presents` false).
     fn rewrite(
         &self,
         headline: &str,
@@ -99,10 +102,7 @@ fn list(items: &[String]) -> String {
 }
 
 fn symbol(impact: &MarketImpact) -> String {
-    impact.instrument.as_str().split_once('-').map_or_else(
-        || impact.instrument.as_str().to_owned(),
-        |(base, _)| base.to_owned(),
-    )
+    impact.instrument.base().to_owned()
 }
 
 const fn way(direction: ImpactDirection) -> &'static str {
@@ -195,18 +195,25 @@ impl Rewriter for NormalizingRewriter {
         Self::VERSION
     }
 
+    fn presents(&self, headline: &str) -> bool {
+        normalize_headline(headline)
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .count()
+            >= 3
+    }
+
     fn rewrite(
         &self,
         headline: &str,
         classification: &Classification,
         impacts: &[MarketImpact],
     ) -> Option<Brief> {
-        let headline = normalize_headline(headline);
-        if headline.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
+        if !self.presents(headline) {
             return None;
         }
         Some(Brief {
-            headline,
+            headline: normalize_headline(headline),
             summary: summarize(classification, impacts),
         })
     }
@@ -245,7 +252,7 @@ mod tests {
         let headline = "Bitcoin jumps as the Fed signals a rate cut";
         let words = Words::new(headline, "", "");
         let classification = KeywordClassifier.classify(&words, None);
-        let impacts = LexiconImpact.assess(&words, &classification);
+        let impacts = LexiconImpact.assess(&words, &classification, &[]);
         let brief = NormalizingRewriter
             .rewrite(headline, &classification, &impacts)
             .unwrap();

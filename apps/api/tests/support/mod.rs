@@ -26,6 +26,7 @@ use dexera_api::{
     config::AuthSecret,
     intelligence::{
         IntelligenceServices,
+        economic::{EconomicServices, feed::BIQUOTE, store::MemoryEconomicStore},
         fetch::{FetchRequest, Fetched, SourceTransport, Validators},
         funding::store::MemoryFundingStore,
         meetings::store::MemoryMeetingStore,
@@ -411,6 +412,7 @@ pub struct TestApp {
     pub stats: Arc<MemoryStatsStore>,
     pub funding: Arc<MemoryFundingStore>,
     pub meetings: Arc<MemoryMeetingStore>,
+    pub economic: Arc<MemoryEconomicStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
     pub market: Option<Arc<dyn MarketData>>,
@@ -445,6 +447,16 @@ impl TestApp {
         Self::build(true, false, true)
     }
 
+    /// With a custom `SourceTransport` for economic calendar history fetches.
+    pub fn with_economic_transport(
+        clock: Arc<FixedClock>,
+        transport: Arc<dyn SourceTransport>,
+    ) -> Self {
+        let timer = Arc::new(SteppingTimer(clock.clone()));
+        let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
+        Self::assemble_with_economic(clock, Some(market), false, false, Some(transport))
+    }
+
     fn build(providers: bool, simulated: bool, simulated_wallets: bool) -> Self {
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
@@ -464,6 +476,16 @@ impl TestApp {
         simulated: bool,
         simulated_wallets: bool,
     ) -> Self {
+        Self::assemble_with_economic(clock, market, simulated, simulated_wallets, None)
+    }
+
+    fn assemble_with_economic(
+        clock: Arc<FixedClock>,
+        market: Option<Arc<dyn MarketData>>,
+        simulated: bool,
+        simulated_wallets: bool,
+        economic_transport: Option<Arc<dyn SourceTransport>>,
+    ) -> Self {
         let prices = Arc::new(DemoPrices::new(market.clone()));
         let store = Arc::new(MemoryStore::default());
         let notifications = Arc::new(MemoryNotificationStore::default());
@@ -478,6 +500,7 @@ impl TestApp {
         let stats = Arc::new(MemoryStatsStore::default());
         let funding = Arc::new(MemoryFundingStore::default());
         let meetings = Arc::new(MemoryMeetingStore::default());
+        let economic = Arc::new(MemoryEconomicStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let services = Arc::new(WalletServices {
@@ -539,7 +562,12 @@ impl TestApp {
                 .with_positioning(positioning.clone())
                 .with_stats(stats.clone())
                 .with_funding(funding.clone())
-                .with_meetings(meetings.clone()),
+                .with_meetings(meetings.clone())
+                .with_economic(EconomicServices::new(
+                    economic.clone(),
+                    economic_transport,
+                    Some(&BIQUOTE),
+                )),
         );
         if let Some(market) = market.clone() {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
@@ -565,6 +593,7 @@ impl TestApp {
             stats,
             funding,
             meetings,
+            economic,
             mailer,
             clock,
             market,

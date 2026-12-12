@@ -36,6 +36,14 @@
   --attachment-positions: oklch(72% 0.16 300);
   --attachment-orders: oklch(76% 0.12 205);
   --attachment-portfolio: oklch(76% 0.15 145);
+  /* Pings in a room, drawn like those chips in the messages and the composer: a person, a room,
+     a market. The mention field reads them by kind. */
+  --ping-person: oklch(74% 0.13 255);
+  --ping-room: oklch(74% 0.14 340);
+  --ping-market: oklch(82% 0.12 95);
+  --mention-person-hue: var(--ping-person);
+  --mention-channel-hue: var(--ping-room);
+  --mention-market-hue: var(--ping-market);
 }
 
 :root[data-theme="dark"][data-accent="neutral"] {

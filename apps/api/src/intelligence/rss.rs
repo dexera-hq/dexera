@@ -113,11 +113,7 @@ impl RawItem {
             slot.push_str(text);
             return;
         }
-        let mut end = room;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        slot.push_str(&text[..end]);
+        slot.push_str(&text[..text.floor_char_boundary(room)]);
         self.truncated = true;
     }
 }

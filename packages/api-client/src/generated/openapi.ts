@@ -769,8 +769,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Scheduled events over a span of at most a quarter. */
+        /** Scheduled events and macroeconomic releases over a span of at most a quarter. */
         get: operations["calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/calendar/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical and upcoming prints for one economic calendar series. */
+        get: operations["calendar_event_history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1565,6 +1582,7 @@ export interface components {
             approximate_time: boolean;
             at_ms: components["schemas"]["Timestamp"];
             bank?: components["schemas"]["CentralBank"] | null;
+            economic?: components["schemas"]["EconomicRelease"] | null;
             /** @description Its kind and time, unique in the calendar. */
             id: string;
             importance: components["schemas"]["EventImportance"];
@@ -1577,13 +1595,17 @@ export interface components {
         };
         /** @description The events of a span, in time order. */
         CalendarPage: {
+            /** @description Distinct countries and currencies available in the economic calendar. */
+            countries: components["schemas"]["CountryCurrency"][];
             end_ms: components["schemas"]["Timestamp"];
             events: components["schemas"]["CalendarEvent"][];
-            /** @description The banks' meetings could not be read: their decisions are missing. */
+            /** @description Some upstream sources (bank meetings or economic calendar) could not be read. */
             partial: boolean;
             /** @description Published schedules are known to here; after it only computed events are listed. */
             published_until_ms: components["schemas"]["Timestamp"];
             start_ms: components["schemas"]["Timestamp"];
+            /** @description True when the span held more economic events than `MAX_EVENTS` and was cut. */
+            truncated: boolean;
         };
         /** @description One OHLCV bar. `volume` is in the base asset. */
         Candle: {
@@ -1667,6 +1689,11 @@ export interface components {
          * @enum {string}
          */
         CotMarket: "bitcoin" | "ether" | "solana" | "xrp" | "gold" | "silver" | "crude_oil" | "sp500" | "nasdaq100" | "dollar_index" | "treasury_10y" | "vix";
+        /** @description One country and currency available in the economic calendar. */
+        CountryCurrency: {
+            country: string;
+            currency: string;
+        };
         CreateRoomRequest: {
             name: components["schemas"]["RoomName"];
             password?: components["schemas"]["RoomPassword"] | null;
@@ -1725,6 +1752,94 @@ export interface components {
             metric: components["schemas"]["AlertMetric"];
             read: boolean;
         };
+        /** @description An economic series with its recent prints, newest first. */
+        EconomicEventHistory: {
+            country: string;
+            currency: string;
+            /** Format: int32 */
+            digits: number;
+            event_id: string;
+            event_type: components["schemas"]["EconomicEventType"];
+            importance: components["schemas"]["EventImportance"];
+            markets: components["schemas"]["InstrumentId"][];
+            multiplier: components["schemas"]["EconomicMultiplier"];
+            /** @description True when live upstream history could not be read and stored prints were served instead. */
+            partial: boolean;
+            prints: components["schemas"]["EconomicPrint"][];
+            sector: components["schemas"]["EconomicSector"];
+            title: string;
+            unit: components["schemas"]["EconomicUnit"];
+        };
+        /**
+         * @description Whether an occurrence is a numeric release, a scheduled event/speech or a holiday.
+         * @enum {string}
+         */
+        EconomicEventType: "indicator" | "event" | "holiday";
+        /**
+         * @description Magnitude multiplier applied to an economic figure.
+         * @enum {string}
+         */
+        EconomicMultiplier: "none" | "thousands" | "millions" | "billions" | "trillions";
+        /** @description One historical or upcoming print of an economic series. */
+        EconomicPrint: {
+            /** Format: double */
+            actual?: number | null;
+            at_ms: components["schemas"]["Timestamp"];
+            /** Format: double */
+            forecast?: number | null;
+            id: string;
+            period_ms?: components["schemas"]["Timestamp"] | null;
+            /** Format: double */
+            previous?: number | null;
+            /** Format: double */
+            revised_previous?: number | null;
+            /** Format: int32 */
+            revision: number;
+            surprise?: components["schemas"]["EconomicSurprise"] | null;
+        };
+        /** @description Economic release details attached to a `CalendarEvent` of kind `EconomicRelease`. */
+        EconomicRelease: {
+            /** Format: double */
+            actual?: number | null;
+            /** @description Two-letter uppercase ISO country/region code (e.g. `US`, `EU`, `GB`). */
+            country: string;
+            /** @description Three-letter uppercase currency code (e.g. `USD`, `EUR`, `GBP`). */
+            currency: string;
+            /** Format: int32 */
+            digits: number;
+            /** @description Stable series identifier used to query historical prints. */
+            event_id: string;
+            event_type: components["schemas"]["EconomicEventType"];
+            /** Format: double */
+            forecast?: number | null;
+            multiplier: components["schemas"]["EconomicMultiplier"];
+            period_ms?: components["schemas"]["Timestamp"] | null;
+            /** Format: double */
+            previous?: number | null;
+            /** Format: double */
+            revised_previous?: number | null;
+            /** Format: int32 */
+            revision: number;
+            sector: components["schemas"]["EconomicSector"];
+            surprise?: components["schemas"]["EconomicSurprise"] | null;
+            title: string;
+            unit: components["schemas"]["EconomicUnit"];
+        };
+        /**
+         * @description Macro sector of an economic calendar release.
+         * @enum {string}
+         */
+        EconomicSector: "prices" | "jobs" | "money" | "gdp" | "business" | "consumer" | "housing" | "trade" | "government" | "market" | "crypto" | "other";
+        /**
+         * @description How a released actual value compares to its consensus forecast.
+         * @enum {string}
+         */
+        EconomicSurprise: "above" | "below" | "inline";
+        /**
+         * @description Unit of an economic release's figures.
+         * @enum {string}
+         */
+        EconomicUnit: "percent" | "currency" | "usd" | "barrel" | "job" | "people" | "cubic_feet" | "none";
         /** @example name@example.com */
         EmailAddress: string;
         EmailCode: string;
@@ -1751,7 +1866,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "replay_changed" | "unknown_replay_trade" | "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "wrong_current_password" | "email_code_required" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unavailable";
+        ErrorCode: "replay_changed" | "unknown_replay_trade" | "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "wrong_current_password" | "email_code_required" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "unsupported_alert_metric" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unknown_market" | "unknown_event" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1765,7 +1880,7 @@ export interface components {
          * @description What a scheduled event is.
          * @enum {string}
          */
-        EventKind: "rate_decision" | "inflation" | "jobs" | "positioning_release" | "options_expiry" | "futures_expiry";
+        EventKind: "rate_decision" | "inflation" | "jobs" | "positioning_release" | "options_expiry" | "futures_expiry" | "economic_release";
         /**
          * @description More about an event, for its label.
          * @enum {string}
@@ -2098,6 +2213,20 @@ export interface components {
             score: number;
             seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
             volatility?: components["schemas"]["Volatility"] | null;
+        };
+        /** @description A market pinged in a message (`$BTC-PERP`), with its snapshot price when posted. */
+        MarketPing: {
+            /**
+             * Format: double
+             * @description 24 hour change ratio when the message was posted (`0.05` for `+5%`); absent if unavailable.
+             */
+            change_24h?: number | null;
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * Format: double
+             * @description Last price when the message was posted; absent if unavailable at the time.
+             */
+            price?: number | null;
         };
         /** @description How news touched one market over the window. */
         MarketPulse: {
@@ -3019,6 +3148,8 @@ export interface components {
             edited_at_ms?: components["schemas"]["Timestamp"] | null;
             /** @description History pages by it. */
             id: components["schemas"]["MessageId"];
+            /** @description Markets pinged in the message (`$BTC-PERP`), with their snapshot price when posted. */
+            pings: components["schemas"]["MarketPing"][];
             /** @description Each kind of reaction once, in the order they were first added. */
             reactions: components["schemas"]["RoomReaction"][];
             reply?: components["schemas"]["RoomReply"] | null;
@@ -6727,6 +6858,17 @@ export interface operations {
                 start_ms: components["schemas"]["Timestamp"];
                 /** @description Its end, after the start and at most 92 days later. */
                 end_ms: components["schemas"]["Timestamp"];
+                /** @description Comma-separated uppercase ISO2 country codes (e.g. `US,EU,GB`); omit for all countries. */
+                countries?: string;
+                /** @description Comma-separated importance levels (`low,medium,high`); omit for all levels. */
+                importance?: string;
+                /** @description Comma-separated sectors (`prices,jobs,money,...`); omit for all sectors. */
+                sectors?: string;
+                /**
+                 * @description Whether to include Dexera's crypto options/futures expiries and weekly positioning
+                 *     releases. Defaults to true.
+                 */
+                include_crypto?: boolean;
             };
             header?: never;
             path?: never;
@@ -6763,6 +6905,74 @@ export interface operations {
             };
             /** @description Too many requests; retry after `retry_after_seconds` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    calendar_event_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Economic calendar series identifier */
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The economic series and its recent prints */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EconomicEventHistory"];
+                };
+            };
+            /** @description Malformed event identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No history exists for that event */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Economic calendar is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -14,6 +14,7 @@ results for the Cloudflare, landing page and sign in work are recorded in
 | Market data      | Hyperliquid adapter and ingester, mock determinism, candle invariants, paging, stream/history agreement, bounds, logo identity and SVG rebuild                                                                                                                                                                                                                                                                           | Production freshness and ingester rows                                                                                                    |
 | Rate limits      | Each class and action: burst, recovery, isolation, parallel requests (memory and real D1), clock edges, true waits, an hour of heavy use; browser tests of what people see, desktop and phone                                                                                                                                                                                                                            |
 | Assistant        | Session required, request limits, citations match references, signal refusal                                                                                                                                                                                                                                                                                                                                             | Real model evaluation                                                                                                                     |
+| Models           | OpenRouter bodies and replies (shape, size, errors in a 200, cut answers), refusals before sending (personal data, paid fallbacks), pacing and the ledger, validation of decisions and briefs, the ingester with a scripted provider (headline only without consent, fallback order, no allowance, rewriting with consent), config and deploy checks                                                                     | A trial on real stories with a key (agreement, latency); the Worker adapter is untested against OpenRouter                                |
 | Chat             | Private room isolation, join refusal and limits, paging, streams by revision, edits, deletions, replies, reactions, typing, outages, usernames and pictures, the simulation's determinism and claims                                                                                                                                                                                                                     | Load test of stream polling, moderation                                                                                                   |
 | Alerts           | Crossing, direction, greater and less than, once and every time with the one minute wait, expiry, restart and edit, restarting and deleting a selection (skips, outages, stale revisions), owner isolation, the limit, one record for concurrent streams, outages, wording and control settings; mention notifications (room access, author, dedupe and cap, edits, deletion, both kinds on one stream, unread per kind) | Durable evaluation with no tab open, load test of stream polling; D1-only paths (mention batch, cascades) are checked by hand on local D1 |
 | Pictures         | Type and size checks, object replaced and deleted, unserved once replaced, outages                                                                                                                                                                                                                                                                                                                                       | Sweeping orphaned R2 objects                                                                                                              |
@@ -101,6 +102,11 @@ One gap remains from them: on a phone, settings' Wallets skeleton is 236px talle
 with no wallets, so everything below it jumps up as it loads (8px on desktop). The frontend guide
 asks that nothing move as content arrives. A sample cannot know how many wallets an account has,
 so its shape is a choice still to make.
+
+On 2026-12-12 the Positioning test's jump to the top after picking a market was traced to the test
+clicking during the section's 240ms entrance. Playwright found the row unstable, and its retry
+scrolled the row to the viewport's end. Intelligence tests now wait for the section to finish
+easing in ([the plan](../plans/active/test-stability.md#the-positioning-test-2026-12-12)).
 
 ## Account watchlists (2026-11-28)
 

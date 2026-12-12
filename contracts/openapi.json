@@ -4366,7 +4366,7 @@
         "tags": [
           "intelligence"
         ],
-        "summary": "Scheduled events over a span of at most a quarter.",
+        "summary": "Scheduled events and macroeconomic releases over a span of at most a quarter.",
         "operationId": "calendar",
         "parameters": [
           {
@@ -4385,6 +4385,42 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "countries",
+            "in": "query",
+            "description": "Comma-separated uppercase ISO2 country codes (e.g. `US,EU,GB`); omit for all countries.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "importance",
+            "in": "query",
+            "description": "Comma-separated importance levels (`low,medium,high`); omit for all levels.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sectors",
+            "in": "query",
+            "description": "Comma-separated sectors (`prices,jobs,money,...`); omit for all sectors.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_crypto",
+            "in": "query",
+            "description": "Whether to include Dexera's crypto options/futures expiries and weekly positioning\nreleases. Defaults to true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -4421,6 +4457,94 @@
           },
           "429": {
             "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/calendar/events/{event_id}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Historical and upcoming prints for one economic calendar series.",
+        "operationId": "calendar_event_history",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "description": "Economic calendar series identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The economic series and its recent prints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EconomicEventHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed event identifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No history exists for that event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Economic calendar is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -8204,6 +8328,17 @@
               }
             ]
           },
+          "economic": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EconomicRelease",
+                "description": "Economic release figures and metadata; only on `economic_release` events."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "description": "Its kind and time, unique in the calendar."
@@ -8245,9 +8380,18 @@
           "end_ms",
           "events",
           "published_until_ms",
-          "partial"
+          "partial",
+          "truncated",
+          "countries"
         ],
         "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryCurrency"
+            },
+            "description": "Distinct countries and currencies available in the economic calendar."
+          },
           "end_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -8259,7 +8403,7 @@
           },
           "partial": {
             "type": "boolean",
-            "description": "The banks' meetings could not be read: their decisions are missing."
+            "description": "Some upstream sources (bank meetings or economic calendar) could not be read."
           },
           "published_until_ms": {
             "$ref": "#/components/schemas/Timestamp",
@@ -8267,6 +8411,10 @@
           },
           "start_ms": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the span held more economic events than `MAX_EVENTS` and was cut."
           }
         }
       },
@@ -8531,6 +8679,22 @@
           "vix"
         ]
       },
+      "CountryCurrency": {
+        "type": "object",
+        "description": "One country and currency available in the economic calendar.",
+        "required": [
+          "country",
+          "currency"
+        ],
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
       "CreateRoomRequest": {
         "type": "object",
         "required": [
@@ -8671,6 +8835,309 @@
             "type": "boolean"
           }
         }
+      },
+      "EconomicEventHistory": {
+        "type": "object",
+        "description": "An economic series with its recent prints, newest first.",
+        "required": [
+          "event_id",
+          "title",
+          "country",
+          "currency",
+          "importance",
+          "sector",
+          "event_type",
+          "unit",
+          "multiplier",
+          "digits",
+          "markets",
+          "partial",
+          "prints"
+        ],
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "digits": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 6,
+            "minimum": 0
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/EconomicEventType"
+          },
+          "importance": {
+            "$ref": "#/components/schemas/EventImportance"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          },
+          "multiplier": {
+            "$ref": "#/components/schemas/EconomicMultiplier"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "True when live upstream history could not be read and stored prints were served instead."
+          },
+          "prints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EconomicPrint"
+            }
+          },
+          "sector": {
+            "$ref": "#/components/schemas/EconomicSector"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/EconomicUnit"
+          }
+        }
+      },
+      "EconomicEventType": {
+        "type": "string",
+        "description": "Whether an occurrence is a numeric release, a scheduled event/speech or a holiday.",
+        "enum": [
+          "indicator",
+          "event",
+          "holiday"
+        ]
+      },
+      "EconomicMultiplier": {
+        "type": "string",
+        "description": "Magnitude multiplier applied to an economic figure.",
+        "enum": [
+          "none",
+          "thousands",
+          "millions",
+          "billions",
+          "trillions"
+        ]
+      },
+      "EconomicPrint": {
+        "type": "object",
+        "description": "One historical or upcoming print of an economic series.",
+        "required": [
+          "id",
+          "at_ms",
+          "revision"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "forecast": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "string"
+          },
+          "period_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "revised_previous": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "surprise": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EconomicSurprise"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "EconomicRelease": {
+        "type": "object",
+        "description": "Economic release details attached to a `CalendarEvent` of kind `EconomicRelease`.",
+        "required": [
+          "event_id",
+          "title",
+          "country",
+          "currency",
+          "sector",
+          "event_type",
+          "unit",
+          "multiplier",
+          "digits",
+          "revision"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "country": {
+            "type": "string",
+            "description": "Two-letter uppercase ISO country/region code (e.g. `US`, `EU`, `GB`)."
+          },
+          "currency": {
+            "type": "string",
+            "description": "Three-letter uppercase currency code (e.g. `USD`, `EUR`, `GBP`)."
+          },
+          "digits": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 6,
+            "minimum": 0
+          },
+          "event_id": {
+            "type": "string",
+            "description": "Stable series identifier used to query historical prints."
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/EconomicEventType"
+          },
+          "forecast": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "multiplier": {
+            "$ref": "#/components/schemas/EconomicMultiplier"
+          },
+          "period_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "revised_previous": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sector": {
+            "$ref": "#/components/schemas/EconomicSector"
+          },
+          "surprise": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EconomicSurprise"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/EconomicUnit"
+          }
+        }
+      },
+      "EconomicSector": {
+        "type": "string",
+        "description": "Macro sector of an economic calendar release.",
+        "enum": [
+          "prices",
+          "jobs",
+          "money",
+          "gdp",
+          "business",
+          "consumer",
+          "housing",
+          "trade",
+          "government",
+          "market",
+          "crypto",
+          "other"
+        ]
+      },
+      "EconomicSurprise": {
+        "type": "string",
+        "description": "How a released actual value compares to its consensus forecast.",
+        "enum": [
+          "above",
+          "below",
+          "inline"
+        ]
+      },
+      "EconomicUnit": {
+        "type": "string",
+        "description": "Unit of an economic release's figures.",
+        "enum": [
+          "percent",
+          "currency",
+          "usd",
+          "barrel",
+          "job",
+          "people",
+          "cubic_feet",
+          "none"
+        ]
       },
       "EmailAddress": {
         "type": "string",
@@ -8821,6 +9288,7 @@
           "venue_unavailable",
           "unknown_article",
           "unknown_market",
+          "unknown_event",
           "unavailable"
         ]
       },
@@ -8854,7 +9322,8 @@
           "jobs",
           "positioning_release",
           "options_expiry",
-          "futures_expiry"
+          "futures_expiry",
+          "economic_release"
         ]
       },
       "EventNote": {
@@ -9708,6 +10177,35 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "MarketPing": {
+        "type": "object",
+        "description": "A market pinged in a message (`$BTC-PERP`), with its snapshot price when posted.",
+        "required": [
+          "instrument"
+        ],
+        "properties": {
+          "change_24h": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "24 hour change ratio when the message was posted (`0.05` for `+5%`); absent if unavailable."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Last price when the message was posted; absent if unavailable at the time.",
+            "exclusiveMinimum": 0
           }
         }
       },
@@ -12850,6 +13348,7 @@
           "body",
           "sent_at_ms",
           "reactions",
+          "pings",
           "reported"
         ],
         "properties": {
@@ -12876,6 +13375,14 @@
           "id": {
             "$ref": "#/components/schemas/MessageId",
             "description": "History pages by it."
+          },
+          "pings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketPing"
+            },
+            "description": "Markets pinged in the message (`$BTC-PERP`), with their snapshot price when posted.",
+            "maxItems": 5
           },
           "reactions": {
             "type": "array",
@@ -14113,6 +14620,13 @@
         },
         "status": 404
       },
+      "unknown_event": {
+        "error": {
+          "code": "unknown_event",
+          "message": "There is no history for that calendar event."
+        },
+        "status": 404
+      },
       "unknown_logo": {
         "error": {
           "code": "unknown_logo",
@@ -14205,6 +14719,7 @@
       "avatar_bytes": 65536,
       "body_bytes": 4096,
       "calendar_max_days": 92,
+      "calendar_max_events": 1500,
       "candles": 1000,
       "default_candles": 300,
       "funding_crowded_percentile": 95,
@@ -14307,6 +14822,7 @@
       "report_note_chars": 500,
       "room_message_body_bytes": 8192,
       "room_message_chars": 1000,
+      "room_message_pings": 5,
       "room_name_max_chars": 40,
       "room_name_min_chars": 3,
       "room_password_max_chars": 64,

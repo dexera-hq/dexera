@@ -1,6 +1,6 @@
 # Test stability
 
-Owner: Dexera maintainers | Reviewed: 2026-12-10
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 ## Objective
 
@@ -66,6 +66,53 @@ The batch, on this branch's build under load (machine load up to 47): the whole 
 the control center and the alert form, each 8 times on each project it runs on. 200 of 200 passed,
 with three `stall:` lines from Next and no failure.
 
+## The Positioning test (2026-12-12)
+
+Reported after #254: `intelligence-context.spec.ts`, "Positioning lists the futures…", failed now
+and then locally. After Gold was picked, the page read `[scrollTop, scrollHeight]` as `[0, 940]`
+instead of `[220, 940]`.
+
+**Cause: a test race, and Playwright's retry did the scroll.** Opening a section mounts it with a
+240ms ease-in (`section-in` in `layout.module.css`, `translate: 0 4px` on expo-out), so its last
+frames still move it by thousandths of a pixel. The test's settle check reads `scrollHeight`,
+which a translate does not change, so it scrolled to the end and clicked Gold while the section
+was still moving. Playwright compares a target's rectangle exactly across two frames, so it found
+the row "not stable" and retried. Its retries scroll the target with `if-needed`, then
+`block: "end"`, then `center` and `start`. The row is 431px down a 940px page, so `end` lands at 0.
+
+No product code scrolls. Instrumented runs logged the scroll before `pointerdown`, with the URL
+unchanged, and no call to a scroll or focus method. The section's rectangle converged from -44.2007
+to -44.2031px until `animationend`, and every failing trace shows "element is not stable" before the
+retry. #254 searched Next's `replaceState` because a scroll event is dispatched a frame late, after
+the click had changed the address. The calendar merge (#256) did not change this test.
+
+**Fix, in the test.** `openIntelligence` (`tests/e2e/fixtures.ts`) returns once the opened section's
+own animations have finished (`getAnimations()`). Every Intelligence test now acts on a section at
+rest. There is no new timeout.
+
+| Run, desktop                                                                    | Before                    | After      |
+| ------------------------------------------------------------------------------- | ------------------------- | ---------- |
+| The test's steps up to the switch, then a look 300ms later, at rest             | 22 of 60 failed, 220 to 0 | 60 of 60   |
+| The same, ten busy loops                                                        | 60 of 60                  | 60 of 60   |
+| The unchanged test with the section's entrance stretched to 900ms               | 12 of 12 failed, 220 to 0 | 12 of 12   |
+| The same at 400ms                                                               | 5 of 12 failed            | 12 of 12   |
+| The unchanged test, at rest                                                     | 100 of 100                | 100 of 100 |
+| The three Intelligence specs, 15 times each on desktop and phone, load 23 to 30 | 311 of 315, see below     |            |
+| The same, ten busy loops (load 17)                                              |                           | 315 of 315 |
+| The same, twenty busy loops (load 31 to 35)                                     |                           | 315 of 315 |
+
+It failed locally and passed in CI because the click has to land in the animation's last frames.
+Loaded, the page reaches the click later, which is why ten busy loops did not reproduce it. The
+unchanged test reaches the click later too, after three more checks. The stretch is an init script
+that sets `--duration-standard`, and the test body is unchanged.
+
+**Timeouts in the same runs, not this cause.** Before the fix, under load, four 30 second timeouts
+(Positioning, the outlook card, Calendar's Ask Era and Funding's reload) and three Positioning
+timeouts at the start of a run fell while Next stalled. Its health probe took 8 to 10 seconds (p99),
+with 13 and 21 `stall:` lines and as little as 46MB free. Afterwards, with no stall, at a higher
+load of 31 to 35, 315 of 315 passed. Each stall was an environment event, as in
+[the 18 second stall](#the-18-second-stall), and this change does not touch it.
+
 ## Shared between worktrees
 
 Isolated: Wrangler's registry of running Workers (all registered as `dexera-api` in the home
@@ -94,3 +141,6 @@ time: 3.4 to 4.0 minutes before, 3.7 to 3.8 after.
   mechanism and the instrumented reading.
 - Three workers do not make a machine with a load above 40 reliable.
 - The garbage collection fault was measured on Node, not on Cloudflare's runtime.
+- Other tests that open a view with an entrance animation and click at once can meet Playwright's
+  retry scroll in the same way. Only Intelligence's sections wait for theirs.
+- The Next stalls under load (8 to 10 seconds) are not explained.

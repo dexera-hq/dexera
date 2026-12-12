@@ -22,11 +22,17 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
-    budget::{ALERTS_CRON, CLEANUP_CRON, CRONS, Ledger, MARKET_SYNC_CRON, NEWS_SYNC_CRON},
+    budget::{
+        ALERTS_CRON, CLEANUP_CRON, CRONS, ECONOMIC_CALENDAR_CRON, Ledger, MARKET_SYNC_CRON,
+        NEWS_SYNC_CRON,
+    },
     clock::DAY,
-    config::{self, MeetingsProvider, NewsProvider, PositioningProvider, Setting},
+    config::{
+        self, EconomicCalendarProvider, MeetingsProvider, NewsProvider, PositioningProvider,
+        Setting,
+    },
     intelligence::{
-        funding, ingest, meetings, positioning,
+        economic, funding, ingest, meetings, positioning,
         positioning::ReportFamily,
         slots::{self, MarketSlot},
         source, stats,
@@ -119,6 +125,15 @@ fn news_runs_per_day() -> usize {
         .sum()
 }
 
+/// Economic calendar runs a day, from the deployed cron triggers.
+fn economic_runs_per_day() -> usize {
+    crons(&wrangler())
+        .into_iter()
+        .filter(|cron| *cron == ECONOMIC_CALENDAR_CRON)
+        .map(runs_per_day)
+        .sum()
+}
+
 #[test]
 fn the_ingesters_write_well_under_their_budget() {
     let ingester_runs = ingester_runs_per_day();
@@ -148,12 +163,16 @@ fn the_ingesters_write_well_under_their_budget() {
             meetings::ingest::rows_per_day()
         })
         .sum();
+    let economic_runs = economic_runs_per_day();
+    assert_eq!(economic_runs, 240, "economic calendar runs every 6 minutes");
+    let economic = economic::ingest::rows_per_day(economic_runs);
     let worst_case = ingester_runs * HistoryMode::Lean.row_budget()
         + news
         + positioning
         + statistics
         + funding
         + meetings
+        + economic
         + backfill_runs_per_day() * (ROWS_PER_SYNC_STEP + 6);
     assert!(
         worst_case <= SCHEDULED_WRITE_BUDGET,
@@ -184,6 +203,14 @@ fn production_reads_the_banks_meeting_pages() {
     assert_eq!(
         wrangler()["vars"][Setting::Meetings.name()].as_str(),
         Some(MeetingsProvider::BANKS),
+    );
+}
+
+#[test]
+fn production_reads_biquote_economic_calendar() {
+    assert_eq!(
+        wrangler()["vars"][Setting::EconomicCalendar.name()].as_str(),
+        Some(EconomicCalendarProvider::BIQUOTE),
     );
 }
 

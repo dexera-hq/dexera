@@ -11,8 +11,8 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar, funding,
-    meetings,
+    ArticleId, FeedId, NewsCategory, SourceId, SourceStatus, StoredField, calendar, economic,
+    funding, meetings,
     positioning::report,
     rss::{self, FeedError, RawItem},
     stats,
@@ -66,7 +66,7 @@ pub struct SourceDescriptor {
 }
 
 /// Every source Dexera reads or computes from, one per `SourceId`.
-pub const SOURCES: [&SourceDescriptor; 9] = [
+pub const SOURCES: [&SourceDescriptor; 10] = [
     &INVESTINGLIVE.source,
     &SIMULATED.source,
     &report::FINANCIAL.source,
@@ -76,6 +76,7 @@ pub const SOURCES: [&SourceDescriptor; 9] = [
     &funding::ingest::FUNDING,
     &meetings::page::ECB.source,
     &meetings::page::BOJ.source,
+    &economic::feed::BIQUOTE.source,
 ];
 
 /// What a source keeps between runs, in `intel_sources`, whatever its kind.
@@ -193,12 +194,25 @@ pub struct FeedSource {
     pub stores: &'static [StoredField],
     /// Whether a model may rewrite the feed's text. Needs the publisher's written consent.
     pub rewriting: bool,
+    /// What of a story a model may read to classify it (ADR 0029).
+    pub model_input: ModelInput,
     /// The document fetched on each run.
     pub feed_url: &'static str,
     /// Links must point to one of these hosts, over https.
     pub hosts: &'static [&'static str],
     /// Largest document read; a larger one is refused before it is parsed.
     pub max_bytes: usize,
+}
+
+/// What of a story a model may read (ADR 0029).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelInput {
+    /// The headline and section, which Dexera already shows everyone.
+    Headline,
+    /// The story's text too: the licence allows a model to read it. Today that is the feed's
+    /// description, read for the run and dropped. Fetching the article page is the plan's
+    /// "Article text" stage (docs/plans/active/ai-openrouter.md).
+    Text,
 }
 
 /// The source's sections Dexera does not ingest: they are not news.
@@ -221,6 +235,8 @@ pub const INVESTINGLIVE: FeedSource = FeedSource {
     },
     stores: IDENTIFYING,
     rewriting: false,
+    // Their terms forbid transmitting the content, and their robots.txt refuses AI crawlers.
+    model_input: ModelInput::Headline,
     feed_url: "https://investinglive.com/feed/",
     hosts: &["investinglive.com"],
     max_bytes: MAX_FEED_BYTES,
@@ -240,7 +256,9 @@ pub const SIMULATED: FeedSource = FeedSource {
         },
     },
     stores: IDENTIFYING,
-    rewriting: false,
+    // Dexera wrote these stories, so a model may read and rewrite them.
+    rewriting: true,
+    model_input: ModelInput::Text,
     feed_url: "https://news.example.com/feed/",
     hosts: &["news.example.com"],
     max_bytes: MAX_FEED_BYTES,

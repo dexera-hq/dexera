@@ -2,7 +2,9 @@
    on a rail. Inside the Intelligence frame, a size container, which gives each kind of event
    one series color (`--kind`) everywhere it appears. */
 .calendar {
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -34,11 +36,6 @@
     translate var(--duration-standard) var(--ease-standard);
 }
 
-li.tile {
-  height: auto;
-  cursor: default;
-}
-
 @media (hover: hover) {
   button.tile:hover {
     border-color: var(--border-strong);
@@ -64,6 +61,19 @@ li.tile {
   height: 8px;
   border-radius: var(--radius-pill);
   background: var(--kind);
+}
+
+.tileCurrency {
+  flex: none;
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.tileTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tileLeft {
@@ -353,10 +363,66 @@ li.tile {
   box-shadow: 0 0 0 4px color-mix(in oklab, var(--kind) 25%, transparent);
 }
 
-.itemBody {
+.itemButton {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .itemButton:hover {
+    border-color: var(--border);
+    background: var(--surface-muted);
+  }
+}
+
+.itemRegion {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-end: var(--space-2);
+  vertical-align: middle;
+}
+
+.itemCurrency {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.itemFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.itemFigures strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.itemFigures strong[data-surprise="above"] {
+  color: var(--lean-up);
+}
+
+.itemFigures strong[data-surprise="below"] {
+  color: var(--lean-down);
 }
 
 .itemTitle {
@@ -385,14 +451,27 @@ li.tile {
   font-size: var(--text-xs);
 }
 
-.itemMarkets {
-  display: flex;
+/* The markets an event usually moves: "Moves", their logos, then how many more. */
+.moves {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.movesLabel {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.movesIcons {
+  display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.itemMore {
-  padding-inline-start: var(--space-1);
+.movesMore {
+  margin-inline-start: 2px;
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
@@ -509,7 +588,1682 @@ li.tile {
   }
 }
 
-/* Some banks' dates could not be read: the board shows what it has and says so. */
+/* Some banks' or economic dates could not be read: the board shows what it has and says so. */
 .partial {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Controls: the week strip in table view, then the filters with the view switch at their end. */
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.listing {
+  display: grid;
+  min-width: 0;
+}
+
+.listing[data-view="table"] {
+  align-content: start;
+  min-height: calc(100dvh - 8rem);
+}
+
+/* Week strip: one 36px rail, the week on the left and seven days sharing one highlight. */
+.strip {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.stripWeek {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.stripStep {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .stripStep:hover:not(:disabled) {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.stripStep:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.weekButton {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  line-height: 28px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.weekButton[aria-pressed="true"] {
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .weekButton:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.weekName {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.weekSpan {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.stripToday {
+  height: 22px;
+  margin-inline-start: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .stripToday:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.stripDays {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+/* The highlight shares the grid with the days, so it spans a column or all seven. */
+.stripLit {
+  z-index: -1;
+  grid-row: 1;
+  background: var(--surface-muted);
+}
+
+.stripDay {
+  position: relative;
+  display: flex;
+  grid-row: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.stripDay[data-lit] {
+  color: var(--foreground);
+}
+
+.stripDay[data-past]:not([data-lit]) {
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .stripDay:not([data-lit]):hover:not(:disabled) {
+    color: var(--foreground);
+  }
+}
+
+.stripDay:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stripWeekday,
+.stripInitial {
+  color: var(--text-muted);
+}
+
+.stripInitial {
+  display: none;
+}
+
+.stripDate {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Today: its weekday reads as bright as its date, nothing that adds size. */
+.stripDay[data-today] .stripWeekday,
+.stripDay[data-today] .stripInitial {
+  color: var(--foreground);
+}
+
+.stripCount {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stripCount[data-none] {
+  opacity: 0.5;
+}
+
+/* Load: a line on the day's bottom edge, its share of the busiest day. */
+.stripLoad {
+  position: absolute;
+  inset-block-end: 1px;
+  inset-inline-start: 50%;
+  max-inline-size: calc(100% - 12px);
+  block-size: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  translate: -50% 0;
+  transition: inline-size var(--duration-standard) var(--ease-standard);
+}
+
+.stripLoad[data-high] {
+  background: var(--danger);
+}
+
+/* Filters: impact, economies, topics and reset on the left, search filling the rest. */
+.filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.filterControls {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pickerButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.pickerButton[data-active],
+.pickerButton[data-state="open"] {
+  border-color: var(--border-strong);
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .pickerButton:hover {
+    border-color: var(--border-strong);
+    color: var(--foreground);
+  }
+}
+
+/* Picked economies as overlapping flags, the rest as a count. */
+.markStack {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.markCrypto {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--series-4) 18%, var(--surface));
+  color: color-mix(in oklab, var(--series-4) 65%, var(--foreground));
+}
+
+.markRest {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.topicSummary {
+  max-width: 10rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterCaret {
+  color: var(--text-muted);
+}
+
+.resetButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .resetButton:hover {
+    border-color: var(--border-strong);
+    color: var(--foreground);
+  }
+}
+
+/* Table or month at the row's end, never squeezed. Arc's small toggle group is the row's 36px. */
+.viewToggle {
+  flex: none;
+}
+
+.search {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 22rem;
+  height: 36px;
+  min-width: 0;
+  margin-inline-start: auto;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: text;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.search:focus-within {
+  border-color: var(--border-strong);
+}
+
+.searchIcon {
+  flex: none;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
+}
+
+/* Pickers: checkbox rows, "Select all" and group rows set apart. */
+.pickerMenu {
+  display: grid;
+  gap: var(--space-2);
+  width: min(19rem, calc(100vw - var(--space-8)));
+  padding: var(--space-2);
+}
+
+.topicMenu {
+  display: grid;
+  gap: 2px;
+  width: min(28rem, calc(100vw - var(--space-8)));
+  padding: var(--space-2);
+}
+
+.checkList,
+.topicGrid {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickerMenu .checkList {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.topicGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px 8px 2px 2px;
+  border-radius: var(--radius-small);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .checkRow:hover:not([data-disabled]) {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.checkRow:has([data-state="checked"]) {
+  color: var(--foreground);
+}
+
+.checkRow[data-disabled] {
+  cursor: default;
+}
+
+.checkBox.checkBox {
+  width: 28px;
+  height: 28px;
+}
+
+.checkBox:disabled {
+  cursor: default;
+}
+
+.checkLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkIcon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.checkGroup:not(:first-child) {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.checkGroup .checkRow {
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.checkGroupLabel {
+  flex: 1;
+}
+
+.topicMenu > .checkList {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.codeTag {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.35rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.flagFrame,
+.flagCrypto,
+.flagFallback {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 15px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.flagFrame[data-size="sm"],
+.flagCrypto[data-size="sm"],
+.flagFallback[data-size="sm"] {
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.flagFrame {
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  background: var(--surface-muted);
+}
+
+.flagImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.flagCrypto {
+  background: color-mix(in oklab, var(--series-4) 18%, transparent);
+  color: color-mix(in oklab, var(--series-4) 65%, var(--foreground));
+}
+
+.flagFallback {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.menuEmpty {
+  padding: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* 3-bar volatility impact meter. */
+.impactBars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+/* The sample's stand-in, as wide as three bars. */
+.impactBars:empty {
+  width: 13px;
+}
+
+.impactBar {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  opacity: 0.35;
+}
+
+.impactBar:nth-child(1) {
+  height: 5px;
+}
+
+.impactBar:nth-child(2) {
+  height: 8px;
+}
+
+.impactBar:nth-child(3) {
+  height: 12px;
+}
+
+.impactBar[data-on] {
+  opacity: 1;
+  background: var(--text-secondary);
+}
+
+.impactBars[data-importance="medium"] .impactBar[data-on] {
+  background: var(--series-2);
+}
+
+.impactBars[data-importance="high"] .impactBar[data-on] {
+  background: var(--danger);
+}
+
+/* Economic calendar table view. */
+.tableWrap {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  overflow: hidden;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.tableWrap[data-pending] {
+  opacity: 0.6;
+}
+
+.tableEmpty {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.tableHead,
+.row {
+  display: grid;
+  grid-template-columns: 5.25rem 6.25rem 3.5rem minmax(0, 1fr) 5.75rem 5.75rem 5.75rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+}
+
+.tableHead {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.numHead {
+  text-align: end;
+}
+
+.dayGroup {
+  display: grid;
+}
+
+.dayGroup + .dayGroup {
+  border-top: 1px solid var(--border);
+}
+
+.dayGroupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in oklab, var(--surface-muted) 65%, var(--surface));
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dayGroupTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.dayGroupNear {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.dayGroupCount {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.eventList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rowItem + .rowItem {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.row {
+  width: 100%;
+  padding-block: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.row {
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--surface-muted);
+  }
+}
+
+.row[data-past] .colTime {
+  color: var(--text-muted);
+}
+
+.colTime {
+  display: grid;
+  gap: 1px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.colCurrency {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.currencyBadge {
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.currencyBadge[data-crypto] {
+  color: color-mix(in oklab, var(--series-4) 65%, var(--foreground));
+}
+
+.colImpact {
+  display: flex;
+  align-items: center;
+}
+
+.colEvent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.eventTitleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.eventTitle {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+
+.eventPeriod {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* In a table row the markets sit in a quiet pill beside the event name. */
+.rowMarkets {
+  flex: none;
+  padding: 2px 6px 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.colNum {
+  display: flex;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.actualVal {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.actualVal[data-surprise="above"] {
+  color: var(--lean-up);
+}
+
+.actualVal[data-surprise="below"] {
+  color: var(--lean-down);
+}
+
+.actualVal[data-empty],
+.numVal[data-empty] {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.numVal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.revisedDot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--series-2);
+}
+
+/* Live local-time hairline on Today, with a compact clock pill aligned to the Time column. */
+.timeMarker {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: 0;
+  padding-inline-start: var(--space-4);
+  pointer-events: none;
+}
+
+.timeMarker[data-end] {
+  height: auto;
+  padding-block: 6px;
+}
+
+.timeMarkerBadge {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--series-1);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--series-1);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.timeMarkerRule {
+  flex: 1;
+  height: 1px;
+  background: var(--series-1);
+}
+
+/* Event detail dialog: figures and history beside the facts, guide and actions. */
+.dialogContent.dialogContent[data-size="medium"] {
+  width: min(calc(100vw - var(--space-8)), 50rem);
+}
+
+.dialogContent.dialogContent[data-size="wide"] {
+  width: min(calc(100vw - var(--space-8)), 60rem);
+}
+
+.detail {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.detail[data-wide] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 52rem) {
+  .detail[data-wide] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: stretch;
+  }
+}
+
+/* Both columns end together: the history grows into the main column's spare height and Ask Era
+   sits at the foot of the side. */
+.detailMain,
+.detailAside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.detailAside > .askEra {
+  margin-block-start: auto;
+}
+
+/* Sized by the dialog rather than by its content, so the chart or table fills what is left. */
+.historySlot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 19rem;
+  contain: size;
+}
+
+/* No history to show, or why it failed: only as tall as that takes. */
+.historySlot:not(:has(.historyBlock)) {
+  flex: none;
+  min-height: 0;
+  contain: none;
+}
+
+@media (min-width: 52rem) {
+  .detailAside {
+    padding-left: var(--space-6);
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+/* Actual, forecast and previous as one band, the actual leading. */
+.metricsStrip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface-muted);
+}
+
+.metricBox {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.metricBox + .metricBox {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.metricBox dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.metricValue {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metricBox[data-lead] .metricValue {
+  font-size: var(--text-2xl, var(--text-xl));
+}
+
+.metricValue[data-surprise="above"] {
+  color: var(--lean-up);
+}
+
+.metricValue[data-surprise="below"] {
+  color: var(--lean-down);
+}
+
+.metricSub {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* Facts: label left, value right, one line each. */
+.facts {
+  display: grid;
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+
+.fact:first-child {
+  padding-top: 0;
+}
+
+.fact dt {
+  color: var(--text-muted);
+}
+
+.fact dd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.factMuted {
+  color: var(--text-muted);
+}
+
+.guideCard {
+  display: grid;
+}
+
+.guideList {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.guideRow {
+  display: grid;
+  gap: 2px;
+}
+
+.guideTerm {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.guideText {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.historyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.historyTitle {
+  margin: 0;
+  margin-right: auto;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.historyBlock {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.chartFigure {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.chartHeader {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chartHeaderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.chartDate {
+  color: var(--foreground);
+}
+
+.chartReadout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 1.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chartReadout strong {
+  color: var(--foreground);
+}
+
+.chartReadout strong[data-surprise="above"] {
+  color: var(--lean-up);
+}
+
+.chartReadout strong[data-surprise="below"] {
+  color: var(--lean-down);
+}
+
+.chartDelta {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chartLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legendActual {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+}
+
+.legendForecast {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--text-muted);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.chartPlot {
+  position: relative;
+  min-height: 0;
+}
+
+.historySvg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.chartZero,
+.chartLine,
+.chartGuide,
+.chartForecastDot,
+.chartActualDot {
+  pointer-events: none;
+}
+
+.chartZero {
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.chartLine {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.75;
+}
+
+.chartGuide {
+  stroke: var(--border-strong);
+  stroke-dasharray: 2 2;
+  stroke-width: 1;
+}
+
+.chartPointGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.chartPointGroup:focus-visible .chartActualDot {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.chartForecastDot {
+  fill: var(--surface);
+  stroke: var(--text-muted);
+  stroke-width: 1.75;
+}
+
+.chartActualDot {
+  fill: var(--foreground);
+}
+
+.chartActualDot[data-surprise="above"] {
+  fill: var(--lean-up);
+}
+
+.chartActualDot[data-surprise="below"] {
+  fill: var(--lean-down);
+}
+
+.historyTableWrap {
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.historyTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.historyTable th {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+
+.historyTable td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.historyDate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--foreground);
+}
+
+.historyTime {
+  color: var(--text-muted);
+}
+
+.historyNum {
+  text-align: end;
+  color: var(--foreground);
+}
+
+.historyNum[data-surprise="above"] {
+  color: var(--lean-up);
+  font-weight: 600;
+}
+
+.historyNum[data-surprise="below"] {
+  color: var(--lean-down);
+  font-weight: 600;
+}
+
+.related {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.relatedTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.relatedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.marketPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.marketPill:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+
+/* The chart's skeleton: the plot area at the chart's height, with one dot per release. */
+.chartSample {
+  margin-inline: 20px;
+}
+
+.chartSampleDot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  translate: -50% 50%;
+}
+
+.chartSampleDot:nth-child(1) {
+  inset-inline-start: 0%;
+}
+.chartSampleDot:nth-child(2) {
+  inset-inline-start: 9.09%;
+}
+.chartSampleDot:nth-child(3) {
+  inset-inline-start: 18.18%;
+}
+.chartSampleDot:nth-child(4) {
+  inset-inline-start: 27.27%;
+}
+.chartSampleDot:nth-child(5) {
+  inset-inline-start: 36.36%;
+}
+.chartSampleDot:nth-child(6) {
+  inset-inline-start: 45.45%;
+}
+.chartSampleDot:nth-child(7) {
+  inset-inline-start: 54.54%;
+}
+.chartSampleDot:nth-child(8) {
+  inset-inline-start: 63.63%;
+}
+.chartSampleDot:nth-child(9) {
+  inset-inline-start: 72.72%;
+}
+.chartSampleDot:nth-child(10) {
+  inset-inline-start: 81.81%;
+}
+.chartSampleDot:nth-child(11) {
+  inset-inline-start: 90.9%;
+}
+.chartSampleDot:nth-child(12) {
+  inset-inline-start: 100%;
+}
+
+/* Past releases as a chart or a table, at the head's end. */
+.historySwitch {
+  flex: none;
+}
+
+/* The switch's place while the history loads: Arc's small toggle group with two icon items,
+   each 30px with 2px between, inside its 3px inset and 1px border. */
+.historySwitchSample {
+  flex: none;
+  inline-size: 70px;
+  block-size: 36px;
+  border-radius: var(--radius-control);
+}
+
+/* Ask Era: the avatar, a few ready questions as rows and a field for one's own. */
+.askEra {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.askEraHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.askEraTitle {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.askEraList {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  list-style: none;
+}
+
+.askEraQuestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: calc(var(--radius-small) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.askEraArrow {
+  flex: none;
+  color: var(--text-muted);
+  opacity: 0;
+  translate: -4px 4px;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    translate var(--duration-fast) var(--ease-standard);
+}
+
+.askEraQuestion:focus-visible .askEraArrow {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (hover: hover) {
+  .askEraQuestion:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+
+  .askEraQuestion:hover .askEraArrow {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (hover: none) {
+  .askEraArrow {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askEraArrow {
+    translate: 0 0;
+  }
+}
+
+.askEraForm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+}
+
+.askEraInput {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.askEraInput::placeholder {
+  color: var(--text-muted);
+}
+
+.askEraSend {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  color: var(--background);
+  cursor: pointer;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.askEraSend:disabled {
+  background: var(--border);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.askEraForm:focus-within {
+  background: var(--surface);
+}
+
+@container (max-width: 760px) {
+  .tableHead {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    gap: 6px var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .colEvent {
+    grid-column: 1 / -1;
+  }
+
+  .colNum {
+    grid-column: span 1;
+    display: grid;
+    justify-content: start;
+    gap: 1px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .colNum::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .rowMarkets {
+    display: none;
+  }
+}
+
+@container (max-width: 860px) {
+  .weekSpan {
+    display: none;
+  }
+
+  .stripCount {
+    display: none;
+  }
+}
+
+/* Phone: the week's controls over the days, both still one line. */
+@container (max-width: 600px) {
+  .strip {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 2px;
+  }
+
+  .stripWeek {
+    flex: 1 1 100%;
+  }
+
+  .weekButton {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .stripDays {
+    flex: 1 1 100%;
+    height: 32px;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .stripDay {
+    gap: 3px;
+    padding: 0 2px;
+  }
+
+  .stripWeekday {
+    display: none;
+  }
+
+  .stripInitial {
+    display: inline;
+  }
+}
+
+/* The markets a row moves crowd the event name before the card layout takes over. */
+@container (max-width: 960px) {
+  .rowMarkets {
+    display: none;
+  }
+}
+
+/* Narrow: search takes its own row above the filters, which share the row below. */
+@container (max-width: 700px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    flex: 1 1 0;
+    order: -2;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+
+  .resetButton,
+  .viewToggle {
+    order: -1;
+  }
+
+  .filterControls {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+}
+
+@container (max-width: 520px) {
+  .impactText {
+    display: none;
+  }
+
+  .filterControls > .pickerButton {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .filterControls .topicSummary {
+    max-width: none;
+    min-width: 0;
+  }
 }

@@ -9,3 +9,8 @@
 .alert {
   width: min(100%, 28rem);
 }
+
+.note {
+  display: block;
+  margin-bottom: var(--space-3);
+}
