@@ -7,8 +7,10 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 Make Intelligence ready for free models through OpenRouter, each in a defined role
 ([ADR 0029](../../decisions/0029-ai-through-openrouter.md)): a classifier (categories and the
 markets a story concerns), a rewriter (Dexera's own headline and summary, where a licence allows)
-and an analyst (impact assessments citing evidence), with room for the contextual assistant.
-Production behaves exactly as today until the owner turns models on.
+and an analyst (impact assessments citing evidence), with room for tags and the contextual
+assistant. Production behaves exactly as today until the owner turns models on. Each later stage
+is written so a thread can start from it ("now retrieve the article text and rewrite it", "now tag
+the news"): its files, its gates and what stays fixed.
 
 Out of scope: any paid model, model calls from Next, anything that reads a model's output to
 trade, sign or set risk, and the assistant's personal data.
@@ -51,9 +53,8 @@ trade, sign or set risk, and the assistant's personal data.
 
 - The owner creates a key (and decides whether to buy 10 credits). Locally, with the key in
   `apps/api/.dev.vars`, run `AI_MODELS=openrouter` over a day of investingLive stories.
-- Measure: agreement with `keywords-1` per category and the markets rejected (read by hand), each
-  model's latency and failure rate, and whether each free model answers under
-  `data_collection: deny`. Record the reading here.
+- Measure: agreement with `keywords-1` per category and the markets rejected (read by hand), and
+  each model's latency and failure rate. Record the reading here.
 - Then, if the owner decides: `wrangler secret put OPENROUTER_API_KEY`, `AI_MODELS=openrouter` in
   `wrangler.jsonc` (and the harness check that holds it out updated), `AI_DAILY_CALLS` to match the
   credits. Read `model_answered`, `model_failed` and `model_invalid` in Workers Logs and the
@@ -69,11 +70,49 @@ trade, sign or set risk, and the assistant's personal data.
   `MAX_IMPACTS`. Invalid, failing or over-allowance falls back to `lexicon-2`.
 - Its calls count in the same allowance; measure coverage against the classifier's.
 - Never a trading signal: nothing reads it to place, size or allow an order.
+- On in production only after the same trial as stage 2 and the owner's decision.
 
-### Stage 4: the rewriter on, when a source consents
+### Stage 4: article text, and rewriting it
 
-- Needs a source's written consent to rewrite its text (ADR 0019), recorded on its `FeedSource`
-  (`rewriting: true`, `model_input: Text`) in the same change.
+What a thread does when the owner says "now retrieve the article text and rewrite it".
+
+- **The gate first.** A source's licence must allow fetching its pages and letting a model read and
+  rewrite them. investingLive's terms forbid it today and its robots.txt refuses AI crawlers, so
+  this stage needs the publisher's written consent or a source whose terms allow it (ADR 0019).
+  Record it on the source's `Licence` note and its `FeedSource`.
+- **Fetching.** A new field on `FeedSource` saying where text comes from (the feed's description
+  today, or the article page), and a reader that fetches the story's `link` through the shared
+  transport in `intelligence/source.rs` (allowed `hosts`, https, redirects refused, a byte cap,
+  a timeout) and extracts plain text with `rss::plain_text`-style bounds. One fetch a new story,
+  so it costs subrequests: cap it per run like the model allowance and state it against the
+  budgets.
+- **Where it plugs in.** `ingest.rs` builds `text` once a story and every stage reads it: the page
+  text replaces it there (the comment marks the spot), so the keyword classifier, the decider and
+  the rewriter all see it. Text stays transient: `IDENTIFYING` keeps it out of storage unless the
+  licence lets Dexera keep it, which is its own decision.
+- **Rewriting.** `rewriting: true` and `model_input: Text` on the source turn on the existing
+  rewriter (`ModelStages::rewrite`, `rewrite-1`, Gemma then Muse Ember, validated by `read_brief`).
+  A longer text may need a new prompt version (`rewrite-2`) and a larger `MAX_TEXT_BYTES`.
+- **Tests.** The reader against fixtures (refused hosts, oversized pages, markup), and
+  `tests/models.rs` with a consenting source whose text comes from the page.
+
+### Stage 5: tags
+
+What a thread does when the owner says "now tag the news".
+
+- **The vocabulary.** A fixed list Dexera owns (for example `etf-flows`, `rate-decision`,
+  `exchange-hack`), in a new `intelligence/tags.rs`, each with a short description the decider
+  reads and the categories it belongs to. A closed list keeps answers checkable and the page's
+  filters stable; free-form tags from a chat model are the alternative, harder to validate.
+- **The model.** `Role::Tagger` already holds the route (the Decider, then Flash) and the data
+  ceiling. A `ModelStages::tag` asks one `noul` question per candidate tag (those of the story's
+  chosen categories, at most `openrouter::MAX_QUESTIONS`), keeps tags at 0.5 or more, and stores
+  `tag-1@<model>`. Its calls count in the same allowance, so consider asking the tag questions in
+  the classifier's request (one call, `classify-2`) rather than a second call.
+- **Fallback.** No tags, or tags from the lexicon if a keyword reading is wanted.
+- **Storage and contract.** A migration adding a `news_tags` table beside `news_topics` (a new file,
+  never an edited one), its insert in `intelligence/sql.rs`, a `tagger` field in `Provenance`, the article contract and `pnpm contracts:generate`,
+  and the page's filter if the owner wants one.
 
 ### Later: the assistant
 
@@ -82,7 +121,10 @@ trade, sign or set risk, and the assistant's personal data.
 
 ## Decisions and reasons
 
-- Perplexity Decider over JEV: free and open-weight, same contract; Jev is paid and closed.
+- Perplexity Decider as the decision model: free and open-weight. JEV was an idea for a decider,
+  not a choice; Jev is paid and closed.
+- Free endpoints may log or train on public and licensed prompts: the owner accepts it
+  (2026-12-12), so no `data_collection` preference is sent except for personal data.
 - One story a decision, not a batch: the models judge one state; a batch blurs answers.
 - The ledger counts requests sent, not answers: OpenRouter does not say whether failures count.
 - `OPENROUTER_API_KEY` is optional so a deploy without it still works.
@@ -104,7 +146,5 @@ Run on 2026-12-12 in this worktree:
 
 - Free models and their limits change without notice; the fallback order and the deterministic
   stage absorb it, and `model_failed` shows it.
-- Whether free endpoints answer under `data_collection: deny` is unverified; the classifier on
-  investingLive sends only public headlines and does not need it.
 - A day's count that cannot be added is lost (logged `model_allowance_unrecorded`); OpenRouter's
   own limit and the fallback absorb a short count.

@@ -203,6 +203,8 @@ async fn read(
             report.deferred = new_count - index;
             break;
         }
+        // The story's text, for this run only. Article text fetched from the page would replace
+        // it here, for a source whose licence allows it, before every stage reads it.
         let text = plain_text(&item.body, DESCRIPTION_BYTES);
         let words = Words::new(&item.title, &item.section_text, &text);
         let keyword = pipeline.classifier.classify(&words, item.section);

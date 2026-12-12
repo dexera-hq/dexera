@@ -50,6 +50,9 @@ pub mod models {
 pub enum Role {
     /// Which categories a story is about and which named markets it really concerns.
     Classifier,
+    /// Which of Dexera's tags a story carries, finer than its categories. Not built: the plan's
+    /// "Tags" stage says what a thread adds.
+    Tagger,
     /// Dexera's own headline and summary, where the source's licence allows it.
     Rewriter,
     /// Impact assessments from a story and the market context, citing their evidence. Not built.
@@ -59,8 +62,9 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Classifier,
+        Self::Tagger,
         Self::Rewriter,
         Self::Analyst,
         Self::Assistant,
@@ -70,6 +74,7 @@ impl Role {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Classifier => "classifier",
+            Self::Tagger => "tagger",
             Self::Rewriter => "rewriter",
             Self::Analyst => "analyst",
             Self::Assistant => "assistant",
@@ -80,7 +85,7 @@ impl Role {
     /// that is not built.
     pub const fn models(self) -> &'static [&'static str] {
         match self {
-            Self::Classifier => &[models::DECIDER, models::DECIDER_FLASH],
+            Self::Classifier | Self::Tagger => &[models::DECIDER, models::DECIDER_FLASH],
             Self::Rewriter => &[models::GEMMA, models::MUSE_EMBER],
             Self::Analyst => &[models::NEMOTRON_SUPER, models::MUSE_EMBER],
             Self::Assistant => &[],
@@ -90,7 +95,7 @@ impl Role {
     /// The most its prompts may carry: a request carrying more is refused before it is sent.
     pub const fn data(self) -> DataUse {
         match self {
-            Self::Classifier | Self::Rewriter | Self::Analyst => DataUse::Licensed,
+            Self::Classifier | Self::Tagger | Self::Rewriter | Self::Analyst => DataUse::Licensed,
             Self::Assistant => DataUse::Personal,
         }
     }
@@ -102,8 +107,9 @@ pub enum DataUse {
     /// What Dexera already shows everyone: a headline it links, market data, the calendar. Free
     /// endpoints, which may log or train on prompts, may read it.
     Public,
-    /// A source's text, sent only where its licence allows a model to read it, and then only to
-    /// endpoints that do not collect data (`data_collection: deny`).
+    /// A source's text, sent only where its licence allows a model to read it. The owner accepts
+    /// that free endpoints may log or train on it (ADR 0029), so it routes as `Public` does; the
+    /// level stays so a role's ceiling and the licence check stay explicit.
     Licensed,
     /// Anything about a person: their messages, wallets, alerts or portfolio. Only to endpoints
     /// with zero data retention, never to a free model. No role sends it yet.
@@ -259,21 +265,28 @@ mod tests {
             }
             assert_eq!(models.len(), 2, "{}", role.name());
             assert!(models.iter().all(|model| is_free(model)));
-            if role != Role::Classifier {
+            if !matches!(role, Role::Classifier | Role::Tagger) {
                 let vendor = |model: &str| model.split('/').next().unwrap_or("").to_owned();
                 assert_ne!(vendor(models[0]), vendor(models[1]), "{}", role.name());
             }
         }
-        // Perplexity has the only free decision models: the classifier's fallback differs in
-        // size, and the deterministic classifier stays behind both.
-        assert_ne!(Role::Classifier.models()[0], Role::Classifier.models()[1]);
+        // Perplexity has the only free decision models: the fallback differs in size, and the
+        // deterministic stage stays behind both.
+        for role in [Role::Classifier, Role::Tagger] {
+            assert_ne!(role.models()[0], role.models()[1]);
+        }
     }
 
     #[test]
     fn personal_data_never_goes_to_a_free_model() {
         assert!(!Role::Assistant.data().allows_free());
         assert!(Role::Assistant.models().is_empty());
-        for role in [Role::Classifier, Role::Rewriter, Role::Analyst] {
+        for role in [
+            Role::Classifier,
+            Role::Tagger,
+            Role::Rewriter,
+            Role::Analyst,
+        ] {
             assert!(role.data().allows_free());
         }
     }

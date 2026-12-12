@@ -209,7 +209,9 @@ pub struct FeedSource {
 pub enum ModelInput {
     /// The headline and section, which Dexera already shows everyone.
     Headline,
-    /// The story's text too: the licence allows a model to read it.
+    /// The story's text too: the licence allows a model to read it. Today that is the feed's
+    /// description, read for the run and dropped. Fetching the article page is the plan's
+    /// "Article text" stage (docs/plans/active/ai-openrouter.md).
     Text,
 }
 

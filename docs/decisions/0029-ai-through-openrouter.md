@@ -4,8 +4,9 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Status: accepted on 2026-12-12 for the architecture, with models **off in production**. The owner
 asked for Dexera to be ready for free models through OpenRouter, each in a defined role (classifier,
-rewriter, analyst), with room for the contextual assistant. This settles the "JEV classification"
-row of [open decisions](open.md) and narrows "Rewriting news with a model" and "AI provider and
+rewriter, analyst), with room for the contextual assistant and for tags. JEV was an idea for a
+decision model, not a choice: the owner takes Perplexity Decider, which does the same job for free,
+and this closes the "JEV classification" row of [open decisions](open.md). It narrows "Rewriting news with a model" and "AI provider and
 context policy". Turning models on in production is a later decision of the owner's (see
 [the plan](../plans/active/ai-openrouter.md)). A model grants no execution authority: its output is
 untrusted context, like the news it reads ([ADR 0019](0019-news-ingestion.md)).
@@ -15,7 +16,8 @@ untrusted context, like the news it reads ([ADR 0019](0019-news-ingestion.md)).
 Intelligence classifies, assesses and summarizes each story with deterministic stages behind three
 seams (`Classifier`, `ImpactModel`, `Rewriter`), each versioned in an article's `Provenance`. The
 keyword classifier mistakes words for subjects ("ether" in a sentence about physics), and the owner
-named "JEV" and "Perplexity Decider" as candidates to replace it. Dexera runs on Cloudflare Workers
+named "JEV" and "Perplexity Decider" as ideas for a decision model to replace it, and later to tag
+stories. Dexera runs on Cloudflare Workers
 within what Workers Paid includes ([ADR 0022](0022-workers-paid.md)), the repository is public, and
 investingLive's terms forbid copying or transmitting its stories without written consent.
 
@@ -76,6 +78,7 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
 | Role       | API       | First model               | Fallback                      | Then          | Built     |
 | ---------- | --------- | ------------------------- | ----------------------------- | ------------- | --------- |
 | Classifier | Decisions | Perplexity Decider v1.3   | Perplexity Decider Flash v1.3 | `keywords-1`  | yes, off  |
+| Tagger     | Decisions | Perplexity Decider v1.3   | Perplexity Decider Flash v1.3 | no tags       | no (plan) |
 | Rewriter   | Chat      | Google Gemma 4 31B        | Meta Muse Ember 1.1           | `normalize-2` | yes, off  |
 | Analyst    | Chat      | NVIDIA Nemotron 3.5 Super | Meta Muse Ember 1.1           | `lexicon-2`   | no (plan) |
 | Assistant  | Chat      | none free: personal data  |                               | mock          | no        |
@@ -91,6 +94,10 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
   unanswered category makes the answer invalid and the Flash model is asked; no category at 0.5
   leaves the dictionary to decide. The dictionary's terms stay as evidence where they belong to a
   chosen category.
+- **Tagger: the same decision models**, to come: one `noul` question per candidate tag from a
+  fixed vocabulary Dexera owns, as the classifier asks per category. `Role::Tagger` reserves its
+  route and data ceiling; the plan's "Tags" stage lists what a thread adds (the vocabulary, the
+  stored field and its migration, the prompt version).
 - **Rewriter: Gemma, then Muse Ember** through one request with a `models` list, strict
   `json_schema`, `require_parameters`, response healing and a zero price cap. It writes a headline
   (at most 200 characters) and summary (40 to 320, ending a sentence) in Dexera's voice from the
@@ -147,9 +154,15 @@ may carry (`ai::Role`). The deterministic stage stays behind every role.
   simulated wire, which Dexera wrote, allows both. A model cannot get around this: the stage reads
   the source's fields before building a request.
 - `ai::DataUse` says what a request carries, and the adapter refuses before sending anything that
-  breaks the rules: **Public** (what Dexera shows everyone) may go to free endpoints; **Licensed**
-  (a source's text, where its licence allows a model) adds `data_collection: deny`; **Personal**
-  (anything about a person) requires `zdr` and no free model, and no built role may carry it.
+  breaks the rules: **Public** (what Dexera shows everyone) and **Licensed** (a source's text,
+  where its licence allows a model) may go to free endpoints, which may log or train on prompts;
+  **Personal** (anything about a person) requires `zdr` and `data_collection: deny` and no free
+  model, and no built role may carry it.
+- **The owner accepts data collection on free endpoints** (2026-12-12) for public and licensed
+  material: a free route sets no `data_collection` preference, so every free provider stays
+  available. What a licence allows a model to read is a separate question, answered by the
+  source's fields above, and a licence that forbids sharing text with a third party still keeps it
+  from any model.
 - Every free route sets `provider.max_price` to zero and holds only `:free` ids, so OpenRouter can
   never bill a fallback.
 
@@ -193,6 +206,8 @@ sync nor require it, and the harness holds `AI_MODELS` out of `wrangler.jsonc`.
 - **`openrouter/free`.** Random routing means unknown providers and data policies per request.
 - **Model calls from Next.** Rust owns backend behavior and the boundary; Next stays transport.
 - **A queue for model calls.** Not needed for at most eight calls a run every five minutes.
+- **`data_collection: deny` on licensed text.** Fewer free providers, and the owner accepts
+  collection for material Dexera may share anyway.
 - **Batching several stories in one decision.** Fewer calls, but one state per request is what
   the models are built for, and a batch blurs which answer belongs to which story.
 
@@ -204,5 +219,10 @@ sync nor require it, and the harness holds `AI_MODELS` out of `wrangler.jsonc`.
   credits and `AI_DAILY_CALLS`. The plan's trial measures it first.
 - The rewriter does nothing in production until a source consents in writing; the mechanism is
   ready when one does.
+- Later work is a stage of [the plan](../plans/active/ai-openrouter.md), each with its files and
+  gates: retrieving article text and rewriting it, tagging stories, the analyst and the assistant.
+  A new role is a `Role` variant, its route and data ceiling, a versioned prompt in the stage that
+  uses it, validation into Dexera's types and a deterministic fallback, with its calls in the
+  same allowance.
 - Free models change without notice: a removed model fails over to the next and then to the
   deterministic stage, and `model_failed` logs say which.

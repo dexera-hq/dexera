@@ -19,7 +19,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-12
 | AI provider and context policy | A paid, zero-retention provider for `Assistant`'s personal data and its cost; roles and free models are ADR 0029         |
 | Repository license             | Whether and how to license the public repository; it has no license file                                                 |
 | Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                      |
-| Models on in production        | A trial with the owner's key (agreement, latency, `data_collection: deny`) and whether to buy 10 credits (ADR 0029)      |
+| Models on in production        | A trial with the owner's key (agreement, latency) and whether to buy 10 credits (ADR 0029)                               |
 | Rewriting news with a model    | A source's written consent to rewrite its text; the model, its cost and what it reads are ADR 0029                       |
 | More intelligence sources      | Licences, cadence and rows a day for the ranked future sources of ADR 0020 after funding (open interest, options first)  |
 
@@ -58,6 +58,7 @@ isolates, ADR 0016's proposal 2, and a Hyperliquid relay) for when production sh
 `hyperliquid_rejected`.
 
 On 2026-12-12 models through OpenRouter got their architecture ([ADR 0029](0029-ai-through-openrouter.md)):
-Perplexity Decider, free, classifies instead of JEV (TypeSafe's paid Jev), Gemma then Muse Ember
-rewrite where a licence allows, and Nemotron is planned for analysis. Models stay off in production
-until the owner turns them on.
+Perplexity Decider, free, is the decision model (JEV was an idea, not a choice), Gemma then Muse
+Ember rewrite where a licence allows, Nemotron is planned for analysis and the Decider for tags.
+The owner accepts that free endpoints may collect public and licensed prompts. Models stay off in
+production until the owner turns them on.

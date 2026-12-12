@@ -5,10 +5,10 @@
 //!
 //! Every body Dexera sends caps the price at zero (`provider.max_price`), so a request that
 //! OpenRouter could only route to a paid endpoint fails instead of spending money, and asks for
-//! endpoints that support every parameter sent (`require_parameters`). A source's text goes only
-//! to endpoints that do not collect data (`data_collection: deny`), and personal data only to
-//! zero data retention endpoints and never to a free model, which `check` refuses before anything
-//! is sent.
+//! endpoints that support every parameter sent (`require_parameters`). Public and licensed
+//! material may go to free endpoints that log or train on prompts, which the owner accepts (ADR
+//! 0029). Personal data goes only to zero data retention endpoints that do not collect data and
+//! never to a free model, which `check` refuses before anything is sent.
 
 use serde_json::{Map, Value, json};
 
@@ -40,10 +40,7 @@ fn provider(data: DataUse) -> Value {
         json!({ "prompt": 0, "completion": 0, "request": 0 }),
     );
     match data {
-        DataUse::Public => {}
-        DataUse::Licensed => {
-            provider.insert("data_collection".into(), json!("deny"));
-        }
+        DataUse::Public | DataUse::Licensed => {}
         DataUse::Personal => {
             provider.remove("max_price");
             provider.insert("data_collection".into(), json!("deny"));
@@ -282,13 +279,15 @@ mod tests {
     }
 
     #[test]
-    fn a_sources_text_goes_only_where_data_is_not_collected() {
+    fn a_sources_text_routes_to_free_endpoints_at_no_price() {
         let body = json(&decision_body(&decision(DataUse::Licensed)).unwrap());
-        assert_eq!(body["provider"]["data_collection"], "deny");
+        assert!(body["provider"].get("data_collection").is_none());
+        assert_eq!(body["provider"]["max_price"]["prompt"], 0);
         let body = json(
             &completion_body(&completion(Role::Rewriter.models(), DataUse::Licensed)).unwrap(),
         );
-        assert_eq!(body["provider"]["data_collection"], "deny");
+        assert!(body["provider"].get("data_collection").is_none());
+        assert_eq!(body["provider"]["max_price"]["completion"], 0);
         assert_eq!(body["models"][0], models::GEMMA);
         assert_eq!(body["response_format"]["json_schema"]["strict"], true);
         assert_eq!(body["plugins"][0]["id"], "response-healing");

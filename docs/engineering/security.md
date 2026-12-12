@@ -152,7 +152,8 @@ that asks a wallet for anything but its address, its chain and this signature.
 - Enforce ownership and authorization on the server for every private resource.
 - Keep model output, retrieved content and strategy code outside signing and risk enforcement.
 - Models through OpenRouter (ADR 0029) get only what a source's licence allows and never personal
-  data on a free endpoint (`ai::DataUse`, refused before sending); their output is validated into
+  data on a free endpoint (`ai::DataUse`, refused before sending). Free endpoints may log or train
+  on public and licensed prompts, which the owner accepts; their output is validated into
   Dexera's own types or dropped for the deterministic reading. `OPENROUTER_API_KEY` is a Worker
   secret, never logged or committed.
 - Bound execution permissions by wallet, market, amount, loss, expiry and revocation.
