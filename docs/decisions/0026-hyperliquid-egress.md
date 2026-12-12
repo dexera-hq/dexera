@@ -1,9 +1,10 @@
 # ADR 0026: Hyperliquid egress Dexera owns
 
-Owner: Dexera maintainers | Reviewed: 2026-12-11
+Owner: Dexera maintainers | Reviewed: 2026-12-12
 
 Status: proposed on 2026-12-11. Waits for the owner to choose between a keyed provider endpoint and
-an own relay, or to decline both. Would amend the consequences of
+an own relay, or to decline both. Chainstack was evaluated for B1 on 2026-12-12 (below): it does
+not serve the request types Dexera reads. Would amend the consequences of
 [ADR 0011](0011-hyperliquid-market-data.md) and resolve the shared-IP part of the "More market data
 venues" row of [open decisions](open.md). The work is planned in
 [Hyperliquid egress](../plans/active/hyperliquid-egress.md).
@@ -34,11 +35,15 @@ Hyperliquid directly as the fallback for any request the endpoint fails or refus
 untrusted and pass the adapter's validation. The Worker keeps a ceiling under the endpoint's limit.
 The owner picks one:
 
-- **B1, a keyed provider** (recommended if its terms fit). A provider that serves Hyperliquid's
-  `/info` requests with a per-key limit ([QuickNode][qn-info], [Chainstack][cs-candles] and
-  others). No host to run, free tiers exist. Before adopting: its free tier covers about 100
-  requests a minute, it serves every request type Dexera uses, and its terms allow showing the data
-  inside Dexera. Adds a vendor and a secret.
+- **B1, a keyed provider** (only with a provider that passes the checks). A provider that serves
+  Hyperliquid's `/info` requests from its own node with a per-key limit. No host to run, free tiers
+  exist. Before adopting: it serves every request type Dexera uses (`candleSnapshot`,
+  `metaAndAssetCtxs`, `spotMetaAndAssetCtxs`, `allMids`, `fundingHistory`, and for wallets
+  `clearinghouseState`, `spotClearinghouseState`, `spotMeta`, `portfolio`, `userFillsByTime`,
+  `userFunding`, `userNonFundingLedgerUpdates`), its allowance covers about 150,000 requests a
+  month (1.1 million with the alert job at its cap), and its terms allow showing the data inside
+  Dexera. Adds a vendor and a secret. Chainstack fails the first check; QuickNode lists every market
+  type but its plan figures were not readable (below).
 - **B2, an own relay.** A minimal forwarder in the repository (Rust), on a small VM with a
   dedicated IPv4 at a provider the owner chooses, about $4 to $6 a month outside Cloudflare's bill.
   It forwards only `POST /info` and the WebSocket path to Hyperliquid, requires a bearer token,
@@ -48,6 +53,61 @@ The owner picks one:
 A Durable Object gateway is not adopted for this: it would add a runtime and a spend risk without a
 documented change of IP. A Durable Object holding one shared Hyperliquid socket stays a separate
 decision, taken only if stage 1 shows streams refused for the 10 sockets an IP.
+
+## Provider evaluation (read 2026-12-12)
+
+### Chainstack
+
+Read on Chainstack's [pricing][cs-pricing], [request units][cs-ru], [quotas][cs-quotas],
+[Hyperliquid methods][cs-methods], [method reference][cs-candles], [terms][cs-tos],
+[statistics][cs-stats] and [usage API][cs-usage-api] pages.
+
+- **Free plan (Developer).** $0 a month, 3,000,000 request units, 25 requests a second, one
+  project. "Chainstack charges 1 RU per request" whatever the method (2 on archive nodes, which the
+  free plan lacks). Past the quota, the pricing page says requests "continue at a per-1M-RU overage
+  rate rather than being blocked" ($20 a million on Developer); the quotas page sends emails at 80%
+  and 100% and does not say what happens with extra usage off. Next tier, Growth: $49 a month ($40
+  billed yearly), 20 million RU, 250 requests a second, $15 a million over.
+- **Request types.** The methods page marks `candleSnapshot`, `metaAndAssetCtxs`,
+  `spotMetaAndAssetCtxs`, `allMids`, `fundingHistory`, `portfolio`, `userFills`,
+  `userFillsByTime`, `userFunding` and `userNonFundingLedgerUpdates` "Hyperliquid public RPC":
+  "These methods are currently only available on the public Hyperliquid infrastructure." The
+  `candleSnapshot` and `metaAndAssetCtxs` pages add: "It is not available through Chainstack, as
+  the open-source node implementation does not support it yet." Chainstack serves `meta`,
+  `spotMeta`, `clearinghouseState` and `spotClearinghouseState`. So it could carry only three of
+  the wallet reads; every market data read, which is what Hyperliquid refuses, would still go to
+  Hyperliquid from Cloudflare's shared IPs.
+- **WebSocket.** Only HyperEVM's (`eth_subscribe` on `/evm`), billed 1 RU a subscription plus 1 a
+  message. No HyperCore socket: `candle` and `activeAssetCtx` stay on Hyperliquid's.
+- **Volume against the allowance.** Dexera makes about 4,900 info requests a day after stage 1,
+  about 150,000 a month (plan, "Provider evaluation"): 5% of the free quota, or about 37% with the
+  alert job reading its 19 ranges every minute. Of those, Chainstack could serve only the
+  wallet reads named above, a few hundred a day at most.
+- **Terms** ([terms][cs-tos], updated June 2026). Services are for "Customer's internal business
+  purposes" (§3.1(a), §4.2), and a customer may not "make Chainstack Services available to any third
+  party" (§4.2). Showing data a server read to Dexera's users is not addressed either way. "Upon
+  Chainstack's request" Dexera would publish a "Powered by Chainstack" logo (§3.8). The free plan is
+  provided as is and may be suspended (§2.4, §2.6).
+- **Quota visibility.** The console's statistics and per-node usage pages, and a platform API
+  (`GET /v2/reporting/node-usage/`, a separate key, 60 requests a minute) report request units per
+  node by day or hour. No documented reply header gives the remaining quota, so the Worker could
+  only stay under it by its own count, as `weight` does today.
+- **Configuration.** The key is in the path: `https://hyperliquid-mainnet.core.chainstack.com/<key>/info`.
+  That fits `HYPERLIQUID_CREDENTIAL` as the path segment, with `HYPERLIQUID_INFO_URL` as the host
+  and `HYPERLIQUID_WS_URL` left on Hyperliquid, since there is no HyperCore socket.
+
+Verdict: not adopted for B1. The allowance and price fit, but the request types that are refused
+cannot be sent through it.
+
+### QuickNode (for comparison, not evaluated in full)
+
+Its [info methods][qn-methods] list `metaAndAssetCtxs`, `spotMetaAndAssetCtxs`, `allMids`,
+`candleSnapshot` and `fundingHistory` as available, and its [Hyperliquid pricing][qn-pricing] says
+"`/info` methods cost 20 API credits per request" and that `/info` works "on every plan, including
+the free trial"; a HyperCore WebSocket needs the Build plan or higher. Its FAQ says "Quicknode runs
+its own dedicated HyperCore node." The plan figures (credits a month, requests a second, Build's
+price) were on a pricing page that answered 404 on 2026-12-12, so whether 3 million credits a month
+(150,000 requests) or 22 million (the alert job at its cap) fit a free or cheap plan is not known.
 
 ## Consequences
 
@@ -73,5 +133,13 @@ decision, taken only if stage 1 shows streams refused for the 10 sockets an IP.
 [cf-gateway]: https://developers.cloudflare.com/cloudflare-one/traffic-controls/egress-policies/dedicated-egress-ips/
 [cf-smart-shield]: https://developers.cloudflare.com/smart-shield/configuration/dedicated-egress-ips/
 [cf-do-location]: https://developers.cloudflare.com/durable-objects/reference/data-location/
-[qn-info]: https://www.quicknode.com/docs/hyperliquid/info-endpoints/candleSnapshot
+[qn-methods]: https://www.quicknode.com/docs/hyperliquid/info-endpoints
+[qn-pricing]: https://www.quicknode.com/docs/hyperliquid/pricing
 [cs-candles]: https://docs.chainstack.com/reference/hyperliquid-info-candle-snapshot
+[cs-methods]: https://docs.chainstack.com/docs/hyperliquid-methods
+[cs-pricing]: https://chainstack.com/pricing/
+[cs-ru]: https://docs.chainstack.com/docs/request-units
+[cs-quotas]: https://docs.chainstack.com/docs/quotas
+[cs-tos]: https://chainstack.com/tos/
+[cs-stats]: https://docs.chainstack.com/docs/see-statistics
+[cs-usage-api]: https://docs.chainstack.com/reference/chainstack-platform-api-v2-list-node-usage

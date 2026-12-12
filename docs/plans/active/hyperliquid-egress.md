@@ -157,10 +157,12 @@ row.
    of it across scheduled callers by their stated worst case. Request-path reads go through the
    endpoint only while a per-isolate share remains, else direct, so people's traffic can never
    starve the jobs.
-3. **B1, provider.** Pick the provider whose free tier covers Dexera's volume (about 60 to 100
-   requests a minute at worst), serves `metaAndAssetCtxs`, `spotMetaAndAssetCtxs`, `allMids`,
-   `candleSnapshot` and `fundingHistory`, and whose terms allow showing the data in Dexera. Record
-   it in ADR 0026 and in [security](../../engineering/security.md) as a new outbound host.
+3. **B1, provider.** Pick the provider whose free tier covers Dexera's volume (about 150,000
+   requests a month, 1.1 million with the alert job at its cap; see "Provider evaluation" below),
+   serves `metaAndAssetCtxs`, `spotMetaAndAssetCtxs`, `allMids`, `candleSnapshot` and
+   `fundingHistory` from its own node, and whose terms allow showing the data in Dexera. Record it
+   in ADR 0026 and in [security](../../engineering/security.md) as a new outbound host. Chainstack
+   was checked on 2026-12-12 and serves none of those five.
 4. **B2, relay.** A minimal forwarder on a VM with a dedicated IPv4, at a provider the owner picks:
    only `POST /info` and the WebSocket path to `api.hyperliquid.xyz`, a bearer token from the
    Worker secret, a body size cap, no request logging beyond counts, HTTPS only, unattended
@@ -172,6 +174,38 @@ row.
 
 Budget: Cloudflare cost unchanged (the same subrequests, now to another host). B1 costs nothing
 inside a free tier. B2 costs the VM, outside Cloudflare's bill, which the owner approves.
+
+#### Provider evaluation (2026-12-12)
+
+Dexera's info requests a day, from production's Workers Logs for the 24 hours to 2026-12-12
+(read-only, with `pnpm usage` and the same telemetry queries), and from the code where no line is
+logged per request:
+
+| Caller and request types                                        | A day now       | After stage 1   | Source                                                           |
+| --------------------------------------------------------------- | --------------- | --------------- | ---------------------------------------------------------------- |
+| Ingester copies (`candleSnapshot`)                              | 2,654           | 2,654           | 2,617 copies in `market_synced`, 37 `market_sync_candles_failed` |
+| Ingester catalog (`metaAndAssetCtxs`, `spotMetaAndAssetCtxs`)   | about 576       | 48              | every fifth minute, then hourly                                  |
+| Funding (`fundingHistory`, `candleSnapshot`)                    | at most 402     | at most 402     | 134 `funding_ingested`, three requests a run                     |
+| Statistics (`candleSnapshot`)                                   | 190             | 190             | 95 `stats_computed`, two requests a run                          |
+| Alert job (`allMids`, both statistics, 1m `candleSnapshot`)     | 0               | 0               | no alert armed: 1,434 runs read nothing                          |
+| People (tickers, charts, streams, watchlists)                   | about 700       | about 700       | 78 market streams, 44 candle reads, 8 watchlist streams          |
+| Wallets (`clearinghouseState`, `portfolio`, `userFillsByTime`…) | at most 720     | at most 720     | 144 `wallet_history` runs, estimated at five requests each       |
+| Retries                                                         | 0               | at most 168     | two for each of 84 `hyperliquid_rejected`                        |
+| **Total**                                                       | **about 5,240** | **about 4,880** | about 146,000 in a 30-day month                                  |
+
+With alerts armed on 19 or more markets the alert job adds up to 22 requests a minute (mids, both
+statistics, 19 ranges), 31,680 a day, for about 1.1 million a month at the cap.
+
+| Allowance, read 2026-12-12               | Monthly                   | Dexera after stage 1                          | Margin                     | Serves Dexera's market reads                    |
+| ---------------------------------------- | ------------------------- | --------------------------------------------- | -------------------------- | ----------------------------------------------- |
+| Chainstack Developer, free, 25 req/s     | 3,000,000 RU, 1 a request | 146,000 RU (5%); 1.1 million at the cap (37%) | about 20×; 2.7× at the cap | No: only `spotMeta` and the clearinghouse reads |
+| Chainstack Growth, $49 a month           | 20,000,000 RU             | as above                                      | 137×; 18× at the cap       | No, same methods                                |
+| QuickNode, 20 credits an `/info` request | not readable (404)        | 2.9 million credits; 22 million at the cap    | unknown                    | Yes, all five listed                            |
+
+Conclusion for ADR 0026: Chainstack's allowance would be ample, but it cannot carry the requests
+Hyperliquid refuses, so it does not remove the cause. B1 stays open only for a provider that serves
+those requests from its own node (QuickNode lists them; its plan figures need reading); otherwise
+B2 is the option that removes the cause for every request type and the socket.
 
 ### Stage 3: one shared socket (only if stage 1 shows refused streams)
 
@@ -211,6 +245,9 @@ baseline is 2026-12-04 to 2026-12-10 above. Record the figures here.
 
 - 2026-12-11: `node scripts/check-docs.mjs` and `prettier --check` on the changed docs (this
   plan's PR). No code changed.
+- 2026-12-12, provider evaluation: Chainstack's and QuickNode's pages read on 2026-12-12 (links in
+  ADR 0026); production's request counts read with a read-only token, nothing stored.
+  `node scripts/check-docs.mjs` and `prettier --check` on the changed docs.
 
 ## Remaining risks
 
