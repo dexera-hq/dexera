@@ -35,18 +35,18 @@ owner decides.
 
 ## Acceptance criteria
 
-- [ ] `POST /v1/waitlist` in the Rust contract, with generated TS types and validators.
-- [ ] A valid address is stored once, lowercased as `EmailAddress` parses it, with the time.
-- [ ] A repeated address answers exactly as a new one and writes no second row.
-- [ ] An invalid address is refused with the shared invalid-request error.
-- [ ] The route names a rate limit class in `api!`, and sign-ups have an exact limit per network,
+- [x] `POST /v1/waitlist` in the Rust contract, with generated TS types and validators.
+- [x] A valid address is stored once, lowercased as `EmailAddress` parses it, with the time.
+- [x] A repeated address answers exactly as a new one and writes no second row.
+- [x] An invalid address is refused with the shared invalid-request error.
+- [x] The route names a rate limit class in `api!`, and sign-ups have an exact limit per network,
       counted in the statement that inserts.
-- [ ] No address appears in a log line, an event name or a fixture.
-- [ ] `POST /api/waitlist` in Next checks origin, body size and shape, then forwards.
-- [ ] The form shows pending, success, outage and rate-limited states, keeps what was typed and
+- [x] No address appears in a log line, an event name or a fixture.
+- [x] `POST /api/waitlist` in Next checks origin, body size and shape, then forwards.
+- [x] The form shows pending, success, outage and rate-limited states, keeps what was typed and
       says when it works again.
-- [ ] Desktop and phone browser tests cover success, a repeat, an outage and the limit.
-- [ ] Route tables in the frontend and backend guides, security, quality and tech debt updated.
+- [x] Desktop and phone browser tests cover success, a repeat, an outage and the limit.
+- [x] Route tables in the frontend and backend guides, security, quality and tech debt updated.
 
 ## Steps
 
@@ -72,7 +72,19 @@ owner decides.
 
 ## Validation
 
-None yet. Record commands, results, failures and artifact paths here as the work proceeds.
+Run on 2026-12-12.
+
+- `cargo test --test waitlist`: 5 passed.
+- `pnpm test:client`: passed, including `waitlist.test.ts`.
+- `pnpm check`: passed (format, architecture, docs, typecheck, contracts, clippy with the wasm
+  target, Rust and web tests).
+- `pnpm build`: passed.
+- `pnpm smoke`: the six landing tests pass on desktop and phone (a new address, a repeat, an
+  outage and the limit), against local D1 with migration `0013` applied.
+- Local `pnpm smoke` also had 7 failures, all password tests in `auth.spec.ts` and
+  `settings.spec.ts`, where the web answered 503 to the API's 401. This change does not touch
+  auth, and CI passed the whole suite on PR #261, so they belong to the local machine. Their
+  cause was not found.
 
 ## Remaining risks
 
