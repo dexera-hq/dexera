@@ -128,6 +128,18 @@ sign anyone out ([ADR 0025](../decisions/0025-session-redirects.md)).
 - Secrets (`AUTH_SECRET`, `RESEND_API_KEY`, Cloudflare credentials) live in GitHub Actions
   repository secrets and Worker secrets, never in source or fixtures.
 
+## Waitlist
+
+- `POST /v1/waitlist` needs no session. The web route checks the origin, the body's size and its
+  shape before forwarding, and the API parses the address again.
+- The address is stored in clear, because it is read again to invite the person. Nothing joins it
+  to an account, no route reads the list, and no log line or event carries an address.
+- An address that is already listed gets the same answer as a new one, and a network at its limit
+  is refused whether or not the address is listed, so no answer says who is on the list.
+- New sign-ups are limited to 30 a network a day, counted by the statement that inserts.
+- The consent line under the form is the only notice until the legal pages exist
+  ([technical debt](../plans/tech-debt.md)).
+
 ## Watchlists
 
 Watchlists are authenticated and owner-scoped. A request never supplies an account ID;

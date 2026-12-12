@@ -9,7 +9,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-11
 | Product quality evidence       | Feature owner | Add domain-specific fixtures and full browser paths with first feature   |
 | Always-on automation runtime   | Maintainers   | Choose a durable runtime with the first automated strategy               |
 | Production checks              | Maintainers   | Owner reported "Production works" 2026-11-30; itemize, with rows and CPU |
-| Waitlist storage               | Product owner | The landing form stores nothing; add D1 storage and consent copy         |
+| Waitlist consent and reading   | Product owner | Confirm the consent copy; the list has no export, invitation or removal  |
 | Passkeys and single sign-on    | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth   |
 | Legal pages                    | Product owner | Add terms and privacy pages, then pass their links to the login block    |
 | Rate limits per location       | Maintainers   | The edge rule is on; decide ADR 0016 proposal 1 (Rate Limiting binding)  |
